@@ -45,8 +45,8 @@ export const Route = createFileRoute("/shows/$showId/$showName/")({
 		);
 	},
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
-	head: ({ loaderData, params, match }) => {
-		const meta = buildShowPageMeta(loaderData, params.showName);
+	head: ({ loaderData, match }) => {
+		const meta = buildShowPageMeta(loaderData);
 		const pageUrl = env.VITE_SITE_URL
 			? `${env.VITE_SITE_URL}${match.pathname}`
 			: undefined;

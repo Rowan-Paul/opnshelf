@@ -55,14 +55,17 @@ describe("PostHog exception titles", () => {
 			event: "$pageview",
 			properties: {
 				$current_url: "https://opnshelf.xyz",
-				$pathname: "/discover",
+				$pathname: "/movies",
 				$referrer: "https://example.com/private",
+				title: "A different page | Opnshelf",
+				resolved_page_title: "Love (2015) | Movies | Opnshelf",
 			},
 		});
 		expect(pageview.properties).toEqual({
 			platform: "web",
 			$current_url: "https://opnshelf.xyz",
-			$pathname: "/discover",
+			$pathname: "/movies",
+			title: "Love (2015) | Movies | Opnshelf",
 		});
 	});
 

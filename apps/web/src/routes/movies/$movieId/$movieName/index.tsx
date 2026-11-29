@@ -46,8 +46,8 @@ export const Route = createFileRoute("/movies/$movieId/$movieName/")({
 	loader: ({ context, params }) =>
 		loadMovieDetails(context.queryClient, params.movieId),
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
-	head: ({ loaderData, params, match }) => {
-		const meta = buildMoviePageMeta(loaderData, params.movieName);
+	head: ({ loaderData, match }) => {
+		const meta = buildMoviePageMeta(loaderData);
 		const pageUrl = env.VITE_SITE_URL
 			? `${env.VITE_SITE_URL}${match.pathname}`
 			: undefined;
