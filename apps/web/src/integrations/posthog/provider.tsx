@@ -46,6 +46,11 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 					if (event.event !== "$pageview") {
 						delete event.properties.$current_url;
 						delete event.properties.$pathname;
+					} else if (typeof event.properties.resolved_page_title === "string") {
+						// The SDK reads document.title at capture time, which can be
+						// a different page when queued calls are replayed.
+						event.properties.title = event.properties.resolved_page_title;
+						delete event.properties.resolved_page_title;
 					}
 					delete event.properties.$referrer;
 					return preparePostHogEvent(event);

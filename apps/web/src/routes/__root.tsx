@@ -9,7 +9,6 @@ import {
 	useRouterState,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import { useEffect, useRef } from "react";
 import boldFont from "#/assets/fonts/TimelessSans-Bold.woff2?url";
 import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
@@ -31,7 +30,7 @@ import {
 import Footer from "../components/Footer";
 import Header from "../components/Header";
 import { IntegrationSyncBanner } from "../components/integrations/IntegrationSyncBanner";
-import { posthog } from "../integrations/posthog/provider";
+import { PostHogPageviewTracker } from "../integrations/posthog/PageviewTracker";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 import appCss from "../styles.css?url";
 
@@ -187,24 +186,4 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 			</body>
 		</html>
 	);
-}
-
-/** Tracks client-side route changes; PostHog's automatic page views are disabled. */
-function PostHogPageviewTracker() {
-	const pathname = useRouterState({ select: (s) => s.location.pathname });
-	const routeSection = pathname.split("/")[1] || "home";
-	const previousRouteSection = useRef<string | null>(null);
-
-	useEffect(() => {
-		posthog.capture("$pageview", {
-			// Do not send query strings or dynamic path segments, which can contain
-			// credentials or user-generated identifiers.
-			$current_url: window.location.origin,
-			$pathname: `/${routeSection}`,
-			previous_route_section: previousRouteSection.current,
-		});
-		previousRouteSection.current = routeSection;
-	}, [routeSection]);
-
-	return null;
 }
