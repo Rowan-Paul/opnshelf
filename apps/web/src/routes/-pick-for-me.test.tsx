@@ -99,6 +99,28 @@ it("navigates to a result screen with the submitted time and filters", async () 
 	expect(screen.queryByText("Tonight’s movie")).toBeNull();
 });
 
+it("moves focus to the result heading after submitting the picker", async () => {
+	const picker = <Picker userDid="did:plc:test" country="NL" savedIds={[]} />;
+	const { rerender } = render(picker);
+	const submit = screen.getByRole("button", { name: "Pick for me" });
+	submit.focus();
+	fireEvent.click(submit);
+	await waitFor(() =>
+		expect(mocks.navigate).toHaveBeenLastCalledWith(
+			expect.objectContaining({ to: "/pick-for-me/result" }),
+		),
+	);
+
+	mocks.result = true;
+	mocks.search = { minutes: 180 };
+	rerender(<Picker userDid="did:plc:test" country="NL" savedIds={[]} />);
+
+	const heading = screen.getByRole("heading", { level: 1, name: "Your pick" });
+	expect(document.activeElement).toBe(heading);
+	await screen.findByText("Tonight’s movie");
+	expect(document.activeElement).toBe(heading);
+});
+
 it("restores a direct result request and supports skip exhaustion and reset", async () => {
 	mocks.result = true;
 	mocks.search = {
