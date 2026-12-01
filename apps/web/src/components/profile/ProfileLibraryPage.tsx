@@ -134,6 +134,7 @@ export function ProfileLibraryPage({ userDid }: { userDid: string }) {
 						<button
 							type="button"
 							onClick={() => setFormatFilter("all")}
+							aria-pressed={formatFilter === "all"}
 							className={`${CHIP} ${formatFilter === "all" ? CHIP_ON : CHIP_OFF}`}
 						>
 							All
@@ -143,6 +144,7 @@ export function ProfileLibraryPage({ userDid }: { userDid: string }) {
 								key={value}
 								type="button"
 								onClick={() => setFormatFilter(value)}
+								aria-pressed={formatFilter === value}
 								className={`${CHIP} ${formatFilter === value ? CHIP_ON : CHIP_OFF}`}
 							>
 								{label}
