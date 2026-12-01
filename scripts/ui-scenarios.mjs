@@ -58,6 +58,17 @@ export function sample(schema, seen = new Set()) {
 			.map(([key, value]) => [key, sample(value, seen)]),
 	);
 }
+const scenariosWithCompletedOnboarding = [
+	"watching-check-in",
+	"watch-completion",
+	"social-bundles",
+	"issue-fixes",
+	"trakt-sync-error",
+	"trakt-sync-attention",
+	"privacy-unsupported",
+	"privacy-unavailable",
+];
+
 export function createScenarioServer(
  initial = "normal",
  { webOrigin = "http://127.0.0.1:3390", apiOrigin = "http://127.0.0.1:3391", respond } = {},
@@ -70,7 +81,7 @@ export function createScenarioServer(
  let bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
 	let scenario = initial,
 		authorized = !["sheet-overlap", "delayed-auth"].includes(initial),
-		completed = ["watching-check-in", "watch-completion", "social-bundles", "issue-fixes", "trakt-sync-error", "trakt-sync-attention", "privacy-unsupported", "privacy-unavailable"].includes(initial),
+		completed = scenariosWithCompletedOnboarding.includes(initial),
  fixtureSyncState = "idle",
  fixtureIssue = true,
  fixtureIgnored = false;
@@ -165,7 +176,7 @@ export function createScenarioServer(
  reviewQueue.forEach((item) => { item.ignored = false; item.resolved = false; });
  fixtureIgnored = false;
 			authorized = !["sheet-overlap", "delayed-auth"].includes(scenario);
-			completed = ["watching-check-in", "watch-completion", "issue-fixes", "trakt-sync-error", "trakt-sync-attention", "privacy-unsupported", "privacy-unavailable"].includes(scenario);
+			completed = scenariosWithCompletedOnboarding.includes(scenario);
 			json({ scenario });
 			return;
 		}
