@@ -240,3 +240,27 @@ test("Bingers fixtures connect, configure incoming sync and retain aggregate att
 		await new Promise((resolve) => server.close(resolve));
 	}
 });
+
+test("social bundles skip onboarding when started or selected", async () => {
+	const server = createScenarioServer("social-bundles");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const needsOnboarding = async () =>
+		(await (await fetch(`${base}/auth/me`)).json()).needsOnboarding;
+	const selectScenario = async (scenario) => {
+		const response = await fetch(`${base}/__scenario`, {
+			method: "POST",
+			body: JSON.stringify({ scenario }),
+		});
+		assert.equal(response.status, 200);
+	};
+	try {
+		assert.equal(await needsOnboarding(), false);
+		await selectScenario("normal");
+		assert.equal(await needsOnboarding(), true);
+		await selectScenario("social-bundles");
+		assert.equal(await needsOnboarding(), false);
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
+});

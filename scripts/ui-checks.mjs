@@ -47,11 +47,11 @@ export function pngSize(buffer) {
 
 /** Pairs `<scenario>-<viewport>-before|after.png` and flags size mismatches. */
 export function comparePairs(directory) {
-	const files = existsSync(directory) ? readdirSync(directory) : [];
+	const files = new Set(existsSync(directory) ? readdirSync(directory) : []);
 	const pairs = [];
 	for (const file of files) {
 		const match = /^(.+)-before\.png$/.exec(file);
-		if (!match || !files.includes(`${match[1]}-after.png`)) continue;
+		if (!match || !files.has(`${match[1]}-after.png`)) continue;
 		const [before, after] = ["before", "after"].map((label) =>
 			pngSize(readFileSync(join(directory, `${match[1]}-${label}.png`))),
 		);

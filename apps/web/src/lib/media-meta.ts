@@ -88,12 +88,11 @@ export function getOpenGraphMetaDescriptors(meta: PageMeta, pageUrl?: string) {
 
 export function buildMoviePageMeta(
 	movie?: TmdbMovieDetailDto | null,
-	fallbackTitle = "Movie",
 ): PageMeta {
 	if (!movie) {
 		return {
-			title: `${fallbackTitle} | Movies | Opnshelf`,
-			description: `View details, cast, and activity for ${fallbackTitle} on Opnshelf.`,
+			title: "Movie | Movies | Opnshelf",
+			description: "View movie details, cast, and activity on Opnshelf.",
 		};
 	}
 
@@ -110,14 +109,12 @@ export function buildMoviePageMeta(
 	};
 }
 
-export function buildShowPageMeta(
-	show?: TmdbShowDetailDto | null,
-	fallbackTitle = "Show",
-): PageMeta {
+export function buildShowPageMeta(show?: TmdbShowDetailDto | null): PageMeta {
 	if (!show) {
 		return {
-			title: `${fallbackTitle} | Shows | Opnshelf`,
-			description: `Track episodes, seasons, and watch progress for ${fallbackTitle} on Opnshelf.`,
+			title: "Show | Shows | Opnshelf",
+			description:
+				"Track show episodes, seasons, and watch progress on Opnshelf.",
 		};
 	}
 

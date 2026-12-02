@@ -13,6 +13,10 @@ import {
 } from "./dev-session.mjs";
 
 const spec = JSON.parse(readFileSync(join(root, "backend/openapi.json")));
+const routes = Object.entries(spec.paths).map(([path, operations]) => ({
+	segments: path.split("/"),
+	operations,
+}));
 export const scenarios = [
  "social-bundles",
 	"normal",
@@ -58,6 +62,17 @@ export function sample(schema, seen = new Set()) {
 			.map(([key, value]) => [key, sample(value, seen)]),
 	);
 }
+const scenariosWithCompletedOnboarding = [
+	"watching-check-in",
+	"watch-completion",
+	"social-bundles",
+	"issue-fixes",
+	"trakt-sync-error",
+	"trakt-sync-attention",
+	"privacy-unsupported",
+	"privacy-unavailable",
+];
+
 export function createScenarioServer(
  initial = "normal",
  { webOrigin = "http://127.0.0.1:3390", apiOrigin = "http://127.0.0.1:3391", respond } = {},
@@ -70,7 +85,7 @@ export function createScenarioServer(
  let bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
 	let scenario = initial,
 		authorized = !["sheet-overlap", "delayed-auth"].includes(initial),
-		completed = ["watching-check-in", "watch-completion", "social-bundles", "issue-fixes", "trakt-sync-error", "trakt-sync-attention", "privacy-unsupported", "privacy-unavailable"].includes(initial),
+		completed = scenariosWithCompletedOnboarding.includes(initial),
  fixtureSyncState = "idle",
  fixtureIssue = true,
  fixtureIgnored = false;
@@ -165,7 +180,7 @@ export function createScenarioServer(
  reviewQueue.forEach((item) => { item.ignored = false; item.resolved = false; });
  fixtureIgnored = false;
 			authorized = !["sheet-overlap", "delayed-auth"].includes(scenario);
-			completed = ["watching-check-in", "watch-completion", "issue-fixes", "trakt-sync-error", "trakt-sync-attention", "privacy-unsupported", "privacy-unavailable"].includes(scenario);
+			completed = scenariosWithCompletedOnboarding.includes(scenario);
 			json({ scenario });
 			return;
 		}
@@ -697,8 +712,16 @@ export function createScenarioServer(
    const page = Number(url.searchParams.get("page")) || 1;
    json({ items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, totalPages: Math.ceil(items.length / pageSize), hasNextPage: page * pageSize < items.length, hasPreviousPage: page > 1 }); return;
   }
-		const route = Object.keys(spec.paths).find(path => path.split("/").length === url.pathname.split("/").length && path.split("/").every((part, index) => part.startsWith("{") || part === url.pathname.split("/")[index]));
-		const operation = spec.paths[route]?.[req.method.toLowerCase()];
+		const requestSegments = url.pathname.split("/");
+		const route = routes.find(
+			({ segments }) =>
+				segments.length === requestSegments.length &&
+				segments.every(
+					(segment, index) =>
+						segment.startsWith("{") || segment === requestSegments[index],
+				),
+		);
+		const operation = route?.operations[req.method.toLowerCase()];
 		if (operation) {
 			const response = operation.responses["200"] || operation.responses["201"];
 			json(sample(response?.content?.["application/json"]?.schema));

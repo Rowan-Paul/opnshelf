@@ -33,7 +33,14 @@ async function probeAvailability(session: object): Promise<SpacesAvailability> {
 			body && typeof body === "object" && "error" in body
 				? body.error
 				: undefined;
-		if (code === "InsufficientScope") return "available";
+		// The reference PDS Spaces beta serializes a missing grant as
+		// ScopeMissingError. This only proves the endpoint exists; Privacy
+		// still checks the account's grants separately.
+		if (
+			code === "InsufficientScope" ||
+			(response.status === 403 && code === "ScopeMissingError")
+		)
+			return "available";
 		if (
 			["NotImplemented", "MethodNotImplemented", "XRPCNotSupported"].includes(
 				String(code),

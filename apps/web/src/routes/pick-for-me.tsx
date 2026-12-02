@@ -165,6 +165,13 @@ export function Picker({
 			setTime(String(search.minutes));
 	}, [result, search.minutes]);
 	const submitted = result ? search.minutes : undefined;
+	const hasResultRequest = submitted !== undefined;
+	const wasShowingResult = useRef(hasResultRequest);
+	const heading = useRef<HTMLHeadingElement>(null);
+	useEffect(() => {
+		if (hasResultRequest && !wasShowingResult.current) heading.current?.focus();
+		wasShowingResult.current = hasResultRequest;
+	}, [hasResultRequest]);
 	const [selection, setSelection] = useState<WatchPickerItemDto>();
 	const [skipped, setSkipped] = useState<string[]>([]);
 	const resultAction = useRef<HTMLButtonElement>(null);
@@ -250,7 +257,7 @@ export function Picker({
 	return (
 		<div className="mx-auto max-w-3xl space-y-6 px-4 pb-12 sm:px-0">
 			<header className="space-y-2">
-				<h1 className="text-display-2">
+				<h1 ref={heading} tabIndex={-1} className="focus-ring text-display-2">
 					{result ? "Your pick" : "Pick for me"}
 				</h1>
 				{!result && (
