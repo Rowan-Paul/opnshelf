@@ -13,6 +13,10 @@ import {
 } from "./dev-session.mjs";
 
 const spec = JSON.parse(readFileSync(join(root, "backend/openapi.json")));
+const routes = Object.entries(spec.paths).map(([path, operations]) => ({
+	segments: path.split("/"),
+	operations,
+}));
 export const scenarios = [
  "social-bundles",
 	"normal",
@@ -708,8 +712,16 @@ export function createScenarioServer(
    const page = Number(url.searchParams.get("page")) || 1;
    json({ items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, totalPages: Math.ceil(items.length / pageSize), hasNextPage: page * pageSize < items.length, hasPreviousPage: page > 1 }); return;
   }
-		const route = Object.keys(spec.paths).find(path => path.split("/").length === url.pathname.split("/").length && path.split("/").every((part, index) => part.startsWith("{") || part === url.pathname.split("/")[index]));
-		const operation = spec.paths[route]?.[req.method.toLowerCase()];
+		const requestSegments = url.pathname.split("/");
+		const route = routes.find(
+			({ segments }) =>
+				segments.length === requestSegments.length &&
+				segments.every(
+					(segment, index) =>
+						segment.startsWith("{") || segment === requestSegments[index],
+				),
+		);
+		const operation = route?.operations[req.method.toLowerCase()];
 		if (operation) {
 			const response = operation.responses["200"] || operation.responses["201"];
 			json(sample(response?.content?.["application/json"]?.schema));
