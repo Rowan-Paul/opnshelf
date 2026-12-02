@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	mutate: vi.fn(),
 	uri: undefined as string | undefined,
 	empty: false,
+	notePending: false,
 }));
 const { mutate } = mocks;
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -40,7 +41,10 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 					],
 		},
 	}),
-	useMutation: () => ({ mutate }),
+	useMutation: ({ mutationKey }: { mutationKey?: readonly unknown[] }) => ({
+		mutate,
+		isPending: mutationKey?.[1] === "updateItemNote" && mocks.notePending,
+	}),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -68,6 +72,7 @@ afterEach(() => {
 	mutate.mockClear();
 	mocks.uri = undefined;
 	mocks.empty = false;
+	mocks.notePending = false;
 });
 
 it.each([
@@ -120,6 +125,44 @@ it("removes an existing List item note and offers no removal for an empty one", 
 		path: { slug: "test", itemId: "Gamma" },
 		body: { notes: "" },
 	});
+});
+
+it.each([
+	["Save note", "Saving…", "Remove note"],
+	["Remove note", "Removing…", "Save note"],
+])("shows the action in progress after pressing %s on a cleared note", (action, busyLabel, idleLabel) => {
+	const page = () => (
+		<ProfileListsPage
+			userDid="did:test"
+			handle="test"
+			selectedListSlug="test"
+			isOwner
+		/>
+	);
+	const { rerender } = render(page());
+	fireEvent.click(screen.getByRole("button", { name: "Edit note for Gamma" }));
+	fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
+		target: { value: "" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: action }));
+	expect(mutate).toHaveBeenCalledExactlyOnceWith({
+		path: { slug: "test", itemId: "Gamma" },
+		body: { notes: "" },
+	});
+
+	mocks.notePending = true;
+	rerender(page());
+
+	const busy = screen.getByRole<HTMLButtonElement>("button", {
+		name: busyLabel,
+	});
+	const idle = screen.getByRole<HTMLButtonElement>("button", {
+		name: idleLabel,
+	});
+	expect(busy.getAttribute("aria-busy")).toBe("true");
+	expect(idle.getAttribute("aria-busy")).toBe("false");
+	expect(busy.disabled).toBe(true);
+	expect(idle.disabled).toBe(true);
 });
 
 it.each([
