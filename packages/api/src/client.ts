@@ -87,7 +87,11 @@ client.interceptors.error.use((error, response, request, options) => {
 			: undefined;
 	return Object.assign(
 		error,
-		{ apiRequestCreated: Boolean(request), apiResponseReceived: Boolean(response) },
+		{
+			apiRequestCreated: Boolean(request),
+			apiResponseReceived: Boolean(response),
+			apiHttpErrorStatus: response && !response.ok ? response.status : undefined,
+		},
 		requestId ? { requestId } : {},
 		apiOperation ? { apiOperation } : {},
 	);

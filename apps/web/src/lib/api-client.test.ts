@@ -3,6 +3,8 @@ import {
 	describeMutationFailure,
 	integrationApiControllerStatus,
 	notesControllerGetNote,
+	privacyControllerChange,
+	privacyControllerChangeAllLists,
 } from "@opnshelf/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -103,6 +105,38 @@ describe("api client", () => {
 			failure_reason: "unknown",
 			request_created: false,
 			response_received: false,
+		});
+		expect(JSON.stringify(report)).not.toMatch(
+			/private-token|someone@example.com/,
+		);
+	});
+
+	it.each([
+		[privacyControllerChangeAllLists, "/users/me/privacy/lists/change-all"],
+		[privacyControllerChange, "/users/me/privacy/change"],
+	])("identifies a keyless privacy failure from its HTTP response (%#)", async (change, path) => {
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn()
+				.mockResolvedValue(
+					Response.json(
+						{ message: "private-token someone@example.com" },
+						{ status: 400 },
+					),
+				),
+		);
+		const failure = await change({
+			body: { category: "lists", visibility: "private" },
+			throwOnError: true,
+		}).catch((error: unknown) => error);
+
+		const report = describeMutationFailure(failure, undefined);
+		expect(report?.properties).toMatchObject({
+			mutation_key: `POST ${path}`,
+			$exception_fingerprint: `MutationFailedError: POST ${path} failed with HTTP 400`,
+			http_status: 400,
+			failure_reason: "http",
 		});
 		expect(JSON.stringify(report)).not.toMatch(
 			/private-token|someone@example.com/,
