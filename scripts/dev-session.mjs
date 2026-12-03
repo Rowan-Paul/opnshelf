@@ -30,12 +30,15 @@ export function processIdentity(pid) {
 		return null;
 	}
 }
-export function claim(resource, metadata, directory = leaseRoot) {
-	mkdirSync(directory, { recursive: true, mode: 0o700 });
-	const path = join(
+function leasePath(resource, directory) {
+	return join(
 		directory,
 		createHash("sha256").update(resource).digest("hex"),
 	);
+}
+export function claim(resource, metadata, directory = leaseRoot) {
+	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	const path = leasePath(resource, directory);
 	try {
 		mkdirSync(path, { mode: 0o700 });
 	} catch (error) {
@@ -52,20 +55,14 @@ export function claim(resource, metadata, directory = leaseRoot) {
 	return path;
 }
 export function release(resource, expectedOwner, directory = leaseRoot) {
-	const path = join(
-		directory,
-		createHash("sha256").update(resource).digest("hex"),
-	);
+	const path = leasePath(resource, directory);
 	const metadata = JSON.parse(readFileSync(join(path, "owner.json"), "utf8"));
 	if (metadata.owner !== expectedOwner)
 		throw new Error(`Resource ${resource} belongs to ${metadata.owner}`);
 	rmSync(path, { recursive: true });
 }
 export function releaseStale(resource, expectedOwner, directory = leaseRoot) {
-	const path = join(
-		directory,
-		createHash("sha256").update(resource).digest("hex"),
-	);
+	const path = leasePath(resource, directory);
 	const metadata = JSON.parse(readFileSync(join(path, "owner.json"), "utf8"));
 	if (!metadata.pid || processIdentity(metadata.pid) === metadata.identity)
 		throw new Error(
