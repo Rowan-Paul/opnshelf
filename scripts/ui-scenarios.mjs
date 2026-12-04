@@ -41,7 +41,11 @@ export const scenarios = [
  "issue-fixes",
  "trakt-sync-recovery",
 ];
-export function sample(schema, seen = new Set()) {
+export function sampleSchema(name) {
+	return sample(spec.components.schemas[name]);
+}
+
+function sample(schema, seen = new Set()) {
 	if (!schema) return {};
 	if (schema.$ref) {
 		const name = schema.$ref.split("/").at(-1);
@@ -91,7 +95,7 @@ export function createScenarioServer(
  fixtureIgnored = false;
  const reviewQueue = [1, 2, 3].map((episode) => ({ id: `episode-${episode}`, ignored: false, resolved: false, episode }));
 	const settings = {
-		...sample(spec.components.schemas.UserSettingsDto),
+		...sampleSchema("UserSettingsDto"),
 		timezone: "Europe/Amsterdam",
 		watchCountry: "NL",
 		streamingServiceIds: [8],
@@ -99,14 +103,14 @@ export function createScenarioServer(
 		welcomeTourMobileVersion: 999,
 	};
 	const notificationSettings = {
-		...sample(spec.components.schemas.NotificationSettingsDto),
+		...sampleSchema("NotificationSettingsDto"),
 		email: "fixture@example.com",
 		emailVerified: true,
 		pushDeviceCount: 0,
 		pushSyncErrors: true,
 	};
 	const user = {
-		...sample(spec.components.schemas.UserDto),
+		...sampleSchema("UserDto"),
 		did: "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb",
 		handle: "synthetic.test",
 		displayName: "Local scenario",
@@ -375,7 +379,7 @@ export function createScenarioServer(
 			].includes(url.pathname)
 		) {
 			const status = () => ({
-				...sample(spec.components.schemas.SyncStatusDto),
+				...sampleSchema("SyncStatusDto"),
 				...bingersSettings,
 				configured: true,
 				status: bingersStatus,
@@ -557,7 +561,7 @@ export function createScenarioServer(
 			json(
 				["trakt-sync-catch-up", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
 					? {
-							...sample(spec.components.schemas.SyncStatusDto),
+							...sampleSchema("SyncStatusDto"),
 							configured: true,
 							status: scenario === "trakt-sync-error" ? "preparing" : scenario === "trakt-sync-lists" ? "paused" : "active",
 							lastError: scenario === "trakt-sync-error" ? "Trakt could not finish the request. Your data is retained; sync will retry." : undefined,
@@ -676,23 +680,23 @@ export function createScenarioServer(
       }
     }
 		if (url.pathname === "/shows/tmdb/1399") {
-			json({ ...sample(spec.components.schemas.TMDBShowDetailDto), id: 1399, name: "Local fixture show", overview: "A synthetic show for checking season navigation.", first_air_date: "2020-01-01", number_of_episodes: 2, number_of_seasons: 1, seasons: [{ id: 1, season_number: 1, name: "Season 1", episode_count: 2 }], credits: { cast: [], crew: [], cast_total: 0, crew_total: 0 } }); return;
+			json({ ...sampleSchema("TMDBShowDetailDto"), id: 1399, name: "Local fixture show", overview: "A synthetic show for checking season navigation.", first_air_date: "2020-01-01", number_of_episodes: 2, number_of_seasons: 1, seasons: [{ id: 1, season_number: 1, name: "Season 1", episode_count: 2 }], credits: { cast: [], crew: [], cast_total: 0, crew_total: 0 } }); return;
 		}
 		if (/^\/movies\/tmdb\/[12]$/.test(url.pathname)) {
 			const id = Number(url.pathname.split("/").at(-1));
-			json({ ...sample(spec.components.schemas.TMDBMovieDetailDto), id, title: `Fixture film ${id}`, overview: "A synthetic film for checking the movie page.", release_date: "2020-01-01", runtime: 104, vote_average: 7.2, vote_count: 1200, poster_path: "/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg", genres: [{ id: 18, name: "Drama" }], credits: { cast: [{ id: 1, name: "Fixture Actor", character: "Lead", order: 0 }], crew: [{ id: 2, name: "Fixture Director", job: "Director", department: "Directing" }], cast_total: 1, crew_total: 1 } }); return;
+			json({ ...sampleSchema("TMDBMovieDetailDto"), id, title: `Fixture film ${id}`, overview: "A synthetic film for checking the movie page.", release_date: "2020-01-01", runtime: 104, vote_average: 7.2, vote_count: 1200, poster_path: "/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg", genres: [{ id: 18, name: "Drama" }], credits: { cast: [{ id: 1, name: "Fixture Actor", character: "Lead", order: 0 }], crew: [{ id: 2, name: "Fixture Director", job: "Director", department: "Directing" }], cast_total: 1, crew_total: 1 } }); return;
 		}
 		if (url.pathname === "/shows/tmdb/1399/season/1") {
-			json({ ...sample(spec.components.schemas.TMDBSeasonDetailDto), id: 1, name: "Season 1", season_number: 1, overview: "Two fixture episodes", episodes: [1, 2].map(number => ({ id: number, name: `Episode ${number}`, episode_number: number, season_number: 1, air_date: "2020-01-01", overview: "Fixture episode", runtime: 30, vote_average: 7, vote_count: 1, crew: [], guest_stars: [] })) }); return;
+			json({ ...sampleSchema("TMDBSeasonDetailDto"), id: 1, name: "Season 1", season_number: 1, overview: "Two fixture episodes", episodes: [1, 2].map(number => ({ id: number, name: `Episode ${number}`, episode_number: number, season_number: 1, air_date: "2020-01-01", overview: "Fixture episode", runtime: 30, vote_average: 7, vote_count: 1, crew: [], guest_stars: [] })) }); return;
 		}
 		if (url.pathname === "/shows/tmdb/1399/season/1/episode/1") {
-			json({ ...sample(spec.components.schemas.TMDBEpisodeDto), id: 1, name: "Episode 1", season_number: 1, episode_number: 1, air_date: "2020-01-01", runtime: 30, overview: "A fixture episode with a full guest cast.", crew: [], guest_stars: Array.from({ length: 8 }, (_, index) => ({ id: index + 1, name: `Guest ${index + 1}`, character: `Character ${index + 1}` })) }); return;
+			json({ ...sampleSchema("TMDBEpisodeDto"), id: 1, name: "Episode 1", season_number: 1, episode_number: 1, air_date: "2020-01-01", runtime: 30, overview: "A fixture episode with a full guest cast.", crew: [], guest_stars: Array.from({ length: 8 }, (_, index) => ({ id: index + 1, name: `Guest ${index + 1}`, character: `Character ${index + 1}` })) }); return;
 		}
 		if (decodeURIComponent(url.pathname) === `/users/${user.did}/shelf`) {
-			json({ ...sample(spec.components.schemas.ShelfResponseDto), page: 1, pageSize: 20, total: 2, totalPages: 1, hasPreviousPage: false, hasNextPage: false, items: [1, 2].map(index => ({ id: `fixture-${index}`, type: "movie", movieId: String(index), title: `Fixture film ${index}`, watchCount: 1, watchedDate: `2026-10-${index === 1 ? "15" : "14"}T12:00:00.000Z`, createdAt: "2026-10-15T12:00:00.000Z" })) }); return;
+			json({ ...sampleSchema("ShelfResponseDto"), page: 1, pageSize: 20, total: 2, totalPages: 1, hasPreviousPage: false, hasNextPage: false, items: [1, 2].map(index => ({ id: `fixture-${index}`, type: "movie", movieId: String(index), title: `Fixture film ${index}`, watchCount: 1, watchedDate: `2026-10-${index === 1 ? "15" : "14"}T12:00:00.000Z`, createdAt: "2026-10-15T12:00:00.000Z" })) }); return;
 		}
 		if (url.pathname === "/users/synthetic.test/profile") {
-			json({ ...sample(spec.components.schemas.PublicUserProfileDto), ...user, watchesPublic: true, watchedThisMonth: 42, watchStreak: 35, mostWatchedShow: { showId: "1399", title: "Local fixture show with a long title", posterPath: null, episodeWatchCount: 12 }, activityLast30Days: Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10), count: index % 4 })) }); return;
+			json({ ...sampleSchema("PublicUserProfileDto"), ...user, watchesPublic: true, watchedThisMonth: 42, watchStreak: 35, mostWatchedShow: { showId: "1399", title: "Local fixture show with a long title", posterPath: null, episodeWatchCount: 12 }, activityLast30Days: Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10), count: index % 4 })) }); return;
 		}
   if (scenario === "social-bundles" && (url.pathname === "/social/feed" || url.pathname.endsWith("/following"))) {
    const actor = { did: "did:plc:fixture-friend", handle: "alex.test", displayName: "Alex", avatar: null, followersCount: 2, followingCount: 3, isFollowing: true };
