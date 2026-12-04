@@ -1,11 +1,6 @@
-import { createScenarioServer, sample } from "./ui-scenarios.mjs";
-import { readFileSync } from "node:fs";
+import { createScenarioServer, sampleSchema } from "./ui-scenarios.mjs";
 import { webOrigin, apiOrigin } from "./lighthouse-pages.cjs";
 
-const spec = JSON.parse(
-	readFileSync(new URL("../backend/openapi.json", import.meta.url)),
-);
-const schema = (name) => sample(spec.components.schemas[name]);
 const did = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 const poster = "/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg";
 const backdrop = "/2u7zbn8EudG6kLlBzUYqP8RyFU4.jpg";
@@ -105,7 +100,7 @@ export function createLighthouseServer() {
 		[
 			"/users/synthetic.test/profile",
 			{
-				...schema("PublicUserProfileDto"),
+				...sampleSchema("PublicUserProfileDto"),
 				did,
 				handle: "synthetic.test",
 				displayName: "Local scenario",
@@ -193,13 +188,13 @@ export function createLighthouseServer() {
 		[
 			"/shows/tmdb/1399/recommendations",
 			{
-				...schema("SearchShowsResultsDto"),
+				...sampleSchema("SearchShowsResultsDto"),
 				items: search.filter((item) => item.media_type === "tv"),
 			},
 		],
 		[
 			"/shows/tmdb/1399/watch-providers",
-			{ ...schema("WatchProvidersResponseDto"), results: {} },
+			{ ...sampleSchema("WatchProvidersResponseDto"), results: {} },
 		],
 		["/ratings/media", { averageRating: 8, ratingCount: 4 }],
 		[
@@ -219,7 +214,7 @@ export function createLighthouseServer() {
 		["/lists/items/memberships", []],
 		[`/lists/user/${did}`, []],
 		["/lists", []],
-		["/reviews/media", { ...schema("MediaReviewsResponseDto"), items: [] }],
+		["/reviews/media", { ...sampleSchema("MediaReviewsResponseDto"), items: [] }],
 		["/social/watchers", { items: [] }],
 		["/users/me/release-notes", { readThrough: "2099-01-01T00:00:00.000Z" }],
 		[
