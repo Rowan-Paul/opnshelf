@@ -50,10 +50,11 @@ export function describeMutationFailure(
 	mutationKey: ReadonlyArray<unknown> | undefined,
 	context: MutationFailureContext = {},
 ): MutationFailureReport | null {
-	if (isUnauthorizedError(error)) return null;
-	const status = getHttpStatus(error);
+	const status = responseErrorStatus(error) ?? getHttpStatus(error);
+	if (isUnauthorizedError(error) || status === 401) return null;
 
-	const key = formatMutationKey(mutationKey);
+	const apiOperation = errorField(error, "apiOperation", API_OPERATION);
+	const key = formatMutationKey(mutationKey, apiOperation);
 	const suffix = status === undefined ? "" : ` with HTTP ${status}`;
 
 	const message = `${key} failed${suffix}`;
@@ -65,12 +66,12 @@ export function describeMutationFailure(
 			mutation_key: key,
 			http_status: status ?? null,
 			error_name: errorName(error),
-			failure_reason: failureReason(error),
+			failure_reason: status === undefined ? transportFailureReason(error) : "http",
 			request_created: booleanField(error, "apiRequestCreated"),
 			response_received: booleanField(error, "apiResponseReceived"),
 			request_id: errorField(error, "requestId", UUID),
 			error_code: errorField(error, "code", ERROR_CODE),
-			api_operation: errorField(error, "apiOperation", API_OPERATION),
+			api_operation: apiOperation,
 			route: routeSection(context.pathname),
 			release: matching(context.release, RELEASE),
 		},
@@ -105,8 +106,11 @@ function routeSection(pathname: string | null | undefined): string | null {
 	return ROUTE_SECTION.test(section) ? `/${section}` : null;
 }
 
-function formatMutationKey(key: ReadonlyArray<unknown> | undefined): string {
-	if (!key || key.length === 0) return "unknown";
+function formatMutationKey(
+	key: ReadonlyArray<unknown> | undefined,
+	apiOperation: string | null,
+): string {
+	if (!key || key.length === 0) return apiOperation ?? "unknown";
 	return key
 		.map((part) => (typeof part === "string" ? part : JSON.stringify(part)))
 		.join("/");
@@ -118,11 +122,23 @@ function errorName(error: unknown): string {
 	return typeof error;
 }
 
+function responseErrorStatus(error: unknown): number | undefined {
+	if (typeof error !== "object" || error === null) return undefined;
+	const { apiHttpErrorStatus: status } = error as Record<string, unknown>;
+	if (
+		typeof status === "number" &&
+		Number.isInteger(status) &&
+		status >= 400 &&
+		status <= 599
+	)
+		return status;
+	return undefined;
+}
+
 /** Exact known transport messages are mapped locally; raw text never leaves. */
-function failureReason(
+function transportFailureReason(
 	error: unknown,
 ): MutationFailureReport["properties"]["failure_reason"] {
-	if (getHttpStatus(error) !== undefined) return "http";
 	if (!(error instanceof Error)) return "unknown";
 	if (error.name === "AbortError") return "aborted";
 	if (
