@@ -21,6 +21,7 @@ import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
 import {
 	useEpisodeDetails,
+	usePendingWatchDateIds,
 	useShowDetails,
 	useShowProgress,
 	useShowRecommendations,
@@ -130,11 +131,14 @@ function EpisodeDetailPage() {
 		unmarkEpisodeWatched,
 		deleteEpisodeWatchHistoryEntry,
 		updateEpisodeWatchDate,
-		updatingEpisodeWatchIds,
 		isMarkEpisodePending,
 		isUnmarkEpisodePending,
 		isDeleteEpisodeHistoryPending,
 	} = useWatchActions({ mediaType: "show", showId });
+	const updatingEpisodeWatchIds = usePendingWatchDateIds({
+		mediaType: "show",
+		showId,
+	});
 
 	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 	const [reviewDialogOpen, setReviewDialogOpen] = useState(false);

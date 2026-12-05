@@ -85,6 +85,33 @@ type UseWatchActionsOptions =
 	| WatchActionsMovieOptions
 	| WatchActionsShowOptions;
 
+const watchDateKey = (mediaType: "movie" | "show", id: string) =>
+	[mediaType === "movie" ? "movies" : "shows", id, "updateWatchDate"] as const;
+
+/** A single mutation observer only tracks its latest invocation. History
+ * views need all pending rows; cards without a history must not subscribe.
+ */
+export function usePendingWatchDateIds(options: UseWatchActionsOptions) {
+	return useMutationState({
+		filters: {
+			mutationKey: watchDateKey(
+				options.mediaType,
+				options.mediaType === "movie" ? options.movieId : options.showId,
+			),
+			exact: true,
+			status: "pending",
+		},
+		select: (mutation) => {
+			const { path } = mutation.state.variables as
+				| Pick<MoviesControllerUpdateMovieWatchDateData, "path">
+				| Pick<ShowsControllerUpdateEpisodeWatchDateData, "path">;
+			return "trackedMovieId" in path
+				? path.trackedMovieId
+				: path.trackedEpisodeId;
+		},
+	});
+}
+
 export function useWatchActions(options: UseWatchActionsOptions) {
 	const { isAuthenticated, user } = useAuth();
 	const userDid = user?.did || "";
@@ -102,7 +129,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 	};
 
 	const updateMovieDate = useMutation({
-		mutationKey: ["movies", movieId, "updateWatchDate"],
+		mutationKey: watchDateKey("movie", movieId),
 		...moviesControllerUpdateMovieWatchDateMutation(),
 		onSuccess: () => {
 			toast.success("Watch date updated");
@@ -113,7 +140,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 		onSettled: invalidateActivity,
 	});
 	const updateEpisodeDate = useMutation({
-		mutationKey: ["shows", showId, "updateWatchDate"],
+		mutationKey: watchDateKey("show", showId),
 		...showsControllerUpdateEpisodeWatchDateMutation(),
 		onSuccess: () => {
 			toast.success("Watch date updated");
@@ -122,37 +149,6 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 			toast.error("Couldn't update the Watch date. Please try again.");
 		},
 		onSettled: invalidateActivity,
-	});
-
-	// A mutation observer only exposes its latest invocation. Read the cache so
-	// every in-flight row stays pending even when another Watch is saved.
-	const updatingMovieWatchIds = useMutationState({
-		filters: {
-			mutationKey: ["movies", movieId, "updateWatchDate"],
-			exact: true,
-			status: "pending",
-		},
-		select: (mutation) =>
-			(
-				mutation.state.variables as Pick<
-					MoviesControllerUpdateMovieWatchDateData,
-					"path"
-				>
-			).path.trackedMovieId,
-	});
-	const updatingEpisodeWatchIds = useMutationState({
-		filters: {
-			mutationKey: ["shows", showId, "updateWatchDate"],
-			exact: true,
-			status: "pending",
-		},
-		select: (mutation) =>
-			(
-				mutation.state.variables as Pick<
-					ShowsControllerUpdateEpisodeWatchDateData,
-					"path"
-				>
-			).path.trackedEpisodeId,
 	});
 
 	// Movie mutations
@@ -517,8 +513,6 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 				path: { trackedEpisodeId: id },
 				body: { watchedAt },
 			}),
-		updatingMovieWatchIds,
-		updatingEpisodeWatchIds,
 		// Movie actions
 		markMovieWatched: handleMarkMovieWatched,
 		unmarkMovieWatched: handleUnmarkMovieWatched,
