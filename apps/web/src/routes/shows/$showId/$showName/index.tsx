@@ -1,4 +1,5 @@
 import {
+	formatCatalogueDate,
 	getHttpStatus,
 	showsControllerGetShowDetailsOptions,
 } from "@opnshelf/api";
@@ -11,7 +12,6 @@ import { env } from "#/env";
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
-import { formatDate } from "#/lib/date-utils";
 import {
 	useShowDetails,
 	useShowProgress,
@@ -108,7 +108,6 @@ function ShowDetailPage() {
 		isLoading: authLoading,
 	} = useAuth();
 	const userDid = user?.did || "";
-	const userTimezone = userSettings?.timezone;
 
 	const [processingSeason, setProcessingSeason] = useState<number | null>(null);
 	const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
@@ -263,7 +262,7 @@ function ShowDetailPage() {
 				title: s.name,
 				type: "show" as const,
 				year: s.first_air_date
-					? new Date(s.first_air_date).getFullYear()
+					? new Date(s.first_air_date).getUTCFullYear()
 					: undefined,
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
@@ -462,7 +461,9 @@ function ShowDetailPage() {
 								},
 								{
 									label: "First Aired",
-									value: formatDate(show.first_air_date || "", userTimezone),
+									value:
+										formatCatalogueDate(show.first_air_date, "en-US") ??
+										"Unknown",
 								},
 								{
 									label: "Genres",
