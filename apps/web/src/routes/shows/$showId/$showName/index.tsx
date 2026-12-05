@@ -1,12 +1,17 @@
-import { showsControllerGetShowDetailsOptions } from "@opnshelf/api";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+	formatCatalogueDate,
+	getHttpStatus,
+	showsControllerGetShowDetailsOptions,
+} from "@opnshelf/api";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { Play, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { NotFoundComponent } from "#/components/ErrorBoundary";
 import { GenreLinks } from "#/components/GenreLinks";
 import { env } from "#/env";
+import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
-import { formatDate } from "#/lib/date-utils";
 import {
 	useShowDetails,
 	useShowProgress,
@@ -20,7 +25,7 @@ import {
 	buildShowPageMeta,
 	getOpenGraphMetaDescriptors,
 } from "#/lib/media-meta";
-import { slugifyName } from "#/lib/url-utils";
+import { buildShowUrl, slugifyName } from "#/lib/url-utils";
 import CommunityReviews from "../../../../components/CommunityReviews";
 import { CreditsSummary } from "../../../../components/CreditsSections";
 import DetailsCard from "../../../../components/DetailsCard";
@@ -37,12 +42,24 @@ import SeasonRow from "../../../../components/shows/SeasonRow";
 import { DetailPageSkeleton } from "../../../../components/skeletons";
 import WatchProviders from "../../../../components/WatchProviders";
 export const Route = createFileRoute("/shows/$showId/$showName/")({
-	loader: async ({ context, params }) => {
-		return context.queryClient.ensureQueryData(
-			showsControllerGetShowDetailsOptions({
-				path: { showId: params.showId },
-			}),
-		);
+	loader: ({ context, params }) => {
+		return context.queryClient
+			.ensureQueryData(
+				showsControllerGetShowDetailsOptions({
+					path: { showId: params.showId },
+				}),
+			)
+			.catch((error: unknown) => {
+				if (getHttpStatus(error) === 404) {
+					throw notFound({
+						routeId: "/shows/$showId/$showName/",
+						data: /^[1-9][0-9]{0,9}$/.test(params.showId)
+							? params.showId
+							: undefined,
+					});
+				}
+				throw error;
+			});
 	},
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
 	head: ({ loaderData, match }) => {
@@ -63,7 +80,24 @@ export const Route = createFileRoute("/shows/$showId/$showName/")({
 		};
 	},
 	component: ShowDetailPage,
+	notFoundComponent: ShowNotFound,
 });
+
+function ShowNotFound({ data }: { data?: unknown }) {
+	const lastReportedId = useRef<string | undefined>(undefined);
+
+	useEffect(() => {
+		if (typeof data !== "string" || lastReportedId.current === data) return;
+		lastReportedId.current = data;
+		// The numeric public catalogue ID resolves the same page. Its incoming
+		// slug is free-form, so never copy it or the browser URL into analytics.
+		posthog.capture("show_page_not_found", {
+			show_url: `https://opnshelf.xyz${buildShowUrl(data, "")}`,
+		});
+	}, [data]);
+
+	return <NotFoundComponent />;
+}
 
 function ShowDetailPage() {
 	const { showId, showName } = Route.useParams();
@@ -74,7 +108,6 @@ function ShowDetailPage() {
 		isLoading: authLoading,
 	} = useAuth();
 	const userDid = user?.did || "";
-	const userTimezone = userSettings?.timezone;
 
 	const [processingSeason, setProcessingSeason] = useState<number | null>(null);
 	const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
@@ -229,7 +262,7 @@ function ShowDetailPage() {
 				title: s.name,
 				type: "show" as const,
 				year: s.first_air_date
-					? new Date(s.first_air_date).getFullYear()
+					? new Date(s.first_air_date).getUTCFullYear()
 					: undefined,
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
@@ -428,7 +461,9 @@ function ShowDetailPage() {
 								},
 								{
 									label: "First Aired",
-									value: formatDate(show.first_air_date || "", userTimezone),
+									value:
+										formatCatalogueDate(show.first_air_date, "en-US") ??
+										"Unknown",
 								},
 								{
 									label: "Genres",

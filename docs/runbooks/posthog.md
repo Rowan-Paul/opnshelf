@@ -50,6 +50,7 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `integration_reconnect_required` | Backend core | Transition requiring reauthorization, including escalation from an existing failure. |
 | `integration_sync_recovered` | Backend core | First successful transfer/check batch after a run error; not a promise that every item is resolved. |
 | `integration_attention_changed` | Backend core | Attention count changed during a run. |
+| `show_page_not_found` | Web show-page 404 | The API returned 404 for a numeric public TMDB ID and the 404 page was rendered. `show_url` is rebuilt from the ID and a fixed placeholder slug. The incoming URL, slug, query and fragment are never copied. This is not an exception. |
 | `search_performed` | Shared React hook | First completed first-page result for a query/tab visit. Ignores placeholders, refetches and page appends. Only query length leaves the client. |
 | `note_saved`, `note_deleted` | Backend HTTP success | Explicit app writes; no Note text or title. Sync writes have their own outcome events. |
 | `data_visibility_change_requested` | Backend HTTP success | Migration/default change accepted; `category`, `visibility`. Not a completion event. |
@@ -64,6 +65,41 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `blog_mirror_settings_saved` | Backend HTTP success | Publication/format settings accepted; URI and name omitted. |
 | `blog_mirror_synced`, `blog_mirror_sync_failed` | Backend mirror service | Actual document synchronization result, without the Review text or document URI. |
 | `review_published` | Clients | `mirror_requested` replaces misleading `mirrored_to_blog`; actual mirror outcomes are separate Backend events. |
+
+## Movie detail page errors
+
+For a Movie page exception with a 5xx API response, search the Railway Server
+logs for `request_id=<api_request_id>` from the PostHog event. The UUID comes
+from the API response, not the page URL or request body. The event also includes
+the HTTP status, loader runtime, content-type category, and an allowlisted
+`api_error_category`: `tmdb_rate_limit`, `tmdb_http_error`, `tmdb_unavailable`,
+or `unclassified`. An unclassified error or missing ID does not establish a
+TMDB failure; an intermediary may have produced the response. No raw upstream
+details or page URLs are included.
+
+## Watch mutation failures
+
+- For Movie Watch writes with a disconnected repository socket, match
+  `request_id` from PostHog to `watch_write.pds_failure` in Railway. An
+  `unconfirmed` outcome means no success reply was seen; it does not mean the
+  repository did not save the Watch. Do not retry on that evidence alone.
+- For a Web show removal with no response, search Railway for
+  `clientRequestId` using the event's `client_request_id`. The client ID is
+  per request, accepted only as a UUID on this endpoint, and cannot replace
+  the server ID. `watch_delete.client_disconnected` records a dropped
+  response. `watch_delete.pds_outcome` records how many targeted Watches
+  were confirmed absent (deleted or already missing) and how many could
+  not be confirmed. This is a repository outcome, not a local-index check.
+  No event with that ID does not prove a request reached the server.
+- For account contention, `account_lock.acquisition_failed` distinguishes a
+  query timeout from another database error. For contention, match the
+  namespace and `accountHash` to an `account_lock.acquired` event at the time
+  of the failure. Use that event's `lockId` to trace the holder's operation and
+  check whether the lock had already been released. A pre-lock failure never
+  confirms a repository write.
+
+These diagnostics do not include media IDs, account identifiers, record keys,
+tokens, or request and response bodies.
 
 ## Identity and privacy
 

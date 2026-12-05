@@ -3,6 +3,8 @@ import { TID } from "@atproto/common";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { updateWatchDate } from "../common/update-watch-date";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { requestContext } from "../common/request-id";
+import { withPdsWriteRateLimit } from "../common/pds-request-error";
 import {
 	$nsid as COLLECTION,
 	main as movieSchema,
@@ -289,12 +291,27 @@ export class MoviesService {
 
 		// Create agent from session and write record to user's PDS
 		const agent = createWatchAgent(session);
-		const response = await agent.com.atproto.repo.putRecord({
-			repo: session.did,
-			collection: COLLECTION,
-			rkey,
-			record,
-			validate: false, // PDS may not have xyz.opnshelf.movie lexicon
+		const response = await withPdsWriteRateLimit(() =>
+			agent.com.atproto.repo.putRecord({
+				repo: session.did,
+				collection: COLLECTION,
+				rkey,
+				record,
+				validate: false, // PDS may not have xyz.opnshelf.movie lexicon
+			}),
+		).catch((error: unknown) => {
+			if (isSocketFailure(error)) {
+				this.logger.warn(
+					JSON.stringify({
+						event: "watch_write.pds_failure",
+						operation: "movie.mark_watched",
+						requestId: requestContext.getStore()?.requestId ?? null,
+						failure: "socket_disconnected",
+						outcome: "unconfirmed",
+					}),
+				);
+			}
+			throw error;
 		});
 
 		// Return the record info for optimistic updates
@@ -515,4 +532,21 @@ export class MoviesService {
 			`Deleted tracked movie ${trackedMovieId} (rkey: ${trackedMovie.rkey})`,
 		);
 	}
+}
+
+/** Recognize fixed transport codes even when XRPC wraps the cause. */
+function isSocketFailure(error: unknown): boolean {
+	const seen = new Set<object>();
+	while (error && typeof error === "object" && !seen.has(error)) {
+		seen.add(error);
+		const candidate = error as { code?: unknown; cause?: unknown };
+		if (
+			candidate.code === "UND_ERR_SOCKET" ||
+			candidate.code === "ECONNRESET" ||
+			(error instanceof Error && error.message === "UND_ERR_SOCKET error")
+		)
+			return true;
+		error = candidate.cause;
+	}
+	return false;
 }

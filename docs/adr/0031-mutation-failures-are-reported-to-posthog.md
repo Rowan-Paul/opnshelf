@@ -78,3 +78,12 @@ paused remains observable.
 These diagnostics change no retries, requests, error handling or fingerprints.
 Web uses the shared transport diagnostics; native app lifecycle fields apply
 only to Mobile. This diagnostic patch does not establish the cause of #758.
+
+## Amendment: preserve HTTP status and identify keyless API mutations (#848)
+
+PostHog groups keyless API mutations by the already-sanitized method and path
+template when available, rather than grouping unrelated operations as
+`unknown`. Configured mutation keys still take precedence. For HTTP failures,
+the status comes from the response when available, even if the JSON error
+does not repeat it. Authentication failures remain excluded. No raw messages or
+bodies are sent, and this does not change how clients handle the API response.

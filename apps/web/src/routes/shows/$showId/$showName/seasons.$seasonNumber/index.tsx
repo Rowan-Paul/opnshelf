@@ -1,4 +1,5 @@
 import {
+	formatCatalogueDate,
 	showsControllerGetSeasonDetailsOptions,
 	showsControllerGetShowDetailsOptions,
 } from "@opnshelf/api";
@@ -8,7 +9,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { env } from "#/env";
 import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
-import { formatDate } from "#/lib/date-utils";
 import {
 	useEpisodeWatchActions,
 	useSeasonDetails,
@@ -97,7 +97,6 @@ function SeasonDetailPage() {
 		isAuthenticated,
 		isLoading: authLoading,
 	} = useAuth();
-	const userTimezone = userSettings?.timezone;
 
 	const seasonNum = Number.parseInt(seasonNumber, 10);
 	const [processingSeason, setProcessingSeason] = useState(false);
@@ -314,14 +313,15 @@ function SeasonDetailPage() {
 	// Air date range
 	const firstEpisode = season.episodes?.[0];
 	const lastEpisode = season.episodes?.[season.episodes.length - 1];
+	const firstAirDate = formatCatalogueDate(firstEpisode?.air_date, "en-US");
+	const lastAirDate = formatCatalogueDate(lastEpisode?.air_date, "en-US");
+	const seasonAirDate = formatCatalogueDate(season.air_date, "en-US");
 	const airDateRange =
-		firstEpisode?.air_date && lastEpisode?.air_date
-			? firstEpisode.air_date !== lastEpisode.air_date
-				? `${formatDate(firstEpisode.air_date, userTimezone)} – ${formatDate(lastEpisode.air_date, userTimezone)}`
-				: formatDate(firstEpisode.air_date, userTimezone)
-			: season.air_date
-				? formatDate(season.air_date, userTimezone)
-				: "Unknown";
+		firstAirDate && lastAirDate
+			? firstAirDate === lastAirDate
+				? firstAirDate
+				: `${firstAirDate} – ${lastAirDate}`
+			: (seasonAirDate ?? "Unknown");
 
 	const continueLink = getContinueButtonLink();
 
@@ -334,7 +334,7 @@ function SeasonDetailPage() {
 				title: s.name,
 				type: "show" as const,
 				year: s.first_air_date
-					? new Date(s.first_air_date).getFullYear()
+					? new Date(s.first_air_date).getUTCFullYear()
 					: undefined,
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
@@ -549,9 +549,7 @@ function SeasonDetailPage() {
 								},
 								{
 									label: "Air Date",
-									value: season.air_date
-										? formatDate(season.air_date, userTimezone)
-										: "Unknown",
+									value: seasonAirDate ?? "Unknown",
 								},
 								{
 									label: "Rating",

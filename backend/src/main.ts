@@ -49,7 +49,7 @@ async function bootstrap() {
 	app.enableCors({
 		origin: [frontendUrl, ...loopbackOrigins],
 		credentials: true,
-		exposedHeaders: ["X-Request-ID"],
+		exposedHeaders: ["X-Request-ID", "X-Opnshelf-Upstream-Error"],
 	});
 
 	app.useGlobalPipes(

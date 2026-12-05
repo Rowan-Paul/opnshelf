@@ -1,9 +1,8 @@
+import { formatCatalogueDate } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
-import { useAuth } from "#/lib/auth-context";
-import { withUserLocale } from "#/lib/date-utils";
 
 interface Episode {
 	id: number;
@@ -37,21 +36,6 @@ function formatRuntime(minutes: number): string {
 	return `${hours}h ${mins}m`;
 }
 
-function formatDate(dateString: string, timezone?: string): string {
-	if (!dateString) return "";
-	try {
-		return new Date(dateString).toLocaleDateString(
-			"en-US",
-			withUserLocale(
-				{ month: "long", day: "numeric", year: "numeric" },
-				timezone,
-			),
-		);
-	} catch {
-		return dateString;
-	}
-}
-
 export default function EpisodeRow({
 	episode,
 	showId,
@@ -67,8 +51,7 @@ export default function EpisodeRow({
 	watchHistoryCount = 0,
 	isLast = false,
 }: EpisodeRowProps) {
-	const { userSettings } = useAuth();
-	const userTimezone = userSettings?.timezone;
+	const airDate = formatCatalogueDate(episode.air_date, "en-US");
 	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 	const isPending = isProcessing || isUnmarking;
 	const pendingLabel = isProcessing ? "Adding…" : "Removing…";
@@ -131,8 +114,7 @@ export default function EpisodeRow({
 				</div>
 				<p className="text-(--foreground-muted) text-sm">
 					{formatRuntime(episode.runtime || 0)}
-					{episode.air_date &&
-						` • ${formatDate(episode.air_date, userTimezone)}`}
+					{airDate && ` • ${airDate}`}
 				</p>
 			</div>
 			{isWatched ? (

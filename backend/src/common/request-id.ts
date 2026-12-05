@@ -1,8 +1,14 @@
+import { Logger } from "@nestjs/common";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { RequestHandler } from "express";
 
-export const requestContext = new AsyncLocalStorage<{ requestId: string }>();
+export const requestContext = new AsyncLocalStorage<{
+	requestId: string;
+	clientRequestId?: string;
+}>();
+const logger = new Logger("RequestCorrelation");
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * Give every request a correlation ID. It is returned as X-Request-ID (CORS
@@ -11,12 +17,37 @@ export const requestContext = new AsyncLocalStorage<{ requestId: string }>();
  * to the backend log line for the same request. Generated server-side only: an
  * inbound header is never trusted, so a client cannot inject log content.
  */
-export const assignRequestId: RequestHandler = (_request, response, next) => {
+export const assignRequestId: RequestHandler = (request, response, next) => {
 	const requestId = randomUUID();
 	response.locals.requestId = requestId;
 	response.setHeader("X-Request-ID", requestId);
 	// Account data is never a shared cache entry. Explicit catalogue routes
 	// may override this header with their public metadata cache policy.
 	response.setHeader("Cache-Control", "private, no-store");
-	requestContext.run({ requestId }, next);
+	// This client ID is untrusted and never replaces the server's request ID.
+	// Limit it to show removals so there is no new identifier on other requests.
+	const showDelete =
+		request.method === "DELETE" &&
+		/^\/shows\/watched\/[^/]+\/?$/.test(request.path);
+	const incoming = showDelete
+		? request.get("X-Opnshelf-Client-Request-ID")
+		: undefined;
+	const clientRequestId =
+		incoming && uuid.test(incoming) ? incoming : undefined;
+	if (showDelete) {
+		const started = Date.now();
+		response.once("close", () => {
+			if (!response.writableFinished) {
+				logger.warn(
+					JSON.stringify({
+						event: "watch_delete.client_disconnected",
+						requestId,
+						clientRequestId,
+						elapsedMs: Date.now() - started,
+					}),
+				);
+			}
+		});
+	}
+	requestContext.run({ requestId, clientRequestId }, next);
 };

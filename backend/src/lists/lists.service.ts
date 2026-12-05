@@ -7,6 +7,7 @@ import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinato
 import { watchOperation } from "../privacy/watch-operation";
 import { createWatchAgent } from "../privacy/watch-operation";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { withPdsWriteRateLimit } from "../common/pds-request-error";
 import { TID } from "@atproto/common";
 import {
 	BadRequestException,
@@ -995,13 +996,15 @@ export class ListsService {
 		});
 
 		const agent = createWatchAgent(session);
-		const response = await agent.com.atproto.repo.putRecord({
-			repo: session.did,
-			collection: LIST_ITEM_COLLECTION,
-			rkey,
-			record,
-			validate: false,
-		});
+		const response = await withPdsWriteRateLimit(() =>
+			agent.com.atproto.repo.putRecord({
+				repo: session.did,
+				collection: LIST_ITEM_COLLECTION,
+				rkey,
+				record,
+				validate: false,
+			}),
+		);
 
 		this.logger.log(`Added ${dto.mediaType} ${dto.mediaId} to list ${slug}`);
 
