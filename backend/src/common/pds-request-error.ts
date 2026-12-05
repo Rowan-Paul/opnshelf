@@ -1,5 +1,9 @@
+import {
+	HttpException,
+	HttpStatus,
+	ServiceUnavailableException,
+} from "@nestjs/common";
 import { rateLimitRetrySeconds } from "./rate-limit-headers";
-import { ServiceUnavailableException } from "@nestjs/common";
 
 /** A temporary PDS failure must not invalidate a saved session. */
 export class PdsRequestError extends ServiceUnavailableException {
@@ -40,4 +44,21 @@ export function pdsRequestError(error: unknown): PdsRequestError | undefined {
 		error = candidate.cause;
 	}
 	return undefined;
+}
+
+/** Translate a foreground repository write's rate limit without retrying it. */
+export async function withPdsWriteRateLimit<T>(write: () => Promise<T>) {
+	try {
+		return await write();
+	} catch (error) {
+		if (pdsRequestError(error)?.upstreamStatus !== HttpStatus.TOO_MANY_REQUESTS)
+			throw error;
+		throw new HttpException(
+			{
+				message: "Too many writes to your repository. Try again later.",
+				error: "Too Many Requests",
+			},
+			HttpStatus.TOO_MANY_REQUESTS,
+		);
+	}
 }

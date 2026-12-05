@@ -1312,6 +1312,33 @@ describe("ListsService", () => {
 	});
 
 	describe("addToList", () => {
+		it("reports PDS write throttling without retrying or projecting a List item", async () => {
+			mockPrismaService.list.findFirst.mockResolvedValue({
+				id: "list-1",
+				rkey: "watchlist-abc123",
+			});
+			mockPrismaService.listItem.findUnique.mockResolvedValue(null);
+			mockShowsService.getShowDetails.mockResolvedValue({ id: 456 });
+			mockShowsService.upsertShow.mockResolvedValue({ showId: "456" });
+			mockPutRecord.mockRejectedValueOnce(
+				Object.assign(new Error("upstream private details"), { status: 429 }),
+			);
+
+			await expect(
+				service.addToList(
+					"did:plc:abc123",
+					{ did: "did:plc:abc123" },
+					"watchlist",
+					{ mediaType: "show", mediaId: "456" },
+				),
+			).rejects.toMatchObject({
+				status: 429,
+				message: "Too many writes to your repository. Try again later.",
+			});
+			expect(mockPutRecord).toHaveBeenCalledTimes(1);
+			expect(mockPrismaService.listItem.create).not.toHaveBeenCalled();
+		});
+
 		it("should add a movie to a list", async () => {
 			mockPrismaService.list.findFirst.mockResolvedValue({
 				id: "list-1",

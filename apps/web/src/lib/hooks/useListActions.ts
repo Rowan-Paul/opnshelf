@@ -1,4 +1,6 @@
 import {
+	getErrorMessage,
+	getHttpStatus,
 	type ListMembershipDto,
 	type ListSummaryDto,
 	listsControllerAddItemToListMutation,
@@ -125,7 +127,9 @@ export function useListActions({
 		onError: (error, _variables, context) => {
 			rollback(context);
 			toast.error(
-				error instanceof Error ? error.message : "Failed to add to list",
+				getHttpStatus(error) === 429 || error instanceof Error
+					? getErrorMessage(error, "Failed to add to list")
+					: "Failed to add to list",
 			);
 		},
 		onSettled: (_data, _error, variables) => {

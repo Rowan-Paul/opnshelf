@@ -693,6 +693,19 @@ describe("MoviesService", () => {
 	});
 
 	describe("markWatched", () => {
+		it("reports a PDS rate limit without retrying the Watch write", async () => {
+			mockPutRecord.mockRejectedValueOnce(
+				Object.assign(new Error("upstream private details"), { status: 429 }),
+			);
+			await expect(
+				service.markWatched("did:plc:abc123", { did: "did:plc:abc123" }, "123"),
+			).rejects.toMatchObject({
+				status: 429,
+				message: "Too many writes to your repository. Try again later.",
+			});
+			expect(mockPutRecord).toHaveBeenCalledTimes(1);
+		});
+
 		it("should create AT Protocol record with unique rkey and return record info", async () => {
 			const mockSession = { did: "did:plc:abc123" };
 			const mockPutRecordResponse = {
