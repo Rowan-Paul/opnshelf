@@ -1,5 +1,5 @@
 import { moviesControllerGetMovieDetailsOptions } from "@opnshelf/api";
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryFunctionContext } from "@tanstack/react-query";
 
 export const movieDetailRouteId = "/movies/$movieId/$movieName/";
 
@@ -15,38 +15,33 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const browserDiagnostics = new WeakMap<Error, MovieLoaderDiagnostics>();
 
-export async function loadMovieDetails(
-	queryClient: QueryClient,
-	movieId: string,
-) {
-	let stage: MovieLoaderDiagnostics["movie_loader_stage"] = "before_fetch";
-	let response: Response | undefined;
-
-	const options = moviesControllerGetMovieDetailsOptions({
-		path: { movieId },
-		fetch: async (input, init) => {
-			stage = "fetch";
-			response = undefined;
-			response = await globalThis.fetch(input, init);
-			stage = "after_response";
-			return response;
-		},
-	});
-	const queryFn = options.queryFn;
-	if (typeof queryFn !== "function") {
-		throw new Error("Missing Movie details query function");
-	}
-	const runtime = typeof window === "undefined" ? "server" : "browser";
-	try {
-		return await queryClient.ensureQueryData({
-			...options,
-			queryFn: async (context) => {
-				try {
-					return await queryFn(context);
-				} catch (error) {
-					if (!response || response.status < 500 || response.status >= 600) {
-						throw error;
-					}
+// Use the same key and failure contract for every producer. React Query may
+// join the request started by the Watching Dock or the credits page.
+export function movieDetailsQueryOptions(movieId: string) {
+	const path = { movieId };
+	const options = moviesControllerGetMovieDetailsOptions({ path });
+	return {
+		...options,
+		queryFn: async (context: QueryFunctionContext<typeof options.queryKey>) => {
+			let stage: MovieLoaderDiagnostics["movie_loader_stage"] = "before_fetch";
+			let response: Response | undefined;
+			const { queryFn } = moviesControllerGetMovieDetailsOptions({
+				path,
+				fetch: async (input, init) => {
+					stage = "fetch";
+					response = await globalThis.fetch(input, init);
+					stage = "after_response";
+					return response;
+				},
+			});
+			if (typeof queryFn !== "function") {
+				throw new Error("Missing Movie details query function");
+			}
+			const runtime = typeof window === "undefined" ? "server" : "browser";
+			try {
+				return await queryFn(context);
+			} catch (error) {
+				if (response && response.status >= 500 && response.status < 600) {
 					// Sanitize before React Query caches the failure for SSR hydration.
 					// This plain object also survives the router's SSR error transport.
 					throw {
@@ -62,31 +57,43 @@ export async function loadMovieDetails(
 						},
 					};
 				}
-			},
+				if (error instanceof SyntaxError) {
+					recordMovieSyntaxError(error, stage, runtime, response);
+				}
+				throw error;
+			}
+		},
+	};
+}
+
+export function loadMovieDetails(queryClient: QueryClient, movieId: string) {
+	return queryClient.ensureQueryData(movieDetailsQueryOptions(movieId));
+}
+
+function recordMovieSyntaxError(
+	error: SyntaxError,
+	stage: MovieLoaderDiagnostics["movie_loader_stage"],
+	runtime: MovieLoaderDiagnostics["movie_loader_runtime"],
+	response: Response | undefined,
+) {
+	const diagnostics: MovieLoaderDiagnostics = {
+		movie_loader_runtime: runtime,
+		movie_loader_stage: stage,
+	};
+	if (response) {
+		const requestId = safeRequestId(response.headers.get("x-request-id"));
+		if (requestId) diagnostics.api_request_id = requestId;
+		diagnostics.api_status = response.status;
+		diagnostics.api_content_type = responseContentType(response);
+	}
+	if (runtime === "server") {
+		// TanStack's SSR error serializer only sends the message to the browser.
+		console.warn("movie_loader_syntax_error", {
+			...diagnostics,
+			release: webRelease(),
 		});
-	} catch (error) {
-		if (error instanceof SyntaxError) {
-			const diagnostics: MovieLoaderDiagnostics = {
-				movie_loader_runtime: runtime,
-				movie_loader_stage: stage,
-			};
-			if (response) {
-				const requestId = safeRequestId(response.headers.get("x-request-id"));
-				if (requestId) diagnostics.api_request_id = requestId;
-				diagnostics.api_status = response.status;
-				diagnostics.api_content_type = responseContentType(response);
-			}
-			if (diagnostics.movie_loader_runtime === "server") {
-				// TanStack's SSR error serializer only sends the message to the browser.
-				console.warn("movie_loader_syntax_error", {
-					...diagnostics,
-					release: webRelease(),
-				});
-			} else if (!browserDiagnostics.has(error)) {
-				browserDiagnostics.set(error, diagnostics);
-			}
-		}
-		throw error;
+	} else if (!browserDiagnostics.has(error)) {
+		browserDiagnostics.set(error, diagnostics);
 	}
 }
 
