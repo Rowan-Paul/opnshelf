@@ -40,6 +40,7 @@ vi.mock("#/lib/hooks", () => ({
 	useMovieRecommendations: () => ({}),
 	useMediaWatchStatus: () => ({}),
 	useMovieWatchProviders: () => ({}),
+	usePendingWatchDateIds: () => [],
 	useWatchActions: () => ({}),
 }));
 vi.mock("../../../../components/CommunityReviews", () => ({

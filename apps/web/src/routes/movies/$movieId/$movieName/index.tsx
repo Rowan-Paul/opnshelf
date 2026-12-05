@@ -19,6 +19,7 @@ import {
 	useMovieDetails,
 	useMovieRecommendations,
 	useMovieWatchProviders,
+	usePendingWatchDateIds,
 	useWatchActions,
 } from "#/lib/hooks";
 import { useMediaRating } from "#/lib/hooks/useRatings";
@@ -98,11 +99,14 @@ function MovieDetailPage() {
 		unmarkMovieWatched,
 		deleteMovieWatchHistoryEntry,
 		updateMovieWatchDate,
-		updatingMovieWatchIds,
 		isMarkMoviePending,
 		isUnmarkMoviePending,
 		isDeleteMovieHistoryPending,
 	} = useWatchActions({ mediaType: "movie", movieId });
+	const updatingMovieWatchIds = usePendingWatchDateIds({
+		mediaType: "movie",
+		movieId,
+	});
 
 	const { data: mediaRating } = useMediaRating({
 		mediaType: "movie",

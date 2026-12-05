@@ -42,6 +42,7 @@ vi.mock("#/lib/hooks", () => ({
 	useShowWatchHistory: () => ({}),
 	useShowRecommendations: () => ({}),
 	useShowWatchProviders: () => ({}),
+	usePendingWatchDateIds: () => [],
 	useWatchActions: () => ({}),
 	useEpisodeWatchActions: () => ({}),
 	useUserUpNext: () => ({}),
