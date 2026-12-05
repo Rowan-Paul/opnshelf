@@ -2,7 +2,6 @@ import {
 	invalidateWatchActivityQueries,
 	type MoviesControllerGetMovieDetailsResponse,
 	type MoviesControllerGetUserMoviesResponse,
-	moviesControllerGetMovieDetailsOptions,
 	moviesControllerGetUserMoviesOptions,
 	moviesControllerGetWatchProvidersOptions,
 	moviesControllerMarkWatched,
@@ -23,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "#/lib/auth-context";
+import { movieDetailsQueryOptions } from "#/lib/movie-loader-diagnostics";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -31,9 +31,7 @@ import {
 // Movie detail hook
 export function useMovieDetails(movieId: string) {
 	return useQuery({
-		...moviesControllerGetMovieDetailsOptions({
-			path: { movieId },
-		}),
+		...movieDetailsQueryOptions(movieId),
 		enabled: !!movieId,
 	});
 }

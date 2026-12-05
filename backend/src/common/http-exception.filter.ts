@@ -7,7 +7,7 @@ import {
 	Logger,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { TmdbNotFoundError } from "../tmdb/tmdb-http";
+import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import { type ErrorCode, isErrorCode } from "./error-codes";
 
 interface ErrorBody {
@@ -116,7 +116,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
 		// Prefer the route template, which excludes account identifiers, and never
 		// log query parameters (OAuth callbacks carry codes there).
 		const route = request.route?.path ?? request.url.split("?")[0];
-		const logLine = `${request.method} ${route} request_id=${response.locals?.requestId ?? "unknown"} -> ${status}${body.code ? ` code=${body.code}` : ""}`;
+		const category =
+			request.method === "GET" &&
+			route === "/movies/tmdb/:movieId" &&
+			exception instanceof TmdbServiceError
+				? movieUpstreamCategory(exception)
+				: undefined;
+		if (category) response.setHeader("X-Opnshelf-Upstream-Error", category);
+		const logLine = `${request.method} ${route} request_id=${response.locals?.requestId ?? "unknown"} -> ${status}${body.code ? ` code=${body.code}` : ""}${category ? ` upstream_category=${category}` : ""}`;
 		if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
 			this.logger.error(
 				logLine,
@@ -132,4 +139,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
 		response.setHeader("Cache-Control", "private, no-store");
 		response.status(status).json(body);
 	}
+}
+
+function movieUpstreamCategory(error: TmdbServiceError) {
+	if (error.status === 429) return "tmdb_rate_limit";
+	return error.status === undefined ? "tmdb_unavailable" : "tmdb_http_error";
 }

@@ -231,3 +231,49 @@ it.each([
 		error.mockRestore();
 	},
 );
+
+it.each([
+	[429, "tmdb_rate_limit"],
+	[503, "tmdb_http_error"],
+	[undefined, "tmdb_unavailable"],
+] as const)(
+	"labels Movie details failures with safe upstream categories (%s)",
+	(status, category) => {
+		const log = vi
+			.spyOn(Logger.prototype, "error")
+			.mockImplementation(() => {});
+		const response = {
+			locals: { requestId: "request-123" },
+			setHeader: vi.fn(),
+			status: vi.fn().mockReturnThis(),
+			json: vi.fn(),
+		};
+		const host = {
+			switchToHttp: () => ({
+				getResponse: () => response,
+				getRequest: () => ({
+					method: "GET",
+					url: "/movies/tmdb/792",
+					route: { path: "/movies/tmdb/:movieId" },
+				}),
+			}),
+		} as ArgumentsHost;
+		const filter = new AllExceptionsFilter();
+		const error = new TmdbServiceError("private upstream error", status);
+		filter.catch(error, host);
+		expect(response.setHeader).toHaveBeenCalledWith(
+			"X-Opnshelf-Upstream-Error",
+			category,
+		);
+		expect(response.status).toHaveBeenCalledWith(500);
+		expect(response.json).toHaveBeenCalledWith({
+			statusCode: 500,
+			message: "Internal server error",
+			error: "Internal Server Error",
+		});
+		expect(log.mock.calls[0][0]).toContain(
+			`request_id=request-123 -> 500 upstream_category=${category}`,
+		);
+		log.mockRestore();
+	},
+);

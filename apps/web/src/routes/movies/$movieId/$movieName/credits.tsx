@@ -1,18 +1,14 @@
-import { moviesControllerGetMovieDetailsOptions } from "@opnshelf/api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
 import { useMovieDetails } from "#/lib/hooks";
 import { buildMoviePageMeta, getPageMeta } from "#/lib/media-meta";
+import { loadMovieDetails } from "#/lib/movie-loader-diagnostics";
 import { FullCredits } from "../../../../components/CreditsSections";
 
 export const Route = createFileRoute("/movies/$movieId/$movieName/credits")({
-	loader: async ({ context, params }) =>
-		context.queryClient.ensureQueryData(
-			moviesControllerGetMovieDetailsOptions({
-				path: { movieId: params.movieId },
-			}),
-		),
+	loader: ({ context, params }) =>
+		loadMovieDetails(context.queryClient, params.movieId),
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
 	head: ({ loaderData, match }) => {
 		const meta = buildMoviePageMeta(loaderData);
