@@ -66,6 +66,17 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `blog_mirror_synced`, `blog_mirror_sync_failed` | Backend mirror service | Actual document synchronization result, without the Review text or document URI. |
 | `review_published` | Clients | `mirror_requested` replaces misleading `mirrored_to_blog`; actual mirror outcomes are separate Backend events. |
 
+## Movie detail page errors
+
+For a Movie page exception with a 5xx API response, search the Railway Server
+logs for `request_id=<api_request_id>` from the PostHog event. The UUID comes
+from the API response, not the page URL or request body. The event also includes
+the HTTP status, loader runtime, content-type category, and an allowlisted
+`api_error_category`: `tmdb_rate_limit`, `tmdb_http_error`, `tmdb_unavailable`,
+or `unclassified`. An unclassified error or missing ID does not establish a
+TMDB failure; an intermediary may have produced the response. No raw upstream
+details or page URLs are included.
+
 ## Identity and privacy
 
 Both clients identify the verified current User when a persisted session is restored,
