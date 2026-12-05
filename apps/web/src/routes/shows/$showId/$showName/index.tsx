@@ -1,5 +1,8 @@
-import { showsControllerGetShowDetailsOptions } from "@opnshelf/api";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+	getHttpStatus,
+	showsControllerGetShowDetailsOptions,
+} from "@opnshelf/api";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { Play, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GenreLinks } from "#/components/GenreLinks";
@@ -37,12 +40,17 @@ import SeasonRow from "../../../../components/shows/SeasonRow";
 import { DetailPageSkeleton } from "../../../../components/skeletons";
 import WatchProviders from "../../../../components/WatchProviders";
 export const Route = createFileRoute("/shows/$showId/$showName/")({
-	loader: async ({ context, params }) => {
-		return context.queryClient.ensureQueryData(
-			showsControllerGetShowDetailsOptions({
-				path: { showId: params.showId },
-			}),
-		);
+	loader: ({ context, params }) => {
+		return context.queryClient
+			.ensureQueryData(
+				showsControllerGetShowDetailsOptions({
+					path: { showId: params.showId },
+				}),
+			)
+			.catch((error: unknown) => {
+				if (getHttpStatus(error) === 404) throw notFound();
+				throw error;
+			});
 	},
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
 	head: ({ loaderData, match }) => {
