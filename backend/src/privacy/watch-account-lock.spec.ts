@@ -65,6 +65,56 @@ it("admits another account through the bounded pool wait instead of rejecting im
 	).resolves.toBe("saved");
 	expect(f.pool.connect).toHaveBeenCalledOnce();
 });
+it("keeps a connection available for foreground writes during inbound sync", async () => {
+	const f = fixture();
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const work = vi.fn(async () => "saved");
+	const opts = { background: true, mode: "exclusive" } as const;
+
+	// The inbound transfer uses an exclusive lock, but still shares the
+	// same background admission limit as a remote snapshot.
+	const transfer = f.lock.run("did:plc:import", work, opts);
+	await expect(
+		f.lock.run("did:plc:snapshot", work, { mode: "shared" }),
+	).rejects.toBeInstanceOf(WatchAccountBusyError);
+	await expect(
+		f.lock.run("did:plc:viewer", work, { wait: true, mode: "write" }),
+	).resolves.toBe("saved");
+	await expect(transfer).resolves.toBe("saved");
+	expect(f.pool.connect).toHaveBeenCalledTimes(2);
+	expect(work).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+	{ mode: "shared" },
+	{ mode: "write", scope: "content" },
+	{ mode: "exclusive", background: true },
+] as const)("does not queue background lock work: %j", async (options) => {
+	const f = fixture();
+	f.pool.waitingCount = 1;
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	f.pool.totalCount = 2;
+	f.pool.idleCount = 0;
+	const work = vi.fn(async () => "saved");
+	await expect(
+		f.lock.run("did:plc:background", work, options),
+	).rejects.toBeInstanceOf(WatchAccountBusyError);
+	expect(f.pool.connect).not.toHaveBeenCalled();
+	expect(work).not.toHaveBeenCalled();
+});
+
+it("defers background work when all lock connections are already occupied", async () => {
+	const f = fixture();
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	f.pool.totalCount = 2;
+	f.pool.idleCount = 0;
+	const work = vi.fn(async () => "saved");
+	await expect(
+		f.lock.run("did:plc:background", work, { mode: "shared" }),
+	).rejects.toBeInstanceOf(WatchAccountBusyError);
+	expect(f.pool.connect).not.toHaveBeenCalled();
+});
+
 it("bounds the queue without attempting a connection", async () => {
 	const f = fixture();
 	f.pool.waitingCount = 16;

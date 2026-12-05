@@ -1488,7 +1488,7 @@ export abstract class IntegrationSyncService<Credential>
 					() => work(signal, withWrite),
 				);
 			},
-			{ mode, operationName: `${this.provider}.${phase}` },
+			{ mode, background: true, operationName: `${this.provider}.${phase}` },
 		);
 	}
 
