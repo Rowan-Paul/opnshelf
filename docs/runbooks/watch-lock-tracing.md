@@ -27,8 +27,10 @@ privacy barrier, so follow each namespace separately.
 the database call failed, including a bounded wait timing out; it does not prove
 ownership. `discarded` means the connection was invalidated, not that an unlock
 was confirmed. `admission_busy`, `queue_full` and `connection_failed` describe
-capacity failures before account lock acquisition. Permission changes use a
-transaction lock: `released` is logged after successful transaction completion;
+capacity failures before account lock acquisition. Background work, including
+exclusive inbound integration transfers, logs `admission_busy` and defers
+instead of competing for already-contended pool connections. Permission changes
+use a transaction lock: `released` is logged after successful transaction completion;
 `transaction_failed` means the transaction rejected and its outcome may require
 checking, so it is not reported as a confirmed release. `connection_invalidated`
 marks an unusable session, including an acquisition with an unknown outcome.

@@ -44,11 +44,13 @@ export class WatchAccountLock {
 			wait = false,
 			mode = "exclusive",
 			scope = "watches",
+			background = false,
 			operationName = "unspecified",
 		}: {
 			wait?: boolean;
 			mode?: AccountLockMode;
 			scope?: "watches" | "content";
+			background?: boolean;
 			operationName?: string;
 		} = {},
 	): Promise<T> {
@@ -58,10 +60,18 @@ export class WatchAccountLock {
 			mode,
 			scope,
 		});
-		// Keep one pool connection available for foreground work. Shared remote
-		// phases and content background jobs must yield before checking one out.
-		const remote = !wait && (mode === "shared" || scope === "content");
-		if (remote && this.remoteOperations >= (this.pool.options.max ?? 10) - 1) {
+		// Inbound sync still needs an exclusive account lock, but has the same
+		// lower pool priority as a snapshot. Keep one connection available for
+		// foreground work and never add background work to a contended queue.
+		const remote =
+			!wait && (background || mode === "shared" || scope === "content");
+		const max = this.pool.options.max ?? 10;
+		if (
+			remote &&
+			(this.remoteOperations >= max - 1 ||
+				this.pool.waitingCount > 0 ||
+				(this.pool.totalCount >= max && this.pool.idleCount === 0))
+		) {
 			log("admission_busy");
 			throw new WatchAccountBusyError();
 		}

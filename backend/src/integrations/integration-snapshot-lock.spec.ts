@@ -43,7 +43,11 @@ it("reads the local snapshot under the shared barrier so Watch writes are not re
 			})),
 		},
 	};
-	const acquisitions: { mode?: string; operationName?: string }[] = [];
+	const acquisitions: {
+		mode?: string;
+		background?: boolean;
+		operationName?: string;
+	}[] = [];
 	const watchLocks = {
 		run: vi.fn(
 			async (
@@ -52,7 +56,11 @@ it("reads the local snapshot under the shared barrier so Watch writes are not re
 					signal: AbortSignal,
 					withWrite: (write: () => Promise<unknown>) => Promise<unknown>,
 				) => Promise<unknown>,
-				options: { mode?: string; operationName?: string },
+				options: {
+					mode?: string;
+					background?: boolean;
+					operationName?: string;
+				},
 			) => {
 				acquisitions.push(options);
 				return operation(new AbortController().signal, (write) => write());
@@ -77,11 +85,22 @@ it("reads the local snapshot under the shared barrier so Watch writes are not re
 	service.status = vi.fn(async () => ({}) as never);
 
 	await service.tick();
+	await service["publicWatchOperation"](
+		connection as never,
+		async () => {},
+		"exclusive",
+		"transfer.pull",
+	);
 
 	// Before and after the remote read.
 	expect(localSnapshot).toHaveBeenCalledTimes(2);
 	expect(acquisitions).toEqual([
-		{ mode: "shared", operationName: "popfeed.snapshot" },
-		{ mode: "shared", operationName: "popfeed.snapshot" },
+		{ mode: "shared", background: true, operationName: "popfeed.snapshot" },
+		{ mode: "shared", background: true, operationName: "popfeed.snapshot" },
+		{
+			mode: "exclusive",
+			background: true,
+			operationName: "popfeed.transfer.pull",
+		},
 	]);
 });
