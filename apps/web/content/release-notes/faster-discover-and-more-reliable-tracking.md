@@ -1,9 +1,9 @@
 ---
 {
-  "status": "draft",
+  "status": "published",
   "slug": "faster-discover-and-more-reliable-tracking",
   "title": "Faster Discover and more reliable tracking",
-  "publishedAt": "2026-12-05T21:08:00.000Z",
+  "publishedAt": "2026-12-05T22:33:25.722Z",
   "summary": "Adding titles from Discover is more responsive on Web, and background sync gives your Watch actions priority.",
   "platforms": {
     "web": { "status": "available" },
