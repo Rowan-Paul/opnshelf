@@ -280,6 +280,7 @@ it("correlates the holder and a timed-out waiter across lock instances", async (
 					}),
 					expect.objectContaining({
 						event: "account_lock.acquisition_failed",
+						failure: "query_timeout",
 						operation: "watch.write",
 						requestId: "request-123",
 						namespace: 252,

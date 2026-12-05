@@ -12,6 +12,8 @@ vi.mock("../privacy/watch-operation", async (importOriginal) => {
 import { mockEnvironment } from "../../test/env";
 import { BackendEnv } from "../config/env.schema";
 import { Test, type TestingModule } from "@nestjs/testing";
+import { Logger } from "@nestjs/common";
+import { requestContext } from "../common/request-id";
 
 vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
@@ -442,6 +444,51 @@ describe("EpisodeWatchService", () => {
 	});
 
 	describe("unmarkEpisodeWatched", () => {
+		it("logs confirmed absences separately from unconfirmed deletions in the same request", async () => {
+			const logger = vi
+				.spyOn(Logger.prototype, "log")
+				.mockImplementation(() => {});
+			try {
+				mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
+					{ rkey: "private-a" },
+					{ rkey: "private-b" },
+					{ rkey: "private-c" },
+				]);
+				const error = new Error("private upstream body");
+				mockDeleteRecord
+					.mockResolvedValueOnce({})
+					.mockRejectedValueOnce({ error: "RecordNotFound" })
+					.mockRejectedValueOnce(error);
+				await expect(
+					requestContext.run(
+						{ requestId: "server-id", clientRequestId: "client-id" },
+						() =>
+							service.unmarkEpisodeWatched(
+								"did:plc:abc123",
+								{ did: "did:plc:abc123" },
+								"123",
+								"all",
+							),
+					),
+				).rejects.toBe(error);
+				const record = JSON.parse(String(logger.mock.lastCall?.[0]));
+				expect(record).toEqual({
+					event: "watch_delete.pds_outcome",
+					requestId: "server-id",
+					clientRequestId: "client-id",
+					mode: "all",
+					scope: "show",
+					targeted: 3,
+					confirmedAbsent: 2,
+					unconfirmed: 1,
+					elapsedMs: expect.any(Number),
+				});
+				expect(mockDeleteRecord).toHaveBeenCalledTimes(3);
+			} finally {
+				logger.mockRestore();
+			}
+		});
+
 		it("should delete latest episode record in latest mode", async () => {
 			const mockSession = { did: "did:plc:abc123" };
 			mockPrismaService.trackedEpisode.findFirst.mockResolvedValue({

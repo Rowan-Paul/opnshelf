@@ -12,6 +12,8 @@ vi.mock("../privacy/watch-operation", async (importOriginal) => {
 import { mockEnvironment } from "../../test/env";
 import { BackendEnv } from "../config/env.schema";
 import { Test, type TestingModule } from "@nestjs/testing";
+import { Logger } from "@nestjs/common";
+import { requestContext } from "../common/request-id";
 
 // Mock PrismaService before importing MoviesService
 vi.mock("../prisma/prisma.service", () => ({
@@ -693,6 +695,42 @@ describe("MoviesService", () => {
 	});
 
 	describe("markWatched", () => {
+		it("reports an unconfirmed socket failure without retrying or copying the error", async () => {
+			const logger = vi
+				.spyOn(Logger.prototype, "warn")
+				.mockImplementation(() => {});
+			try {
+				const cause = Object.assign(new Error("private socket details"), {
+					code: "UND_ERR_SOCKET",
+				});
+				const error = new Error("private upstream body", { cause });
+				mockPutRecord.mockRejectedValueOnce(error);
+				await expect(
+					requestContext.run({ requestId: "request-123" }, () =>
+						service.markWatched(
+							"did:plc:abc123",
+							{ did: "did:plc:abc123" },
+							"123",
+						),
+					),
+				).rejects.toBe(error);
+				expect(mockPutRecord).toHaveBeenCalledOnce();
+				expect(logger.mock.calls).toEqual([
+					[
+						JSON.stringify({
+							event: "watch_write.pds_failure",
+							operation: "movie.mark_watched",
+							requestId: "request-123",
+							failure: "socket_disconnected",
+							outcome: "unconfirmed",
+						}),
+					],
+				]);
+			} finally {
+				logger.mockRestore();
+			}
+		});
+
 		it("reports a PDS rate limit without retrying the Watch write", async () => {
 			mockPutRecord.mockRejectedValueOnce(
 				Object.assign(new Error("upstream private details"), { status: 429 }),

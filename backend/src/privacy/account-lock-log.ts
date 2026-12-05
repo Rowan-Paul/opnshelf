@@ -26,7 +26,12 @@ export function createAccountLockLog(
 		mode,
 		scope,
 	};
-	return (event: string, namespace?: number, sharedLock?: boolean) => {
+	return (
+		event: string,
+		namespace?: number,
+		sharedLock?: boolean,
+		failure?: "query_timeout" | "db_error",
+	) => {
 		logger.log(
 			JSON.stringify({
 				event: `account_lock.${event}`,
@@ -34,6 +39,7 @@ export function createAccountLockLog(
 				...context,
 				namespace,
 				shared: sharedLock,
+				failure,
 				elapsedMs: Date.now() - startedAt,
 			}),
 		);

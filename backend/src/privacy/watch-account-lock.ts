@@ -119,14 +119,16 @@ export class WatchAccountLock {
 				})
 				.catch((error) => {
 					// Acquisition timeouts have an unknown outcome: abort and discard the session.
-					log("acquisition_failed", namespace, sharedLock);
+					const timedOut =
+						error instanceof Error && error.message === "Query read timeout";
+					log(
+						"acquisition_failed",
+						namespace,
+						sharedLock,
+						timedOut ? "query_timeout" : "db_error",
+					);
 					onError();
-					if (
-						wait &&
-						error instanceof Error &&
-						error.message === "Query read timeout"
-					)
-						throw new WatchAccountBusyError();
+					if (wait && timedOut) throw new WatchAccountBusyError();
 					throw error;
 				});
 			if (!wait && rows[0]?.acquired !== true) {
