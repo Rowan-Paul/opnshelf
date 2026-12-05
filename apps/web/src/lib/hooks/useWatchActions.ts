@@ -1,4 +1,6 @@
 import {
+	getErrorMessage,
+	getHttpStatus,
 	invalidateWatchActivityQueries,
 	type MoviesControllerUpdateMovieWatchDateData,
 	type MovieWatchCountDto,
@@ -185,7 +187,9 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 				);
 			}
 			toast.error(
-				error instanceof Error ? error.message : "Failed to add to shelf",
+				getHttpStatus(error) === 429 || error instanceof Error
+					? getErrorMessage(error, "Failed to add to shelf")
+					: "Failed to add to shelf",
 			);
 		},
 		onSettled: () => {

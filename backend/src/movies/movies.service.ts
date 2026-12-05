@@ -3,6 +3,7 @@ import { TID } from "@atproto/common";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { updateWatchDate } from "../common/update-watch-date";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { withPdsWriteRateLimit } from "../common/pds-request-error";
 import {
 	$nsid as COLLECTION,
 	main as movieSchema,
@@ -289,13 +290,15 @@ export class MoviesService {
 
 		// Create agent from session and write record to user's PDS
 		const agent = createWatchAgent(session);
-		const response = await agent.com.atproto.repo.putRecord({
-			repo: session.did,
-			collection: COLLECTION,
-			rkey,
-			record,
-			validate: false, // PDS may not have xyz.opnshelf.movie lexicon
-		});
+		const response = await withPdsWriteRateLimit(() =>
+			agent.com.atproto.repo.putRecord({
+				repo: session.did,
+				collection: COLLECTION,
+				rkey,
+				record,
+				validate: false, // PDS may not have xyz.opnshelf.movie lexicon
+			}),
+		);
 
 		// Return the record info for optimistic updates
 		return {
