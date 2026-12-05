@@ -92,9 +92,11 @@ details or page URLs are included.
   not be confirmed. This is a repository outcome, not a local-index check.
   No event with that ID does not prove a request reached the server.
 - For account contention, `account_lock.acquisition_failed` distinguishes a
-  query timeout from another database error; use the namespace and related
-  lock events to identify the holder. A pre-lock failure never confirms a
-  repository write.
+  query timeout from another database error. For contention, match the
+  namespace and `accountHash` to an `account_lock.acquired` event at the time
+  of the failure. Use that event's `lockId` to trace the holder's operation and
+  check whether the lock had already been released. A pre-lock failure never
+  confirms a repository write.
 
 These diagnostics do not include media IDs, account identifiers, record keys,
 tokens, or request and response bodies.

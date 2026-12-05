@@ -14,6 +14,6 @@
 ---
 On Web, adding something to a List from Discover should feel more responsive. Show, season, and episode release dates also stay consistent across time zones, and a missing show now opens the not-found page instead of a generic error.
 
-On Web, iOS, and Android, background sync gives your Watch actions priority when the server is busy. If your repository hits its write limit when you mark a movie as watched or add a title to a List, Opnshelf now explains why you need to wait instead of showing a generic server error.
+On Web, if your repository hits its write limit when you mark a movie as watched or add a title to a List, Opnshelf now explains why you need to wait instead of showing a generic error.
 
-The tracking changes don't require a mobile app update. The Discover and show page changes are Web only.
+On Web, iOS, and Android, background sync gives your Watch actions priority when the server is busy. This doesn't require a mobile app update.
