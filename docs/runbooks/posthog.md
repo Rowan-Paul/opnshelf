@@ -77,6 +77,28 @@ or `unclassified`. An unclassified error or missing ID does not establish a
 TMDB failure; an intermediary may have produced the response. No raw upstream
 details or page URLs are included.
 
+## Watch mutation failures
+
+- For Movie Watch writes with a disconnected repository socket, match
+  `request_id` from PostHog to `watch_write.pds_failure` in Railway. An
+  `unconfirmed` outcome means no success reply was seen; it does not mean the
+  repository did not save the Watch. Do not retry on that evidence alone.
+- For a Web show removal with no response, search Railway for
+  `clientRequestId` using the event's `client_request_id`. The client ID is
+  per request, accepted only as a UUID on this endpoint, and cannot replace
+  the server ID. `watch_delete.client_disconnected` records a dropped
+  response. `watch_delete.pds_outcome` records how many targeted Watches
+  were confirmed absent (deleted or already missing) and how many could
+  not be confirmed. This is a repository outcome, not a local-index check.
+  No event with that ID does not prove a request reached the server.
+- For account contention, `account_lock.acquisition_failed` distinguishes a
+  query timeout from another database error; use the namespace and related
+  lock events to identify the holder. A pre-lock failure never confirms a
+  repository write.
+
+These diagnostics do not include media IDs, account identifiers, record keys,
+tokens, or request and response bodies.
+
 ## Identity and privacy
 
 Both clients identify the verified current User when a persisted session is restored,

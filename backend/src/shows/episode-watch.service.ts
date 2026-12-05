@@ -3,6 +3,7 @@ import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "../generated/client";
 import { updateWatchDate } from "../common/update-watch-date";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { requestContext } from "../common/request-id";
 import { $nsid as COLLECTION } from "../lexicons/xyz/opnshelf/episode";
 import type { Main as EpisodeRecord } from "../lexicons/xyz/opnshelf/episode.defs";
 import { PrismaService } from "../prisma/prisma.service";
@@ -184,6 +185,29 @@ export class EpisodeWatchService {
 		episodeNumber?: number,
 	) {
 		const agent = createWatchAgent(session);
+		const context = requestContext.getStore();
+		const started = Date.now();
+		const logOutcome = (targeted: number, confirmedAbsent: number) => {
+			if (!context) return;
+			this.logger.log(
+				JSON.stringify({
+					event: "watch_delete.pds_outcome",
+					requestId: context.requestId,
+					clientRequestId: context.clientRequestId,
+					mode,
+					scope:
+						episodeNumber !== undefined
+							? "episode"
+							: seasonNumber !== undefined
+								? "season"
+								: "show",
+					targeted,
+					confirmedAbsent,
+					unconfirmed: targeted - confirmedAbsent,
+					elapsedMs: Date.now() - started,
+				}),
+			);
+		};
 
 		const where = {
 			userDid,
@@ -199,6 +223,7 @@ export class EpisodeWatchService {
 			});
 
 			let firstFailure: unknown;
+			let confirmedAbsent = 0;
 			for (const tracked of trackedEpisodes) {
 				try {
 					await agent.com.atproto.repo.deleteRecord({
@@ -213,9 +238,11 @@ export class EpisodeWatchService {
 					}
 				}
 
+				confirmedAbsent++;
 				await this.removeTrackedEpisodeAfterPdsDelete(userDid, tracked.rkey);
 			}
 
+			logOutcome(trackedEpisodes.length, confirmedAbsent);
 			if (firstFailure) throw firstFailure;
 
 			return { showId, mode, deletedCount: trackedEpisodes.length };
@@ -226,6 +253,7 @@ export class EpisodeWatchService {
 			orderBy: watchDateOrderBy(),
 		});
 		if (!latestWatch) {
+			logOutcome(0, 0);
 			return { showId, mode };
 		}
 
@@ -236,10 +264,14 @@ export class EpisodeWatchService {
 				rkey: latestWatch.rkey,
 			});
 		} catch (error) {
-			if (!isAtprotoRecordMissingError(error)) throw error;
+			if (!isAtprotoRecordMissingError(error)) {
+				logOutcome(1, 0);
+				throw error;
+			}
 		}
 
 		await this.removeTrackedEpisodeAfterPdsDelete(userDid, latestWatch.rkey);
+		logOutcome(1, 1);
 		return { showId, mode, rkey: latestWatch.rkey };
 	}
 

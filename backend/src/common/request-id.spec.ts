@@ -1,5 +1,7 @@
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, Logger } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
+import { EventEmitter } from "node:events";
+import type { Request, Response } from "express";
 import request from "supertest";
 import { assignRequestId, requestContext } from "./request-id";
 
@@ -35,3 +37,69 @@ it("keeps each generated request ID through async work without leaking to other 
 		await app.close();
 	}
 });
+
+it.each([
+	[
+		"DELETE",
+		"/shows/watched/private-show",
+		"77d4e205-552a-45b0-baaa-c49fa635acdf",
+		false,
+		true,
+	],
+	["DELETE", "/shows/watched/private-show", "unvalidated secret", false, true],
+	[
+		"DELETE",
+		"/shows/watched/private-show",
+		"77d4e205-552a-45b0-baaa-c49fa635acdf",
+		true,
+		false,
+	],
+	[
+		"GET",
+		"/shows/watched/private-show",
+		"77d4e205-552a-45b0-baaa-c49fa635acdf",
+		false,
+		false,
+	],
+] as const)(
+	"logs scoped and validated show disconnect details (%s %s)",
+	(method, path, incoming, finished, logged) => {
+		const logger = vi
+			.spyOn(Logger.prototype, "warn")
+			.mockImplementation(() => {});
+		try {
+			const response = Object.assign(new EventEmitter(), {
+				locals: { requestId: "" },
+				setHeader: vi.fn(),
+				writableFinished: finished,
+			});
+			let context: ReturnType<typeof requestContext.getStore>;
+			assignRequestId(
+				{ method, path, get: () => incoming } as unknown as Request,
+				response as unknown as Response,
+				() => {
+					context = requestContext.getStore();
+				},
+			);
+			response.emit("close");
+			expect(response.locals.requestId).not.toBe(incoming);
+			expect(logger).toHaveBeenCalledTimes(logged ? 1 : 0);
+			if (logged) {
+				const record = JSON.parse(String(logger.mock.lastCall?.[0]));
+				expect(record).toMatchObject({
+					event: "watch_delete.client_disconnected",
+					requestId: response.locals.requestId,
+				});
+				expect(record.clientRequestId).toBe(context?.clientRequestId);
+				expect(record.clientRequestId).toBe(
+					incoming.startsWith("77d4") ? incoming : undefined,
+				);
+				expect(JSON.stringify(record)).not.toMatch(
+					/unvalidated secret|private-show/,
+				);
+			}
+		} finally {
+			logger.mockRestore();
+		}
+	},
+);
