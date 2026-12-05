@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
 	configureApiClient: vi.fn(),
-	client: { interceptors: { request: { use: vi.fn() } } },
+	client: {
+		interceptors: { request: { use: vi.fn() }, error: { use: vi.fn() } },
+	},
 	setDeviceIdentity: vi.fn(),
 	setOnUnauthorized: vi.fn(),
 }));
@@ -27,6 +29,8 @@ describe("setupApiClient", () => {
 	beforeEach(() => {
 		vi.resetModules();
 		apiMocks.configureApiClient.mockClear();
+		apiMocks.client.interceptors.request.use.mockClear();
+		apiMocks.client.interceptors.error.use.mockClear();
 		apiMocks.setDeviceIdentity.mockClear();
 		apiMocks.setOnUnauthorized.mockClear();
 	});
@@ -48,13 +52,15 @@ describe("setupApiClient", () => {
 		expect(apiMocks.setOnUnauthorized).not.toHaveBeenCalled();
 	});
 
-	it("claims this browser as a device once", async () => {
+	it("claims this browser as a device and installs Watch correlation once", async () => {
 		const { setupApiClient } = await import("./api");
 
 		setupApiClient();
 		setupApiClient();
 
 		expect(apiMocks.setDeviceIdentity).toHaveBeenCalledTimes(1);
+		expect(apiMocks.client.interceptors.request.use).toHaveBeenCalledTimes(2);
+		expect(apiMocks.client.interceptors.error.use).toHaveBeenCalledOnce();
 		expect(apiMocks.setDeviceIdentity).toHaveBeenCalledWith({
 			id: "device-a",
 			platform: "web",
