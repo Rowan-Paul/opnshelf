@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YourActivity } from "#/components/YourActivity";
-import { useWatchActions } from "./useWatchActions";
+import { usePendingWatchDateIds, useWatchActions } from "./useWatchActions";
 
 const mocks = vi.hoisted(() => ({
 	updateMovie: vi.fn(),
@@ -42,11 +42,11 @@ function deferred() {
 }
 
 function History({ episode }: { episode: boolean }) {
-	const actions = useWatchActions(
-		episode
-			? { mediaType: "show", showId: "42" }
-			: { mediaType: "movie", movieId: "42" },
-	);
+	const options = episode
+		? ({ mediaType: "show", showId: "42" } as const)
+		: ({ mediaType: "movie", movieId: "42" } as const);
+	const actions = useWatchActions(options);
+	const updatingEntryIds = usePendingWatchDateIds(options);
 	const save = episode
 		? actions.updateEpisodeWatchDate
 		: actions.updateMovieWatchDate;
@@ -67,15 +67,36 @@ function History({ episode }: { episode: boolean }) {
 				watchHistory={[{ id: "a" }, { id: "b" }, { id: "c" }]}
 				onDeleteEntry={() => {}}
 				onRequestEdit={() => {}}
-				updatingEntryIds={
-					episode
-						? actions.updatingEpisodeWatchIds
-						: actions.updatingMovieWatchIds
-				}
+				updatingEntryIds={updatingEntryIds}
 			/>
 		</>
 	);
 }
+
+it("does not subscribe ordinary watch actions to the global mutation cache", () => {
+	const client = new QueryClient();
+	const subscribe = vi.spyOn(client.getMutationCache(), "subscribe");
+	function CardActions() {
+		const actions = useWatchActions({ mediaType: "show", showId: "42" });
+		return (
+			<button type="button" disabled={actions.isMarkShowPending}>
+				Add to shelf
+			</button>
+		);
+	}
+	const view = render(
+		<QueryClientProvider client={client}>
+			<CardActions />
+		</QueryClientProvider>,
+	);
+	try {
+		expect(subscribe).not.toHaveBeenCalled();
+	} finally {
+		view.unmount();
+		subscribe.mockRestore();
+		client.clear();
+	}
+});
 
 describe("concurrent Watch date edits", () => {
 	afterEach(() => {
