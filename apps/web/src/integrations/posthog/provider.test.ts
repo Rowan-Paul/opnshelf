@@ -69,6 +69,24 @@ describe("PostHog exception titles", () => {
 		});
 	});
 
+	it("keeps the rebuilt show link but strips browser URLs from show 404 events", async () => {
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		const event = beforeSend({
+			event: "show_page_not_found",
+			properties: {
+				show_url: "https://opnshelf.xyz/shows/32637/-",
+				$current_url: "https://opnshelf.xyz/shows/32637/private?token=secret",
+				$pathname: "/shows/32637/private",
+				$referrer: "https://example.com/private",
+			},
+		});
+		expect(event.properties).toEqual({
+			platform: "web",
+			show_url: "https://opnshelf.xyz/shows/32637/-",
+		});
+	});
+
 	it("uses the captured message as the issue title without changing grouping or URL redaction", async () => {
 		await (await import("./provider")).posthogLoaded;
 		const beforeSend = mocks.init.mock.calls[0][1].before_send;
