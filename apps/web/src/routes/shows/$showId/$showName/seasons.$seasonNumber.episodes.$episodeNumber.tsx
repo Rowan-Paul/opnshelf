@@ -1,4 +1,5 @@
 import {
+	formatCatalogueDate,
 	formatRuntime,
 	getHttpStatus,
 	showsControllerGetEpisodeDetailsOptions,
@@ -18,7 +19,6 @@ import { ShelfWatchButton } from "#/components/WatchingCheckIn";
 import { env } from "#/env";
 import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
-import { formatDate } from "#/lib/date-utils";
 import {
 	useEpisodeDetails,
 	useShowDetails,
@@ -98,8 +98,7 @@ export const Route = createFileRoute(
 
 function EpisodeDetailPage() {
 	const { showId, showName, seasonNumber, episodeNumber } = Route.useParams();
-	const { userSettings, isAuthenticated, isLoading: authLoading } = useAuth();
-	const userTimezone = userSettings?.timezone;
+	const { isAuthenticated, isLoading: authLoading, userSettings } = useAuth();
 
 	const seasonNum = Number.parseInt(seasonNumber, 10);
 	const episodeNum = Number.parseInt(episodeNumber, 10);
@@ -244,7 +243,7 @@ function EpisodeDetailPage() {
 				title: s.name,
 				type: "show" as const,
 				year: s.first_air_date
-					? new Date(s.first_air_date).getFullYear()
+					? new Date(s.first_air_date).getUTCFullYear()
 					: undefined,
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
@@ -343,9 +342,8 @@ function EpisodeDetailPage() {
 						<span>
 							{formatRuntime(episode.runtime) ?? ""}
 							{episode.runtime && episode.air_date ? " • " : ""}
-							{episode.air_date
-								? formatDate(episode.air_date, userTimezone)
-								: "Unknown air date"}
+							{formatCatalogueDate(episode.air_date, "en-US") ??
+								"Unknown air date"}
 						</span>
 					</>
 				}
@@ -478,9 +476,8 @@ function EpisodeDetailPage() {
 								},
 								{
 									label: "Air Date",
-									value: episode.air_date
-										? formatDate(episode.air_date, userTimezone)
-										: "Unknown",
+									value:
+										formatCatalogueDate(episode.air_date, "en-US") ?? "Unknown",
 								},
 								{
 									label: "Runtime",
