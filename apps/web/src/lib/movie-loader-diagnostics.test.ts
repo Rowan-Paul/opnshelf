@@ -158,8 +158,11 @@ it("uses the HTTP status but drops untrusted headers and bodies from an invalid 
 });
 
 it("keeps safe correlation when the page joins the Watching Dock Movie request", async () => {
-	const fixture = Promise.withResolvers<Response>();
-	const fetch = vi.fn(() => fixture.promise);
+	let respond!: (response: Response) => void;
+	const fixture = new Promise<Response>((resolve) => {
+		respond = resolve;
+	});
+	const fetch = vi.fn(() => fixture);
 	vi.stubGlobal("fetch", fetch);
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
@@ -172,7 +175,7 @@ it("keeps safe correlation when the page joins the Watching Dock Movie request",
 	const joined = loadMovieDetails(queryClient, "792").catch(
 		(error: unknown) => error,
 	);
-	fixture.resolve(
+	respond(
 		new Response(JSON.stringify({ message: "private shared response" }), {
 			status: 500,
 			headers: {

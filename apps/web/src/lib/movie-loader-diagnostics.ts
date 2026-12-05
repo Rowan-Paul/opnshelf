@@ -1,4 +1,7 @@
-import { moviesControllerGetMovieDetailsOptions } from "@opnshelf/api";
+import {
+	moviesControllerGetMovieDetailsOptions,
+	type moviesControllerGetMovieDetailsQueryKey,
+} from "@opnshelf/api";
 import type { QueryClient, QueryFunctionContext } from "@tanstack/react-query";
 
 export const movieDetailRouteId = "/movies/$movieId/$movieName/";
@@ -22,7 +25,11 @@ export function movieDetailsQueryOptions(movieId: string) {
 	const options = moviesControllerGetMovieDetailsOptions({ path });
 	return {
 		...options,
-		queryFn: async (context: QueryFunctionContext<typeof options.queryKey>) => {
+		queryFn: async (
+			context: QueryFunctionContext<
+				ReturnType<typeof moviesControllerGetMovieDetailsQueryKey>
+			>,
+		) => {
 			let stage: MovieLoaderDiagnostics["movie_loader_stage"] = "before_fetch";
 			let response: Response | undefined;
 			const { queryFn } = moviesControllerGetMovieDetailsOptions({
