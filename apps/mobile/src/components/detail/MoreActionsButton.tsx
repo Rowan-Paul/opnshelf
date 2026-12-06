@@ -56,7 +56,10 @@ export function MoreActionsButton({
 	const [sheet, setSheet] = useState<
 		"more" | "note" | "library" | "lists" | null
 	>(null);
-	const lists = useListMembership(target);
+	const lists = useListMembership({
+		...target,
+		observePendingAdds: sheet === "lists",
+	});
 	const library = useLibraryOwnership(target);
 	const { note, saveNote, deleteNote, isSaving, isDeleting } = useNote(target);
 	useDetailLayoutLock(sheet === "more");
@@ -221,6 +224,8 @@ export function MoreActionsButton({
 				memberships={lists.memberships}
 				isLoading={lists.isLoading}
 				onToggle={lists.toggle}
+				pendingRetry={lists.pendingRetry}
+				cancelPendingAdd={lists.cancelPendingAdd}
 			/>
 		</>
 	);

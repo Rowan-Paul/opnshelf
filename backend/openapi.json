@@ -3726,6 +3726,123 @@
         ]
       }
     },
+    "/lists/items/retries": {
+      "get": {
+        "operationId": "ListsController_listPendingAdds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingListAddDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get pending List adds for the signed-in user",
+        "tags": [
+          "lists"
+        ]
+      }
+    },
+    "/lists/{slug}/items/retry": {
+      "post": {
+        "operationId": "ListsController_acceptListAddRetry",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "description": "List slug identifier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListAddRetryIntentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAddRetryAcceptedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept a retry offer for a rate-limited List add",
+        "tags": [
+          "lists"
+        ]
+      }
+    },
+    "/lists/{slug}/items/retry/cancel": {
+      "post": {
+        "operationId": "ListsController_cancelListAddRetry",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "description": "List slug identifier",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListAddRetryIntentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel one still-queued List add without deleting a saved item",
+        "tags": [
+          "lists"
+        ]
+      }
+    },
     "/lists/{slug}/items/order": {
       "put": {
         "operationId": "ListsController_reorderListItems",
@@ -10812,11 +10929,117 @@
           "notes": {
             "type": "string",
             "description": "Optional notes about the media"
+          },
+          "offerRetry": {
+            "type": "boolean",
+            "description": "Request a retry offer if this add is explicitly rate limited"
           }
         },
         "required": [
           "mediaType",
           "mediaId"
+        ]
+      },
+      "PendingListAddDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Stable List slug for this pending add"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "show"
+            ]
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Cancels this generation only"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "unconfirmed"
+            ]
+          },
+          "notBefore": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "slug",
+          "mediaType",
+          "mediaId",
+          "token",
+          "status",
+          "notBefore"
+        ]
+      },
+      "ListAddRetryIntentDto": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "description": "Media type",
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode"
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "TMDB movie ID or show ID"
+          },
+          "seasonNumber": {
+            "type": "number",
+            "description": "Season number for season/episode items"
+          },
+          "episodeNumber": {
+            "type": "number",
+            "description": "Episode number for episode items"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes about the media"
+          },
+          "offerRetry": {
+            "type": "boolean",
+            "description": "Request a retry offer if this add is explicitly rate limited"
+          },
+          "token": {
+            "type": "string",
+            "description": "Token for the original rate-limited add",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "mediaType",
+          "mediaId",
+          "token"
+        ]
+      },
+      "ListAddRetryAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "notBefore": {
+            "type": "string",
+            "description": "Earliest retry time; not a save confirmation",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "notBefore"
         ]
       },
       "ReorderListItemsDto": {

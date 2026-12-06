@@ -12,11 +12,13 @@ import { PdsWriteRateLimitException } from "../common/pds-request-error";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
 import { watchOperation } from "../privacy/watch-operation";
 import { PrismaService } from "../prisma/prisma.service";
-import type { AddToListDto } from "./dto/list.dto";
+import type { AddToListDto, PendingListAddDto } from "./dto/list.dto";
 import {
 	LIST_ADD_RETRY_JOB,
 	type ListAddRetryData,
 	listAddRetryCoordinates,
+	listAddRetryData,
+	LIST_ADD_RETRY_MAX_AGE_MS,
 } from "./list-add-retry-policy";
 import { ListAddRetryStore } from "./list-add-retry-store";
 import { processDueListAdd } from "./list-add-retry-worker";
@@ -28,6 +30,7 @@ const POLL_INTERVAL_MS = 15_000;
 export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(ListAddRetryService.name);
 	private busy = false;
+	private lastCleaned = 0;
 	private timer?: ReturnType<typeof setInterval>;
 
 	constructor(
@@ -68,7 +71,8 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			where: { userDid_slug: { userDid: did, slug } },
 			select: { rkey: true },
 		});
-		if (!list) return null;
+		if (!list || watchOperation.getStore()?.repository?.skey !== list.rkey)
+			return null;
 		return { listRkey: list.rkey, ...item.data };
 	}
 
@@ -80,10 +84,20 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 		dto: AddToListDto,
 		wantsOffer: boolean,
 	) {
-		const target = wantsOffer ? await this.publicTarget(did, slug, dto) : null;
-		const identity = target
-			? { recordKey: TID.nextStr(), createdAt: new Date() }
-			: undefined;
+		const target = await this.publicTarget(did, slug, dto);
+		const active = target
+			? await this.store.blocksForegroundAdd(did, target)
+			: null;
+		if (active)
+			throw new ConflictException(
+				active === "unconfirmed"
+					? "The previous add could not be confirmed."
+					: "This add is already waiting to retry.",
+			);
+		const identity =
+			wantsOffer && target
+				? { recordKey: TID.nextStr(), createdAt: new Date() }
+				: undefined;
 		try {
 			const result = await this.lists.addToList(
 				did,
@@ -142,21 +156,109 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			: false;
 	}
 
+	async cancel(did: string, slug: string, dto: AddToListDto, token: string) {
+		const item = listAddRetryCoordinates.safeParse(dto);
+		const list =
+			item.success &&
+			(await this.prisma.list.findUnique({
+				where: { userDid_slug: { userDid: did, slug } },
+				select: { rkey: true },
+			}));
+		if (
+			!list ||
+			!item.success ||
+			!(await this.store.cancel(
+				did,
+				{ listRkey: list.rkey, ...item.data },
+				token,
+			))
+		) {
+			throw new ConflictException("This add is no longer waiting to retry.");
+		}
+	}
+
+	async pending(did: string): Promise<PendingListAddDto[]> {
+		const jobs = await this.prisma.backgroundJob.findMany({
+			where: {
+				userDid: did,
+				type: LIST_ADD_RETRY_JOB,
+				status: { in: ["queued", "running", "unconfirmed"] },
+				createdAt: { gt: new Date(Date.now() - LIST_ADD_RETRY_MAX_AGE_MS) },
+			},
+			orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+			take: 100,
+		});
+		const data = jobs.flatMap((job) => {
+			const parsed = listAddRetryData.safeParse(job.data);
+			return parsed.success ? [{ job, intent: parsed.data }] : [];
+		});
+		if (!data.length) return [];
+		const lists = await this.prisma.list.findMany({
+			where: { userDid: did, rkey: { in: data.map((v) => v.intent.listRkey) } },
+			select: { slug: true, rkey: true },
+		});
+		const slugs = new Map(lists.map((l) => [l.rkey, l.slug]));
+		return data.flatMap(({ job, intent }) => {
+			const slug = slugs.get(intent.listRkey);
+			if (!slug) return [];
+			const status =
+				job.status === "running" &&
+				job.startedAt &&
+				Date.now() - job.startedAt.getTime() > 5 * 60_000
+					? "unconfirmed"
+					: job.status;
+			if (
+				status !== "queued" &&
+				status !== "running" &&
+				status !== "unconfirmed"
+			)
+				return [];
+			return [
+				{
+					slug,
+					mediaType: intent.mediaType,
+					mediaId: intent.mediaId,
+					token: intent.offerToken,
+					status,
+					notBefore: job.nextRunAt.toISOString(),
+				},
+			];
+		});
+	}
+
 	private async tick() {
 		if (this.busy) return;
 		this.busy = true;
 		try {
+			const now = Date.now();
+			if (now - this.lastCleaned >= 3600000) {
+				await this.prisma.backgroundJob.deleteMany({
+					where: {
+						type: LIST_ADD_RETRY_JOB,
+						createdAt: { lte: new Date(now - 2 * LIST_ADD_RETRY_MAX_AGE_MS) },
+					},
+				});
+				this.lastCleaned = now;
+			}
 			await processDueListAdd(
 				this.store,
-				(job, data, run) =>
-					this.privacy.write(
-						job.userDid,
-						"lists",
-						data.listRkey,
-						() => run(this.isPublic(job.userDid)),
-						"list_add_retry",
-						true,
-					),
+				async (job, data, run) => {
+					try {
+						return await this.privacy.write(
+							job.userDid,
+							"lists",
+							data.listRkey,
+							() => run(this.isPublic(job.userDid)),
+							"list_add_retry",
+							true,
+						);
+					} catch (error) {
+						// A lock or migrating List must not pin the head of the queue.
+						// Compare-and-swap only an unchanged job that was never claimed.
+						await this.store.postpone(job);
+						throw error;
+					}
+				},
 				(job, data) => this.retry(job.userDid, data, job.createdAt),
 			);
 		} catch (error) {
@@ -177,6 +279,8 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			select: { slug: true },
 		});
 		if (!list) return "cancelled";
+		const scope = await this.privacy.scope(did, "lists", data.listRkey);
+		if (scope && scope.updatedAt > createdAt) return "cancelled";
 		const session = await this.auth.restore(did);
 		if (!session || session.did !== did) return "cancelled";
 		await this.lists.addToList(

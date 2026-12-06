@@ -1,0 +1,111 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { expect, it, vi } from "vitest";
+import { useListMembership } from "./use-lists";
+
+const state = vi.hoisted(() => ({
+	add: vi.fn(),
+	accept: vi.fn(),
+	cancel: vi.fn(),
+	error: vi.fn(),
+	success: vi.fn(),
+	show: vi.fn(),
+}));
+
+vi.mock("expo-haptics", () => ({
+	ImpactFeedbackStyle: { Light: "light" },
+	impactAsync: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/auth-context", () => ({
+	useAuth: () => ({ isAuthenticated: true, user: { did: "did:plc:test" } }),
+}));
+vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
+vi.mock("@/components/ui/toast", () => ({
+	useToast: () => ({
+		error: state.error,
+		success: state.success,
+		show: state.show,
+	}),
+}));
+vi.mock("@opnshelf/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@opnshelf/api")>()),
+	listsControllerAddItemToListMutation: () => ({ mutationFn: state.add }),
+	listsControllerGetListMembershipsOptions: () => ({
+		queryKey: ["memberships"],
+		queryFn: async () => [],
+	}),
+	listsControllerGetUserListsOptions: () => ({
+		queryKey: ["lists"],
+		queryFn: async () => [],
+	}),
+	useListAddRetry: () => ({
+		rows: [],
+		accept: state.accept,
+		cancel: state.cancel,
+	}),
+}));
+
+it("requires opt-in and exposes cancellation on mobile without saying the item was added", async () => {
+	const token = "b9c5406e-a96e-4074-bf05-c07d7cafbd82";
+	state.add.mockRejectedValueOnce({
+		statusCode: 429,
+		code: "PDS_WRITE_RATE_LIMITED",
+		retryOffer: { token, notBefore: "2026-12-06T20:30:00Z" },
+	});
+	state.accept.mockResolvedValueOnce({ notBefore: "2026-12-06T20:30:00Z" });
+	state.cancel.mockResolvedValueOnce(undefined);
+	let hook!: ReturnType<typeof useListMembership>;
+	let renderer!: ReactTestRenderer;
+	const client = new QueryClient();
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	try {
+		await act(async () => {
+			hook.toggle("watchlist", false);
+		});
+		await vi.waitFor(() =>
+			expect(state.error).toHaveBeenCalledWith(
+				"Repository write limit reached",
+				expect.objectContaining({
+					action: expect.objectContaining({ label: "Try later" }),
+				}),
+			),
+		);
+		expect(state.accept).not.toHaveBeenCalled();
+		await act(async () => {
+			state.error.mock.calls[0]?.[1].action.onPress();
+		});
+		await vi.waitFor(() =>
+			expect(state.show).toHaveBeenCalledWith(
+				"Add queued. It is not saved yet.",
+				"success",
+				expect.objectContaining({
+					action: expect.objectContaining({ label: "Cancel" }),
+				}),
+			),
+		);
+		expect(state.success).not.toHaveBeenCalledWith("Added to list");
+		await act(async () => {
+			state.show.mock.calls[0]?.[2].action.onPress();
+		});
+		expect(state.cancel).toHaveBeenCalledWith({
+			path: { slug: "watchlist" },
+			body: { mediaType: "movie", mediaId: "42", token },
+		});
+		expect(state.add).toHaveBeenCalledOnce();
+	} finally {
+		await act(async () => {
+			renderer.unmount();
+		});
+		client.clear();
+	}
+});

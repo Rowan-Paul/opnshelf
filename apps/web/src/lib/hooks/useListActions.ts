@@ -8,6 +8,8 @@ import {
 	listsControllerGetPublicUserListsQueryKey,
 	listsControllerGetUserListsQueryKey,
 	listsControllerRemoveItemFromListMutation,
+	readListAddRetryOffer,
+	useListAddRetry,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -25,6 +27,7 @@ interface UseListActionsOptions {
 	mediaId: string;
 	seasonNumber?: number;
 	episodeNumber?: number;
+	observePendingAdds?: boolean;
 }
 
 function captureListChange(
@@ -52,6 +55,7 @@ export function useListActions({
 	mediaId,
 	seasonNumber,
 	episodeNumber,
+	observePendingAdds = false,
 }: UseListActionsOptions) {
 	const resolvedMediaType: ListItemRef["mediaType"] =
 		episodeNumber != null
@@ -62,6 +66,7 @@ export function useListActions({
 
 	const { isAuthenticated, user } = useAuth();
 	const queryClient = useQueryClient();
+	const retry = useListAddRetry(user?.did, observePendingAdds);
 	const [activeListAction, setActiveListAction] = useState<string | null>(null);
 
 	const membershipsKey = listMembershipsKey();
@@ -116,6 +121,35 @@ export function useListActions({
 		}
 	};
 
+	const pendingRetry = (slug: string) =>
+		retry.rows.find(
+			(row) =>
+				row.slug === slug &&
+				row.mediaId === mediaId &&
+				row.mediaType === resolvedMediaType,
+		);
+	const cancelRetry = async (
+		slug: string,
+		token: string,
+		mediaType: "movie" | "show",
+		targetId: string,
+	) => {
+		try {
+			await retry.cancel({
+				path: { slug },
+				body: { mediaType, mediaId: targetId, token },
+			});
+			toast.success("Pending add cancelled");
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
+		}
+	};
+	const cancelPendingAdd = (slug: string) => {
+		const pending = pendingRetry(slug);
+		if (pending?.status === "queued")
+			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
+	};
+
 	const addToListMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, mediaId],
 		...listsControllerAddItemToListMutation(),
@@ -124,8 +158,44 @@ export function useListActions({
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success("Added to list");
 		},
-		onError: (error, _variables, context) => {
+		onError: (error, variables, context) => {
 			rollback(context);
+			const offer = readListAddRetryOffer(error);
+			const { slug } = variables.path;
+			const { mediaType, mediaId: targetId } = variables.body;
+			if (offer && (mediaType === "movie" || mediaType === "show")) {
+				toast.error("Repository write limit reached", {
+					action: {
+						label: "Try later",
+						onClick: () => {
+							void (async () => {
+								try {
+									await retry.accept({
+										path: { slug },
+										body: { mediaType, mediaId: targetId, token: offer.token },
+									});
+									toast("Add queued. It is not saved yet.", {
+										action: {
+											label: "Cancel",
+											onClick: () => {
+												void cancelRetry(
+													slug,
+													offer.token,
+													mediaType,
+													targetId,
+												);
+											},
+										},
+									});
+								} catch (e) {
+									toast.error(getErrorMessage(e, "Could not queue the add"));
+								}
+							})();
+						},
+					},
+				});
+				return;
+			}
 			toast.error(
 				getHttpStatus(error) === 429 || error instanceof Error
 					? getErrorMessage(error, "Failed to add to list")
@@ -177,6 +247,7 @@ export function useListActions({
 				{
 					path: { slug: "watchlist" },
 					body: {
+						offerRetry: true,
 						mediaType: resolvedMediaType,
 						mediaId,
 						seasonNumber,
@@ -205,6 +276,7 @@ export function useListActions({
 				{
 					path: { slug: "favorites" },
 					body: {
+						offerRetry: true,
 						mediaType: resolvedMediaType,
 						mediaId,
 						seasonNumber,
@@ -221,6 +293,7 @@ export function useListActions({
 		addToListMutation.mutate({
 			path: { slug },
 			body: {
+				offerRetry: true,
 				mediaType: resolvedMediaType,
 				mediaId,
 				seasonNumber,
@@ -247,5 +320,7 @@ export function useListActions({
 		removeFromList,
 		activeListAction,
 		isPending,
+		pendingRetry,
+		cancelPendingAdd,
 	};
 }

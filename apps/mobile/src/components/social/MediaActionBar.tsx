@@ -55,7 +55,9 @@ export function MediaActionBar({
 		: {};
 	const review = useReview({ mediaType: type, mediaId: id, ...coords });
 	const note = useNote({ mediaType: type, mediaId: id, ...coords });
+	const [listVisible, setListVisible] = useState(false);
 	const listMembership = useListMembership({
+		observePendingAdds: listVisible,
 		mediaType: type,
 		mediaId: id,
 		...coords,
@@ -63,7 +65,6 @@ export function MediaActionBar({
 
 	const [quickVisible, setQuickVisible] = useState(false);
 	const [ratingVisible, setRatingVisible] = useState(false);
-	const [listVisible, setListVisible] = useState(false);
 	const [noteVisible, setNoteVisible] = useState(false);
 
 	const watched = isMovie
@@ -207,6 +208,8 @@ export function MediaActionBar({
 				memberships={listMembership.memberships}
 				isLoading={listMembership.isLoading}
 				onToggle={listMembership.toggle}
+				pendingRetry={listMembership.pendingRetry}
+				cancelPendingAdd={listMembership.cancelPendingAdd}
 			/>
 
 			<NoteEditorSheet

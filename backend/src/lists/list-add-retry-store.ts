@@ -23,6 +23,20 @@ export type ListAddRetryOffer = {
 export class ListAddRetryStore {
 	constructor(private readonly prisma: PrismaService) {}
 
+	async blocksForegroundAdd(
+		userDid: string,
+		target: RetryTarget,
+		now = new Date(),
+	) {
+		const id = listAddRetryJobId(userDid, target.listRkey, target);
+		const job = await this.prisma.backgroundJob.findUnique({ where: { id } });
+		return job &&
+			!listAddRetryExpired(job.createdAt, now) &&
+			["queued", "running", "unconfirmed"].includes(job.status)
+			? job.status
+			: null;
+	}
+
 	async offer(
 		userDid: string,
 		target: RetryTarget,
@@ -40,6 +54,19 @@ export class ListAddRetryStore {
 		if (
 			current &&
 			["queued", "running", "unconfirmed"].includes(current.status)
+		)
+			return null;
+		if (
+			(await this.prisma.backgroundJob.count({
+				where: {
+					userDid,
+					type: LIST_ADD_RETRY_JOB,
+					status: { in: ["offered", "queued", "running", "unconfirmed"] },
+					createdAt: {
+						gt: new Date(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS),
+					},
+				},
+			})) >= 20
 		)
 			return null;
 		const data = listAddRetryData.parse({
@@ -97,14 +124,22 @@ export class ListAddRetryStore {
 			: null;
 	}
 
-	async cancel(userDid: string, target: RetryTarget) {
+	async cancel(userDid: string, target: RetryTarget, token?: string) {
 		const id = listAddRetryJobId(userDid, target.listRkey, target);
+		const job = token
+			? await this.prisma.backgroundJob.findUnique({ where: { id } })
+			: null;
+		if (token) {
+			const data = listAddRetryData.safeParse(job?.data);
+			if (!job || !data.success || data.data.offerToken !== token) return false;
+		}
 		const result = await this.prisma.backgroundJob.deleteMany({
 			where: {
 				id,
 				userDid,
 				type: LIST_ADD_RETRY_JOB,
 				status: { in: ["offered", "queued"] },
+				...(job ? { updatedAt: job.updatedAt } : {}),
 			},
 		});
 		return result.count === 1;
@@ -119,6 +154,20 @@ export class ListAddRetryStore {
 				createdAt: { gt: new Date(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS) },
 			},
 			orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+		});
+	}
+
+	async postpone(job: BackgroundJob, now = new Date()) {
+		await this.prisma.backgroundJob.updateMany({
+			where: {
+				id: job.id,
+				userDid: job.userDid,
+				type: LIST_ADD_RETRY_JOB,
+				status: "queued",
+				updatedAt: job.updatedAt,
+				nextRunAt: { lte: now },
+			},
+			data: { nextRunAt: new Date(now.getTime() + 60000) },
 		});
 	}
 

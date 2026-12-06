@@ -21,6 +21,7 @@ import {
 	UseGuards,
 } from "@nestjs/common";
 import {
+	ApiAcceptedResponse,
 	ApiBearerAuth,
 	ApiCreatedResponse,
 	ApiNotFoundResponse,
@@ -36,9 +37,13 @@ import type { Request } from "express";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { ListAddRetryService } from "./list-add-retry.service";
 import { ListsService, type ATSession } from "./lists.service";
 import {
 	AddToListDto,
+	ListAddRetryAcceptedDto,
+	ListAddRetryIntentDto,
+	PendingListAddDto,
 	CreateListDto,
 	GetListQueryDto,
 	ListDto,
@@ -55,7 +60,10 @@ import {
 @Controller("lists")
 @UseFilters(WatchPrivacyPdsFilter)
 export class ListsController {
-	constructor(private readonly listsService: ListsService) {}
+	constructor(
+		private readonly listsService: ListsService,
+		private readonly listRetry: ListAddRetryService,
+	) {}
 
 	@Get()
 	@UseGuards(AuthGuard)
@@ -245,13 +253,62 @@ export class ListsController {
 		@Param("slug") slug: string,
 		@Body() dto: AddToListDto,
 	): Promise<{ success: boolean }> {
-		await this.listsService.addToList(
+		await this.listRetry.attempt(
 			req.user.did,
 			req.user.session as ATSession,
 			slug,
 			dto,
+			dto.offerRetry === true,
 		);
 		return { success: true };
+	}
+
+	@Get("items/retries")
+	@UseGuards(AuthGuard)
+	@ApiBearerAuth()
+	@Header("Cache-Control", "private, no-store")
+	@ApiOperation({ summary: "Get pending List adds for the signed-in user" })
+	@ApiOkResponse({ type: [PendingListAddDto] })
+	listPendingAdds(
+		@Req() req: AuthenticatedRequest,
+	): Promise<PendingListAddDto[]> {
+		return this.listRetry.pending(req.user.did);
+	}
+
+	@Post(":slug/items/retry")
+	@HttpCode(202)
+	@ContentPrivacyCategory("lists")
+	@UseInterceptors(ContentPrivacyInterceptor)
+	@UseGuards(AuthGuard)
+	@ApiBearerAuth()
+	@ApiOperation({ summary: "Accept a retry offer for a rate-limited List add" })
+	@ApiParam({ name: "slug", description: "List slug identifier" })
+	@ApiAcceptedResponse({ type: ListAddRetryAcceptedDto })
+	acceptListAddRetry(
+		@Req() req: AuthenticatedRequest,
+		@Param("slug") slug: string,
+		@Body() dto: ListAddRetryIntentDto,
+	): Promise<ListAddRetryAcceptedDto> {
+		return this.listRetry.accept(req.user.did, slug, dto, dto.token);
+	}
+
+	@Post(":slug/items/retry/cancel")
+	@HttpCode(204)
+	@ContentPrivacyCategory("lists")
+	@UseInterceptors(ContentPrivacyInterceptor)
+	@UseGuards(AuthGuard)
+	@ApiBearerAuth()
+	@ApiOperation({
+		summary: "Cancel one still-queued List add without deleting a saved item",
+	})
+	@ApiParam({ name: "slug", description: "List slug identifier" })
+	@ApiNoContentResponse()
+	async cancelListAddRetry(
+		@Req() req: AuthenticatedRequest,
+		@Param("slug") slug: string,
+		@Body() dto: ListAddRetryIntentDto,
+	): Promise<void> {
+		await this.listRetry.cancel(req.user.did, slug, dto, dto.token);
 	}
 
 	@Put(":slug/items/order")
@@ -333,6 +390,12 @@ export class ListsController {
 		@Query("seasonNumber") seasonNumber?: string,
 		@Query("episodeNumber") episodeNumber?: string,
 	): Promise<{ success: boolean }> {
+		await this.listRetry.cancelForMembership(req.user.did, slug, {
+			mediaType,
+			mediaId,
+			seasonNumber: seasonNumber ? Number(seasonNumber) : undefined,
+			episodeNumber: episodeNumber ? Number(episodeNumber) : undefined,
+		});
 		await this.listsService.removeFromList(
 			req.user.did,
 			req.user.session as ATSession,

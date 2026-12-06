@@ -1,7 +1,7 @@
 # ADR 0055: Defer explicitly rate-limited List adds
 
-Status: Proposed. The draft includes a tested durable queue core, but the API
-and clients do not invoke it yet; application behavior remains unchanged.
+Status: Proposed. The draft wires the retry offer and queue to Web and Mobile.
+The rollout and staging checks are not part of this PR.
 
 ## Context
 
@@ -33,10 +33,9 @@ fresh key can create a second record.
 4. **Do not invent another record on retry.** Persist the intended record
    key before the first deferred write. A subsequent explicit 429 can
    reschedule the same intent no earlier than the indicated delay. If the
-   connection drops, verify that exact key against the intended membership;
-   only a positive match can confirm the write. A failed, missing or
-   mismatched read keeps the operation unconfirmed and stops auto-replay.
-   Reconcile the application index only from a confirmed result.
+   connection drops, stop auto-replay and surface an unconfirmed outcome.
+   Any later read-back recovery must verify the exact key against the intended
+   membership before confirming or reconciling the application index.
 5. **Leave Watch actions, bulk Watches and private Lists unchanged at first.**
    The current bulk contract in [ADR 0009](0009-bulk-watch-best-effort-batch-sync.md)
    stands. Individual Watches need separate rules for Watch date and identity;

@@ -13,6 +13,7 @@ import { PdsWriteRateLimitException } from "./pds-request-error";
 
 interface ErrorBody {
 	code?: ErrorCode;
+	retryOffer?: PdsWriteRateLimitException["retryOffer"];
 	statusCode: number;
 	message: string | string[];
 	error: string;
@@ -131,6 +132,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 			exception.retrySeconds > 0
 		) {
 			response.setHeader("Retry-After", String(exception.retrySeconds));
+		}
+		if (
+			exception instanceof PdsWriteRateLimitException &&
+			exception.retryOffer
+		) {
+			body.retryOffer = exception.retryOffer;
 		}
 		if (category) response.setHeader("X-Opnshelf-Upstream-Error", category);
 		const logLine = `${request.method} ${route} request_id=${response.locals?.requestId ?? "unknown"} -> ${status}${body.code ? ` code=${body.code}` : ""}${category ? ` upstream_category=${category}` : ""}`;

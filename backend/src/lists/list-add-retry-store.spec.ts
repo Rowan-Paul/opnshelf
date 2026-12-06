@@ -38,6 +38,7 @@ function harness(job: BackgroundJob | null = null) {
 	const table = {
 		findUnique: vi.fn().mockResolvedValue(job),
 		findFirst: vi.fn().mockResolvedValue(job),
+		count: vi.fn().mockResolvedValue(0),
 		upsert: vi.fn(),
 		updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 		deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -147,4 +148,19 @@ it("reschedules another explicit 429 under the same key but never replays a drop
 			lastError: "retry_not_safe",
 		}),
 	});
+});
+
+it("bounds outstanding offers per account", async () => {
+	const { store, table } = harness();
+	table.count.mockResolvedValue(20);
+	expect(
+		await store.offer(
+			did,
+			target,
+			data.recordKey,
+			new PdsWriteRateLimitException(60),
+			now,
+		),
+	).toBeNull();
+	expect(table.upsert).not.toHaveBeenCalled();
 });
