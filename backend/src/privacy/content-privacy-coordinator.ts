@@ -66,6 +66,7 @@ export class ContentPrivacyCoordinator {
 		listRkey: string | undefined,
 		work: () => Promise<T>,
 		operationName = "content-privacy-coordinator.write",
+		background = false,
 	): Promise<T> {
 		const run = async (signal: AbortSignal) => {
 			await this.assertAccount(did);
@@ -106,7 +107,8 @@ export class ContentPrivacyCoordinator {
 			: this.locks.run(did, run, {
 					mode: "write",
 					scope: "content",
-					wait: true,
+					wait: !background,
+					background,
 					operationName,
 				});
 	}

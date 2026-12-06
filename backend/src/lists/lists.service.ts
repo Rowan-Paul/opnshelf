@@ -946,6 +946,7 @@ export class ListsService {
 		session: ATSession,
 		slug: string,
 		dto: AddToListDto,
+		identity?: { recordKey: string; createdAt: Date },
 	): Promise<MediaInListDto> {
 		const list = await this.prisma.list.findFirst({
 			where: { userDid, slug },
@@ -982,8 +983,8 @@ export class ListsService {
 			await this.showsService.upsertShow(showData);
 		}
 
-		const rkey = TID.nextStr();
-		const now = new Date().toISOString();
+		const rkey = identity?.recordKey ?? TID.nextStr();
+		const now = (identity?.createdAt ?? new Date()).toISOString();
 
 		const record: ListItemRecord = listItemSchema.build({
 			listRkey: list.rkey,

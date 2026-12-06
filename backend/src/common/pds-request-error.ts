@@ -48,6 +48,8 @@ export function pdsRequestError(error: unknown): PdsRequestError | undefined {
 
 /** An explicitly rejected foreground repository write, not a queued action. */
 export class PdsWriteRateLimitException extends HttpException {
+	retryOffer?: { token: string; notBefore: string };
+
 	constructor(readonly retrySeconds: number) {
 		super(
 			{

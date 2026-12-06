@@ -1,7 +1,7 @@
 # ADR 0055: Defer explicitly rate-limited List adds
 
-Status: Proposed. The accompanying change exposes retry metadata only. It does
-not accept, persist or replay pending writes.
+Status: Proposed. The draft includes a tested durable queue core, but the API
+and clients do not invoke it yet; application behavior remains unchanged.
 
 ## Context
 
