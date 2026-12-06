@@ -46,19 +46,27 @@ export function pdsRequestError(error: unknown): PdsRequestError | undefined {
 	return undefined;
 }
 
-/** Translate a foreground repository write's rate limit without retrying it. */
-export async function withPdsWriteRateLimit<T>(write: () => Promise<T>) {
-	try {
-		return await write();
-	} catch (error) {
-		if (pdsRequestError(error)?.upstreamStatus !== HttpStatus.TOO_MANY_REQUESTS)
-			throw error;
-		throw new HttpException(
+/** An explicitly rejected foreground repository write, not a queued action. */
+export class PdsWriteRateLimitException extends HttpException {
+	constructor(readonly retrySeconds: number) {
+		super(
 			{
+				code: "PDS_WRITE_RATE_LIMITED",
 				message: "Too many writes to your repository. Try again later.",
 				error: "Too Many Requests",
 			},
 			HttpStatus.TOO_MANY_REQUESTS,
 		);
+	}
+}
+
+/** Translate a foreground repository write's rate limit without retrying it. */
+export async function withPdsWriteRateLimit<T>(write: () => Promise<T>) {
+	try {
+		return await write();
+	} catch (error) {
+		const rejection = pdsRequestError(error);
+		if (rejection?.upstreamStatus !== HttpStatus.TOO_MANY_REQUESTS) throw error;
+		throw new PdsWriteRateLimitException(rejection.retrySeconds);
 	}
 }
