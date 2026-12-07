@@ -25,21 +25,19 @@ const mockPutRecord = vi.fn();
 const mockDeleteRecord = vi.fn();
 const mockListRecords = vi.fn();
 vi.mock("@atproto/api", () => ({
-	Agent: vi.fn().mockImplementation(function () {
-		return {
-			com: {
-				atproto: {
-					repo: {
-						getRecord: mockGetRecord,
-						applyWrites: mockApplyWrites,
-						putRecord: mockPutRecord,
-						deleteRecord: mockDeleteRecord,
-						listRecords: mockListRecords,
-					},
+	Agent: class {
+		com = {
+			atproto: {
+				repo: {
+					getRecord: mockGetRecord,
+					applyWrites: mockApplyWrites,
+					putRecord: mockPutRecord,
+					deleteRecord: mockDeleteRecord,
+					listRecords: mockListRecords,
 				},
 			},
 		};
-	}),
+	},
 }));
 
 vi.mock("@atproto/common", () => ({
@@ -1514,6 +1512,65 @@ describe("ListsService", () => {
 			expect(mockPrismaService.listItem.deleteMany).toHaveBeenCalledWith({
 				where: { id: "item-1" },
 			});
+		});
+	});
+
+	describe("removeUnconfirmedRecord", () => {
+		const session = { did: "did:plc:abc123" };
+		const membership = {
+			listRkey: "watchlist-abc123",
+			mediaType: "movie",
+			mediaId: "123",
+		} as const;
+		const key = "3kjlgnsp4dx2w";
+		const remove = () =>
+			watchOperation.run(
+				{
+					did: session.did,
+					visibility: "public",
+					signal: new AbortController().signal,
+				},
+				() => service.removeUnconfirmedRecord(session, membership, key),
+			);
+
+		it("uses an atomic delete precondition for an exact matching record", async () => {
+			mockGetRecord.mockResolvedValueOnce({
+				data: {
+					value: { $type: "xyz.opnshelf.list.item", ...membership },
+					cid: "confirmed-cid",
+				},
+			});
+			await remove();
+			expect(mockDeleteRecord).toHaveBeenCalledWith({
+				repo: session.did,
+				collection: "xyz.opnshelf.list.item",
+				rkey: key,
+				swapRecord: "confirmed-cid",
+			});
+		});
+
+		it("does not delete an unrelated record at the remembered key", async () => {
+			mockGetRecord.mockResolvedValueOnce({
+				data: {
+					value: {
+						$type: "xyz.opnshelf.list.item",
+						...membership,
+						listRkey: "other-list",
+					},
+					cid: "other-cid",
+				},
+			});
+			await expect(remove()).rejects.toThrow("no longer matches");
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
+		});
+
+		it("accepts absence but not an ambiguous repository error", async () => {
+			mockGetRecord
+				.mockRejectedValueOnce({ error: "RecordNotFound" })
+				.mockRejectedValueOnce(new Error("PDS unavailable"));
+			await expect(remove()).resolves.toBeUndefined();
+			await expect(remove()).rejects.toThrow("PDS unavailable");
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
 		});
 	});
 

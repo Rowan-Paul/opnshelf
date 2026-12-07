@@ -9,9 +9,11 @@ import {
 import type { Request, Response } from "express";
 import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import { type ErrorCode, isErrorCode } from "./error-codes";
+import { PdsWriteRateLimitException } from "./pds-request-error";
 
 interface ErrorBody {
 	code?: ErrorCode;
+	retryOffer?: PdsWriteRateLimitException["retryOffer"];
 	statusCode: number;
 	message: string | string[];
 	error: string;
@@ -44,7 +46,9 @@ function errorCode(
 		// retry signal clients act on, so it only ever travels with a 409.
 		if (
 			isErrorCode(code) &&
-			(code !== "SYNC_BUSY" || status === HttpStatus.CONFLICT)
+			(code !== "SYNC_BUSY" || status === HttpStatus.CONFLICT) &&
+			(code !== "PDS_WRITE_RATE_LIMITED" ||
+				status === HttpStatus.TOO_MANY_REQUESTS)
 		)
 			return code;
 	}
@@ -122,6 +126,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
 			exception instanceof TmdbServiceError
 				? movieUpstreamCategory(exception)
 				: undefined;
+		if (
+			exception instanceof PdsWriteRateLimitException &&
+			Number.isSafeInteger(exception.retrySeconds) &&
+			exception.retrySeconds > 0
+		) {
+			response.setHeader("Retry-After", String(exception.retrySeconds));
+		}
+		if (
+			exception instanceof PdsWriteRateLimitException &&
+			exception.retryOffer
+		) {
+			body.retryOffer = exception.retryOffer;
+		}
 		if (category) response.setHeader("X-Opnshelf-Upstream-Error", category);
 		const logLine = `${request.method} ${route} request_id=${response.locals?.requestId ?? "unknown"} -> ${status}${body.code ? ` code=${body.code}` : ""}${category ? ` upstream_category=${category}` : ""}`;
 		if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {

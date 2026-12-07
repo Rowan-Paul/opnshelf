@@ -43,7 +43,15 @@ export default function ManageListsDialog({
 		toggleWatchlist,
 		toggleFavorites,
 		isPending,
-	} = useListActions({ mediaType, mediaId, seasonNumber, episodeNumber });
+		pendingRetry,
+		cancelPendingAdd,
+	} = useListActions({
+		mediaType,
+		mediaId,
+		seasonNumber,
+		episodeNumber,
+		observePendingAdds: open,
+	});
 
 	const isLoading =
 		!userLists || !listsForItem || customListsWithStatus === undefined;
@@ -54,6 +62,42 @@ export default function ManageListsDialog({
 	const isFavorites =
 		listsForItem?.some((l) => l.listSlug === "favorites" && l.isInList) ??
 		false;
+
+	const renderRow = (
+		slug: string,
+		label: string,
+		member: boolean,
+		toggle: () => void,
+	) => {
+		const pending = pendingRetry(slug);
+		const queued = pending?.status === "queued";
+		const waiting = pending?.status === "running";
+		const unknown = pending?.status === "unconfirmed";
+		return (
+			<button
+				key={slug}
+				type="button"
+				onClick={queued ? () => cancelPendingAdd(slug) : toggle}
+				disabled={isPending || waiting || unknown}
+				className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-(--background-subtle)"
+			>
+				<span>{label}</span>
+				{pending ? (
+					<span className="text-(--foreground-muted) text-xs">
+						{queued
+							? "Pending · Cancel"
+							: waiting
+								? "Retrying…"
+								: "Save unconfirmed"}
+					</span>
+				) : member ? (
+					<Check className="size-4 text-success" />
+				) : (
+					<Plus className="size-4 text-(--foreground-muted)" />
+				)}
+			</button>
+		);
+	};
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -67,57 +111,19 @@ export default function ManageListsDialog({
 					<RowListSkeleton rows={3} />
 				) : (
 					<div className="space-y-1 py-2">
-						{/* Watchlist */}
-						<button
-							type="button"
-							onClick={() => toggleWatchlist(isWatchlist)}
-							disabled={isPending}
-							className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-(--background-subtle)"
-						>
-							<span>Watchlist</span>
-							{isWatchlist ? (
-								<Check className="size-4 text-success" />
-							) : (
-								<Plus className="size-4 text-(--foreground-muted)" />
-							)}
-						</button>
-
-						{/* Favorites */}
-						<button
-							type="button"
-							onClick={() => toggleFavorites(isFavorites)}
-							disabled={isPending}
-							className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-(--background-subtle)"
-						>
-							<span>Favorites</span>
-							{isFavorites ? (
-								<Check className="size-4 text-success" />
-							) : (
-								<Plus className="size-4 text-(--foreground-muted)" />
-							)}
-						</button>
-
-						{/* Custom lists — stable combined list, never reorders on toggle */}
-						{customListsWithStatus.map((list) => (
-							<button
-								key={list.slug}
-								type="button"
-								onClick={() =>
-									list.isInList
-										? removeFromList(list.slug)
-										: addToList(list.slug)
-								}
-								disabled={isPending}
-								className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-(--background-subtle)"
-							>
-								<span>{list.name}</span>
-								{list.isInList ? (
-									<Check className="size-4 text-success" />
-								) : (
-									<Plus className="size-4 text-(--foreground-muted)" />
-								)}
-							</button>
-						))}
+						{renderRow("watchlist", "Watchlist", isWatchlist, () =>
+							toggleWatchlist(isWatchlist),
+						)}
+						{renderRow("favorites", "Favorites", isFavorites, () =>
+							toggleFavorites(isFavorites),
+						)}
+						{customListsWithStatus.map((list) =>
+							renderRow(list.slug, list.name, list.isInList, () =>
+								list.isInList
+									? removeFromList(list.slug)
+									: addToList(list.slug),
+							),
+						)}
 					</div>
 				)}
 

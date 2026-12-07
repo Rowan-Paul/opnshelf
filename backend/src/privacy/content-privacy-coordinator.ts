@@ -1,3 +1,4 @@
+import { LIST_ADD_RETRY_JOB } from "../lists/list-add-retry-policy";
 import type { Prisma } from "../generated/client";
 import { randomUUID } from "node:crypto";
 import {
@@ -66,6 +67,7 @@ export class ContentPrivacyCoordinator {
 		listRkey: string | undefined,
 		work: () => Promise<T>,
 		operationName = "content-privacy-coordinator.write",
+		background = false,
 	): Promise<T> {
 		const run = async (signal: AbortSignal) => {
 			await this.assertAccount(did);
@@ -106,7 +108,8 @@ export class ContentPrivacyCoordinator {
 			: this.locks.run(did, run, {
 					mode: "write",
 					scope: "content",
-					wait: true,
+					wait: !background,
+					background,
 					operationName,
 				});
 	}
@@ -213,6 +216,18 @@ export class ContentPrivacyCoordinator {
 			return current;
 		}
 		if ((current?.visibility ?? "public") === target) return current;
+		// Invalidate outstanding consent atomically when the destination changes.
+		// Routine sync must not invalidate consent, and uncertain writes are not erased.
+		if (category === "lists" && listRkey) {
+			await tx.backgroundJob.deleteMany({
+				where: {
+					userDid: did,
+					type: LIST_ADD_RETRY_JOB,
+					status: { in: ["offered", "queued"] },
+					data: { path: ["listRkey"], equals: listRkey },
+				},
+			});
+		}
 		return tx.privacyScope.upsert({
 			where: { userDid_key: { userDid: did, key } },
 			create: {

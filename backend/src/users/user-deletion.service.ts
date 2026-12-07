@@ -1,3 +1,4 @@
+import { LIST_ADD_RETRY_JOB } from "../lists/list-add-retry-policy";
 import { BingersSyncService } from "../bingers-sync/bingers-sync.service";
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
@@ -166,6 +167,9 @@ export class UserDeletionService {
 				// Revoke only once the account lock is held, so a busy lock leaves the
 				// session valid for the client's retry.
 				await this.authService.revoke(did);
+				await tx.backgroundJob.deleteMany({
+					where: { userDid: did, type: LIST_ADD_RETRY_JOB },
+				});
 				await tx.user.delete({ where: { did } });
 			},
 			options,

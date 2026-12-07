@@ -426,7 +426,9 @@ function MediaCardWithActions({
 		...coords,
 		enabled: engaged,
 	});
+	const [listVisible, setListVisible] = useState(false);
 	const listMembership = useListMembership({
+		observePendingAdds: listVisible,
 		mediaType: item.type,
 		mediaId,
 		...coords,
@@ -435,7 +437,6 @@ function MediaCardWithActions({
 
 	const [quickVisible, setQuickVisible] = useState(false);
 	const [ratingVisible, setRatingVisible] = useState(false);
-	const [listVisible, setListVisible] = useState(false);
 	const [noteVisible, setNoteVisible] = useState(false);
 
 	// Movie / episode: watched. Show: currently tracking (no single "watched").
@@ -641,6 +642,8 @@ function MediaCardWithActions({
 				memberships={listMembership.memberships}
 				isLoading={listMembership.isLoading}
 				onToggle={listMembership.toggle}
+				pendingRetry={listMembership.pendingRetry}
+				cancelPendingAdd={listMembership.cancelPendingAdd}
 			/>
 
 			<NoteEditorSheet

@@ -3,10 +3,12 @@ import { Type } from "class-transformer";
 import {
 	ArrayNotEmpty,
 	IsArray,
+	IsBoolean,
 	IsIn,
 	IsInt,
 	IsOptional,
 	IsString,
+	IsUUID,
 	Max,
 	MaxLength,
 	Min,
@@ -90,6 +92,49 @@ export class AddToListDto {
 	@IsString()
 	@MaxLength(1000)
 	notes?: string;
+	@ApiPropertyOptional({
+		description: "Request a retry offer if this add is explicitly rate limited",
+	})
+	@IsOptional()
+	@IsBoolean()
+	offerRetry?: boolean;
+}
+
+export class ListAddRetryIntentDto extends AddToListDto {
+	@ApiProperty({
+		description: "Token for the original rate-limited add",
+		format: "uuid",
+	})
+	@IsUUID()
+	token: string;
+}
+
+export class ListAddRetryAcceptedDto {
+	@ApiProperty({
+		description: "Earliest retry time; not a save confirmation",
+		format: "date-time",
+	})
+	notBefore: string;
+}
+
+export class PendingListAddDto {
+	@ApiProperty({ description: "Stable List slug for this pending add" })
+	slug: string;
+
+	@ApiProperty({ enum: ["movie", "show"] })
+	mediaType: "movie" | "show";
+
+	@ApiProperty()
+	mediaId: string;
+
+	@ApiProperty({ format: "uuid", description: "Cancels this generation only" })
+	token: string;
+
+	@ApiProperty({ enum: ["queued", "running", "unconfirmed"] })
+	status: "queued" | "running" | "unconfirmed";
+
+	@ApiProperty({ format: "date-time" })
+	notBefore: string;
 }
 
 export class UpdateListItemNoteDto {
