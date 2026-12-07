@@ -12,6 +12,14 @@ import {
 	safeListRetryAt,
 } from "./list-add-retry-policy";
 
+function blockingStatus(job: BackgroundJob | null, now: Date) {
+	return job &&
+		!listAddRetryExpired(job.createdAt, now) &&
+		["queued", "running", "unconfirmed"].includes(job.status)
+		? job.status
+		: null;
+}
+
 type RetryTarget = Pick<ListAddRetryData, "listRkey" | "mediaId" | "mediaType">;
 export type ListAddRetryOffer = {
 	token: string;
@@ -30,11 +38,7 @@ export class ListAddRetryStore {
 	) {
 		const id = listAddRetryJobId(userDid, target.listRkey, target);
 		const job = await this.prisma.backgroundJob.findUnique({ where: { id } });
-		return job &&
-			!listAddRetryExpired(job.createdAt, now) &&
-			["queued", "running", "unconfirmed"].includes(job.status)
-			? job.status
-			: null;
+		return blockingStatus(job, now);
 	}
 
 	async offer(
@@ -51,11 +55,7 @@ export class ListAddRetryStore {
 			where: { id },
 		});
 		// A repeated failed foreground add must not replace an already queued write.
-		if (
-			current &&
-			["queued", "running", "unconfirmed"].includes(current.status)
-		)
-			return null;
+		if (blockingStatus(current, now)) return null;
 		if (
 			(await this.prisma.backgroundJob.count({
 				where: {
@@ -143,6 +143,35 @@ export class ListAddRetryStore {
 			},
 		});
 		return result.count === 1;
+	}
+
+	/** Reconcile only an explicit removal, while holding the content lock. */
+	async removeUncertain(
+		userDid: string,
+		target: RetryTarget,
+		removeRecord: (recordKey: string) => Promise<void>,
+	) {
+		const id = listAddRetryJobId(userDid, target.listRkey, target);
+		const job = await this.prisma.backgroundJob.findUnique({ where: { id } });
+		if (!job || !["running", "unconfirmed"].includes(job.status)) return;
+		const data = listAddRetryData.parse(job.data);
+		if (
+			data.listRkey !== target.listRkey ||
+			data.mediaType !== target.mediaType ||
+			data.mediaId !== target.mediaId
+		) {
+			throw new Error("Retry target did not match the removal");
+		}
+		await removeRecord(data.recordKey);
+		await this.prisma.backgroundJob.deleteMany({
+			where: {
+				id,
+				userDid,
+				type: LIST_ADD_RETRY_JOB,
+				status: job.status,
+				updatedAt: job.updatedAt,
+			},
+		});
 	}
 
 	async due(now = new Date()) {

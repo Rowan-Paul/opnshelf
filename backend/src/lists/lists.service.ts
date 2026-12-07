@@ -11,6 +11,7 @@ import { withPdsWriteRateLimit } from "../common/pds-request-error";
 import { TID } from "@atproto/common";
 import {
 	BadRequestException,
+	ConflictException,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -1140,6 +1141,47 @@ export class ListsService {
 		});
 
 		this.logger.log(`Removed ${mediaType} ${mediaId} from list ${slug}`);
+	}
+
+	async removeUnconfirmedRecord(
+		session: ATSession,
+		membership: {
+			listRkey: string;
+			mediaType: "movie" | "show";
+			mediaId: string;
+		},
+		recordKey: string,
+	) {
+		const repo = createWatchAgent(session).com.atproto.repo;
+		const location = {
+			repo: session.did,
+			collection: LIST_ITEM_COLLECTION,
+			rkey: recordKey,
+		};
+		try {
+			const { data } = await repo.getRecord(location);
+			const record = data.value;
+			if (
+				record.$type !== LIST_ITEM_COLLECTION ||
+				record.listRkey !== membership.listRkey ||
+				record.mediaType !== membership.mediaType ||
+				record.mediaId !== membership.mediaId ||
+				(record.seasonNumber ?? 0) !== 0 ||
+				(record.episodeNumber ?? 0) !== 0
+			) {
+				throw new ConflictException(
+					"The unconfirmed List record no longer matches.",
+				);
+			}
+			await repo.deleteRecord({
+				...location,
+				...(watchOperation.getStore()?.visibility === "public"
+					? { swapRecord: data.cid }
+					: {}),
+			});
+		} catch (error) {
+			if (!isAtprotoRecordMissingError(error)) throw error;
+		}
 	}
 
 	async indexListRecord(

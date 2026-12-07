@@ -80,6 +80,17 @@ it("requires opt-in and exposes cancellation on mobile without saying the item w
 				}),
 			),
 		);
+		expect(state.add).toHaveBeenCalledWith(
+			expect.objectContaining({
+				path: { slug: "watchlist" },
+				body: expect.objectContaining({
+					offerRetry: true,
+					mediaType: "movie",
+					mediaId: "42",
+				}),
+			}),
+			expect.anything(),
+		);
 		expect(state.accept).not.toHaveBeenCalled();
 		await act(async () => {
 			state.error.mock.calls[0]?.[1].action.onPress();

@@ -164,3 +164,41 @@ it("bounds outstanding offers per account", async () => {
 	).toBeNull();
 	expect(table.upsert).not.toHaveBeenCalled();
 });
+
+it.each(["queued", "running", "unconfirmed"])(
+	"allows a new offer after an expired %s intent",
+	async (status) => {
+		const { store, table } = harness(row(status));
+		const error = new PdsWriteRateLimitException(60);
+		expect(
+			await store.offer(did, target, data.recordKey, error, now),
+		).toBeNull();
+		const expiredAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+		expect(
+			await store.offer(did, target, data.recordKey, error, expiredAt),
+		).not.toBeNull();
+		expect(table.upsert).toHaveBeenCalledOnce();
+	},
+);
+
+it("clears unconfirmed state only after the exact record is reconciled", async () => {
+	const { store, table } = harness(row("unconfirmed"));
+	const removeRecord = vi
+		.fn()
+		.mockRejectedValueOnce(new Error("PDS unavailable"))
+		.mockResolvedValueOnce(undefined);
+	await expect(
+		store.removeUncertain(did, target, removeRecord),
+	).rejects.toThrow("PDS unavailable");
+	expect(table.deleteMany).not.toHaveBeenCalled();
+	await store.removeUncertain(did, target, removeRecord);
+	expect(removeRecord).toHaveBeenLastCalledWith(data.recordKey);
+	expect(table.deleteMany).toHaveBeenCalledWith({
+		where: expect.objectContaining({
+			userDid: did,
+			id: row("unconfirmed").id,
+			status: "unconfirmed",
+			updatedAt: now,
+		}),
+	});
+});

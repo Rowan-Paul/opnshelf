@@ -139,21 +139,39 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 		return accepted;
 	}
 
-	async cancelForMembership(did: string, slug: string, dto: AddToListDto) {
+	async remove(
+		did: string,
+		session: ATSession,
+		slug: string,
+		dto: AddToListDto,
+	) {
 		const item = listAddRetryCoordinates.safeParse(dto);
-		if (
-			!item.success ||
-			(dto.seasonNumber ?? 0) !== 0 ||
-			(dto.episodeNumber ?? 0) !== 0
-		)
-			return false;
-		const list = await this.prisma.list.findUnique({
-			where: { userDid_slug: { userDid: did, slug } },
-			select: { rkey: true },
-		});
-		return list
-			? this.store.cancel(did, { listRkey: list.rkey, ...item.data })
-			: false;
+		const target =
+			item.success &&
+			(dto.seasonNumber ?? 0) === 0 &&
+			(dto.episodeNumber ?? 0) === 0
+				? await this.prisma.list.findUnique({
+						where: { userDid_slug: { userDid: did, slug } },
+						select: { rkey: true },
+					})
+				: null;
+		const membership =
+			target && item.success ? { listRkey: target.rkey, ...item.data } : null;
+		if (membership) await this.store.cancel(did, membership);
+		await this.lists.removeFromList(
+			did,
+			session,
+			slug,
+			dto.mediaType,
+			dto.mediaId,
+			dto.seasonNumber,
+			dto.episodeNumber,
+		);
+		if (membership) {
+			await this.store.removeUncertain(did, membership, (recordKey) =>
+				this.lists.removeUnconfirmedRecord(session, membership, recordKey),
+			);
+		}
 	}
 
 	async cancel(did: string, slug: string, dto: AddToListDto, token: string) {
@@ -279,8 +297,6 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			select: { slug: true },
 		});
 		if (!list) return "cancelled";
-		const scope = await this.privacy.scope(did, "lists", data.listRkey);
-		if (scope && scope.updatedAt > createdAt) return "cancelled";
 		const session = await this.auth.restore(did);
 		if (!session || session.did !== did) return "cancelled";
 		await this.lists.addToList(

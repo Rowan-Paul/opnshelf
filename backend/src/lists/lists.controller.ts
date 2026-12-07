@@ -390,20 +390,16 @@ export class ListsController {
 		@Query("seasonNumber") seasonNumber?: string,
 		@Query("episodeNumber") episodeNumber?: string,
 	): Promise<{ success: boolean }> {
-		await this.listRetry.cancelForMembership(req.user.did, slug, {
-			mediaType,
-			mediaId,
-			seasonNumber: seasonNumber ? Number(seasonNumber) : undefined,
-			episodeNumber: episodeNumber ? Number(episodeNumber) : undefined,
-		});
-		await this.listsService.removeFromList(
+		await this.listRetry.remove(
 			req.user.did,
 			req.user.session as ATSession,
 			slug,
-			mediaType,
-			mediaId,
-			seasonNumber ? Number(seasonNumber) : undefined,
-			episodeNumber ? Number(episodeNumber) : undefined,
+			{
+				mediaType,
+				mediaId,
+				seasonNumber: seasonNumber ? Number(seasonNumber) : undefined,
+				episodeNumber: episodeNumber ? Number(episodeNumber) : undefined,
+			},
 		);
 		return { success: true };
 	}
