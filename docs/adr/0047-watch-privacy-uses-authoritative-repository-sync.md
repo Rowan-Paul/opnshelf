@@ -54,9 +54,14 @@ The dedicated two-connection lock pool remains separate from Prisma's pool.
 Remote-phase operations share a process-local admission limit of at most
 `pool.max - 1` checked-out connections, reserving one connection for foreground
 work. Admission is released on both connection and callback failures.
-Interactive Watch writes wait up to five seconds per lock acquisition; background
-work fails promptly on contention. Pool waits are bounded to five seconds and
-16 queued requests; exhausted capacity returns a retryable service-busy response.
+Interactive Watch writes queue per account in each server process before checking
+out a connection. PostgreSQL still enforces the same barrier and mutex across
+replicas; an occupied mutex releases the connection between attempts. The
+foreground admission budget is 30 seconds from arrival, with up to eight
+waiters per account and 64 foreground operations per process, including active writes. Individual pool and query waits remain
+bounded to five seconds, and pool waiters to 16. Background work fails promptly
+on contention. Admission can retry only known pre-write contention, never a
+Watch callback or a write with an unknown outcome.
 Network verification runs before the short final database transaction, which
 commits visibility, local reconciliation and recovery cleanup together.
 

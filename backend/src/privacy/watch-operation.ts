@@ -29,17 +29,31 @@ export const watchOperation = new AsyncLocalStorage<{
 export class WatchWriteInterceptor implements NestInterceptor {
 	constructor(private readonly coordinator: WatchPrivacyCoordinator) {}
 	intercept(context: ExecutionContext, next: CallHandler) {
-		const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
-		return defer(() =>
-			this.coordinator.write(
-				user.did,
-				(visibility, signal) =>
-					watchOperation.run({ did: user.did, visibility, signal }, () =>
-						lastValueFrom(next.handle()),
-					),
-				`${context.getClass().name}.${context.getHandler().name}`,
-			),
-		);
+		const { user, res } = context
+			.switchToHttp()
+			.getRequest<AuthenticatedRequest>();
+		return defer(async () => {
+			const disconnected = new AbortController();
+			const close = () =>
+				disconnected.abort(
+					new Error("Watch request disconnected before starting"),
+				);
+			res?.once("close", close);
+			if (res?.destroyed) close();
+			try {
+				return await this.coordinator.write(
+					user.did,
+					(visibility, signal) =>
+						watchOperation.run({ did: user.did, visibility, signal }, () =>
+							lastValueFrom(next.handle()),
+						),
+					`${context.getClass().name}.${context.getHandler().name}`,
+					disconnected.signal,
+				);
+			} finally {
+				res?.off("close", close);
+			}
+		});
 	}
 }
 

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	ConflictException,
 	Logger,
@@ -5,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { Pool } from "pg";
 import { createAccountLockLog } from "./account-lock-log";
+import { ForegroundWatchQueue } from "./foreground-watch-queue";
 
 export type WithAccountWrite = <T>(operation: () => Promise<T>) => Promise<T>;
 export type AccountLockMode = "exclusive" | "write" | "shared";
@@ -15,6 +17,12 @@ export class WatchAccountBusyError extends ConflictException {
 	}
 }
 
+class WatchPoolBusyError extends ServiceUnavailableException {
+	constructor() {
+		super("Watch operations are busy. Try again shortly.");
+	}
+}
+
 /** A checked-out connection owns the session lock until the callback settles.
  * Unlike a transaction advisory lock, a Prisma transaction timeout cannot release
  * it while a PDS request is still running. The application owns this small pool's
@@ -22,7 +30,15 @@ export class WatchAccountBusyError extends ConflictException {
 export class WatchAccountLock {
 	private readonly logger = new Logger(WatchAccountLock.name);
 	private remoteOperations = 0;
-	constructor(private readonly pool: Pool) {
+	private readonly foreground: ForegroundWatchQueue;
+	constructor(
+		private readonly pool: Pool,
+		foregroundWaitMs = 30_000,
+	) {
+		this.foreground = new ForegroundWatchQueue(
+			() => new WatchAccountBusyError(),
+			foregroundWaitMs,
+		);
 		if (
 			!pool.options.query_timeout ||
 			pool.options.query_timeout > 5000 ||
@@ -37,6 +53,67 @@ export class WatchAccountLock {
 		}
 	}
 
+	/**
+	 * Serialize callers within this process. Across replicas, try the same
+	 * PostgreSQL locks, but release the session between busy attempts so a
+	 * waiter cannot consume the connection another account needs.
+	 */
+	async runForegroundWrite<T>(
+		ownerDid: string,
+		operation: (signal: AbortSignal, withWrite: WithAccountWrite) => Promise<T>,
+		operationName: string,
+		admissionSignal?: AbortSignal,
+	): Promise<T> {
+		return this.foreground.run(
+			ownerDid,
+			async (deadline) => {
+				let started = false;
+				let lastBusy: Error = new WatchAccountBusyError();
+				let backoffMs = 100;
+				for (;;) {
+					admissionSignal?.throwIfAborted();
+					try {
+						return await this.run(
+							ownerDid,
+							(signal, withWrite) => {
+								admissionSignal?.throwIfAborted();
+								if (performance.now() >= deadline) throw lastBusy;
+								started = true;
+								return operation(signal, withWrite);
+							},
+							{
+								mode: "write",
+								operationName,
+								admissionSignal,
+							},
+						);
+					} catch (error) {
+						const remaining = deadline - performance.now();
+						// Only retry before the callback and only for known contention.
+						if (
+							started ||
+							(!(error instanceof WatchAccountBusyError) &&
+								!(error instanceof WatchPoolBusyError)) ||
+							remaining <= 0
+						)
+							throw error;
+						lastBusy = error;
+						await sleep(
+							Math.min(remaining, backoffMs + Math.random() * 50),
+							undefined,
+							{
+								signal: admissionSignal,
+							},
+						);
+						if (performance.now() >= deadline) throw lastBusy;
+						backoffMs = Math.min(backoffMs * 2, 500);
+					}
+				}
+			},
+			admissionSignal,
+		);
+	}
+
 	async run<T>(
 		ownerDid: string,
 		operation: (signal: AbortSignal, withWrite: WithAccountWrite) => Promise<T>,
@@ -45,12 +122,14 @@ export class WatchAccountLock {
 			mode = "exclusive",
 			scope = "watches",
 			background = false,
+			admissionSignal,
 			operationName = "unspecified",
 		}: {
 			wait?: boolean;
 			mode?: AccountLockMode;
 			scope?: "watches" | "content";
 			background?: boolean;
+			admissionSignal?: AbortSignal;
 			operationName?: string;
 		} = {},
 	): Promise<T> {
@@ -68,7 +147,8 @@ export class WatchAccountLock {
 		const max = this.pool.options.max ?? 10;
 		if (
 			remote &&
-			(this.remoteOperations >= max - 1 ||
+			((scope === "watches" && this.foreground.has(ownerDid)) ||
+				this.remoteOperations >= max - 1 ||
 				this.pool.waitingCount > 0 ||
 				(this.pool.totalCount >= max && this.pool.idleCount === 0))
 		) {
@@ -79,14 +159,17 @@ export class WatchAccountLock {
 		// Pool connectionTimeoutMillis caps the wait; cap queue length as well.
 		if (this.pool.waitingCount >= 16) {
 			log("queue_full");
-			throw new ServiceUnavailableException(
-				"Watch operations are busy. Try again shortly.",
-			);
+			throw new WatchPoolBusyError();
 		}
 		if (remote) this.remoteOperations++;
-		const client = await this.pool.connect().catch(() => {
+		const client = await this.pool.connect().catch((error: unknown) => {
 			log("connection_failed");
 			if (remote) this.remoteOperations--;
+			if (
+				error instanceof Error &&
+				error.message === "timeout exceeded when trying to connect"
+			)
+				throw new WatchPoolBusyError();
 			throw new ServiceUnavailableException(
 				"Watch operations are busy. Try again shortly.",
 			);
@@ -178,11 +261,13 @@ export class WatchAccountLock {
 			}
 		};
 		try {
+			admissionSignal?.throwIfAborted();
 			await acquire(252, shared);
 			acquired = true;
 			if (mode === "write") {
 				await acquire(writeNamespace);
 				writeAcquired = true;
+				admissionSignal?.throwIfAborted();
 				await advanceWriteGeneration();
 			}
 			controller.signal.throwIfAborted();
