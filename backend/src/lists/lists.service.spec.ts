@@ -25,21 +25,19 @@ const mockPutRecord = vi.fn();
 const mockDeleteRecord = vi.fn();
 const mockListRecords = vi.fn();
 vi.mock("@atproto/api", () => ({
-	Agent: vi.fn().mockImplementation(
-		class {
-			com = {
-				atproto: {
-					repo: {
-						getRecord: mockGetRecord,
-						applyWrites: mockApplyWrites,
-						putRecord: mockPutRecord,
-						deleteRecord: mockDeleteRecord,
-						listRecords: mockListRecords,
-					},
+	Agent: class {
+		com = {
+			atproto: {
+				repo: {
+					getRecord: mockGetRecord,
+					applyWrites: mockApplyWrites,
+					putRecord: mockPutRecord,
+					deleteRecord: mockDeleteRecord,
+					listRecords: mockListRecords,
 				},
-			};
-		},
-	),
+			},
+		};
+	},
 }));
 
 vi.mock("@atproto/common", () => ({
