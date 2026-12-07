@@ -4,6 +4,14 @@ import { EventEmitter } from "node:events";
 import type { Pool } from "pg";
 import { WatchAccountBusyError, WatchAccountLock } from "./watch-account-lock";
 
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((settle) => {
+		resolve = settle;
+	});
+	return { promise, resolve };
+}
+
 beforeEach(() =>
 	vi.spyOn(Logger.prototype, "log").mockImplementation(() => {}),
 );
@@ -349,4 +357,173 @@ it("does not report a successful release when unlocking fails", async () => {
 		false,
 	);
 	expect(logs().at(-1)).toMatchObject({ event: "account_lock.discarded" });
+});
+
+it("queues an episode-save burst without checking out duplicate account connections", async () => {
+	const f = fixture();
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const held = deferred<void>();
+	const running = deferred<void>();
+	const order: number[] = [];
+	const owner = "did:plc:owner";
+	const save = (number: number) =>
+		f.lock.runForegroundWrite(
+			owner,
+			async () => {
+				if (number === 0) {
+					running.resolve();
+					await held.promise;
+				}
+				order.push(number);
+				return number;
+			},
+			"ShowsController.markWatched",
+		);
+	const first = save(0);
+	await running.promise;
+	const burst = Array.from({ length: 6 }, (_, index) => save(index + 1));
+	expect(f.pool.connect).toHaveBeenCalledOnce();
+	expect(order).toEqual([]);
+
+	await expect(
+		f.lock.runForegroundWrite(
+			"did:plc:other",
+			async () => "another account saved",
+			"ShowsController.markWatched",
+		),
+	).resolves.toBe("another account saved");
+	expect(f.pool.connect).toHaveBeenCalledTimes(2);
+
+	held.resolve();
+	await expect(Promise.all([first, ...burst])).resolves.toEqual([
+		0, 1, 2, 3, 4, 5, 6,
+	]);
+	expect(order).toEqual([0, 1, 2, 3, 4, 5, 6]);
+});
+
+it("releases the connection between cross-replica lock attempts", async () => {
+	const f = fixture();
+	f.client.query
+		.mockResolvedValueOnce({ rows: [{ acquired: true }] })
+		.mockResolvedValueOnce({ rows: [{ acquired: false }] })
+		.mockResolvedValue({ rows: [{ acquired: true }] });
+	const work = vi.fn(async () => "saved");
+	f.pool.connect
+		.mockImplementationOnce(async () => f.client)
+		.mockImplementationOnce(async () => {
+			expect(f.client.release).toHaveBeenCalledExactlyOnceWith(false);
+			return f.client;
+		});
+
+	await expect(
+		f.lock.runForegroundWrite("did:plc:owner", work, "watch.write"),
+	).resolves.toBe("saved");
+	expect(f.pool.connect).toHaveBeenCalledTimes(2);
+	expect(work).toHaveBeenCalledOnce();
+});
+
+it("retries known connection-capacity waits before starting a Watch", async () => {
+	const f = fixture();
+	f.pool.connect.mockRejectedValueOnce(
+		new Error("timeout exceeded when trying to connect"),
+	);
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const work = vi.fn(async () => "saved");
+
+	await expect(
+		f.lock.runForegroundWrite("did:plc:owner", work, "watch.write"),
+	).resolves.toBe("saved");
+	expect(f.pool.connect).toHaveBeenCalledTimes(2);
+	expect(work).toHaveBeenCalledOnce();
+});
+
+it("does not replay a Watch whose callback failed", async () => {
+	const f = fixture();
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const work = vi.fn(async () => {
+		throw new WatchAccountBusyError();
+	});
+
+	await expect(
+		f.lock.runForegroundWrite("did:plc:owner", work, "watch.write"),
+	).rejects.toBeInstanceOf(WatchAccountBusyError);
+	expect(f.pool.connect).toHaveBeenCalledOnce();
+	expect(work).toHaveBeenCalledOnce();
+	await expect(
+		f.lock.runForegroundWrite(
+			"did:plc:owner",
+			async () => "recovered",
+			"watch.write",
+		),
+	).resolves.toBe("recovered");
+});
+
+it("removes a disconnected waiter without dropping the next save", async () => {
+	const f = fixture();
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const hold = deferred<string>();
+	const disconnected = new AbortController();
+	const work = vi.fn(async () => "must not run");
+	const first = f.lock.runForegroundWrite(
+		"did:plc:owner",
+		() => hold.promise,
+		"watch.write",
+	);
+	const cancelled = f.lock.runForegroundWrite(
+		"did:plc:owner",
+		work,
+		"watch.write",
+		disconnected.signal,
+	);
+	const last = f.lock.runForegroundWrite(
+		"did:plc:owner",
+		async () => "saved",
+		"watch.write",
+	);
+	disconnected.abort(new Error("request disconnected"));
+	await expect(cancelled).rejects.toThrow("request disconnected");
+	expect(f.pool.connect).toHaveBeenCalledOnce();
+	hold.resolve("first");
+	await expect(Promise.all([first, last])).resolves.toEqual(["first", "saved"]);
+	expect(work).not.toHaveBeenCalled();
+	expect(f.pool.connect).toHaveBeenCalledTimes(2);
+});
+
+it("bounds a hot account's queue and expires waiters before writing", async () => {
+	const f = fixture();
+	const lock = new WatchAccountLock(f.pool as unknown as Pool, 50);
+	f.client.query.mockResolvedValue({ rows: [{ acquired: true }] });
+	const hold = deferred<void>();
+	const work = vi.fn(async () => "must not run");
+	const first = lock.runForegroundWrite(
+		"did:plc:owner",
+		() => hold.promise,
+		"watch.write",
+	);
+	const queued = Array.from({ length: 8 }, () =>
+		lock.runForegroundWrite("did:plc:owner", work, "watch.write"),
+	);
+	const expired = Promise.allSettled(queued);
+
+	await expect(
+		lock.runForegroundWrite("did:plc:owner", work, "watch.write"),
+	).rejects.toBeInstanceOf(WatchAccountBusyError);
+	expect(await expired).toEqual(
+		Array.from({ length: 8 }, () => ({
+			status: "rejected",
+			reason: expect.any(WatchAccountBusyError),
+		})),
+	);
+	expect(work).not.toHaveBeenCalled();
+	expect(f.pool.connect).toHaveBeenCalledOnce();
+
+	hold.resolve();
+	await first;
+	await expect(
+		lock.runForegroundWrite(
+			"did:plc:owner",
+			async () => "saved",
+			"watch.write",
+		),
+	).resolves.toBe("saved");
 });

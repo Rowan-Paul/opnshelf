@@ -26,9 +26,7 @@ import { TraktSyncService } from "./trakt-sync.service";
 import {
 	deleteFixtureOwner,
 	fixtureOwner,
-	lockWaiters,
 	ownedEntries,
-	suiteApplicationName,
 } from "../../test/db-fixtures";
 
 const url = process.env.TRAKT_SYNC_TEST_DATABASE_URL;
@@ -40,13 +38,11 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	const db = new PrismaClient({
 		adapter: new PrismaPg({ connectionString: url, max: 5 }),
 	});
-	const applicationName = suiteApplicationName("trakt-sync");
 	const lockPool = new Pool({
 		connectionString: url,
 		max: 2,
 		query_timeout: 5000,
 		connectionTimeoutMillis: 5000,
-		application_name: applicationName,
 	});
 	const locks = new WatchAccountLock(lockPool);
 	const owner = fixtureOwner("trakt-sync");
@@ -1033,7 +1029,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		});
 		const coordinator = new WatchPrivacyCoordinator(
 			db as unknown as PrismaService,
-			new WatchAccountLock(interactivePool),
+			new WatchAccountLock(interactivePool, 200),
 		);
 		const write = vi.fn(async () => "second Watch");
 		try {
@@ -1102,6 +1098,9 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		let manual: Promise<unknown> | undefined;
 		localApi.write.mockImplementationOnce(async (...args) => {
 			const result = await write(...args);
+			const refusedConnectionReturned = new Promise<void>((resolve) => {
+				lockPool.once("release", () => resolve());
+			});
 			manual = coordinator.write(userDid, async () => {
 				localRecords.push({
 					...remoteRecords[1],
@@ -1110,17 +1109,9 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 				});
 				return "Watch saved";
 			});
-			let queued = false;
-			for (let attempt = 0; attempt < 100; attempt++) {
-				if (
-					(await lockWaiters(db, applicationName, "%pg_advisory_lock%")) > 0
-				) {
-					queued = true;
-					break;
-				}
-				await new Promise((resolve) => setTimeout(resolve, 10));
-			}
-			expect(queued).toBe(true);
+			await refusedConnectionReturned;
+			expect(lockPool.idleCount).toBe(1);
+			expect(localRecords).toHaveLength(1);
 			return result;
 		});
 		await tick();
