@@ -1,4 +1,5 @@
 import { Check, Plus, X } from "lucide-react";
+import type { RefObject } from "react";
 import { RowListSkeleton } from "#/components/skeletons";
 import {
 	Dialog,
@@ -16,6 +17,7 @@ interface ManageListsDialogProps {
 	episodeNumber?: number;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	returnFocusRef?: RefObject<HTMLButtonElement | null>;
 	title?: string;
 	description?: string;
 }
@@ -27,6 +29,7 @@ export default function ManageListsDialog({
 	episodeNumber,
 	open,
 	onOpenChange,
+	returnFocusRef,
 	title = "Manage lists",
 	description = "Add or remove this item from your lists",
 }: ManageListsDialogProps) {
@@ -101,7 +104,16 @@ export default function ManageListsDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-[425px]">
+			<DialogContent
+				className="sm:max-w-[425px]"
+				onCloseAutoFocus={(event) => {
+					const trigger = returnFocusRef?.current;
+					if (trigger?.isConnected) {
+						event.preventDefault();
+						trigger.focus();
+					}
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>

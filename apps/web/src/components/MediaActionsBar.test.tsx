@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import MediaActionsBar from "./MediaActionsBar";
 
@@ -31,8 +37,12 @@ vi.mock("#/integrations/posthog/provider", () => ({
 }));
 vi.mock("#/lib/hooks", () => ({
 	useLibraryForItem: () => ({ data: [] }),
-	useListItemStatus: () => ({ customListsWithStatus: [] }),
-	useListActions: () => ({}),
+	useListItemStatus: () => ({
+		customListsWithStatus: [],
+		userLists: [],
+		listsForItem: [],
+	}),
+	useListActions: () => ({ pendingRetry: () => undefined }),
 }));
 vi.mock("#/lib/hooks/useNotes", () => ({ useNote: () => ({}) }));
 vi.mock("#/lib/hooks/useRatings", () => ({
@@ -50,7 +60,6 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	useQuery: () => ({}),
 }));
 vi.mock("./AddToLibraryDialog", () => ({ default: () => null }));
-vi.mock("./ManageListsDialog", () => ({ default: () => null }));
 vi.mock("./NoteDialog", () => ({ NoteDialog: () => null }));
 vi.mock("./MarkdownEditor", () => ({
 	default: ({ value }: { value: string }) => (
@@ -115,4 +124,20 @@ it("shows the saved rating without opening the editor and updates when cleared",
 	expect(
 		screen.getByRole("button", { name: "Rate and review" }).textContent,
 	).toBe("");
+});
+
+it("returns focus to More after closing Manage lists", async () => {
+	render(<MediaActionsBar mediaType="movie" mediaId="123" />);
+	const more = screen.getByRole("button", { name: "More media actions" });
+	more.focus();
+	fireEvent.keyDown(more, { key: "Enter" });
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: "Add to a list" }),
+	);
+	const dialog = await screen.findByRole("dialog", { name: "Manage lists" });
+	fireEvent.keyDown(dialog, { key: "Escape" });
+	await waitFor(() => {
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(document.activeElement).toBe(more);
+	});
 });

@@ -11,7 +11,7 @@ import {
 	Star,
 	StickyNote,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import {
@@ -55,6 +55,13 @@ export default function MediaActionsBar({
 	const [editingReview, setEditingReview] = useState<EditableReview>();
 	const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
 	const [listsDialogOpen, setListsDialogOpen] = useState(false);
+	const moreActionsRef = useRef<HTMLButtonElement>(null);
+	const listsReturnFocusRef = useRef<HTMLButtonElement>(null);
+
+	const openListsDialog = (trigger: HTMLButtonElement | null) => {
+		listsReturnFocusRef.current = trigger;
+		setListsDialogOpen(true);
+	};
 
 	const { data: ownedFormats } = useLibraryForItem({
 		mediaType,
@@ -239,6 +246,7 @@ export default function MediaActionsBar({
 						<button
 							type="button"
 							className="btn btn-secondary h-10 w-10 justify-center p-0 lg:w-auto lg:px-3"
+							ref={moreActionsRef}
 							aria-label="More media actions"
 						>
 							<Ellipsis className="size-5 lg:size-4" />
@@ -254,7 +262,9 @@ export default function MediaActionsBar({
 							<Disc />
 							{ownedCount > 0 ? `Owned · ${ownedCount}` : "Add to library"}
 						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={() => setListsDialogOpen(true)}>
+						<DropdownMenuItem
+							onSelect={() => openListsDialog(moreActionsRef.current)}
+						>
 							<ListPlus />
 							{customListCount > 0
 								? `Lists · ${customListCount}`
@@ -400,7 +410,7 @@ export default function MediaActionsBar({
 					{/* Lists Button */}
 					<button
 						type="button"
-						onClick={() => setListsDialogOpen(true)}
+						onClick={(event) => openListsDialog(event.currentTarget)}
 						className={`inline-flex h-10 items-center justify-center gap-2 rounded-md border px-3 transition-all duration-150 ${
 							customListCount > 0
 								? "border-(--accent)/20 bg-(--accent)/10 text-(--accent-text) hover:bg-(--accent)/20"
@@ -460,6 +470,7 @@ export default function MediaActionsBar({
 			<ManageListsDialog
 				open={listsDialogOpen}
 				onOpenChange={setListsDialogOpen}
+				returnFocusRef={listsReturnFocusRef}
 				mediaType={mediaType}
 				mediaId={mediaId}
 				seasonNumber={seasonNumber}
