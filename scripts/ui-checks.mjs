@@ -2,10 +2,9 @@
 // check what a screenshot only shows: one unread indicator per breakpoint, in
 // its trigger's top-right corner, and no menu left mounted after a resize hides
 // its trigger. Run: pnpm dev:scenarios:check [SCENARIO] [--capture before|after]
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { leaseRoot, root } from "./dev-session.mjs";
+import { leasePath, root } from "./dev-session.mjs";
 
 export const webBase = "http://127.0.0.1:3390";
 export const controller = "http://127.0.0.1:3391/__scenario";
@@ -80,11 +79,7 @@ function parseArgs(args) {
 }
 
 function assertOwnStack() {
-	const path = join(
-		leaseRoot,
-		createHash("sha256").update("stack:ui-scenarios").digest("hex"),
-		"owner.json",
-	);
+	const path = join(leasePath("stack:ui-scenarios"), "owner.json");
 	if (!existsSync(path))
 		throw new Error("No UI scenario stack is running. Start: pnpm dev:scenarios web");
 	const { worktree } = JSON.parse(readFileSync(path, "utf8"));
