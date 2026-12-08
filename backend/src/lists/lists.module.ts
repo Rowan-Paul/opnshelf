@@ -3,6 +3,8 @@ import { AuthModule } from "../auth/auth.module";
 import { MoviesModule } from "../movies/movies.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ShowsModule } from "../shows/shows.module";
+import { ListAddRetryService } from "./list-add-retry.service";
+import { ListAddRetryStore } from "./list-add-retry-store";
 import { ListsController } from "./lists.controller";
 import { ListsService } from "./lists.service";
 
@@ -14,7 +16,7 @@ import { ListsService } from "./lists.service";
 		forwardRef(() => AuthModule),
 	],
 	controllers: [ListsController],
-	providers: [ListsService],
+	providers: [ListsService, ListAddRetryService, ListAddRetryStore],
 	exports: [ListsService],
 })
 export class ListsModule {}

@@ -7,6 +7,7 @@ import {
 import type { Request, Response } from "express";
 import { TmdbServiceError, tmdbErrorForResponse } from "../tmdb/tmdb-http";
 import { AllExceptionsFilter } from "./http-exception.filter";
+import { withPdsWriteRateLimit } from "./pds-request-error";
 
 describe("AllExceptionsFilter", () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -277,3 +278,43 @@ it.each([
 		log.mockRestore();
 	},
 );
+
+it("exposes a retry delay only for an explicitly rate-limited PDS write", async () => {
+	const log = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const response = {
+			setHeader: vi.fn(),
+			status: vi.fn().mockReturnThis(),
+			json: vi.fn(),
+		};
+		const host = {
+			switchToHttp: () => ({
+				getResponse: () => response,
+				getRequest: () => ({ method: "POST", url: "/lists/watchlist/items" }),
+			}),
+		} as ArgumentsHost;
+		const filter = new AllExceptionsFilter();
+		const rejection = await withPdsWriteRateLimit(() =>
+			Promise.reject({ status: 429, headers: { "retry-after": "900" } }),
+		).catch((error: unknown) => error);
+
+		filter.catch(rejection, host);
+		expect(response.setHeader).toHaveBeenCalledWith("Retry-After", "900");
+		expect(response.status).toHaveBeenCalledWith(429);
+		expect(response.json).toHaveBeenCalledWith({
+			statusCode: 429,
+			code: "PDS_WRITE_RATE_LIMITED",
+			message: "Too many writes to your repository. Try again later.",
+			error: "Too Many Requests",
+		});
+
+		response.setHeader.mockClear();
+		filter.catch(new HttpException("Other rate limit", 429), host);
+		expect(response.setHeader).not.toHaveBeenCalledWith(
+			"Retry-After",
+			expect.anything(),
+		);
+	} finally {
+		log.mockRestore();
+	}
+});

@@ -1,4 +1,5 @@
 import {
+	getErrorMessage,
 	getHttpStatus,
 	type ListItemRef,
 	type ListMembershipDto,
@@ -18,7 +19,9 @@ import {
 	listsControllerUpdateListItemNoteMutation,
 	listsControllerUpdateListMutation,
 	listsForItem,
+	readListAddRetryOffer,
 	retryUnlessNotFound,
+	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
 import {
@@ -306,6 +309,7 @@ interface ListMembershipTarget {
 	/** Defaults to true. See the note on NoteTarget.enabled: a poster grid mounts
 	 *  one of these per card and trips the API's rate limit. */
 	enabled?: boolean;
+	observePendingAdds?: boolean;
 }
 
 /**
@@ -319,6 +323,7 @@ export function useListMembership(target: ListMembershipTarget) {
 	const { isAuthenticated, user } = useAuth();
 	const queryClient = useQueryClient();
 	const toast = useToast();
+	const retry = useListAddRetry(user?.did, target.observePendingAdds === true);
 
 	const resolvedMediaType: ListItemRef["mediaType"] =
 		target.episodeNumber != null
@@ -385,6 +390,35 @@ export function useListMembership(target: ListMembershipTarget) {
 		invalidatePublicListQueries(queryClient, user?.did, slug);
 	};
 
+	const pendingRetry = (slug: string) =>
+		retry.rows.find(
+			(row) =>
+				row.slug === slug &&
+				row.mediaId === target.mediaId &&
+				row.mediaType === resolvedMediaType,
+		);
+	const cancelRetry = async (
+		slug: string,
+		token: string,
+		mediaType: "movie" | "show",
+		targetId: string,
+	) => {
+		try {
+			await retry.cancel({
+				path: { slug },
+				body: { mediaType, mediaId: targetId, token },
+			});
+			toast.success("Pending add cancelled");
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
+		}
+	};
+	const cancelPendingAdd = (slug: string) => {
+		const pending = pendingRetry(slug);
+		if (pending?.status === "queued")
+			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
+	};
+
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
 		...listsControllerAddItemToListMutation(),
@@ -393,11 +427,51 @@ export function useListMembership(target: ListMembershipTarget) {
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success(`Added to ${listName(variables.path.slug)}`);
 		},
-		onError: (error, _vars, context) => {
+		onError: (error, variables, context) => {
 			if (context?.prev !== undefined) {
 				queryClient.setQueryData(membershipsKey, context.prev);
 			}
-			toast.error(errorMessage(error, "Failed to add to list"));
+			const offer = readListAddRetryOffer(error);
+			const { slug } = variables.path;
+			const { mediaType, mediaId: targetId } = variables.body;
+			if (offer && (mediaType === "movie" || mediaType === "show")) {
+				toast.error("Repository write limit reached", {
+					action: {
+						label: "Try later",
+						onPress: () => {
+							void (async () => {
+								try {
+									await retry.accept({
+										path: { slug },
+										body: { mediaType, mediaId: targetId, token: offer.token },
+									});
+									toast.show("Add queued. It is not saved yet.", "success", {
+										action: {
+											label: "Cancel",
+											onPress: () => {
+												void cancelRetry(
+													slug,
+													offer.token,
+													mediaType,
+													targetId,
+												);
+											},
+										},
+									});
+								} catch (e) {
+									toast.error(getErrorMessage(e, "Could not queue the add"));
+								}
+							})();
+						},
+					},
+				});
+				return;
+			}
+			toast.error(
+				getHttpStatus(error) === 429
+					? getErrorMessage(error, "Failed to add to list")
+					: errorMessage(error, "Failed to add to list"),
+			);
 		},
 		onSettled: (_data, _error, variables) => settle(variables?.path.slug),
 	});
@@ -434,6 +508,7 @@ export function useListMembership(target: ListMembershipTarget) {
 			addMutation.mutate({
 				path: { slug },
 				body: {
+					offerRetry: true,
 					mediaType: resolvedMediaType,
 					mediaId: target.mediaId,
 					seasonNumber: target.seasonNumber,
@@ -448,5 +523,7 @@ export function useListMembership(target: ListMembershipTarget) {
 		isLoading: membershipsQuery.isLoading || userListsQuery.isLoading,
 		toggle,
 		isPending: addMutation.isPending || removeMutation.isPending,
+		pendingRetry,
+		cancelPendingAdd,
 	};
 }

@@ -124,6 +124,58 @@ describe.skipIf(!url)("durable Watch privacy coordinator", () => {
 		expect(await coordinator.start(owner, "private", false)).not.toBeNull();
 	});
 
+	it("lets another account write while a different replica owns the Watch mutex", async () => {
+		const otherReplica = new Pool({
+			connectionString: url,
+			max: 1,
+			connectionTimeoutMillis: 1000,
+			query_timeout: 5000,
+		});
+		const replicaLocks = new WatchAccountLock(otherReplica);
+		let release!: () => void;
+		let entered!: () => void;
+		const ready = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const holder = coordinator.write(owner, async () => {
+			entered();
+			await held;
+		});
+		await ready;
+		const refusedConnectionReturned = new Promise<void>((resolve) => {
+			otherReplica.once("release", () => resolve());
+		});
+		const otherWrite = vi.fn(async () => "same account saved");
+		const waiter = replicaLocks.runForegroundWrite(
+			owner,
+			otherWrite,
+			"fixture.waiter",
+		);
+		try {
+			await refusedConnectionReturned;
+			expect(otherWrite).not.toHaveBeenCalled();
+			await expect(
+				replicaLocks.runForegroundWrite(
+					fixtureOwner("watch-other-account").did,
+					async () => "different account saved",
+					"fixture.other-account",
+				),
+			).resolves.toBe("different account saved");
+		} finally {
+			release();
+			try {
+				await Promise.all([holder, waiter]);
+			} finally {
+				await otherReplica.end();
+			}
+		}
+		await expect(waiter).resolves.toBe("same account saved");
+		expect(otherWrite).toHaveBeenCalledOnce();
+	});
+
 	it("retains committed recovery snapshots through failure and retries the same job", async () => {
 		const job = await coordinator.start(owner, "private", false);
 		if (!job) throw new Error("Expected a migration");

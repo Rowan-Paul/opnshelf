@@ -55,7 +55,9 @@ describe("bulk List privacy acceptance", () => {
 	it("accepts every List and the default under one account lock", async () => {
 		const upsert = vi.fn().mockResolvedValue({});
 		const update = vi.fn();
+		const deleteMany = vi.fn();
 		const tx = {
+			backgroundJob: { deleteMany },
 			$queryRaw: vi.fn(),
 			privacyScope: { findUnique: vi.fn().mockResolvedValue(null), upsert },
 			user: { update },
@@ -83,6 +85,21 @@ describe("bulk List privacy acceptance", () => {
 		expect(run).toHaveBeenCalledOnce();
 		expect(prisma.$transaction).toHaveBeenCalledOnce();
 		expect(upsert).toHaveBeenCalledTimes(2);
+		expect(deleteMany.mock.calls).toEqual(
+			["first", "second"].map((rkey) => [
+				{
+					where: {
+						userDid: "owner",
+						type: "list_add_retry",
+						status: { in: ["offered", "queued"] },
+						data: { path: ["listRkey"], equals: rkey },
+					},
+				},
+			]),
+		);
+		expect(deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+			upsert.mock.invocationCallOrder[0] ?? 0,
+		);
 		expect(update).toHaveBeenCalledWith({
 			where: { did: "owner" },
 			data: { listsDefaultVisibility: "private" },

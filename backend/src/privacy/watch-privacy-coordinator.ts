@@ -72,10 +72,11 @@ export class WatchPrivacyCoordinator {
 		ownerDid: string,
 		operation: (visibility: WatchVisibility, signal: AbortSignal) => Promise<T>,
 		operationName = "watch.write",
+		admissionSignal?: AbortSignal,
 	) {
 		return this.run(ownerDid, operation, {
-			wait: true,
 			mode: "write",
+			admissionSignal,
 			operationName,
 		});
 	}
@@ -104,44 +105,52 @@ export class WatchPrivacyCoordinator {
 			withWrite: WithAccountWrite,
 		) => Promise<T>,
 		options: {
-			wait?: boolean;
+			admissionSignal?: AbortSignal;
 			mode: "write" | "shared";
 			operationName: string;
 		},
 	) {
-		return this.locks.run(
-			ownerDid,
-			async (lockSignal, withWrite) => {
-				const signal = AbortSignal.any([
-					lockSignal,
-					AbortSignal.timeout(this.transactionTimeoutMs),
-				]);
-				const tx = this.prisma;
-				await this.requireNoDeletion(tx, ownerDid);
-				const user = await tx.user.findUnique({
-					where: { did: ownerDid },
-					select: {
-						watchVisibility: true,
-						watchPrivacyMigration: { select: { jobId: true } },
-					},
-				});
-				if (!user) throw new NotFoundException("Account not found");
-				if (user.watchPrivacyMigration)
-					throw new ConflictException(
-						"Watches are changing privacy. Resume or finish that change first.",
-					);
-				if (
-					user.watchVisibility !== "public" &&
-					user.watchVisibility !== "private"
+		const work = async (
+			lockSignal: AbortSignal,
+			withWrite: WithAccountWrite,
+		) => {
+			const signal = AbortSignal.any([
+				lockSignal,
+				AbortSignal.timeout(this.transactionTimeoutMs),
+			]);
+			const tx = this.prisma;
+			await this.requireNoDeletion(tx, ownerDid);
+			const user = await tx.user.findUnique({
+				where: { did: ownerDid },
+				select: {
+					watchVisibility: true,
+					watchPrivacyMigration: { select: { jobId: true } },
+				},
+			});
+			if (!user) throw new NotFoundException("Account not found");
+			if (user.watchPrivacyMigration)
+				throw new ConflictException(
+					"Watches are changing privacy. Resume or finish that change first.",
+				);
+			if (
+				user.watchVisibility !== "public" &&
+				user.watchVisibility !== "private"
+			)
+				throw new Error("Invalid Watch visibility");
+			options.admissionSignal?.throwIfAborted();
+			signal.throwIfAborted();
+			const result = await operation(user.watchVisibility, signal, withWrite);
+			signal.throwIfAborted();
+			return result;
+		};
+		return options.mode === "write"
+			? this.locks.runForegroundWrite(
+					ownerDid,
+					work,
+					options.operationName,
+					options.admissionSignal,
 				)
-					throw new Error("Invalid Watch visibility");
-				signal.throwIfAborted();
-				const result = await operation(user.watchVisibility, signal, withWrite);
-				signal.throwIfAborted();
-				return result;
-			},
-			options,
-		);
+			: this.locks.run(ownerDid, work, options);
 	}
 
 	/** The caller must validate the OAuth grant, PDS support and publication

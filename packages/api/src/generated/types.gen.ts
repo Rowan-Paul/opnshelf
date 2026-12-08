@@ -1569,6 +1569,63 @@ export type AddToListDto = {
      * Optional notes about the media
      */
     notes?: string;
+    /**
+     * Request a retry offer if this add is explicitly rate limited
+     */
+    offerRetry?: boolean;
+};
+
+export type PendingListAddDto = {
+    /**
+     * Stable List slug for this pending add
+     */
+    slug: string;
+    mediaType: 'movie' | 'show';
+    mediaId: string;
+    /**
+     * Cancels this generation only
+     */
+    token: string;
+    status: 'queued' | 'running' | 'unconfirmed';
+    notBefore: string;
+};
+
+export type ListAddRetryIntentDto = {
+    /**
+     * Media type
+     */
+    mediaType: 'movie' | 'show' | 'season' | 'episode';
+    /**
+     * TMDB movie ID or show ID
+     */
+    mediaId: string;
+    /**
+     * Season number for season/episode items
+     */
+    seasonNumber?: number;
+    /**
+     * Episode number for episode items
+     */
+    episodeNumber?: number;
+    /**
+     * Optional notes about the media
+     */
+    notes?: string;
+    /**
+     * Request a retry offer if this add is explicitly rate limited
+     */
+    offerRetry?: boolean;
+    /**
+     * Token for the original rate-limited add
+     */
+    token: string;
+};
+
+export type ListAddRetryAcceptedDto = {
+    /**
+     * Earliest retry time; not a save confirmation
+     */
+    notBefore: string;
 };
 
 export type ReorderListItemsDto = {
@@ -5192,6 +5249,55 @@ export type ListsControllerAddItemToListResponses = {
      */
     200: unknown;
 };
+
+export type ListsControllerListPendingAddsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/lists/items/retries';
+};
+
+export type ListsControllerListPendingAddsResponses = {
+    200: Array<PendingListAddDto>;
+};
+
+export type ListsControllerListPendingAddsResponse = ListsControllerListPendingAddsResponses[keyof ListsControllerListPendingAddsResponses];
+
+export type ListsControllerAcceptListAddRetryData = {
+    body: ListAddRetryIntentDto;
+    path: {
+        /**
+         * List slug identifier
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/lists/{slug}/items/retry';
+};
+
+export type ListsControllerAcceptListAddRetryResponses = {
+    202: ListAddRetryAcceptedDto;
+};
+
+export type ListsControllerAcceptListAddRetryResponse = ListsControllerAcceptListAddRetryResponses[keyof ListsControllerAcceptListAddRetryResponses];
+
+export type ListsControllerCancelListAddRetryData = {
+    body: ListAddRetryIntentDto;
+    path: {
+        /**
+         * List slug identifier
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/lists/{slug}/items/retry/cancel';
+};
+
+export type ListsControllerCancelListAddRetryResponses = {
+    204: void;
+};
+
+export type ListsControllerCancelListAddRetryResponse = ListsControllerCancelListAddRetryResponses[keyof ListsControllerCancelListAddRetryResponses];
 
 export type ListsControllerReorderListItemsData = {
     body: ReorderListItemsDto;

@@ -31,7 +31,7 @@ it("maps a rate limit from the real XRPC client without repeating the write", as
 				error: "RateLimitExceeded",
 				message: "private upstream details",
 			},
-			{ status: 429 },
+			{ status: 429, headers: { "retry-after": "900" } },
 		),
 	);
 	const agent = new Agent(fetch);
@@ -47,7 +47,9 @@ it("maps a rate limit from the real XRPC client without repeating the write", as
 		),
 	).rejects.toMatchObject({
 		status: 429,
+		retrySeconds: 900,
 		response: {
+			code: "PDS_WRITE_RATE_LIMITED",
 			message: "Too many writes to your repository. Try again later.",
 			error: "Too Many Requests",
 		},

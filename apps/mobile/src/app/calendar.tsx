@@ -10,6 +10,7 @@ import {
 } from "@/components/calendar/ReleaseRow";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
+import { calendarDateKey } from "@/lib/calendar-date";
 import { useReleaseCalendar } from "@/lib/use-release-calendar";
 import { useThemeColors } from "@/theme/colors";
 
@@ -51,26 +52,14 @@ function getMonthStart(date: Date): Date {
 	return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
-/** Local YYYY-MM-DD key, matching the calendar item's date prefix. */
-function dateKey(date: Date): string {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, "0");
-	const day = String(date.getDate()).padStart(2, "0");
-	return `${year}-${month}-${day}`;
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-	return dateKey(a) === dateKey(b);
-}
-
 function formatRange(weekStart: Date): string {
 	const end = addDays(weekStart, 6);
 	const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
 	return `${weekStart.toLocaleDateString(undefined, opts)} – ${end.toLocaleDateString(undefined, opts)}`;
 }
 
-function formatDayLabel(date: Date): string {
-	if (isSameDay(date, new Date())) return "Today";
+function formatDayLabel(date: Date, isToday: boolean): string {
+	if (isToday) return "Today";
 	return date.toLocaleDateString(undefined, {
 		weekday: "short",
 		month: "short",
@@ -84,6 +73,7 @@ function releaseRowKey(release: ReleaseCalendarItemDto): string {
 
 export default function CalendarScreen() {
 	const themeColors = useThemeColors();
+	const todayKey = calendarDateKey(new Date());
 	const [view, setView] = useState<CalendarView>("week");
 	const [weekStart, setWeekStart] = useState(() => getWeekStart(new Date()));
 	const [monthStart, setMonthStart] = useState(() => getMonthStart(new Date()));
@@ -104,11 +94,14 @@ export default function CalendarScreen() {
 				monthStart.getMonth() + 2,
 				0,
 			);
-			return { startDate: dateKey(start), endDate: dateKey(end) };
+			return {
+				startDate: calendarDateKey(start),
+				endDate: calendarDateKey(end),
+			};
 		}
 		return {
-			startDate: dateKey(addDays(weekStart, -7)),
-			endDate: dateKey(addDays(weekStart, 13)),
+			startDate: calendarDateKey(addDays(weekStart, -7)),
+			endDate: calendarDateKey(addDays(weekStart, 13)),
 		};
 	}, [view, weekStart, monthStart]);
 
@@ -141,10 +134,11 @@ export default function CalendarScreen() {
 		() =>
 			Array.from({ length: 7 }, (_, i) => {
 				const date = addDays(weekStart, i);
+				const key = calendarDateKey(date);
 				return {
 					date,
-					key: dateKey(date),
-					releases: byDate.get(dateKey(date)) ?? [],
+					key,
+					releases: byDate.get(key) ?? [],
 				};
 			}),
 		[weekStart, byDate],
@@ -260,7 +254,10 @@ export default function CalendarScreen() {
 					<View className="gap-2">
 						<Text className="font-display-semibold text-base text-foreground">
 							{selectedDayKey
-								? formatDayLabel(new Date(`${selectedDayKey}T00:00:00`))
+								? formatDayLabel(
+										new Date(`${selectedDayKey}T00:00:00`),
+										selectedDayKey === todayKey,
+									)
 								: "Releases"}
 						</Text>
 						{!selectedDayKey ? (
@@ -286,7 +283,7 @@ export default function CalendarScreen() {
 					refreshControl={refreshControl}
 				>
 					{days.map((day) => {
-						const isToday = isSameDay(day.date, new Date());
+						const isToday = day.key === todayKey;
 						// Empty days collapse to one quiet row so the days that actually
 						// have releases stand out instead of drowning in "No releases".
 						if (day.releases.length === 0) {
@@ -302,7 +299,7 @@ export default function CalendarScreen() {
 												: "font-display font-medium text-muted-foreground text-sm"
 										}
 									>
-										{formatDayLabel(day.date)}
+										{formatDayLabel(day.date, isToday)}
 									</Text>
 									<Text className="text-muted-foreground text-xs">
 										No releases
@@ -319,7 +316,7 @@ export default function CalendarScreen() {
 											: "text-display-3 text-foreground"
 									}
 								>
-									{formatDayLabel(day.date)}
+									{formatDayLabel(day.date, isToday)}
 								</Text>
 								<View className="gap-2">
 									{day.releases.map((release) => (

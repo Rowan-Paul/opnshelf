@@ -1,3 +1,10 @@
+import { EventEmitter } from "node:events";
+import type { ExecutionContext } from "@nestjs/common";
+import type { Pool } from "pg";
+import request from "supertest";
+import { WatchAccountLock } from "../privacy/watch-account-lock";
+import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
+import type { PrismaService } from "../prisma/prisma.service";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { WatchWriteInterceptor } from "../privacy/watch-operation";
 import { WatchReadGuard } from "../privacy/watch-access";
@@ -330,4 +337,105 @@ describe("ShowsController", () => {
 		).rejects.toThrow("Watch history is only available to its owner");
 		expect(mockShowsService.getEpisodeWatchHistory).not.toHaveBeenCalled();
 	});
+});
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((settle) => {
+		resolve = settle;
+	});
+	return { promise, resolve };
+}
+
+it("saves every episode in a burst through the Watch interceptor", async () => {
+	const account = { did: "did:plc:owner", session: { did: "did:plc:owner" } };
+	const firstWrite = deferred<void>();
+	const release = deferred<void>();
+	const arrived = deferred<void>();
+	const client = Object.assign(new EventEmitter(), {
+		query: vi.fn().mockResolvedValue({ rows: [{ acquired: true }] }),
+		release: vi.fn(),
+	});
+	const pool = {
+		options: { max: 2, query_timeout: 5000, connectionTimeoutMillis: 1000 },
+		connect: vi.fn(async () => client),
+	};
+	const locks = new WatchAccountLock(pool as unknown as Pool);
+	const prisma = {
+		backgroundJob: { findFirst: vi.fn().mockResolvedValue(null) },
+		user: {
+			findUnique: vi.fn().mockResolvedValue({ watchVisibility: "public" }),
+		},
+	};
+	const order: number[] = [];
+	const service = {
+		markEpisodeWatched: vi.fn(
+			async (_did, _session, _show, _season, number: number) => {
+				if (number === 1) {
+					firstWrite.resolve();
+					await release.promise;
+				}
+				order.push(number);
+				return {
+					uri: "at://fixture/collection/record",
+					cid: "cid",
+					rkey: "record",
+					record: {},
+				};
+			},
+		),
+		indexTrackedEpisode: vi.fn().mockResolvedValue({ showId: "30957" }),
+	};
+	let requests = 0;
+	const module = await Test.createTestingModule({
+		controllers: [ShowsController],
+		providers: [
+			{ provide: ShowsService, useValue: service },
+			{
+				provide: WatchPrivacyCoordinator,
+				useValue: new WatchPrivacyCoordinator(
+					prisma as unknown as PrismaService,
+					locks,
+				),
+			},
+		],
+	})
+		.overrideGuard(AuthGuard)
+		.useValue({
+			canActivate: (context: ExecutionContext) => {
+				context.switchToHttp().getRequest<AuthenticatedRequest>().user =
+					account;
+				if (++requests === 7) arrived.resolve();
+				return true;
+			},
+		})
+		.overrideGuard(WatchReadGuard)
+		.useValue({ canActivate: () => true })
+		.overrideGuard(OptionalAuthGuard)
+		.useValue({ canActivate: () => true })
+		.compile();
+	const app = module.createNestApplication({ logger: false });
+	await app.init();
+	try {
+		const save = (number: number) =>
+			request(app.getHttpServer())
+				.post("/shows/watched")
+				.send({ showId: "30957", seasonNumber: 1, episodeNumber: number })
+				.then((response) => response.status);
+		const first = save(1);
+		await firstWrite.promise;
+		const burst = Array.from({ length: 6 }, (_, index) => save(index + 2));
+		await arrived.promise;
+		expect(pool.connect).toHaveBeenCalledOnce();
+		release.resolve();
+		await expect(Promise.all([first, ...burst])).resolves.toEqual(
+			Array(7).fill(201),
+		);
+		expect(order[0]).toBe(1);
+		expect(new Set(order)).toEqual(new Set([1, 2, 3, 4, 5, 6, 7]));
+		expect(service.indexTrackedEpisode).toHaveBeenCalledTimes(7);
+	} finally {
+		release.resolve();
+		await app.close();
+	}
 });

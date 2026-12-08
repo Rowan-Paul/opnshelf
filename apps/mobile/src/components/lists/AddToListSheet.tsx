@@ -1,4 +1,4 @@
-import type { ListsForItemDto } from "@opnshelf/api";
+import type { ListsForItemDto, PendingListAddDto } from "@opnshelf/api";
 import { Check, X } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
@@ -19,12 +19,16 @@ export function AddToListSheet({
 	memberships,
 	isLoading,
 	onToggle,
+	pendingRetry,
+	cancelPendingAdd,
 }: {
 	visible: boolean;
 	onDismiss: () => void;
 	memberships: ListsForItemDto[];
 	isLoading?: boolean;
 	onToggle: (slug: string, isInList: boolean) => void;
+	pendingRetry?: (slug: string) => PendingListAddDto | undefined;
+	cancelPendingAdd?: (slug: string) => void;
 }) {
 	const colors = useThemeColors();
 	useDetailLayoutLock(visible);
@@ -51,36 +55,53 @@ export function AddToListSheet({
 					) : (
 						<ScrollView showsVerticalScrollIndicator={false}>
 							<View className="gap-2">
-								{memberships.map((list) => (
-									<Pressable
-										key={list.listSlug}
-										onPress={() => onToggle(list.listSlug, list.isInList)}
-										className="flex-row items-center gap-3 rounded-lg border border-border p-3"
-									>
-										<View
-											className={cn(
-												"size-6 items-center justify-center rounded-md border",
-												list.isInList
-													? "border-primary bg-primary"
-													: "border-border",
-											)}
+								{memberships.map((list) => {
+									const pending = pendingRetry?.(list.listSlug);
+									return (
+										<Pressable
+											key={list.listSlug}
+											onPress={() =>
+												pending?.status === "queued"
+													? cancelPendingAdd?.(list.listSlug)
+													: onToggle(list.listSlug, list.isInList)
+											}
+											disabled={!!pending && pending.status !== "queued"}
+											className="flex-row items-center gap-3 rounded-lg border border-border p-3"
 										>
-											{list.isInList ? (
-												<Check
-													color={colors.accentForeground}
-													size={16}
-													strokeWidth={3}
-												/>
+											<View
+												className={cn(
+													"size-6 items-center justify-center rounded-md border",
+													!pending && list.isInList
+														? "border-primary bg-primary"
+														: "border-border",
+												)}
+											>
+												{!pending && list.isInList ? (
+													<Check
+														color={colors.accentForeground}
+														size={16}
+														strokeWidth={3}
+													/>
+												) : null}
+											</View>
+											<Text
+												className="flex-1 font-medium text-foreground text-sm"
+												numberOfLines={1}
+											>
+												{list.listName}
+											</Text>
+											{pending ? (
+												<Text className="text-muted-foreground text-xs">
+													{pending.status === "queued"
+														? "Pending · Cancel"
+														: pending.status === "running"
+															? "Retrying…"
+															: "Save unconfirmed"}
+												</Text>
 											) : null}
-										</View>
-										<Text
-											className="flex-1 font-medium text-foreground text-sm"
-											numberOfLines={1}
-										>
-											{list.listName}
-										</Text>
-									</Pressable>
-								))}
+										</Pressable>
+									);
+								})}
 							</View>
 						</ScrollView>
 					)}

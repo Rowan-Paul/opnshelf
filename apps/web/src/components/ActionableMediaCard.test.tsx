@@ -73,6 +73,8 @@ vi.mock("#/lib/hooks", () => ({
 		toggleWatchlist: vi.fn(),
 		toggleFavorites: vi.fn(),
 		isPending: false,
+		pendingRetry: () => undefined,
+		cancelPendingAdd: vi.fn(),
 	}),
 	useMediaWatchStatus: () => ({
 		isWatched: true,
