@@ -73,3 +73,4 @@ Numbering notes:
 | [0053-design-tokens-and-the-design-system-follow-the-code.md](0053-design-tokens-and-the-design-system-follow-the-code.md) | 0053 | Design tokens and the design system follow the code | Accepted |
 | [0054-check-ins-create-watches-on-completion.md](0054-check-ins-create-watches-on-completion.md) | 0054 | Check-ins create Watches on completion | Accepted |
 | [0055-defer-explicitly-rate-limited-list-adds.md](0055-defer-explicitly-rate-limited-list-adds.md) | 0055 | Defer explicitly rate-limited List adds | Proposed |
+| [0056-letterboxd-transfer-is-a-one-time-upload.md](0056-letterboxd-transfer-is-a-one-time-upload.md) | 0056 | Letterboxd Transfer is a one-time upload, not an Integration | Accepted |

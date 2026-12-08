@@ -146,6 +146,10 @@ _Avoid_: backup (does not describe synchronization)
 An optional ongoing sync between a User's Opnshelf records and another service, such as Trakt, Popfeed or Bingers, managed from the **Integrations** settings section. Every Integration follows the same rules for direction, record links, conflicts and Needs attention.
 _Avoid_: Connection (the social term), Import (retired one-time copy)
 
+**Letterboxd Transfer**:
+A one-time copy of a User's Letterboxd history into Opnshelf from an uploaded account export: diary entries become dated **Watches**, films only marked watched become Watches with **No date**, and Ratings, Reviews, the watchlist and Lists follow. The User sees a preview, resolves films that could not be matched and confirms before anything is written; existing Opnshelf records are kept, and no **Bluesky Cross-post** or **Blog Mirror** is created. It is not an **Integration**: nothing stays linked and later changes on Letterboxd are not followed. Found under Settings → Integrations as a one-time transfer on both clients.
+_Avoid_: Letterboxd Sync (nothing is kept in sync), Import (retired with the Trakt Import), Letterboxd Integration
+
 **Popfeed Sync**:
 An **Integration** that syncs a User's Watches, Ratings, Reviews, Lists and watchlist with the Popfeed records in their own AT Protocol repository, from Popfeed to Opnshelf, from Opnshelf to Popfeed, or in both directions.
 

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as LetterboxdTransferRouteImport } from './routes/letterboxd-transfer'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PickForMeRouteImport } from './routes/pick-for-me'
@@ -71,6 +72,11 @@ const IndexRoute = IndexRouteImport.update({
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LetterboxdTransferRoute = LetterboxdTransferRouteImport.update({
+  id: '/letterboxd-transfer',
+  path: '/letterboxd-transfer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -345,6 +351,7 @@ const ShowsShowIdShowNameSeasonsSeasonNumberEpisodesEpisodeNumberRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
+  '/letterboxd-transfer': typeof LetterboxdTransferRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/pick-for-me': typeof PickForMeRouteWithChildren
@@ -400,6 +407,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
+  '/letterboxd-transfer': typeof LetterboxdTransferRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/pick-for-me': typeof PickForMeRouteWithChildren
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
+  '/letterboxd-transfer': typeof LetterboxdTransferRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/pick-for-me': typeof PickForMeRouteWithChildren
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/calendar'
+    | '/letterboxd-transfer'
     | '/login'
     | '/onboarding'
     | '/pick-for-me'
@@ -562,6 +572,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/calendar'
+    | '/letterboxd-transfer'
     | '/login'
     | '/onboarding'
     | '/pick-for-me'
@@ -611,6 +622,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/calendar'
+    | '/letterboxd-transfer'
     | '/login'
     | '/onboarding'
     | '/pick-for-me'
@@ -667,6 +679,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalendarRoute: typeof CalendarRoute
+  LetterboxdTransferRoute: typeof LetterboxdTransferRoute
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   PickForMeRoute: typeof PickForMeRouteWithChildren
@@ -712,6 +725,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/letterboxd-transfer': {
+      id: '/letterboxd-transfer'
+      path: '/letterboxd-transfer'
+      fullPath: '/letterboxd-transfer'
+      preLoaderRoute: typeof LetterboxdTransferRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1193,6 +1213,7 @@ const ShowsShowIdShowNameRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalendarRoute: CalendarRoute,
+  LetterboxdTransferRoute: LetterboxdTransferRoute,
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   PickForMeRoute: PickForMeRouteWithChildren,

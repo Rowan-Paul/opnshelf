@@ -84,7 +84,10 @@ export const ModelName = {
   WatchPrivacyMigration: 'WatchPrivacyMigration',
   PrivacyScope: 'PrivacyScope',
   PrivacyCopy: 'PrivacyCopy',
-  WatchingCheckIn: 'WatchingCheckIn'
+  WatchingCheckIn: 'WatchingCheckIn',
+  LetterboxdTransfer: 'LetterboxdTransfer',
+  LetterboxdTransferTitle: 'LetterboxdTransferTitle',
+  LetterboxdTransferItem: 'LetterboxdTransferItem'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -724,6 +727,52 @@ export const WatchingCheckInScalarFieldEnum = {
 } as const
 
 export type WatchingCheckInScalarFieldEnum = (typeof WatchingCheckInScalarFieldEnum)[keyof typeof WatchingCheckInScalarFieldEnum]
+
+
+export const LetterboxdTransferScalarFieldEnum = {
+  id: 'id',
+  userDid: 'userDid',
+  status: 'status',
+  files: 'files',
+  options: 'options',
+  nextRunAt: 'nextRunAt',
+  leaseUntil: 'leaseUntil',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type LetterboxdTransferScalarFieldEnum = (typeof LetterboxdTransferScalarFieldEnum)[keyof typeof LetterboxdTransferScalarFieldEnum]
+
+
+export const LetterboxdTransferTitleScalarFieldEnum = {
+  id: 'id',
+  transferId: 'transferId',
+  name: 'name',
+  year: 'year',
+  status: 'status',
+  movieId: 'movieId'
+} as const
+
+export type LetterboxdTransferTitleScalarFieldEnum = (typeof LetterboxdTransferTitleScalarFieldEnum)[keyof typeof LetterboxdTransferTitleScalarFieldEnum]
+
+
+export const LetterboxdTransferItemScalarFieldEnum = {
+  id: 'id',
+  transferId: 'transferId',
+  titleId: 'titleId',
+  kind: 'kind',
+  sourceKey: 'sourceKey',
+  deleted: 'deleted',
+  position: 'position',
+  data: 'data',
+  choice: 'choice',
+  outcome: 'outcome',
+  reason: 'reason'
+} as const
+
+export type LetterboxdTransferItemScalarFieldEnum = (typeof LetterboxdTransferItemScalarFieldEnum)[keyof typeof LetterboxdTransferItemScalarFieldEnum]
 
 
 export const SortOrder = {

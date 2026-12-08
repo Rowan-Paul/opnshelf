@@ -33,6 +33,7 @@ import { UsersModule } from "./users/users.module";
 import { PopfeedSyncModule } from "./popfeed-sync/popfeed-sync.module";
 import { BingersSyncModule } from "./bingers-sync/bingers-sync.module";
 import { IntegrationApiModule } from "./integration-api/integration-api.module";
+import { LetterboxdTransferModule } from "./letterboxd-transfer/letterboxd-transfer.module";
 
 @Module({
 	imports: [
@@ -60,6 +61,7 @@ import { IntegrationApiModule } from "./integration-api/integration-api.module";
 		PopfeedSyncModule,
 		BingersSyncModule,
 		IntegrationApiModule,
+		LetterboxdTransferModule,
 		ListsModule,
 		LibraryModule,
 		NotesModule,
