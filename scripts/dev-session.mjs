@@ -30,7 +30,7 @@ export function processIdentity(pid) {
 		return null;
 	}
 }
-function leasePath(resource, directory) {
+export function leasePath(resource, directory = leaseRoot) {
 	return join(
 		directory,
 		createHash("sha256").update(resource).digest("hex"),
