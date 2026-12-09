@@ -3,12 +3,12 @@
   "status": "published",
   "slug": "bring-your-letterboxd-history",
   "title": "Bring your Letterboxd history to Opnshelf",
-  "publishedAt": "2026-12-09T12:48:55.000Z",
+  "publishedAt": "2026-12-09T13:36:00.000Z",
   "summary": "Upload your Letterboxd export to copy your Watches, Ratings, Reviews, watchlist and Lists in one go.",
   "platforms": {
     "web": { "status": "available" },
-    "ios": { "status": "update-required", "minimumVersion": "1.7.30", "note": "Requires the production over-the-air update." },
-    "android": { "status": "update-required", "minimumVersion": "1.7.30", "note": "Requires the production over-the-air update." }
+    "ios": { "status": "update-required", "minimumVersion": "1.7.30", "note": "Requires the production over-the-air update for version 1.7.30." },
+    "android": { "status": "update-required", "minimumVersion": "1.7.30", "note": "Requires the production over-the-air update for version 1.7.30." }
   }
 }
 ---
@@ -16,9 +16,9 @@
 
 Moving over from Letterboxd? Upload your account export and Opnshelf copies your film history for you.
 
-- Diary entries become dated Watches, and films you only marked as watched become Watches with no date.
+- Diary entries become dated Watches, and films you only marked as watched become Watches with **No date**.
 - Your Ratings, Reviews, watchlist and Lists come along too.
-- You see a preview first. Choose what to transfer, pick the right film where a title could not be matched, and confirm before anything is written.
+- You see a preview first. Choose what to transfer, pick the right film where a title could not be matched, and confirm before records are written to your AT Protocol repository.
 - What you already have on Opnshelf is kept. Where you rated a film on both services, you choose which Rating wins.
 - Transferred Reviews are not cross-posted to Bluesky or mirrored to your blog.
 
