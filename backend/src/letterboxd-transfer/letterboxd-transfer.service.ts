@@ -956,14 +956,22 @@ export class LetterboxdTransferService
 						);
 						created = saved.created;
 						recorded = saved.record.movieId;
-						await this.movies.indexTrackedMovie(
-							saved.uri,
-							saved.cid,
-							rkey,
-							userDid,
-							saved.record.movieId,
-							saved.record.watchedAt,
-						);
+						const index = () =>
+							this.movies.indexTrackedMovie(
+								saved.uri,
+								saved.cid,
+								rkey,
+								userDid,
+								saved.record.movieId,
+								saved.record.watchedAt,
+							);
+						// The firehose can index the new record in the same moment and
+						// win the insert. The row is then there; a second pass finds it.
+						await index().catch((error) => {
+							if ((error as { code?: unknown } | null)?.code !== "P2002")
+								throw error;
+							return index();
+						});
 					}),
 				"letterboxd-transfer.watch",
 			);
