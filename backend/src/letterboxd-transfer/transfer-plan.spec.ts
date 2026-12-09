@@ -57,6 +57,15 @@ describe("planTransfer", () => {
 		).toEqual(["pending", "pending", "excluded"]);
 	});
 
+	it("gives one film under two spellings no undated Watch beside its diary entry", () => {
+		expect(
+			outcomes([
+				item({ titleId: "translated", data: { watchedDate: "2026-11-27" } }),
+				item({ titleId: "original" }),
+			]),
+		).toEqual(["pending", "excluded"]);
+	});
+
 	it("does not let a corrected Watch absorb a rewatch on its new date", () => {
 		const first = item({ rkey: "first", data: { watchedDate: "2026-05-01" } });
 		const rewatch = item({ data: { watchedDate: "2026-05-02" } });
@@ -187,6 +196,10 @@ describe("matchTitle", () => {
 	it("accepts the one movie with that title in that year", () => {
 		expect(matchTitle(results, "Hamlet", 1996)).toBe("1");
 		expect(matchTitle(results, "hamlet!", 1991)).toBe("2");
+	});
+	it("takes only the exact year when asked to", () => {
+		expect(matchTitle(results, "Hamlet", 1991, 0)).toBeNull();
+		expect(matchTitle(results, "Hamlet", 1990, 0)).toBe("2");
 	});
 	it("leaves an ambiguous or missing title for the User", () => {
 		expect(matchTitle(results, "Hamlet", 0)).toBeNull();

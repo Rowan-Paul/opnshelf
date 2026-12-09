@@ -116,6 +116,8 @@ const TYPES = Object.values(RECORD_TYPES);
 const RUN_MS = 20_000;
 const LEASE_MS = 120_000;
 const MATCH_BATCH = 40;
+/** One film lookup; inside RUN_MS, so a stall ends the run, not the lease. */
+const MATCH_TIMEOUT_MS = 15_000;
 const REVIEW_COLLECTION = "xyz.opnshelf.review";
 
 type ItemWithTitle = LetterboxdTransferItem & {
@@ -195,7 +197,15 @@ export class LetterboxdTransferService
 			});
 		await this.prisma.$transaction(
 			async (tx) => {
-				await tx.letterboxdTransfer.deleteMany({ where: { userDid } });
+				// Decided here, not from the read above: a confirmation that landed
+				// in between has started writing and is not thrown away.
+				await tx.letterboxdTransfer.deleteMany({
+					where: { userDid, status: { not: "transferring" } },
+				});
+				if (await tx.letterboxdTransfer.count({ where: { userDid } }))
+					throw new ConflictException(
+						"A transfer is running. Wait until it finishes before uploading again.",
+					);
 				const transfer = await tx.letterboxdTransfer.create({
 					data: {
 						userDid,
@@ -537,10 +547,19 @@ export class LetterboxdTransferService
 		const title = await this.title(userDid, titleId);
 		const movie = await this.movies.getMovieDetails(movieId).catch(() => null);
 		if (!movie?.id) throw new BadRequestException("This title was not found.");
-		await this.prisma.letterboxdTransferTitle.update({
-			where: { id: title.id },
+		// The lookup above takes a while. A transfer confirmed on another device
+		// meanwhile keeps the films it was confirmed with.
+		const saved = await this.prisma.letterboxdTransferTitle.updateMany({
+			where: {
+				id: title.id,
+				transfer: { status: { in: ["ready", "completed"] } },
+			},
 			data: { status: "matched", movieId: String(movie.id) },
 		});
+		if (!saved.count)
+			throw new ConflictException(
+				"The transfer is running. Wait until it finishes.",
+			);
 		return this.summary(userDid);
 	}
 
@@ -593,7 +612,9 @@ export class LetterboxdTransferService
 			if (!selected.has(item.id)) continue;
 			const planned = plan.get(item.id) ?? { outcome: "excluded" as const };
 			const key = JSON.stringify([planned.outcome, planned.reason ?? null]);
-			groups.set(key, [...(groups.get(key) ?? []), item.id]);
+			const group = groups.get(key);
+			if (group) group.push(item.id);
+			else groups.set(key, [item.id]);
 		}
 		await this.prisma.$transaction(
 			async (tx) => {
@@ -673,8 +694,8 @@ export class LetterboxdTransferService
 			try {
 				pause =
 					due.status === "matching"
-						? await this.match(due)
-						: await this.transfer(due);
+						? await this.match(due, leaseUntil)
+						: await this.transfer(due, leaseUntil);
 			} catch (error) {
 				this.logger.error(
 					`Letterboxd transfer ${due.id} run failed`,
@@ -700,7 +721,7 @@ export class LetterboxdTransferService
 		}
 	}
 
-	private async match(transfer: LetterboxdTransfer) {
+	private async match(transfer: LetterboxdTransfer, leaseUntil: Date) {
 		// Stops well inside the lease, so a slow TMDB never leaves two workers
 		// on one transfer.
 		const deadline = Date.now() + RUN_MS;
@@ -709,10 +730,23 @@ export class LetterboxdTransferService
 			take: MATCH_BATCH,
 		});
 		let done = 0;
-		for (; done < titles.length && Date.now() < deadline; done += 4)
+		let stalled = false;
+		for (; done < titles.length && Date.now() < deadline && !stalled; done += 4)
 			await Promise.all(
 				titles.slice(done, done + 4).map(async (title) => {
-					const movieId = await this.findMovie(title.name, title.year);
+					// TMDB's own timeout ends at the response headers; a body that
+					// stalls would otherwise hold every transfer up. The title stays
+					// pending and is looked up again on a later run.
+					const movieId = await Promise.race([
+						this.findMovie(title.name, title.year),
+						new Promise<undefined>((resolve) =>
+							setTimeout(() => resolve(undefined), MATCH_TIMEOUT_MS).unref(),
+						),
+					]);
+					if (movieId === undefined) {
+						stalled = true;
+						return;
+					}
 					// Still pending: never over a match the User chose meanwhile.
 					await this.prisma.letterboxdTransferTitle.updateMany({
 						where: { id: title.id, status: "pending" },
@@ -722,9 +756,14 @@ export class LetterboxdTransferService
 					});
 				}),
 			);
+		if (stalled)
+			return {
+				message: "Looking films up is slow right now. It continues on its own.",
+				seconds: 30,
+			};
 		if (done >= titles.length && titles.length < MATCH_BATCH)
 			await this.prisma.letterboxdTransfer.updateMany({
-				where: { id: transfer.id, status: "matching" },
+				where: { id: transfer.id, status: "matching", leaseUntil },
 				data: { status: "ready" },
 			});
 		return null;
@@ -734,13 +773,15 @@ export class LetterboxdTransferService
 		const search = async (withYear?: number) =>
 			(await this.movies.searchMovies(name, 1, withYear)).results;
 		if (year) {
-			const movieId = matchTitle(await search(year), name, year);
+			// Only an exact year counts here: a film a year off is weighed against
+			// everything with this title, not just what TMDB lists for the year.
+			const movieId = matchTitle(await search(year), name, year, 0);
 			if (movieId) return movieId;
 		}
 		return matchTitle(await search(), name, year);
 	}
 
-	private async transfer(transfer: LetterboxdTransfer) {
+	private async transfer(transfer: LetterboxdTransfer, leaseUntil: Date) {
 		const deadline = Date.now() + RUN_MS;
 		const options = this.options(transfer);
 		const user = await this.prisma.user.findUniqueOrThrow({
@@ -764,7 +805,7 @@ export class LetterboxdTransferService
 			});
 			if (!item) {
 				await this.prisma.letterboxdTransfer.updateMany({
-					where: { id: transfer.id, status: "transferring" },
+					where: { id: transfer.id, status: "transferring", leaseUntil },
 					data: { status: "completed", completedAt: new Date() },
 				});
 				return null;
@@ -791,8 +832,10 @@ export class LetterboxdTransferService
 							: "Could not be written. Retry the transfer.",
 				};
 			}
+			// A run that outlived its lease has been taken over; it records nothing
+			// more and stops. Nor does one whose transfer was discarded meanwhile.
 			const updated = await this.prisma.letterboxdTransferItem.updateMany({
-				where: { id: item.id },
+				where: { id: item.id, transfer: { leaseUntil } },
 				data: { outcome: result.outcome, reason: result.reason ?? null },
 			});
 			if (!updated.count) return null;
@@ -882,7 +925,7 @@ export class LetterboxdTransferService
 							saved.cid,
 							rkey,
 							userDid,
-							movieId,
+							saved.record.movieId,
 							saved.record.watchedAt,
 						);
 					}),
@@ -944,7 +987,9 @@ export class LetterboxdTransferService
 				cid: saved.cid,
 				uri: saved.uri,
 				mediaType: "movie" as const,
-				mediaId: movieId,
+				// The film the record names: a Review read back from an earlier run
+				// may predate a changed match, and the index follows the repository.
+				mediaId: saved.record.mediaId,
 				title: saved.record.title,
 				markdown: saved.record.content,
 				spoiler: saved.record.spoiler ?? false,

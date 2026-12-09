@@ -151,6 +151,11 @@ it("writes only after confirmation, with the choices made", () => {
 	act(() => toggle("Include 2 deleted entries").props.onValueChange(true));
 	expect(mocks.statusKeys.at(-1)?.at(-1)).toBe(true);
 	expect(mocks.mutate).not.toHaveBeenCalled();
+	// The counts on screen are still of the earlier choice: no confirming yet.
+	expect(button("Transfer 9 records").props.disabled).toBe(true);
+	mocks.transfer = { ...ready, options: { includeDeleted: true } };
+	act(() => toggle("Transfer Ratings").props.onValueChange(true));
+	expect(button("Transfer 9 records").props.disabled).toBe(false);
 	act(() => button("Transfer 9 records").props.onPress());
 	expect(mocks.mutate).toHaveBeenCalledWith("confirm", undefined);
 });
@@ -164,7 +169,7 @@ it("shows progress and why a transfer is waiting", () => {
 	};
 	mount();
 	const lines = text().join("\n");
-	expect(lines).toContain("3 of 9 records written");
+	expect(lines).toContain("3 of 9 records processed");
 	expect(lines).toContain("Your repository limits");
 });
 

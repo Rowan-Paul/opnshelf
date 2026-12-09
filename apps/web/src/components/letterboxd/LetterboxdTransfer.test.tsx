@@ -74,7 +74,12 @@ function show() {
 
 describe("LetterboxdTransfer", () => {
 	beforeEach(() => {
-		api.status.mockResolvedValue({ data: ready });
+		// Like the server, the preview says which deleted-entries choice it is of.
+		api.status.mockImplementation(
+			async ({ query }: { query: { includeDeleted: boolean } }) => ({
+				data: { ...ready, options: { includeDeleted: query.includeDeleted } },
+			}),
+		);
 		api.issues.mockResolvedValue({ data: page });
 		api.confirm.mockResolvedValue({ data: ready });
 	});
@@ -118,9 +123,12 @@ describe("LetterboxdTransfer", () => {
 			),
 		);
 		expect(api.confirm).not.toHaveBeenCalled();
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Transfer 9 records" }),
-		);
+		const confirm = await screen.findByRole("button", {
+			name: "Transfer 9 records",
+		});
+		// Not while the counts on screen are still of the earlier choice.
+		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
+		fireEvent.click(confirm);
 		await waitFor(() =>
 			expect(api.confirm).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -145,7 +153,7 @@ describe("LetterboxdTransfer", () => {
 			},
 		});
 		show();
-		expect(await screen.findByText("3 of 9 records written")).toBeTruthy();
+		expect(await screen.findByText("3 of 9 records processed")).toBeTruthy();
 		expect(screen.getByText(/Your repository limits/)).toBeTruthy();
 	});
 });

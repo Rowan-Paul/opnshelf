@@ -108,6 +108,8 @@ export function matchTitle(
 	results: readonly Candidate[],
 	name: string,
 	year: number,
+	/** How many years either side of `year` still count. */
+	tolerance: 0 | 1 = 1,
 ): string | null {
 	const wanted = normalise(name);
 	const titled = results.filter(
@@ -119,7 +121,11 @@ export function matchTitle(
 		Number.parseInt(movie.release_date?.slice(0, 4) ?? "", 10);
 	const within = (distance: number) =>
 		titled.filter((movie) => Math.abs(released(movie) - year) <= distance);
-	const pick = !year ? titled : within(0).length ? within(0) : within(1);
+	const pick = !year
+		? titled
+		: within(0).length
+			? within(0)
+			: within(tolerance);
 	return pick.length === 1 ? String(pick[0].id) : null;
 }
 
@@ -140,6 +146,18 @@ export function planTransfer(
 					item.kind === "watch" && item.data.watchedDate && included(item),
 			)
 			.map((item) => item.titleId),
+	);
+	// Two spellings of one film are two titles; they still are one film.
+	const inDiaryMovies = new Set(
+		items
+			.filter(
+				(item) =>
+					item.kind === "watch" &&
+					item.data.watchedDate &&
+					item.movieId &&
+					included(item),
+			)
+			.map((item) => item.movieId),
 	);
 	const byRkey = new Set(existing.watches.map((watch) => watch.rkey));
 	// Watches on a date that no row of this export has claimed yet.
@@ -184,7 +202,7 @@ export function planTransfer(
 			if (
 				item.kind === "watch" &&
 				!item.data.watchedDate &&
-				inDiary.has(item.titleId)
+				(inDiary.has(item.titleId) || inDiaryMovies.has(item.movieId))
 			)
 				return { outcome: "excluded", reason: "Covered by a diary entry." };
 			if (!item.movieId)

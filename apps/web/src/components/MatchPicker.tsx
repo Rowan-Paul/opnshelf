@@ -1,6 +1,6 @@
 import type { IntegrationMatchCandidateDto } from "@opnshelf/api";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	Dialog,
 	DialogContent,
@@ -42,6 +42,13 @@ export function MatchPicker({
 }) {
 	const [search, setSearch] = useState(initialSearch);
 	const [query, setQuery] = useState(initialSearch);
+	// The picker is opened by state, not by a trigger the Dialog knows, so it
+	// hands focus back itself: to the opener on cancel, nowhere after a pick,
+	// when the caller moves on to its own next step.
+	const [opener] = useState(() =>
+		typeof document === "undefined" ? null : document.activeElement,
+	);
+	const picked = useRef(false);
 	const matches = useQuery({
 		queryKey: [...queryKey, query],
 		queryFn: ({ signal }) => fetchMatches(query, signal),
@@ -50,7 +57,17 @@ export function MatchPicker({
 	const failure = matches.error ?? pickError;
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="max-h-[85dvh] overflow-y-auto">
+			<DialogContent
+				className="max-h-[85dvh] overflow-y-auto"
+				onCloseAutoFocus={(event) => {
+					// A pick that failed leaves the picker open; closing it then is a cancel.
+					if (picked.current && !pickError) return;
+					if (!(opener instanceof HTMLElement)) return;
+					if (!opener.isConnected) return;
+					event.preventDefault();
+					opener.focus();
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>
@@ -97,7 +114,10 @@ export function MatchPicker({
 								type="button"
 								className="flex w-full items-start gap-3 rounded-lg border border-(--border) p-3 text-left hover:bg-(--background-subtle)"
 								disabled={pending}
-								onClick={() => onPick(match)}
+								onClick={() => {
+									picked.current = true;
+									onPick(match);
+								}}
 							>
 								{match.posterPath ? (
 									<img

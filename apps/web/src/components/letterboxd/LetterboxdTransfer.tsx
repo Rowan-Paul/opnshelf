@@ -228,7 +228,7 @@ function ProgressCard({
 			</h2>
 			<p className="mt-1 text-(--foreground-muted)">
 				{done.toLocaleString("en")} of {total.toLocaleString("en")}{" "}
-				{matching ? "films looked up" : "records written"}
+				{matching ? "films looked up" : "records processed"}
 			</p>
 			<progress
 				className="mt-4 h-2 w-full overflow-hidden rounded-full accent-(--primary)"
@@ -328,6 +328,9 @@ function Preview({
 	onDone: () => unknown;
 }) {
 	const pending = letterboxdPendingCount(transfer, options);
+	// Switching deleted entries on or off asks for a new preview. Until it is
+	// here, or when it fails, the counts shown are of the other choice.
+	const stale = transfer.options?.includeDeleted !== options.includeDeleted;
 	const confirm = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "confirm"],
 		mutationFn: () =>
@@ -432,7 +435,7 @@ function Preview({
 					<button
 						type="button"
 						className="btn btn-primary"
-						disabled={!pending || confirm.isPending}
+						disabled={!pending || stale || confirm.isPending}
 						aria-busy={confirm.isPending}
 						onClick={() => confirm.mutate()}
 					>

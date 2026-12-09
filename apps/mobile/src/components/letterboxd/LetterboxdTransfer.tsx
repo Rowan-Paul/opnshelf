@@ -217,7 +217,7 @@ function Progress({
 			</Text>
 			<Text className={copy}>
 				{done.toLocaleString("en")} of {total.toLocaleString("en")}{" "}
-				{matching ? "films looked up" : "records written"}
+				{matching ? "films looked up" : "records processed"}
 			</Text>
 			<View
 				accessibilityRole="progressbar"
@@ -343,6 +343,9 @@ function Preview({
 	onDone: () => unknown;
 }) {
 	const pending = letterboxdPendingCount(transfer, options);
+	// Switching deleted entries on or off asks for a new preview. Until it is
+	// here, or when it fails, the counts shown are of the other choice.
+	const stale = transfer.options?.includeDeleted !== options.includeDeleted;
 	const confirm = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "confirm"],
 		mutationFn: () =>
@@ -454,7 +457,7 @@ function Preview({
 							? `Transfer ${pending.toLocaleString("en")} ${pending === 1 ? "record" : "records"}`
 							: "Nothing to transfer"
 					}
-					disabled={!pending}
+					disabled={!pending || stale}
 					loading={confirm.isPending}
 					onPress={() => confirm.mutate()}
 				/>

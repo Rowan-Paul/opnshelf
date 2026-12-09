@@ -89,6 +89,7 @@ export function MatchPicker({
 						<Text className={copy}>{description}</Text>
 						<TextField
 							label="Search titles"
+							accessibilityLabel="Search titles"
 							variant="subtle"
 							value={search}
 							onChangeText={setSearch}

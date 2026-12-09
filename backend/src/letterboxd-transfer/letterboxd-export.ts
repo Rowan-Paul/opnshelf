@@ -67,9 +67,18 @@ const UNSUPPORTED: [RegExp, string][] = [
 ];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar day: 2026-02-31 is not one, and must not become 3 March. */
-const isDate = (value: string) =>
-	DATE.test(value) &&
-	new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const isDate = (value: string) => {
+	if (!DATE.test(value)) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	// Month 13 is no date at all; day 31 of February is one, in March.
+	return (
+		!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+	);
+};
+/** Longest tag worth reading as one; anything longer is kept as text. */
+const TAG_MAX = 2100;
+/** Characters as the List editor counts them: an emoji is one, not two. */
+const chars = (value: string) => [...value].length;
 
 /** RFC 4180: quoted fields may hold commas, doubled quotes and line breaks. */
 export function parseCsv(text: string): string[][] {
@@ -133,25 +142,69 @@ function film(row: Row, uriColumn = "Letterboxd URI") {
  * Reviews are Markdown, so those tags are converted and nothing else changes.
  */
 export function reviewMarkdown(text: string): string {
-	return text
-		.replace(/<\s*br\s*\/?\s*>/gi, "\n")
-		.replace(/<\s*\/?\s*(b|strong)\s*>/gi, "**")
-		.replace(/<\s*\/?\s*(i|em)\s*>/gi, "*")
-		.replace(
-			/<\s*a\s+[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\s*\/\s*a\s*>/gi,
-			(_match, href: string, label: string) => `[${label}](${href})`,
-		)
-		.replace(
-			/<\s*blockquote\s*>([\s\S]*?)<\s*\/\s*blockquote\s*>/gi,
-			(_match, quote: string) =>
-				`\n${quote
+	const source = text.replace(/\r\n?/g, "\n");
+	const out: string[] = [];
+	// An open link or quote, and where its text starts in `out`.
+	const open: { tag: "a" | "blockquote"; at: number; href?: string }[] = [];
+	const close = (tag: "a" | "blockquote", raw: string) => {
+		const index = open.findLastIndex((entry) => entry.tag === tag);
+		if (index < 0) return raw;
+		const { at, href } = open[index];
+		open.length = index;
+		const inner = out.splice(at).slice(1).join("");
+		return tag === "a"
+			? `[${inner}](${href})`
+			: `\n${inner
 					.trim()
 					.split("\n")
 					.map((line) => `> ${line}`)
-					.join("\n")}\n`,
-		)
-		.replace(/\r\n?/g, "\n")
-		.trim();
+					.join("\n")}\n`;
+	};
+	// One pass over the text. The next ">" is looked up once and reused, so a
+	// Review full of "<" that never close costs no more than one that has none.
+	let at = 0;
+	let end = -1;
+	for (;;) {
+		const start = source.indexOf("<", at);
+		if (start < 0) break;
+		if (end < start) end = source.indexOf(">", start);
+		if (end < 0) break;
+		const next = source.indexOf("<", start + 1);
+		out.push(source.slice(at, start));
+		if ((next >= 0 && next < end) || end - start > TAG_MAX) {
+			out.push("<");
+			at = start + 1;
+			continue;
+		}
+		const raw = source.slice(start, end + 1);
+		at = end + 1;
+		const tag = /^<\s*(\/?)\s*([a-z]+)/i.exec(raw);
+		const name = tag?.[2].toLowerCase();
+		const closing = tag?.[1] === "/";
+		const bare = /^<\s*\/?\s*[a-z]+\s*\/?\s*>$/i.test(raw);
+		if (name === "br" && !closing && bare) out.push("\n");
+		else if ((name === "b" || name === "strong") && bare) out.push("**");
+		else if ((name === "i" || name === "em") && bare) out.push("*");
+		else if ((name === "a" || name === "blockquote") && closing && bare)
+			out.push(close(name, raw));
+		else if (
+			name === "blockquote" &&
+			bare &&
+			!open.some((e) => e.tag === name)
+		) {
+			open.push({ tag: name, at: out.length });
+			out.push(raw);
+		} else {
+			const href =
+				name === "a" && !closing && !open.some((e) => e.tag === "a")
+					? /^<\s*a\s[^>]*?href\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1]
+					: undefined;
+			if (href) open.push({ tag: "a", at: out.length, href });
+			out.push(raw);
+		}
+	}
+	out.push(source.slice(at));
+	return out.join("").trim();
 }
 
 /**
@@ -177,12 +230,12 @@ function listItems(
 	const listName = meta.Name.trim();
 	const description = (meta.Description ?? "").trim();
 	const notes: string[] = [];
-	if (!listName || listName.length > LIST_NAME_MAX)
+	if (!listName || chars(listName) > LIST_NAME_MAX)
 		return {
 			items: [],
 			note: `The List name must be 1 to ${LIST_NAME_MAX} characters. Rename it on Letterboxd and export again.`,
 		};
-	if (description.length > LIST_DESCRIPTION_MAX)
+	if (chars(description) > LIST_DESCRIPTION_MAX)
 		notes.push(
 			`The description is longer than ${LIST_DESCRIPTION_MAX} characters and is left out.`,
 		);
@@ -191,7 +244,7 @@ function listItems(
 		.filter((row) => row.Name.trim() && row.URL.trim())
 		.map((row): ParsedItem => {
 			const note = (row.Description ?? "").trim();
-			if (note.length > LIST_NOTE_MAX) longNotes++;
+			if (chars(note) > LIST_NOTE_MAX) longNotes++;
 			return {
 				kind: "listItem",
 				...film(row, "URL"),
@@ -199,10 +252,10 @@ function listItems(
 				deleted,
 				data: {
 					listName,
-					...(description && description.length <= LIST_DESCRIPTION_MAX
+					...(description && chars(description) <= LIST_DESCRIPTION_MAX
 						? { listDescription: description }
 						: {}),
-					...(note && note.length <= LIST_NOTE_MAX ? { notes: note } : {}),
+					...(note && chars(note) <= LIST_NOTE_MAX ? { notes: note } : {}),
 				},
 			};
 		});
@@ -240,7 +293,12 @@ function readFile(
 		return (
 			body && {
 				items: body
-					.filter((row) => row.Review.trim())
+					// A Review dated on a day that does not exist is left out, like any
+					// other row with an impossible date; one without a date is kept.
+					.filter(
+						(row) =>
+							row.Review.trim() && (!row.Date?.trim() || isDate(row.Date)),
+					)
 					.map((row) => ({
 						kind: "review",
 						...film(row),

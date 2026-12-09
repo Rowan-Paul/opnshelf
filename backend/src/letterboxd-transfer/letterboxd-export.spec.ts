@@ -154,6 +154,42 @@ describe("parseExport", () => {
 		);
 		expect(items.map((item) => item.data.watchedDate)).toEqual(["2026-02-28"]);
 	});
+
+	it("leaves out a row with a month that does not exist instead of failing", () => {
+		const { items } = parseExport(
+			exportZip({
+				"diary.csv": `${DIARY}\n2026-03-01,Knives Out,2019,https://boxd.it/a1,,,,2026-13-01\n`,
+			}),
+		);
+		expect(items).toEqual([]);
+	});
+
+	it("leaves out a Review dated on a day that does not exist, keeps an undated one", () => {
+		const { items } = parseExport(
+			exportZip({
+				"reviews.csv": `${REVIEWS}\n2026-02-31,Knives Out,2019,https://boxd.it/r1,,,Bad date,,\n,Knives Out,2019,https://boxd.it/r2,,,No date,,\n`,
+			}),
+		);
+		expect(items.map((item) => item.data)).toEqual([{ review: "No date" }]);
+	});
+
+	it("counts a List note in characters, as the List editor does", () => {
+		const list = (note: string) =>
+			parseExport(
+				exportZip({
+					"lists/emoji.csv": [
+						"Letterboxd list export v7",
+						"Date,Name,Tags,URL,Description",
+						"2026-11-28,Emoji,,https://boxd.it/list2,",
+						"",
+						"Position,Name,Year,URL,Description",
+						`1,Knives Out,2019,https://boxd.it/jWEA,${note}`,
+					].join("\n"),
+				}),
+			).items[0].data.notes;
+		expect(list("🎬".repeat(600))).toBe("🎬".repeat(600));
+		expect(list("🎬".repeat(1001))).toBeUndefined();
+	});
 });
 
 describe("reviewMarkdown", () => {
@@ -165,5 +201,23 @@ describe("reviewMarkdown", () => {
 		).toBe(
 			"*Great* and **bold**, see [this](https://example.com).\n\n> a line",
 		);
+	});
+
+	it("keeps tags it cannot pair as the text they are", () => {
+		expect(reviewMarkdown('2 < 3, <a href="https://example.com">open')).toBe(
+			'2 < 3, <a href="https://example.com">open',
+		);
+		expect(reviewMarkdown("closed</a> and <blockquote>open")).toBe(
+			"closed</a> and <blockquote>open",
+		);
+		expect(reviewMarkdown("line<br/>two\r\nthree")).toBe("line\ntwo\nthree");
+	});
+
+	it("reads a Review full of unclosed links in linear time", () => {
+		const started = Date.now();
+		reviewMarkdown('<a href="x">'.repeat(200_000));
+		reviewMarkdown("<a ".repeat(800_000));
+		reviewMarkdown("<blockquote>".repeat(200_000));
+		expect(Date.now() - started).toBeLessThan(2000);
 	});
 });
