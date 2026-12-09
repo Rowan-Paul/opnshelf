@@ -176,10 +176,15 @@ export function reviewMarkdown(text: string): string {
 		}
 		const raw = source.slice(start, end + 1);
 		at = end + 1;
-		const tag = /^<\s*(\/?)\s*([a-z]+)/i.exec(raw);
-		const name = tag?.[2].toLowerCase();
-		const closing = tag?.[1] === "/";
-		const bare = /^<\s*\/?\s*[a-z]+\s*\/?\s*>$/i.test(raw);
+		// Read in steps, each a single scan: two optional runs of spaces in
+		// one pattern would be tried in every combination on a tag of spaces.
+		let inner = raw.slice(1, -1).trimStart();
+		const closing = inner.startsWith("/");
+		if (closing) inner = inner.slice(1).trimStart();
+		const name = /^[a-z]+/i.exec(inner)?.[0].toLowerCase();
+		const rest = inner.slice(name?.length ?? 0);
+		const tail = rest.trim();
+		const bare = tail === "" || tail === "/";
 		if (name === "br" && !closing && bare) out.push("\n");
 		else if ((name === "b" || name === "strong") && bare) out.push("**");
 		else if ((name === "i" || name === "em") && bare) out.push("*");
@@ -195,7 +200,7 @@ export function reviewMarkdown(text: string): string {
 		} else {
 			const href =
 				name === "a" && !closing && !open.some((e) => e.tag === "a")
-					? /^<\s*a\s[^>]*?href\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1]
+					? /href\s*=\s*["']([^"']+)["']/i.exec(rest)?.[1]
 					: undefined;
 			if (href) open.push({ tag: "a", at: out.length, href });
 			out.push(raw);

@@ -213,6 +213,14 @@ describe("reviewMarkdown", () => {
 		expect(reviewMarkdown("line<br/>two\r\nthree")).toBe("line\ntwo\nthree");
 	});
 
+	it("reads tags written with spaces and in capitals", () => {
+		expect(
+			reviewMarkdown(
+				'< B >x</ b >< BR />< A  HREF = "https://e.com" >y< / a >',
+			),
+		).toBe("**x**\n[y](https://e.com)");
+	});
+
 	it("converts a link however long its address is", () => {
 		const href = `https://example.com/${"a".repeat(5000)}`;
 		expect(reviewMarkdown(`<a href="${href}">long</a>`)).toBe(
@@ -226,6 +234,9 @@ describe("reviewMarkdown", () => {
 		reviewMarkdown("<a ".repeat(800_000));
 		reviewMarkdown("<blockquote>".repeat(200_000));
 		reviewMarkdown(`<a ${"href = ".repeat(300_000)}>`);
+		reviewMarkdown(`<${" ".repeat(400_000)}>`);
+		reviewMarkdown(`<a${" ".repeat(400_000)}>`);
+		reviewMarkdown(`</${" ".repeat(400_000)}a${" ".repeat(400_000)}`);
 		expect(Date.now() - started).toBeLessThan(2000);
 	});
 });
