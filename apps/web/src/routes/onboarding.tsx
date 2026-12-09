@@ -57,6 +57,7 @@ import {
 	markOnboardingCompleted,
 	nextOnboardingStep,
 	ONBOARDING_INTEGRATION,
+	ONBOARDING_LETTERBOXD,
 	type OnboardingStep,
 	RESEND_COOLDOWN_SECONDS,
 	resolveOnboardingCountry,
@@ -94,11 +95,16 @@ function OnboardingPage() {
 		const left = findIntegration(
 			sessionStorage.getItem(ONBOARDING_INTEGRATION) ?? "",
 		);
-		return left ? { open: left.id, failed: null } : null;
+		if (left) return { open: left.id, failed: null };
+		// Back from the Letterboxd transfer page: same step, nothing open.
+		return sessionStorage.getItem(ONBOARDING_LETTERBOXD)
+			? { open: null, failed: null }
+			: null;
 	});
 	useEffect(() => {
 		if (!resume) return;
 		sessionStorage.removeItem(ONBOARDING_INTEGRATION);
+		sessionStorage.removeItem(ONBOARDING_LETTERBOXD);
 		const url = new URL(window.location.href);
 		if (!url.searchParams.has("connection")) return;
 		url.searchParams.delete("connection");

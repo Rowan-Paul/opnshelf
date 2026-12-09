@@ -2583,6 +2583,166 @@ export type IntegrationMatchCandidateDto = {
     overview?: string;
 };
 
+export type LetterboxdTransferFileDto = {
+    name: string;
+    /**
+     * Rows read, or rows present when unsupported
+     */
+    rows: number;
+    supported: boolean;
+    note?: string;
+};
+
+export type LetterboxdTransferRecordsDto = {
+    type: 'watches' | 'ratings' | 'reviews' | 'watchlist' | 'lists';
+    /**
+     * Will be written, or still waiting to be
+     */
+    pending: number;
+    transferred: number;
+    /**
+     * Already on Opnshelf; nothing is written
+     */
+    existing: number;
+    /**
+     * Differs from an Opnshelf value that is kept
+     */
+    conflict: number;
+    /**
+     * The film has no TMDB match yet
+     */
+    unresolved: number;
+    failed: number;
+    /**
+     * Not selected, deleted, or covered elsewhere
+     */
+    excluded: number;
+};
+
+export type LetterboxdTransferOptionsDto = {
+    watches: boolean;
+    ratings: boolean;
+    reviews: boolean;
+    watchlist: boolean;
+    lists: boolean;
+    /**
+     * Also transfer rows Letterboxd marks deleted
+     */
+    includeDeleted: boolean;
+    /**
+     * Mark every transferred Review as containing spoilers; the export has no spoiler marker
+     */
+    reviewSpoilers: boolean;
+};
+
+export type LetterboxdTransferDto = {
+    /**
+     * Names the upload being previewed
+     */
+    id?: string;
+    status: 'none' | 'matching' | 'ready' | 'transferring' | 'completed';
+    createdAt?: string;
+    completedAt?: string;
+    /**
+     * Films looked up so far
+     */
+    matched: number;
+    /**
+     * Distinct films in the export
+     */
+    titles: number;
+    unresolvedTitles: number;
+    /**
+     * Rows from the export's deleted folder
+     */
+    deleted: number;
+    files: Array<LetterboxdTransferFileDto>;
+    records: Array<LetterboxdTransferRecordsDto>;
+    options?: LetterboxdTransferOptionsDto;
+    /**
+     * Why the transfer is waiting
+     */
+    waiting?: string;
+    resumesAt?: string;
+};
+
+export type LetterboxdTransferIssueDto = {
+    /**
+     * A film for `unresolved`, otherwise a row
+     */
+    id: string;
+    name: string;
+    year?: number;
+    type?: 'watches' | 'ratings' | 'reviews' | 'watchlist' | 'lists';
+    reason?: string;
+    opnshelfRating?: number;
+    letterboxdRating?: number;
+    choice?: 'opnshelf' | 'letterboxd';
+};
+
+export type LetterboxdTransferIssuesDto = {
+    /**
+     * Total count of items across all pages
+     */
+    total: number;
+    /**
+     * Current page number after server-side clamping
+     */
+    page: number;
+    /**
+     * Number of items per page
+     */
+    pageSize: number;
+    /**
+     * Total number of available pages
+     */
+    totalPages: number;
+    /**
+     * Whether a next page exists
+     */
+    hasNextPage: boolean;
+    /**
+     * Whether a previous page exists
+     */
+    hasPreviousPage: boolean;
+    items: Array<LetterboxdTransferIssueDto>;
+};
+
+export type LetterboxdTransferMatchDto = {
+    /**
+     * TMDB movie ID
+     */
+    movieId: string;
+};
+
+export type LetterboxdTransferRatingChoiceDto = {
+    choice: 'opnshelf' | 'letterboxd';
+    /**
+     * One Rating; omit to choose for all
+     */
+    itemId?: string;
+};
+
+export type LetterboxdTransferConfirmDto = {
+    watches: boolean;
+    ratings: boolean;
+    reviews: boolean;
+    watchlist: boolean;
+    lists: boolean;
+    /**
+     * Also transfer rows Letterboxd marks deleted
+     */
+    includeDeleted: boolean;
+    /**
+     * Mark every transferred Review as containing spoilers; the export has no spoiler marker
+     */
+    reviewSpoilers: boolean;
+    /**
+     * The transfer that was previewed, from its `id`
+     */
+    transferId: string;
+};
+
 export type WatchRecapHighlightDto = {
     title: string;
     path: string;
@@ -6578,6 +6738,149 @@ export type IntegrationApiControllerMatchesResponses = {
 };
 
 export type IntegrationApiControllerMatchesResponse = IntegrationApiControllerMatchesResponses[keyof IntegrationApiControllerMatchesResponses];
+
+export type LetterboxdTransferControllerDiscardData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/letterboxd-transfer';
+};
+
+export type LetterboxdTransferControllerDiscardResponses = {
+    204: void;
+};
+
+export type LetterboxdTransferControllerDiscardResponse = LetterboxdTransferControllerDiscardResponses[keyof LetterboxdTransferControllerDiscardResponses];
+
+export type LetterboxdTransferControllerStatusData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Preview with rows Letterboxd marks deleted included
+         */
+        includeDeleted?: boolean;
+    };
+    url: '/letterboxd-transfer';
+};
+
+export type LetterboxdTransferControllerStatusResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerStatusResponse = LetterboxdTransferControllerStatusResponses[keyof LetterboxdTransferControllerStatusResponses];
+
+export type LetterboxdTransferControllerUploadData = {
+    body: {
+        file: Blob | File;
+    };
+    path?: never;
+    query?: never;
+    url: '/letterboxd-transfer';
+};
+
+export type LetterboxdTransferControllerUploadResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerUploadResponse = LetterboxdTransferControllerUploadResponses[keyof LetterboxdTransferControllerUploadResponses];
+
+export type LetterboxdTransferControllerIssuesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Page number to return (1-based)
+         */
+        page?: number;
+        /**
+         * Number of items to return per page
+         */
+        pageSize?: number;
+        view: 'unresolved' | 'conflicts' | 'failed';
+    };
+    url: '/letterboxd-transfer/issues';
+};
+
+export type LetterboxdTransferControllerIssuesResponses = {
+    200: LetterboxdTransferIssuesDto;
+};
+
+export type LetterboxdTransferControllerIssuesResponse = LetterboxdTransferControllerIssuesResponses[keyof LetterboxdTransferControllerIssuesResponses];
+
+export type LetterboxdTransferControllerMatchesData = {
+    body?: never;
+    path: {
+        titleId: string;
+    };
+    query?: {
+        /**
+         * Defaults to the Letterboxd film name
+         */
+        query?: string;
+    };
+    url: '/letterboxd-transfer/titles/{titleId}/matches';
+};
+
+export type LetterboxdTransferControllerMatchesResponses = {
+    200: Array<IntegrationMatchCandidateDto>;
+};
+
+export type LetterboxdTransferControllerMatchesResponse = LetterboxdTransferControllerMatchesResponses[keyof LetterboxdTransferControllerMatchesResponses];
+
+export type LetterboxdTransferControllerResolveData = {
+    body: LetterboxdTransferMatchDto;
+    path: {
+        titleId: string;
+    };
+    query?: never;
+    url: '/letterboxd-transfer/titles/{titleId}';
+};
+
+export type LetterboxdTransferControllerResolveResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerResolveResponse = LetterboxdTransferControllerResolveResponses[keyof LetterboxdTransferControllerResolveResponses];
+
+export type LetterboxdTransferControllerChooseRatingData = {
+    body: LetterboxdTransferRatingChoiceDto;
+    path?: never;
+    query?: never;
+    url: '/letterboxd-transfer/ratings';
+};
+
+export type LetterboxdTransferControllerChooseRatingResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerChooseRatingResponse = LetterboxdTransferControllerChooseRatingResponses[keyof LetterboxdTransferControllerChooseRatingResponses];
+
+export type LetterboxdTransferControllerConfirmData = {
+    body: LetterboxdTransferConfirmDto;
+    path?: never;
+    query?: never;
+    url: '/letterboxd-transfer/confirm';
+};
+
+export type LetterboxdTransferControllerConfirmResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerConfirmResponse = LetterboxdTransferControllerConfirmResponses[keyof LetterboxdTransferControllerConfirmResponses];
+
+export type LetterboxdTransferControllerRetryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/letterboxd-transfer/retry';
+};
+
+export type LetterboxdTransferControllerRetryResponses = {
+    200: LetterboxdTransferDto;
+};
+
+export type LetterboxdTransferControllerRetryResponse = LetterboxdTransferControllerRetryResponses[keyof LetterboxdTransferControllerRetryResponses];
 
 export type NotificationsControllerCollectionData = {
     body?: never;

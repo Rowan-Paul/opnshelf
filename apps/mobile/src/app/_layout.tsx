@@ -167,6 +167,10 @@ export default function RootLayout() {
 						options={{ headerShown: true }}
 					/>
 					<Stack.Screen
+						name="letterboxd-transfer"
+						options={{ headerShown: true }}
+					/>
+					<Stack.Screen
 						name="atstore-review"
 						options={{
 							presentation: "formSheet",

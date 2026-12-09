@@ -209,3 +209,18 @@ export type PrivacyCopy = Prisma.PrivacyCopyModel
  * Temporary Opnshelf state that creates a Watch on completion.
  */
 export type WatchingCheckIn = Prisma.WatchingCheckInModel
+/**
+ * Model LetterboxdTransfer
+ * 
+ */
+export type LetterboxdTransfer = Prisma.LetterboxdTransferModel
+/**
+ * Model LetterboxdTransferTitle
+ * 
+ */
+export type LetterboxdTransferTitle = Prisma.LetterboxdTransferTitleModel
+/**
+ * Model LetterboxdTransferItem
+ * 
+ */
+export type LetterboxdTransferItem = Prisma.LetterboxdTransferItemModel

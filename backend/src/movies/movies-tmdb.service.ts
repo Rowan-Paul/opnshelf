@@ -148,10 +148,12 @@ export class MoviesTmdbService {
 	async searchMovies(
 		query: string,
 		page: number = 1,
+		/** Narrows to movies released in this year, in any region. */
+		year?: number,
 	): Promise<TMDBSearchResponse> {
 		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/search/movie?api_key=${this.tmdbApiKey}&query=${encodeURIComponent(query)}&page=${page}`,
-			`search:movie:${query}:${page}`,
+			`${this.tmdbBaseUrl}/search/movie?api_key=${this.tmdbApiKey}&query=${encodeURIComponent(query)}&page=${page}${year ? `&year=${year}` : ""}`,
+			`search:movie:${query}:${page}${year ? `:${year}` : ""}`,
 			TMDB_LIST_CACHE_TTL_MS,
 		);
 

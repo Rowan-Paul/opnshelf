@@ -589,6 +589,7 @@ export type UserWhereInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryListRelationFilter
   notificationCollections?: Prisma.NotificationCollectionListRelationFilter
   integrationConnections?: Prisma.IntegrationConnectionListRelationFilter
+  letterboxdTransfers?: Prisma.LetterboxdTransferListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -661,6 +662,7 @@ export type UserOrderByWithRelationInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryOrderByRelationAggregateInput
   notificationCollections?: Prisma.NotificationCollectionOrderByRelationAggregateInput
   integrationConnections?: Prisma.IntegrationConnectionOrderByRelationAggregateInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -736,6 +738,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   notificationDeliveries?: Prisma.NotificationDeliveryListRelationFilter
   notificationCollections?: Prisma.NotificationCollectionListRelationFilter
   integrationConnections?: Prisma.IntegrationConnectionListRelationFilter
+  letterboxdTransfers?: Prisma.LetterboxdTransferListRelationFilter
 }, "did" | "handle">
 
 export type UserOrderByWithAggregationInput = {
@@ -918,6 +921,7 @@ export type UserCreateInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -990,6 +994,7 @@ export type UserUncheckedCreateInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -1062,6 +1067,7 @@ export type UserUpdateInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -1134,6 +1140,7 @@ export type UserUncheckedUpdateInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -1817,6 +1824,20 @@ export type UserUpdateOneRequiredWithoutWatchingCheckInNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutWatchingCheckInInput, Prisma.UserUpdateWithoutWatchingCheckInInput>, Prisma.UserUncheckedUpdateWithoutWatchingCheckInInput>
 }
 
+export type UserCreateNestedOneWithoutLetterboxdTransfersInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedCreateWithoutLetterboxdTransfersInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutLetterboxdTransfersInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutLetterboxdTransfersNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedCreateWithoutLetterboxdTransfersInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutLetterboxdTransfersInput
+  upsert?: Prisma.UserUpsertWithoutLetterboxdTransfersInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutLetterboxdTransfersInput, Prisma.UserUpdateWithoutLetterboxdTransfersInput>, Prisma.UserUncheckedUpdateWithoutLetterboxdTransfersInput>
+}
+
 export type UserCreateWithoutIntegrationConnectionsInput = {
   did: string
   handle: string
@@ -1886,6 +1907,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   pushDevices?: Prisma.PushDeviceCreateNestedManyWithoutUserInput
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
@@ -1957,6 +1979,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   pushDevices?: Prisma.PushDeviceUncheckedCreateNestedManyWithoutUserInput
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutIntegrationConnectionsInput = {
@@ -2044,6 +2067,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   pushDevices?: Prisma.PushDeviceUpdateManyWithoutUserNestedInput
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
@@ -2115,6 +2139,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   pushDevices?: Prisma.PushDeviceUncheckedUpdateManyWithoutUserNestedInput
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationSettingsInput = {
@@ -2186,6 +2211,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationSettingsInput = {
@@ -2257,6 +2283,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationSettingsInput = {
@@ -2344,6 +2371,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
@@ -2415,6 +2443,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPushDevicesInput = {
@@ -2486,6 +2515,7 @@ export type UserCreateWithoutPushDevicesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPushDevicesInput = {
@@ -2557,6 +2587,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPushDevicesInput = {
@@ -2644,6 +2675,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPushDevicesInput = {
@@ -2715,6 +2747,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationCollectionsInput = {
@@ -2786,6 +2819,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   pushDevices?: Prisma.PushDeviceCreateNestedManyWithoutUserInput
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
@@ -2857,6 +2891,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   pushDevices?: Prisma.PushDeviceUncheckedCreateNestedManyWithoutUserInput
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationCollectionsInput = {
@@ -2944,6 +2979,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   pushDevices?: Prisma.PushDeviceUpdateManyWithoutUserNestedInput
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
@@ -3015,6 +3051,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   pushDevices?: Prisma.PushDeviceUncheckedUpdateManyWithoutUserNestedInput
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationDeliveriesInput = {
@@ -3086,6 +3123,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   pushDevices?: Prisma.PushDeviceCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
@@ -3157,6 +3195,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   pushDevices?: Prisma.PushDeviceUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationDeliveriesInput = {
@@ -3244,6 +3283,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   pushDevices?: Prisma.PushDeviceUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
@@ -3315,6 +3355,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   pushDevices?: Prisma.PushDeviceUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFollowingInput = {
@@ -3386,6 +3427,7 @@ export type UserCreateWithoutFollowingInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFollowingInput = {
@@ -3457,6 +3499,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFollowingInput = {
@@ -3533,6 +3576,7 @@ export type UserCreateWithoutFollowersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFollowersInput = {
@@ -3604,6 +3648,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFollowersInput = {
@@ -3691,6 +3736,7 @@ export type UserUpdateWithoutFollowingInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFollowingInput = {
@@ -3762,6 +3808,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserUpsertWithoutFollowersInput = {
@@ -3844,6 +3891,7 @@ export type UserUpdateWithoutFollowersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFollowersInput = {
@@ -3915,6 +3963,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutCirclesInput = {
@@ -3986,6 +4035,7 @@ export type UserCreateWithoutCirclesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutCirclesInput = {
@@ -4057,6 +4107,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutCirclesInput = {
@@ -4144,6 +4195,7 @@ export type UserUpdateWithoutCirclesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCirclesInput = {
@@ -4215,6 +4267,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutTrackedMoviesInput = {
@@ -4286,6 +4339,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTrackedMoviesInput = {
@@ -4357,6 +4411,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTrackedMoviesInput = {
@@ -4444,6 +4499,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
@@ -4515,6 +4571,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutTrackedEpisodesInput = {
@@ -4586,6 +4643,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
@@ -4657,6 +4715,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTrackedEpisodesInput = {
@@ -4744,6 +4803,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
@@ -4815,6 +4875,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutListsInput = {
@@ -4886,6 +4947,7 @@ export type UserCreateWithoutListsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutListsInput = {
@@ -4957,6 +5019,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutListsInput = {
@@ -5044,6 +5107,7 @@ export type UserUpdateWithoutListsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutListsInput = {
@@ -5115,6 +5179,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutLibraryItemsInput = {
@@ -5186,6 +5251,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutLibraryItemsInput = {
@@ -5257,6 +5323,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutLibraryItemsInput = {
@@ -5344,6 +5411,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLibraryItemsInput = {
@@ -5415,6 +5483,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotesInput = {
@@ -5486,6 +5555,7 @@ export type UserCreateWithoutNotesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotesInput = {
@@ -5557,6 +5627,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotesInput = {
@@ -5644,6 +5715,7 @@ export type UserUpdateWithoutNotesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotesInput = {
@@ -5715,6 +5787,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutReviewsInput = {
@@ -5786,6 +5859,7 @@ export type UserCreateWithoutReviewsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutReviewsInput = {
@@ -5857,6 +5931,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutReviewsInput = {
@@ -5944,6 +6019,7 @@ export type UserUpdateWithoutReviewsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutReviewsInput = {
@@ -6015,6 +6091,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPublicationsInput = {
@@ -6086,6 +6163,7 @@ export type UserCreateWithoutPublicationsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPublicationsInput = {
@@ -6157,6 +6235,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPublicationsInput = {
@@ -6244,6 +6323,7 @@ export type UserUpdateWithoutPublicationsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPublicationsInput = {
@@ -6315,6 +6395,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutRatingsInput = {
@@ -6386,6 +6467,7 @@ export type UserCreateWithoutRatingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRatingsInput = {
@@ -6457,6 +6539,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRatingsInput = {
@@ -6544,6 +6627,7 @@ export type UserUpdateWithoutRatingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRatingsInput = {
@@ -6615,6 +6699,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutReviewLikesInput = {
@@ -6686,6 +6771,7 @@ export type UserCreateWithoutReviewLikesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutReviewLikesInput = {
@@ -6757,6 +6843,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutReviewLikesInput = {
@@ -6844,6 +6931,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutReviewLikesInput = {
@@ -6915,6 +7003,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFeedbackInput = {
@@ -6986,6 +7075,7 @@ export type UserCreateWithoutFeedbackInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFeedbackInput = {
@@ -7057,6 +7147,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFeedbackInput = {
@@ -7144,6 +7235,7 @@ export type UserUpdateWithoutFeedbackInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFeedbackInput = {
@@ -7215,6 +7307,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutWatchPrivacyMigrationInput = {
@@ -7286,6 +7379,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
@@ -7357,6 +7451,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWatchPrivacyMigrationInput = {
@@ -7444,6 +7539,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
@@ -7515,6 +7611,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPrivacyScopesInput = {
@@ -7586,6 +7683,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPrivacyScopesInput = {
@@ -7657,6 +7755,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPrivacyScopesInput = {
@@ -7744,6 +7843,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
@@ -7815,6 +7915,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutWatchingCheckInInput = {
@@ -7886,6 +7987,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWatchingCheckInInput = {
@@ -7957,6 +8059,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWatchingCheckInInput = {
@@ -8044,6 +8147,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
@@ -8115,6 +8219,311 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateWithoutLetterboxdTransfersInput = {
+  did: string
+  handle: string
+  displayName?: string | null
+  avatar?: string | null
+  profileRkey?: string | null
+  profileUri?: string | null
+  profileCid?: string | null
+  profileDisplayName?: string | null
+  profileAvatarCid?: string | null
+  profileAvatarMimeType?: string | null
+  profileUpdatedAt?: Date | string | null
+  timezone?: string
+  timeFormat?: string
+  watchCountry?: string
+  streamingServiceIds?: Prisma.UserCreatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: boolean
+  onboardingCompletedAt?: Date | string | null
+  atStoreReviewHandledAt?: Date | string | null
+  atStoreReviewRkey?: string | null
+  welcomeTourWebVersion?: number
+  welcomeTourMobileVersion?: number
+  releaseNotesReadAt?: Date | string | null
+  emailVerifiedAt?: Date | string | null
+  backfillStartedAt?: Date | string | null
+  lastIngestAt?: Date | string | null
+  isNativePds?: boolean
+  blueskyProfileUrl?: string | null
+  tangledProfileUrl?: string | null
+  showBlueskyOnProfile?: boolean
+  showTangledOnProfile?: boolean
+  reviewsPublicationUri?: string | null
+  reviewsPublicationName?: string | null
+  watchSyncAttemptedAt?: Date | string | null
+  watchSyncedAt?: Date | string | null
+  watchSyncError?: string | null
+  watchWriteGeneration?: bigint | number
+  listsDefaultVisibility?: string
+  watchPrivacyManaged?: boolean
+  watchPrivacyEnabled?: boolean
+  watchVisibility?: string
+  privateSettingsEnabled?: boolean
+  privateSettingsHasCopy?: boolean
+  blogIntegrationEnabled?: boolean
+  blueskyCrossPostEnabled?: boolean
+  popfeedWriteEnabled?: boolean
+  reviewsMirrorFormat?: $Enums.BlogMirrorFormat
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  privacyScopes?: Prisma.PrivacyScopeCreateNestedManyWithoutUserInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationCreateNestedOneWithoutUserInput
+  trackedMovies?: Prisma.TrackedMovieCreateNestedManyWithoutUserInput
+  trackedEpisodes?: Prisma.TrackedEpisodeCreateNestedManyWithoutUserInput
+  watchingCheckIn?: Prisma.WatchingCheckInCreateNestedOneWithoutUserInput
+  lists?: Prisma.ListCreateNestedManyWithoutUserInput
+  libraryItems?: Prisma.LibraryItemCreateNestedManyWithoutUserInput
+  notes?: Prisma.NoteCreateNestedManyWithoutUserInput
+  reviews?: Prisma.ReviewCreateNestedManyWithoutUserInput
+  publications?: Prisma.PublicationCreateNestedManyWithoutUserInput
+  ratings?: Prisma.RatingCreateNestedManyWithoutUserInput
+  reviewLikes?: Prisma.ReviewLikeCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
+  following?: Prisma.FollowCreateNestedManyWithoutFollowerInput
+  followers?: Prisma.FollowCreateNestedManyWithoutFollowingInput
+  circles?: Prisma.CircleCreateNestedManyWithoutOwnerInput
+  notificationSettings?: Prisma.NotificationSettingsCreateNestedOneWithoutUserInput
+  pushDevices?: Prisma.PushDeviceCreateNestedManyWithoutUserInput
+  notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
+  notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
+  integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
+  did: string
+  handle: string
+  displayName?: string | null
+  avatar?: string | null
+  profileRkey?: string | null
+  profileUri?: string | null
+  profileCid?: string | null
+  profileDisplayName?: string | null
+  profileAvatarCid?: string | null
+  profileAvatarMimeType?: string | null
+  profileUpdatedAt?: Date | string | null
+  timezone?: string
+  timeFormat?: string
+  watchCountry?: string
+  streamingServiceIds?: Prisma.UserCreatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: boolean
+  onboardingCompletedAt?: Date | string | null
+  atStoreReviewHandledAt?: Date | string | null
+  atStoreReviewRkey?: string | null
+  welcomeTourWebVersion?: number
+  welcomeTourMobileVersion?: number
+  releaseNotesReadAt?: Date | string | null
+  emailVerifiedAt?: Date | string | null
+  backfillStartedAt?: Date | string | null
+  lastIngestAt?: Date | string | null
+  isNativePds?: boolean
+  blueskyProfileUrl?: string | null
+  tangledProfileUrl?: string | null
+  showBlueskyOnProfile?: boolean
+  showTangledOnProfile?: boolean
+  reviewsPublicationUri?: string | null
+  reviewsPublicationName?: string | null
+  watchSyncAttemptedAt?: Date | string | null
+  watchSyncedAt?: Date | string | null
+  watchSyncError?: string | null
+  watchWriteGeneration?: bigint | number
+  listsDefaultVisibility?: string
+  watchPrivacyManaged?: boolean
+  watchPrivacyEnabled?: boolean
+  watchVisibility?: string
+  privateSettingsEnabled?: boolean
+  privateSettingsHasCopy?: boolean
+  blogIntegrationEnabled?: boolean
+  blueskyCrossPostEnabled?: boolean
+  popfeedWriteEnabled?: boolean
+  reviewsMirrorFormat?: $Enums.BlogMirrorFormat
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  privacyScopes?: Prisma.PrivacyScopeUncheckedCreateNestedManyWithoutUserInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUncheckedCreateNestedOneWithoutUserInput
+  trackedMovies?: Prisma.TrackedMovieUncheckedCreateNestedManyWithoutUserInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUncheckedCreateNestedManyWithoutUserInput
+  watchingCheckIn?: Prisma.WatchingCheckInUncheckedCreateNestedOneWithoutUserInput
+  lists?: Prisma.ListUncheckedCreateNestedManyWithoutUserInput
+  libraryItems?: Prisma.LibraryItemUncheckedCreateNestedManyWithoutUserInput
+  notes?: Prisma.NoteUncheckedCreateNestedManyWithoutUserInput
+  reviews?: Prisma.ReviewUncheckedCreateNestedManyWithoutUserInput
+  publications?: Prisma.PublicationUncheckedCreateNestedManyWithoutUserInput
+  ratings?: Prisma.RatingUncheckedCreateNestedManyWithoutUserInput
+  reviewLikes?: Prisma.ReviewLikeUncheckedCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
+  following?: Prisma.FollowUncheckedCreateNestedManyWithoutFollowerInput
+  followers?: Prisma.FollowUncheckedCreateNestedManyWithoutFollowingInput
+  circles?: Prisma.CircleUncheckedCreateNestedManyWithoutOwnerInput
+  notificationSettings?: Prisma.NotificationSettingsUncheckedCreateNestedOneWithoutUserInput
+  pushDevices?: Prisma.PushDeviceUncheckedCreateNestedManyWithoutUserInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
+  notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
+  integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutLetterboxdTransfersInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedCreateWithoutLetterboxdTransfersInput>
+}
+
+export type UserUpsertWithoutLetterboxdTransfersInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedUpdateWithoutLetterboxdTransfersInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedCreateWithoutLetterboxdTransfersInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutLetterboxdTransfersInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutLetterboxdTransfersInput, Prisma.UserUncheckedUpdateWithoutLetterboxdTransfersInput>
+}
+
+export type UserUpdateWithoutLetterboxdTransfersInput = {
+  did?: Prisma.StringFieldUpdateOperationsInput | string
+  handle?: Prisma.StringFieldUpdateOperationsInput | string
+  displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileDisplayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarMimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
+  timeFormat?: Prisma.StringFieldUpdateOperationsInput | string
+  watchCountry?: Prisma.StringFieldUpdateOperationsInput | string
+  streamingServiceIds?: Prisma.UserUpdatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  onboardingCompletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isNativePds?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchWriteGeneration?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  listsDefaultVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  watchPrivacyManaged?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchPrivacyEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  privateSettingsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  privacyScopes?: Prisma.PrivacyScopeUpdateManyWithoutUserNestedInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUpdateOneWithoutUserNestedInput
+  trackedMovies?: Prisma.TrackedMovieUpdateManyWithoutUserNestedInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUpdateManyWithoutUserNestedInput
+  watchingCheckIn?: Prisma.WatchingCheckInUpdateOneWithoutUserNestedInput
+  lists?: Prisma.ListUpdateManyWithoutUserNestedInput
+  libraryItems?: Prisma.LibraryItemUpdateManyWithoutUserNestedInput
+  notes?: Prisma.NoteUpdateManyWithoutUserNestedInput
+  reviews?: Prisma.ReviewUpdateManyWithoutUserNestedInput
+  publications?: Prisma.PublicationUpdateManyWithoutUserNestedInput
+  ratings?: Prisma.RatingUpdateManyWithoutUserNestedInput
+  reviewLikes?: Prisma.ReviewLikeUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
+  following?: Prisma.FollowUpdateManyWithoutFollowerNestedInput
+  followers?: Prisma.FollowUpdateManyWithoutFollowingNestedInput
+  circles?: Prisma.CircleUpdateManyWithoutOwnerNestedInput
+  notificationSettings?: Prisma.NotificationSettingsUpdateOneWithoutUserNestedInput
+  pushDevices?: Prisma.PushDeviceUpdateManyWithoutUserNestedInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
+  notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
+  integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
+  did?: Prisma.StringFieldUpdateOperationsInput | string
+  handle?: Prisma.StringFieldUpdateOperationsInput | string
+  displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileDisplayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarMimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
+  timeFormat?: Prisma.StringFieldUpdateOperationsInput | string
+  watchCountry?: Prisma.StringFieldUpdateOperationsInput | string
+  streamingServiceIds?: Prisma.UserUpdatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  onboardingCompletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isNativePds?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchWriteGeneration?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  listsDefaultVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  watchPrivacyManaged?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchPrivacyEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  privateSettingsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  privacyScopes?: Prisma.PrivacyScopeUncheckedUpdateManyWithoutUserNestedInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUncheckedUpdateOneWithoutUserNestedInput
+  trackedMovies?: Prisma.TrackedMovieUncheckedUpdateManyWithoutUserNestedInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUncheckedUpdateManyWithoutUserNestedInput
+  watchingCheckIn?: Prisma.WatchingCheckInUncheckedUpdateOneWithoutUserNestedInput
+  lists?: Prisma.ListUncheckedUpdateManyWithoutUserNestedInput
+  libraryItems?: Prisma.LibraryItemUncheckedUpdateManyWithoutUserNestedInput
+  notes?: Prisma.NoteUncheckedUpdateManyWithoutUserNestedInput
+  reviews?: Prisma.ReviewUncheckedUpdateManyWithoutUserNestedInput
+  publications?: Prisma.PublicationUncheckedUpdateManyWithoutUserNestedInput
+  ratings?: Prisma.RatingUncheckedUpdateManyWithoutUserNestedInput
+  reviewLikes?: Prisma.ReviewLikeUncheckedUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
+  following?: Prisma.FollowUncheckedUpdateManyWithoutFollowerNestedInput
+  followers?: Prisma.FollowUncheckedUpdateManyWithoutFollowingNestedInput
+  circles?: Prisma.CircleUncheckedUpdateManyWithoutOwnerNestedInput
+  notificationSettings?: Prisma.NotificationSettingsUncheckedUpdateOneWithoutUserNestedInput
+  pushDevices?: Prisma.PushDeviceUncheckedUpdateManyWithoutUserNestedInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
+  notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
+  integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
 }
 
 
@@ -8141,6 +8550,7 @@ export type UserCountOutputType = {
   notificationDeliveries: number
   notificationCollections: number
   integrationConnections: number
+  letterboxdTransfers: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -8162,6 +8572,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   notificationDeliveries?: boolean | UserCountOutputTypeCountNotificationDeliveriesArgs
   notificationCollections?: boolean | UserCountOutputTypeCountNotificationCollectionsArgs
   integrationConnections?: boolean | UserCountOutputTypeCountIntegrationConnectionsArgs
+  letterboxdTransfers?: boolean | UserCountOutputTypeCountLetterboxdTransfersArgs
 }
 
 /**
@@ -8300,6 +8711,13 @@ export type UserCountOutputTypeCountIntegrationConnectionsArgs<ExtArgs extends r
   where?: Prisma.IntegrationConnectionWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountLetterboxdTransfersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.LetterboxdTransferWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   did?: boolean
@@ -8371,6 +8789,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   notificationDeliveries?: boolean | Prisma.User$notificationDeliveriesArgs<ExtArgs>
   notificationCollections?: boolean | Prisma.User$notificationCollectionsArgs<ExtArgs>
   integrationConnections?: boolean | Prisma.User$integrationConnectionsArgs<ExtArgs>
+  letterboxdTransfers?: boolean | Prisma.User$letterboxdTransfersArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -8550,6 +8969,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   notificationDeliveries?: boolean | Prisma.User$notificationDeliveriesArgs<ExtArgs>
   notificationCollections?: boolean | Prisma.User$notificationCollectionsArgs<ExtArgs>
   integrationConnections?: boolean | Prisma.User$integrationConnectionsArgs<ExtArgs>
+  letterboxdTransfers?: boolean | Prisma.User$letterboxdTransfersArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -8579,6 +8999,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     notificationDeliveries: Prisma.$NotificationDeliveryPayload<ExtArgs>[]
     notificationCollections: Prisma.$NotificationCollectionPayload<ExtArgs>[]
     integrationConnections: Prisma.$IntegrationConnectionPayload<ExtArgs>[]
+    letterboxdTransfers: Prisma.$LetterboxdTransferPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     did: string
@@ -9044,6 +9465,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   notificationDeliveries<T extends Prisma.User$notificationDeliveriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$notificationDeliveriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationDeliveryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   notificationCollections<T extends Prisma.User$notificationCollectionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$notificationCollectionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationCollectionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   integrationConnections<T extends Prisma.User$integrationConnectionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$integrationConnectionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$IntegrationConnectionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  letterboxdTransfers<T extends Prisma.User$letterboxdTransfersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$letterboxdTransfersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$LetterboxdTransferPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -10000,6 +10422,30 @@ export type User$integrationConnectionsArgs<ExtArgs extends runtime.Types.Extens
   take?: number
   skip?: number
   distinct?: Prisma.IntegrationConnectionScalarFieldEnum | Prisma.IntegrationConnectionScalarFieldEnum[]
+}
+
+/**
+ * User.letterboxdTransfers
+ */
+export type User$letterboxdTransfersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the LetterboxdTransfer
+   */
+  select?: Prisma.LetterboxdTransferSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the LetterboxdTransfer
+   */
+  omit?: Prisma.LetterboxdTransferOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.LetterboxdTransferInclude<ExtArgs> | null
+  where?: Prisma.LetterboxdTransferWhereInput
+  orderBy?: Prisma.LetterboxdTransferOrderByWithRelationInput | Prisma.LetterboxdTransferOrderByWithRelationInput[]
+  cursor?: Prisma.LetterboxdTransferWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.LetterboxdTransferScalarFieldEnum | Prisma.LetterboxdTransferScalarFieldEnum[]
 }
 
 /**

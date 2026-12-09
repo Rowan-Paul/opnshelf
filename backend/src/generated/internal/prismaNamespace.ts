@@ -430,7 +430,10 @@ export const ModelName = {
   WatchPrivacyMigration: 'WatchPrivacyMigration',
   PrivacyScope: 'PrivacyScope',
   PrivacyCopy: 'PrivacyCopy',
-  WatchingCheckIn: 'WatchingCheckIn'
+  WatchingCheckIn: 'WatchingCheckIn',
+  LetterboxdTransfer: 'LetterboxdTransfer',
+  LetterboxdTransferTitle: 'LetterboxdTransferTitle',
+  LetterboxdTransferItem: 'LetterboxdTransferItem'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -446,7 +449,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "integrationConnection" | "integrationEntry" | "notificationSettings" | "pushDevice" | "notificationCollection" | "notificationDelivery" | "follow" | "circle" | "circleMember" | "authSession" | "authState" | "backgroundJob" | "movie" | "show" | "season" | "episode" | "trackedMovie" | "trackedEpisode" | "list" | "listItem" | "libraryItem" | "note" | "review" | "publication" | "rating" | "reviewLike" | "feedback" | "featuredContent" | "watchPrivacyCopy" | "watchPrivacyMigration" | "privacyScope" | "privacyCopy" | "watchingCheckIn"
+    modelProps: "user" | "integrationConnection" | "integrationEntry" | "notificationSettings" | "pushDevice" | "notificationCollection" | "notificationDelivery" | "follow" | "circle" | "circleMember" | "authSession" | "authState" | "backgroundJob" | "movie" | "show" | "season" | "episode" | "trackedMovie" | "trackedEpisode" | "list" | "listItem" | "libraryItem" | "note" | "review" | "publication" | "rating" | "reviewLike" | "feedback" | "featuredContent" | "watchPrivacyCopy" | "watchPrivacyMigration" | "privacyScope" | "privacyCopy" | "watchingCheckIn" | "letterboxdTransfer" | "letterboxdTransferTitle" | "letterboxdTransferItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2966,6 +2969,228 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    LetterboxdTransfer: {
+      payload: Prisma.$LetterboxdTransferPayload<ExtArgs>
+      fields: Prisma.LetterboxdTransferFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.LetterboxdTransferFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.LetterboxdTransferFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        findFirst: {
+          args: Prisma.LetterboxdTransferFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.LetterboxdTransferFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        findMany: {
+          args: Prisma.LetterboxdTransferFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>[]
+        }
+        create: {
+          args: Prisma.LetterboxdTransferCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        createMany: {
+          args: Prisma.LetterboxdTransferCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.LetterboxdTransferCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>[]
+        }
+        delete: {
+          args: Prisma.LetterboxdTransferDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        update: {
+          args: Prisma.LetterboxdTransferUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        deleteMany: {
+          args: Prisma.LetterboxdTransferDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.LetterboxdTransferUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.LetterboxdTransferUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>[]
+        }
+        upsert: {
+          args: Prisma.LetterboxdTransferUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferPayload>
+        }
+        aggregate: {
+          args: Prisma.LetterboxdTransferAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateLetterboxdTransfer>
+        }
+        groupBy: {
+          args: Prisma.LetterboxdTransferGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.LetterboxdTransferCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferCountAggregateOutputType> | number
+        }
+      }
+    }
+    LetterboxdTransferTitle: {
+      payload: Prisma.$LetterboxdTransferTitlePayload<ExtArgs>
+      fields: Prisma.LetterboxdTransferTitleFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.LetterboxdTransferTitleFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.LetterboxdTransferTitleFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        findFirst: {
+          args: Prisma.LetterboxdTransferTitleFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.LetterboxdTransferTitleFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        findMany: {
+          args: Prisma.LetterboxdTransferTitleFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>[]
+        }
+        create: {
+          args: Prisma.LetterboxdTransferTitleCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        createMany: {
+          args: Prisma.LetterboxdTransferTitleCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.LetterboxdTransferTitleCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>[]
+        }
+        delete: {
+          args: Prisma.LetterboxdTransferTitleDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        update: {
+          args: Prisma.LetterboxdTransferTitleUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        deleteMany: {
+          args: Prisma.LetterboxdTransferTitleDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.LetterboxdTransferTitleUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.LetterboxdTransferTitleUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>[]
+        }
+        upsert: {
+          args: Prisma.LetterboxdTransferTitleUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferTitlePayload>
+        }
+        aggregate: {
+          args: Prisma.LetterboxdTransferTitleAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateLetterboxdTransferTitle>
+        }
+        groupBy: {
+          args: Prisma.LetterboxdTransferTitleGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferTitleGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.LetterboxdTransferTitleCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferTitleCountAggregateOutputType> | number
+        }
+      }
+    }
+    LetterboxdTransferItem: {
+      payload: Prisma.$LetterboxdTransferItemPayload<ExtArgs>
+      fields: Prisma.LetterboxdTransferItemFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.LetterboxdTransferItemFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.LetterboxdTransferItemFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        findFirst: {
+          args: Prisma.LetterboxdTransferItemFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.LetterboxdTransferItemFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        findMany: {
+          args: Prisma.LetterboxdTransferItemFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>[]
+        }
+        create: {
+          args: Prisma.LetterboxdTransferItemCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        createMany: {
+          args: Prisma.LetterboxdTransferItemCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.LetterboxdTransferItemCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>[]
+        }
+        delete: {
+          args: Prisma.LetterboxdTransferItemDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        update: {
+          args: Prisma.LetterboxdTransferItemUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        deleteMany: {
+          args: Prisma.LetterboxdTransferItemDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.LetterboxdTransferItemUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.LetterboxdTransferItemUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>[]
+        }
+        upsert: {
+          args: Prisma.LetterboxdTransferItemUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LetterboxdTransferItemPayload>
+        }
+        aggregate: {
+          args: Prisma.LetterboxdTransferItemAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateLetterboxdTransferItem>
+        }
+        groupBy: {
+          args: Prisma.LetterboxdTransferItemGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferItemGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.LetterboxdTransferItemCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LetterboxdTransferItemCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3628,6 +3853,52 @@ export const WatchingCheckInScalarFieldEnum = {
 export type WatchingCheckInScalarFieldEnum = (typeof WatchingCheckInScalarFieldEnum)[keyof typeof WatchingCheckInScalarFieldEnum]
 
 
+export const LetterboxdTransferScalarFieldEnum = {
+  id: 'id',
+  userDid: 'userDid',
+  status: 'status',
+  files: 'files',
+  options: 'options',
+  nextRunAt: 'nextRunAt',
+  leaseUntil: 'leaseUntil',
+  lastError: 'lastError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  completedAt: 'completedAt'
+} as const
+
+export type LetterboxdTransferScalarFieldEnum = (typeof LetterboxdTransferScalarFieldEnum)[keyof typeof LetterboxdTransferScalarFieldEnum]
+
+
+export const LetterboxdTransferTitleScalarFieldEnum = {
+  id: 'id',
+  transferId: 'transferId',
+  name: 'name',
+  year: 'year',
+  status: 'status',
+  movieId: 'movieId'
+} as const
+
+export type LetterboxdTransferTitleScalarFieldEnum = (typeof LetterboxdTransferTitleScalarFieldEnum)[keyof typeof LetterboxdTransferTitleScalarFieldEnum]
+
+
+export const LetterboxdTransferItemScalarFieldEnum = {
+  id: 'id',
+  transferId: 'transferId',
+  titleId: 'titleId',
+  kind: 'kind',
+  sourceKey: 'sourceKey',
+  deleted: 'deleted',
+  position: 'position',
+  data: 'data',
+  choice: 'choice',
+  outcome: 'outcome',
+  reason: 'reason'
+} as const
+
+export type LetterboxdTransferItemScalarFieldEnum = (typeof LetterboxdTransferItemScalarFieldEnum)[keyof typeof LetterboxdTransferItemScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -3999,6 +4270,9 @@ export type GlobalOmitConfig = {
   privacyScope?: Prisma.PrivacyScopeOmit
   privacyCopy?: Prisma.PrivacyCopyOmit
   watchingCheckIn?: Prisma.WatchingCheckInOmit
+  letterboxdTransfer?: Prisma.LetterboxdTransferOmit
+  letterboxdTransferTitle?: Prisma.LetterboxdTransferTitleOmit
+  letterboxdTransferItem?: Prisma.LetterboxdTransferItemOmit
 }
 
 /* Types for Logging */

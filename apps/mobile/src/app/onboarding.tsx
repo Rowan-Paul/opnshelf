@@ -5,6 +5,7 @@ import {
 	INTEGRATIONS,
 	type IntegrationId,
 	integrationKey,
+	LETTERBOXD_TRANSFER_SUMMARY,
 	onboardingIntegrationsCopy,
 	TRAKT_INTEGRATION,
 	type UserDto,
@@ -30,6 +31,7 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LetterboxdMark } from "@/components/letterboxd/LetterboxdMark";
 import { IntegrationOnboardingRow } from "@/components/onboarding/integration-onboarding-row";
 import {
 	type NotificationStage,
@@ -656,7 +658,10 @@ function IntegrationsStep({
 	useEffect(() => {
 		if (initialOpen) setOpen(initialOpen);
 	}, [initialOpen]);
-	const copy = onboardingIntegrationsCopy();
+	const copy = onboardingIntegrationsCopy([
+		...INTEGRATIONS,
+		{ name: "Letterboxd" },
+	]);
 	const anyOn = statuses.some(
 		({ data }) => data?.status === "active" || data?.status === "preparing",
 	);
@@ -693,6 +698,32 @@ function IntegrationsStep({
 						connectionFailed={connectionFailed === integration.id}
 					/>
 				))}
+				{/* Not an Integration: a one-time transfer on its own screen. */}
+				<View className="flex-row items-center gap-3 border-border border-t p-4">
+					<View className="size-10 items-center justify-center rounded-lg bg-background-subtle">
+						<LetterboxdMark size={24} />
+					</View>
+					<View className="flex-1 gap-0.5">
+						<Text className="font-semibold text-base text-foreground">
+							Letterboxd
+						</Text>
+						<Text className="text-muted-foreground text-sm leading-5">
+							{LETTERBOXD_TRANSFER_SUMMARY}
+						</Text>
+					</View>
+					<Button
+						variant="secondary"
+						size="sm"
+						label="Transfer"
+						accessibilityLabel="Transfer from Letterboxd"
+						onPress={() =>
+							router.push({
+								pathname: "/letterboxd-transfer",
+								params: { from: "onboarding" },
+							})
+						}
+					/>
+				</View>
 			</View>
 			<Text className="text-muted-foreground text-xs">{copy.later}</Text>
 		</StepScaffold>

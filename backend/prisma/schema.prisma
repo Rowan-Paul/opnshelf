@@ -103,6 +103,7 @@ model User {
   notificationDeliveries NotificationDelivery[]
   notificationCollections NotificationCollection[]
   integrationConnections IntegrationConnection[]
+  letterboxdTransfers LetterboxdTransfer[]
 
   @@index([handle])
   @@index([profileAvatarCid])
@@ -893,4 +894,79 @@ model WatchingCheckIn {
   retryAfter    DateTime?
 
   @@index([endsAt])
+}
+
+// A one-time transfer from a Letterboxd account export (ADR 0055). Private
+// working state; the records it writes are ordinary Opnshelf records.
+model LetterboxdTransfer {
+  id      String @id @default(cuid())
+  userDid String
+  user    User   @relation(fields: [userDid], references: [did], onDelete: Cascade)
+
+  // matching | ready | transferring | completed
+  status String @default("matching")
+  // Every file in the export with its row count and whether Opnshelf reads it.
+  files  Json
+  // The record types and publication choices the User confirmed.
+  options Json?
+
+  nextRunAt  DateTime  @default(now())
+  leaseUntil DateTime?
+  lastError  String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  titles LetterboxdTransferTitle[]
+  items  LetterboxdTransferItem[]
+
+  @@index([userDid, createdAt])
+  @@index([status, nextRunAt])
+}
+
+// One film named in the export. The export carries no TMDB identifier, so each
+// film is matched once and every row that names it shares the match.
+model LetterboxdTransferTitle {
+  id         String             @id @default(cuid())
+  transferId String
+  transfer   LetterboxdTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  name String
+  // 0 when the export has no year for the film.
+  year Int    @default(0)
+  // pending | matched | unresolved
+  status  String  @default("pending")
+  movieId String?
+
+  items LetterboxdTransferItem[]
+
+  @@unique([transferId, name, year])
+  @@index([transferId, status])
+}
+
+model LetterboxdTransferItem {
+  id         String                  @id @default(cuid())
+  transferId String
+  transfer   LetterboxdTransfer      @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  titleId    String
+  title      LetterboxdTransferTitle @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  // watch | rating | review | watchlist | listItem
+  kind      String
+  // Letterboxd's identifier for the row: a diary entry or film link.
+  sourceKey String
+  // The row comes from the export's deleted folder.
+  deleted   Boolean @default(false)
+  position  Int
+  data      Json    @default("{}")
+  // "letterboxd" when the User chose to replace a conflicting Opnshelf value.
+  choice    String?
+  // Empty until the User confirms; then pending | transferred | existing |
+  // conflict | unresolved | failed | excluded.
+  outcome String?
+  reason  String?
+
+  @@unique([transferId, kind, sourceKey])
+  @@index([transferId, outcome, position])
 }
