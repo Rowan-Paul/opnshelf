@@ -46,7 +46,7 @@ function note(slug: string, publishedAt: string): ReleaseNote {
 
 // This is the announcement shipped with this bundle, not the newest server note.
 const installed = note(
-	"more-reliable-episode-saves-and-list-retries",
+	"bring-your-letterboxd-history",
 	"2026-11-02T13:16:56.000Z",
 );
 let renderer: ReactTestRenderer;
