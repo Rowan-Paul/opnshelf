@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
+import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import { paginateItems } from "../common/pagination";
 import { BackendEnv } from "../config/env.schema";
 import type {
@@ -34,7 +35,11 @@ import { MoviesService } from "../movies/movies.service";
 import { watchDate } from "../popfeed-sync/popfeed-records";
 import { PrismaService } from "../prisma/prisma.service";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
-import { createWatchAgent, watchOperation } from "../privacy/watch-operation";
+import {
+	createWatchAgent,
+	type WatchAgent,
+	watchOperation,
+} from "../privacy/watch-operation";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import { type ATSession, RatingsService } from "../ratings/ratings.service";
 import {
@@ -60,6 +65,8 @@ type RecordType = (typeof RECORD_TYPES)[TransferKind];
 type Counts = Record<Outcome, number>;
 export type TransferRecordSummary = { type: RecordType } & Counts;
 export type TransferSummary = {
+	/** Names the upload a confirmation is for. */
+	id?: string;
 	status: "none" | "matching" | "ready" | "transferring" | "completed";
 	createdAt?: string;
 	completedAt?: string;
@@ -396,6 +403,7 @@ export class LetterboxdTransferService
 			transfer.lastError &&
 			transfer.nextRunAt > new Date();
 		return {
+			id: transfer.id,
 			status: transfer.status as TransferSummary["status"],
 			createdAt: transfer.createdAt.toISOString(),
 			completedAt: transfer.completedAt?.toISOString(),
@@ -465,7 +473,22 @@ export class LetterboxdTransferService
 				pageSize,
 			);
 		}
-		// Conflicts are Ratings that differ from the Opnshelf Rating.
+		return paginateItems(
+			(await this.conflicts(transfer)).map(
+				({ item, opnshelf, letterboxd }): TransferIssue => ({
+					...issue(item),
+					opnshelfRating: opnshelf,
+					letterboxdRating: letterboxd,
+					choice: item.choice === "letterboxd" ? "letterboxd" : "opnshelf",
+				}),
+			),
+			page,
+			pageSize,
+		);
+	}
+
+	/** Ratings of matched films that differ from the Opnshelf Rating. */
+	private async conflicts(transfer: LetterboxdTransfer) {
 		const [items, ratings] = await Promise.all([
 			this.prisma.letterboxdTransferItem.findMany({
 				where: {
@@ -477,29 +500,19 @@ export class LetterboxdTransferService
 				include: { title: true },
 			}),
 			this.prisma.rating.findMany({
-				where: { userDid, mediaType: "movie" },
+				where: { userDid: transfer.userDid, mediaType: "movie" },
 				select: { mediaId: true, rating: true },
 			}),
 		]);
 		const current = new Map(ratings.map((r) => [r.mediaId, r.rating]));
-		return paginateItems(
-			items.flatMap((item): TransferIssue[] => {
-				const opnshelf = current.get(item.title.movieId ?? "");
-				const letterboxd = (item.data as ItemData).rating;
-				// A Rating the transfer replaced no longer differs; keep showing the rest.
-				if (opnshelf === undefined || opnshelf === letterboxd) return [];
-				return [
-					{
-						...issue(item),
-						opnshelfRating: opnshelf,
-						letterboxdRating: letterboxd,
-						choice: item.choice === "letterboxd" ? "letterboxd" : "opnshelf",
-					},
-				];
-			}),
-			page,
-			pageSize,
-		);
+		return items.flatMap((item) => {
+			const opnshelf = current.get(item.title.movieId ?? "");
+			const letterboxd = (item.data as ItemData).rating;
+			// A Rating the transfer replaced no longer differs; keep showing the rest.
+			return opnshelf === undefined || opnshelf === letterboxd
+				? []
+				: [{ item, opnshelf, letterboxd }];
+		});
 	}
 
 	private async title(userDid: string, titleId: string) {
@@ -538,11 +551,18 @@ export class LetterboxdTransferService
 		itemId?: string,
 	) {
 		const transfer = await this.require(userDid, "ready");
+		// Replacing is only ever agreed for conflicts the User has been shown:
+		// a film matched later may bring a conflict nobody has seen yet.
+		const shown =
+			choice === "letterboxd"
+				? (await this.conflicts(transfer)).map(({ item }) => item.id)
+				: null;
 		const result = await this.prisma.letterboxdTransferItem.updateMany({
 			where: {
 				transferId: transfer.id,
 				kind: "rating",
 				...(itemId ? { id: itemId } : {}),
+				...(shown ? { AND: { id: { in: shown } } } : {}),
 			},
 			data: { choice: choice === "letterboxd" ? "letterboxd" : null },
 		});
@@ -555,6 +575,10 @@ export class LetterboxdTransferService
 		options: TransferOptions,
 		where: Prisma.LetterboxdTransferItemWhereInput = {},
 	) {
+		const changed = () =>
+			new ConflictException(
+				"This transfer changed on another device. Review it again.",
+			);
 		const { items, plan } = await this.plan(transfer, options);
 		const selected = new Set(
 			(
@@ -572,16 +596,11 @@ export class LetterboxdTransferService
 			groups.set(key, [...(groups.get(key) ?? []), item.id]);
 		}
 		await this.prisma.$transaction(
-			[
-				...[...groups].map(([key, ids]) => {
-					const [outcome, reason] = JSON.parse(key) as [string, string | null];
-					return this.prisma.letterboxdTransferItem.updateMany({
-						where: { id: { in: ids } },
-						data: { outcome, reason },
-					});
-				}),
-				this.prisma.letterboxdTransfer.update({
-					where: { id: transfer.id },
+			async (tx) => {
+				// Only the transfer the User looked at, in the state they saw it,
+				// starts writing: a second confirmation or a replaced upload loses.
+				const started = await tx.letterboxdTransfer.updateMany({
+					where: { id: transfer.id, status: transfer.status },
 					data: {
 						status: "transferring",
 						options,
@@ -589,15 +608,28 @@ export class LetterboxdTransferService
 						lastError: null,
 						completedAt: null,
 					},
-				}),
-			],
+				});
+				if (!started.count) throw changed();
+				for (const [key, ids] of groups) {
+					const [outcome, reason] = JSON.parse(key) as [string, string | null];
+					await tx.letterboxdTransferItem.updateMany({
+						where: { id: { in: ids } },
+						data: { outcome, reason },
+					});
+				}
+			},
 			{ timeout: 60_000 },
 		);
 	}
 
 	/** The User's explicit go-ahead; nothing is written before this. */
-	async confirm(userDid: string, options: TransferOptions) {
+	async confirm(userDid: string, transferId: string, options: TransferOptions) {
 		const transfer = await this.require(userDid, "ready");
+		// The preview on screen may be of an export that was since replaced.
+		if (transfer.id !== transferId)
+			throw new ConflictException(
+				"This export was replaced by another upload. Review it again.",
+			);
 		await this.freeze(transfer, options);
 		this.kick();
 		return this.summary(userDid);
@@ -669,23 +701,28 @@ export class LetterboxdTransferService
 	}
 
 	private async match(transfer: LetterboxdTransfer) {
+		// Stops well inside the lease, so a slow TMDB never leaves two workers
+		// on one transfer.
+		const deadline = Date.now() + RUN_MS;
 		const titles = await this.prisma.letterboxdTransferTitle.findMany({
 			where: { transferId: transfer.id, status: "pending" },
 			take: MATCH_BATCH,
 		});
-		for (let at = 0; at < titles.length; at += 4)
+		let done = 0;
+		for (; done < titles.length && Date.now() < deadline; done += 4)
 			await Promise.all(
-				titles.slice(at, at + 4).map(async (title) => {
+				titles.slice(done, done + 4).map(async (title) => {
 					const movieId = await this.findMovie(title.name, title.year);
+					// Still pending: never over a match the User chose meanwhile.
 					await this.prisma.letterboxdTransferTitle.updateMany({
-						where: { id: title.id },
+						where: { id: title.id, status: "pending" },
 						data: movieId
 							? { status: "matched", movieId }
 							: { status: "unresolved" },
 					});
 				}),
 			);
-		if (titles.length < MATCH_BATCH)
+		if (done >= titles.length && titles.length < MATCH_BATCH)
 			await this.prisma.letterboxdTransfer.updateMany({
 				where: { id: transfer.id, status: "matching" },
 				data: { status: "ready" },
@@ -804,6 +841,10 @@ export class LetterboxdTransferService
 		const data = item.data as ItemData;
 		const rkey = transferRkey(userDid, kind, item.sourceKey);
 		const done = { outcome: "transferred" as const };
+		const already = {
+			outcome: "existing" as const,
+			reason: "Already transferred.",
+		};
 		if (kind === "watch") {
 			if (
 				await this.prisma.trackedMovie.findUnique({
@@ -814,6 +855,7 @@ export class LetterboxdTransferService
 				return { outcome: "existing", reason: "Already transferred." };
 			// A diary date has no time: it is kept as that calendar day where the
 			// User lives. A film that was only marked watched gets No date.
+			let created = true;
 			const watchedAt = data.watchedDate
 				? (watchDate(`${data.watchedDate}T00:00:00Z`, options.timeZone)
 						?.value ?? null)
@@ -827,29 +869,41 @@ export class LetterboxdTransferService
 							watchedAt,
 							rkey,
 						);
-						const response = await createWatchAgent(
-							session,
-						).com.atproto.repo.putRecord({
-							repo: userDid,
+						const saved = await this.createAt(
+							createWatchAgent(session),
+							userDid,
 							collection,
 							rkey,
 							record,
-							validate: false,
-						});
+						);
+						created = saved.created;
 						await this.movies.indexTrackedMovie(
-							response.data.uri,
-							response.data.cid,
+							saved.uri,
+							saved.cid,
 							rkey,
 							userDid,
 							movieId,
-							record.watchedAt,
+							saved.record.watchedAt,
 						);
 					}),
 				"letterboxd-transfer.watch",
 			);
-			return done;
+			return created ? done : already;
 		}
 		if (kind === "rating") {
+			// Checked again at the moment of writing: a Rating given on Opnshelf
+			// since the preview is never replaced without having been shown.
+			const current = await this.prisma.rating.findFirst({
+				where: { userDid, mediaType: "movie", mediaId: movieId },
+				select: { rating: true },
+			});
+			if (current?.rating === data.rating)
+				return { outcome: "existing", reason: "Same Rating on Opnshelf." };
+			if (current && item.choice !== "letterboxd")
+				return {
+					outcome: "conflict",
+					reason: "Opnshelf has a different Rating, which was kept.",
+				};
 			await this.ratings.setRating(userDid, session, {
 				mediaType: "movie",
 				mediaId: movieId,
@@ -858,13 +912,6 @@ export class LetterboxdTransferService
 			return done;
 		}
 		if (kind === "review") {
-			if (
-				await this.prisma.review.findUnique({
-					where: { userDid_rkey: { userDid, rkey } },
-					select: { id: true },
-				})
-			)
-				return { outcome: "existing", reason: "Already transferred." };
 			// The Letterboxd date keeps old Reviews out of today's Activity. The
 			// film title stands in for a Review title, which Letterboxd lacks and
 			// which must stay spoiler-free.
@@ -883,24 +930,25 @@ export class LetterboxdTransferService
 				createdAt: createdAt as ReviewRecord["createdAt"],
 				updatedAt: createdAt as ReviewRecord["createdAt"],
 			});
-			const response = await new Agent(
-				session as unknown as ConstructorParameters<typeof Agent>[0],
-			).com.atproto.repo.putRecord({
-				repo: userDid,
-				collection: REVIEW_COLLECTION,
+			const saved = await this.createAt(
+				new Agent(session as unknown as ConstructorParameters<typeof Agent>[0]),
+				userDid,
+				REVIEW_COLLECTION,
 				rkey,
 				record,
-				validate: false,
-			});
+			);
 			// Written directly: a transfer never mirrors to a blog or cross-posts.
+			// The firehose may index the record first and would default the row to
+			// mirroring, so the opt-out is set whichever of the two got there first.
 			const fields = {
-				cid: response.data.cid,
-				uri: response.data.uri,
+				cid: saved.cid,
+				uri: saved.uri,
 				mediaType: "movie" as const,
 				mediaId: movieId,
-				title: record.title,
-				markdown: record.content,
-				spoiler: options.reviewSpoilers,
+				title: saved.record.title,
+				markdown: saved.record.content,
+				spoiler: saved.record.spoiler ?? false,
+				mirrorToBlog: false,
 			};
 			await this.prisma.review.upsert({
 				where: { userDid_rkey: { userDid, rkey } },
@@ -908,12 +956,11 @@ export class LetterboxdTransferService
 					...fields,
 					userDid,
 					rkey,
-					mirrorToBlog: false,
-					createdAt: new Date(createdAt),
+					createdAt: new Date(saved.record.createdAt),
 				},
 				update: fields,
 			});
-			return done;
+			return saved.created ? done : already;
 		}
 		const list =
 			kind === "watchlist"
@@ -940,6 +987,49 @@ export class LetterboxdTransferService
 			"letterboxd-transfer.list",
 		);
 		return done;
+	}
+
+	/**
+	 * Creates the record at its key. One that is already there is read back and
+	 * never replaced (ADR 0042): it is this row from an earlier run whose index
+	 * write was lost, possibly corrected by the User since. The key is looked up
+	 * first because the PDS does not refuse a create-only write on its own.
+	 */
+	private async createAt<T extends object>(
+		agent: WatchAgent,
+		repo: string,
+		collection: string,
+		rkey: string,
+		record: T,
+	): Promise<{ uri: string; cid: string; record: T; created: boolean }> {
+		try {
+			const { data } = await agent.com.atproto.repo.getRecord({
+				repo,
+				collection,
+				rkey,
+			});
+			if (data.cid)
+				return {
+					uri: data.uri,
+					cid: data.cid,
+					record: data.value as T,
+					created: false,
+				};
+		} catch (error) {
+			if (
+				!isAtprotoRecordMissingError(error) &&
+				(error as { code?: unknown } | null)?.code !== "RecordNotFound"
+			)
+				throw error;
+		}
+		const { data } = await agent.com.atproto.repo.putRecord({
+			repo,
+			collection,
+			rkey,
+			record: record as Record<string, unknown>,
+			validate: false,
+		});
+		return { uri: data.uri, cid: data.cid, record, created: true };
 	}
 
 	/** A List with the same name is reused, so a retry never creates a second. */

@@ -145,6 +145,15 @@ describe("parseExport", () => {
 			ExportError,
 		);
 	});
+
+	it("leaves out a diary row whose date is not a real day", () => {
+		const { items } = parseExport(
+			exportZip({
+				"diary.csv": `${DIARY}\n2026-03-01,Knives Out,2019,https://boxd.it/a1,,,,2026-02-31\n2026-03-01,Knives Out,2019,https://boxd.it/a2,,,,2026-02-28\n`,
+			}),
+		);
+		expect(items.map((item) => item.data.watchedDate)).toEqual(["2026-02-28"]);
+	});
 });
 
 describe("reviewMarkdown", () => {

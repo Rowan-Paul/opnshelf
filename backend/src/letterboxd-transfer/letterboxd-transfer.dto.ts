@@ -92,7 +92,18 @@ export class LetterboxdTransferRecordsDto {
 	excluded: number;
 }
 
+export class LetterboxdTransferConfirmDto extends LetterboxdTransferOptionsDto {
+	@ApiProperty({
+		description: "The transfer that was previewed, from its `id`",
+	})
+	@IsString()
+	transferId: string;
+}
+
 export class LetterboxdTransferDto {
+	@ApiPropertyOptional({ description: "Names the upload being previewed" })
+	id?: string;
+
 	@ApiProperty({ enum: STATUSES })
 	status: (typeof STATUSES)[number];
 

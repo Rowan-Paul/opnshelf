@@ -57,6 +57,20 @@ describe("planTransfer", () => {
 		).toEqual(["pending", "pending", "excluded"]);
 	});
 
+	it("does not let a corrected Watch absorb a rewatch on its new date", () => {
+		const first = item({ rkey: "first", data: { watchedDate: "2026-05-01" } });
+		const rewatch = item({ data: { watchedDate: "2026-05-02" } });
+		// The Watch transferred from the 1 May entry was later moved to 2 May.
+		const existing = {
+			...nothing(),
+			watches: [{ rkey: "first", movieId: "546554", date: "2026-05-02" }],
+		};
+		expect(outcomes([first, rewatch], existing)).toEqual([
+			"existing",
+			"pending",
+		]);
+	});
+
 	it("gives a film that was only marked watched one No date Watch", () => {
 		expect(outcomes([item({ titleId: "heat", movieId: "949" })])).toEqual([
 			"pending",

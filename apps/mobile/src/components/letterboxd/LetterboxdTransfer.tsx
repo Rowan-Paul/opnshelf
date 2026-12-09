@@ -40,6 +40,7 @@ import { MatchPicker } from "@/components/MatchPicker";
 import { Button } from "@/components/ui/button";
 import { canLoadMore, LoadMoreFooter } from "@/components/ui/load-more";
 import { Text } from "@/components/ui/text";
+import { useToast } from "@/components/ui/toast";
 import { env } from "@/lib/env";
 import { useEndReached } from "@/lib/use-end-reached";
 
@@ -183,11 +184,13 @@ function UploadButton({
 }
 
 function useDiscard(onDone: () => unknown) {
+	const toast = useToast();
 	return useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "discard"],
 		mutationFn: () =>
 			letterboxdTransferControllerDiscard({ throwOnError: true }),
 		onSuccess: onDone,
+		onError: (error) => toast.error(errorCopy(error)),
 	});
 }
 
@@ -339,7 +342,8 @@ function Preview({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "confirm"],
 		mutationFn: () =>
 			letterboxdTransferControllerConfirm({
-				body: options,
+				// The id ties the go-ahead to the export shown in this preview.
+				body: { ...options, transferId: transfer.id ?? "" },
 				throwOnError: true,
 			}),
 		onSuccess: onDone,
@@ -604,6 +608,7 @@ function Issues({
 				</View>
 			) : null}
 			{issues.error && !issues.data ? <ErrorText error={issues.error} /> : null}
+			<ErrorText error={choose.error} />
 			{issues.isPending ? rowSkeleton : null}
 			<View>
 				{items.map((item) => (
@@ -646,7 +651,10 @@ function Issues({
 										size="sm"
 										className="flex-1"
 										accessibilityState={{ selected: item.choice === choice }}
-										disabled={choose.isPending}
+										disabled={
+											choose.isPending &&
+											(choose.variables.itemId ?? item.id) === item.id
+										}
 										onPress={() => choose.mutate({ choice, itemId: item.id })}
 									/>
 								))}

@@ -34,6 +34,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { toast } from "sonner";
 import { MatchPicker } from "#/components/MatchPicker";
 import { Switch } from "#/components/ui/switch";
 
@@ -183,6 +184,7 @@ function useDiscard(onDone: () => unknown) {
 		mutationFn: () =>
 			letterboxdTransferControllerDiscard({ throwOnError: true }),
 		onSuccess: onDone,
+		onError: (error) => toast.error(errorCopy(error)),
 	});
 }
 
@@ -308,7 +310,8 @@ function Preview({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "confirm"],
 		mutationFn: () =>
 			letterboxdTransferControllerConfirm({
-				body: options,
+				// The id ties the go-ahead to the export shown in this preview.
+				body: { ...options, transferId: transfer.id ?? "" },
 				throwOnError: true,
 			}),
 		onSuccess: onDone,
@@ -600,9 +603,9 @@ function Issues({
 					</button>
 				</div>
 			)}
-			{issues.error && (
+			{(issues.error || choose.error) && (
 				<p role="alert" className="mt-3 text-sm">
-					{errorCopy(issues.error)}
+					{errorCopy(issues.error ?? choose.error)}
 				</p>
 			)}
 			{!data && issues.isPending && (
@@ -644,7 +647,13 @@ function Issues({
 							</button>
 						)}
 						{view === "conflicts" && editable && (
-							<fieldset className="flex gap-1" disabled={choose.isPending}>
+							<fieldset
+								className="flex gap-1"
+								disabled={
+									choose.isPending &&
+									(choose.variables.itemId ?? item.id) === item.id
+								}
+							>
 								<legend className="sr-only">
 									Rating to keep for {item.name}
 								</legend>

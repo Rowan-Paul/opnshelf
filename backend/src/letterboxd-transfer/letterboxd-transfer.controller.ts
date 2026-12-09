@@ -38,7 +38,7 @@ import {
 	LetterboxdTransferIssuesQueryDto,
 	LetterboxdTransferMatchDto,
 	LetterboxdTransferMatchesQueryDto,
-	LetterboxdTransferOptionsDto,
+	LetterboxdTransferConfirmDto,
 	LetterboxdTransferQueryDto,
 	LetterboxdTransferRatingChoiceDto,
 } from "./letterboxd-transfer.dto";
@@ -156,9 +156,9 @@ export class LetterboxdTransferController {
 	@ApiResponse({ status: 200, type: LetterboxdTransferDto })
 	confirm(
 		@Req() req: AuthenticatedRequest,
-		@Body() body: LetterboxdTransferOptionsDto,
+		@Body() { transferId, ...options }: LetterboxdTransferConfirmDto,
 	): Promise<LetterboxdTransferDto> {
-		return this.transfers.confirm(req.user.did, body);
+		return this.transfers.confirm(req.user.did, transferId, options);
 	}
 
 	@Post("retry")

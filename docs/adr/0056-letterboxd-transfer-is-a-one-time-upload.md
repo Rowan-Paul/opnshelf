@@ -47,7 +47,15 @@ derived from the User and Letterboxd's own link for the row. A retry, a restart
 or a second upload writes the same key, and a key that already exists is left
 alone, so a Watch whose date the User corrected later is not overwritten. In
 addition, a diary entry is skipped when the Shelf already has a Watch for that
-film on that date, counted per Watch so two viewings on one day stay two.
+film on that date, counted per Watch so two viewings on one day stay two. The
+record is created at that key and never replaced: one already there is read
+back and indexed, as ADR 0042 requires of recovery.
+
+**A confirmation names the transfer it is for.** The go-ahead carries the id of
+the previewed upload and only moves a transfer that is still `ready`, so a
+preview left open on one device cannot publish an export uploaded from another.
+A Rating is compared with Opnshelf once more when it is written, and "use
+Letterboxd for all" covers only the conflicts that were on screen.
 
 **Existing records win.** A missing row never deletes anything. A Rating that
 differs from the Opnshelf Rating is kept unless the User chooses the Letterboxd

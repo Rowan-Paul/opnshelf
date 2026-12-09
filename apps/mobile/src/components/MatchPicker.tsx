@@ -1,6 +1,6 @@
 import type { IntegrationMatchCandidateDto } from "@opnshelf/api";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -26,6 +26,7 @@ export function MatchPicker({
 	onPick,
 	onClose,
 	pending = false,
+	pickAfterClose = false,
 	pickError,
 	errorCopy,
 }: {
@@ -40,10 +41,18 @@ export function MatchPicker({
 	onPick: (match: IntegrationMatchCandidateDto) => void;
 	onClose: () => void;
 	pending?: boolean;
+	/**
+	 * Hand the pick over once this sheet has gone, for a caller that opens
+	 * another sheet with it: one presented on top is dismissed with this one.
+	 */
+	pickAfterClose?: boolean;
 	pickError?: unknown;
 	errorCopy: (error: unknown) => string;
 }) {
 	const insets = useSafeAreaInsets();
+	const [open, setOpen] = useState(true);
+	const picked = useRef<IntegrationMatchCandidateDto | null>(null);
+	const close = () => setOpen(false);
 	const [search, setSearch] = useState(initialSearch);
 	const [query, setQuery] = useState(initialSearch);
 	const matches = useQuery({
@@ -54,12 +63,16 @@ export function MatchPicker({
 	const failure = matches.error ?? pickError;
 	const submit = () => setQuery(search.trim() || initialSearch);
 	return (
-		<BottomSheetModal visible onRequestClose={onClose}>
+		<BottomSheetModal
+			visible={open}
+			onRequestClose={close}
+			onClosed={() => (picked.current ? onPick(picked.current) : onClose())}
+		>
 			<View className="flex-1 justify-end">
 				<Pressable
 					accessibilityLabel="Close title search"
 					className="flex-1"
-					onPress={onClose}
+					onPress={close}
 				/>
 				<View
 					accessibilityViewIsModal
@@ -106,7 +119,11 @@ export function MatchPicker({
 									key={`${match.mediaType}:${match.tmdbId}`}
 									accessibilityRole="button"
 									disabled={pending}
-									onPress={() => onPick(match)}
+									onPress={() => {
+										if (!pickAfterClose) return onPick(match);
+										picked.current = match;
+										close();
+									}}
 									className="flex-row gap-3 rounded-xl border border-border p-3 active:bg-background-subtle"
 								>
 									<View className="h-24 w-16 overflow-hidden rounded-lg bg-background-subtle">

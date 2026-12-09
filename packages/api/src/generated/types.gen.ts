@@ -2636,6 +2636,10 @@ export type LetterboxdTransferOptionsDto = {
 };
 
 export type LetterboxdTransferDto = {
+    /**
+     * Names the upload being previewed
+     */
+    id?: string;
     status: 'none' | 'matching' | 'ready' | 'transferring' | 'completed';
     createdAt?: string;
     completedAt?: string;
@@ -2717,6 +2721,26 @@ export type LetterboxdTransferRatingChoiceDto = {
      * One Rating; omit to choose for all
      */
     itemId?: string;
+};
+
+export type LetterboxdTransferConfirmDto = {
+    watches: boolean;
+    ratings: boolean;
+    reviews: boolean;
+    watchlist: boolean;
+    lists: boolean;
+    /**
+     * Also transfer rows Letterboxd marks deleted
+     */
+    includeDeleted: boolean;
+    /**
+     * Mark every transferred Review as containing spoilers; the export has no spoiler marker
+     */
+    reviewSpoilers: boolean;
+    /**
+     * The transfer that was previewed, from its `id`
+     */
+    transferId: string;
 };
 
 export type WatchRecapHighlightDto = {
@@ -6833,7 +6857,7 @@ export type LetterboxdTransferControllerChooseRatingResponses = {
 export type LetterboxdTransferControllerChooseRatingResponse = LetterboxdTransferControllerChooseRatingResponses[keyof LetterboxdTransferControllerChooseRatingResponses];
 
 export type LetterboxdTransferControllerConfirmData = {
-    body: LetterboxdTransferOptionsDto;
+    body: LetterboxdTransferConfirmDto;
     path?: never;
     query?: never;
     url: '/letterboxd-transfer/confirm';

@@ -50,6 +50,8 @@ export class ExportError extends Error {}
 const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 60 * 1024 * 1024;
+/** Far above any real account; bounds the work one upload can ask for. */
+const MAX_ROWS = 300_000;
 export const LIST_NAME_MAX = 100;
 export const LIST_DESCRIPTION_MAX = 500;
 export const LIST_NOTE_MAX = 1000;
@@ -64,6 +66,10 @@ const UNSUPPORTED: [RegExp, string][] = [
 	],
 ];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day: 2026-02-31 is not one, and must not become 3 March. */
+const isDate = (value: string) =>
+	DATE.test(value) &&
+	new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
 /** RFC 4180: quoted fields may hold commas, doubled quotes and line breaks. */
 export function parseCsv(text: string): string[][] {
@@ -219,7 +225,7 @@ function readFile(
 		return (
 			body && {
 				items: body
-					.filter((row) => DATE.test(row["Watched Date"]))
+					.filter((row) => isDate(row["Watched Date"]))
 					.map((row) => ({
 						kind: "watch",
 						...film(row),
@@ -241,7 +247,7 @@ function readFile(
 						deleted,
 						data: {
 							review: reviewMarkdown(row.Review),
-							...(DATE.test(row.Date ?? "") ? { loggedDate: row.Date } : {}),
+							...(isDate(row.Date ?? "") ? { loggedDate: row.Date } : {}),
 						},
 					})),
 			}
@@ -323,18 +329,24 @@ export function parseExport(zip: Uint8Array): ParsedExport {
 	const names = Object.keys(entries).sort(
 		(a, b) => rank(a) - rank(b) || a.localeCompare(b),
 	);
+	let rowCount = 0;
 	for (const name of names) {
-		const rows = parseCsv(strFromU8(entries[name]));
+		const text = strFromU8(entries[name]);
 		const unsupported = UNSUPPORTED.find(([pattern]) => pattern.test(name));
 		if (unsupported) {
+			// Never parsed: only its line count is reported.
 			files.push({
 				name,
-				rows: Math.max(0, rows.length - 1),
+				rows: Math.max(0, text.split("\n").filter(Boolean).length - 1),
 				supported: false,
 				note: unsupported[1],
 			});
 			continue;
 		}
+		const rows = parseCsv(text);
+		rowCount += rows.length;
+		if (rowCount > MAX_ROWS)
+			throw new ExportError("This export is too large to read.");
 		const read = readFile(name, rows);
 		if (!read) {
 			files.push({

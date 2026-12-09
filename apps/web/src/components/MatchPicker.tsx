@@ -101,7 +101,7 @@ export function MatchPicker({
 							>
 								{match.posterPath ? (
 									<img
-										src={`https://image.tmdb.org/t/p/w200${match.posterPath}`}
+										src={`https://image.tmdb.org/t/p/w154${match.posterPath}`}
 										alt=""
 										loading="lazy"
 										className="h-24 w-16 shrink-0 rounded object-cover"

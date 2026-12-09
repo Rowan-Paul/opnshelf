@@ -6617,7 +6617,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LetterboxdTransferOptionsDto"
+                "$ref": "#/components/schemas/LetterboxdTransferConfirmDto"
               }
             }
           }
@@ -13651,6 +13651,10 @@
       "LetterboxdTransferDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "Names the upload being previewed"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -13837,6 +13841,48 @@
         },
         "required": [
           "choice"
+        ]
+      },
+      "LetterboxdTransferConfirmDto": {
+        "type": "object",
+        "properties": {
+          "watches": {
+            "type": "boolean"
+          },
+          "ratings": {
+            "type": "boolean"
+          },
+          "reviews": {
+            "type": "boolean"
+          },
+          "watchlist": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "type": "boolean",
+            "description": "Also transfer rows Letterboxd marks deleted"
+          },
+          "reviewSpoilers": {
+            "type": "boolean",
+            "description": "Mark every transferred Review as containing spoilers; the export has no spoiler marker"
+          },
+          "transferId": {
+            "type": "string",
+            "description": "The transfer that was previewed, from its `id`"
+          }
+        },
+        "required": [
+          "watches",
+          "ratings",
+          "reviews",
+          "watchlist",
+          "lists",
+          "includeDeleted",
+          "reviewSpoilers",
+          "transferId"
         ]
       },
       "WatchRecapHighlightDto": {

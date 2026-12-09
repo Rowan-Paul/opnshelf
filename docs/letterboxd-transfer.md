@@ -71,3 +71,22 @@ does not matter, and a file without those headers is reported as unread.
 A list file, a rewatch entry, a half-star Rating, a diary entry without a Review,
 a Review without a `Watched Date`, formatted Review text, and rows under
 `deleted/` and `orphaned/`.
+
+## Known limits
+
+- **Two different films with the same title and year share one match.** Films
+  are grouped by `Name` and `Year`, because diary and review rows carry no film
+  link. Choosing a film for that title applies to every row under it.
+- **An empty list is not created.** Only list entries become records, so a list
+  without films leaves nothing to write.
+- **A dated Watch is stored at noon where the User lives**, the same convention
+  Opnshelf uses for every other date-only source. Watch History therefore shows
+  that time; the transfer invents no other one.
+- **A row with an impossible date** (`2026-02-31`) is left out.
+- **An export above 300,000 rows** is refused as too large.
+- **Ratings and list entries are written through the ordinary Opnshelf
+  services.** If the server stops between the repository write and the index
+  write, a retry that runs before the firehose has indexed the record can write
+  it a second time. Watches and Reviews cannot: they are created at a key
+  derived from the Letterboxd row, and a record already at that key is read
+  back instead of replaced.

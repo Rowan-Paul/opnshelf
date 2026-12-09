@@ -149,16 +149,17 @@ export function planTransfer(
 		const key = `${watch.movieId}:${watch.date}`;
 		unclaimed.set(key, (unclaimed.get(key) ?? 0) + 1);
 	}
-	for (const item of items)
-		if (
-			item.kind === "watch" &&
-			item.movieId &&
-			item.data.watchedDate &&
-			byRkey.has(item.rkey)
-		) {
-			const key = `${item.movieId}:${item.data.watchedDate}`;
-			unclaimed.set(key, (unclaimed.get(key) ?? 1) - 1);
-		}
+	// A Watch this export wrote earlier is claimed under the date it has now:
+	// the User may have corrected it since, and that date must not then absorb
+	// a different rewatch.
+	const transferred = new Set(
+		items.filter((item) => item.kind === "watch").map((item) => item.rkey),
+	);
+	for (const watch of existing.watches) {
+		if (!watch.date || !transferred.has(watch.rkey)) continue;
+		const key = `${watch.movieId}:${watch.date}`;
+		unclaimed.set(key, (unclaimed.get(key) ?? 1) - 1);
+	}
 	const watched = new Set(existing.watches.map((watch) => watch.movieId));
 	const reviewRkeys = new Set(existing.reviews.map((review) => review.rkey));
 	const reviewTexts = new Set(

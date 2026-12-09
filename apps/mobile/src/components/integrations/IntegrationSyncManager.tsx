@@ -1211,6 +1211,7 @@ function SyncIssue({
 					search={(query, signal) =>
 						integration.api.matches(item.id, query, signal)
 					}
+					pickAfterClose
 					onPick={(match) => {
 						setMatching(false);
 						setChoice({ action: "match", mediaId: match.tmdbId });

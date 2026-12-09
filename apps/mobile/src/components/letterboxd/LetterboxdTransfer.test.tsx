@@ -93,6 +93,9 @@ vi.mock("@/components/ui/load-more", () => ({
 	LoadMoreFooter: () => null,
 }));
 vi.mock("@/components/media/PosterImage", () => ({ PosterImage: "poster" }));
+vi.mock("@/components/ui/toast", () => ({
+	useToast: () => ({ error: vi.fn(), success: vi.fn() }),
+}));
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/components/ui/button", () => ({ Button: "button" }));
 
