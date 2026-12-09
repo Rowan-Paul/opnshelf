@@ -795,13 +795,17 @@ export class LetterboxdTransferService
 	private async findMovie(name: string, year: number) {
 		const search = async (withYear?: number) =>
 			(await this.movies.searchMovies(name, 1, withYear)).results;
-		if (year) {
-			// Only an exact year counts here: a film a year off is weighed against
-			// everything with this title, not just what TMDB lists for the year.
-			const movieId = matchTitle(await search(year), name, year, 0);
-			if (movieId) return movieId;
-		}
-		return matchTitle(await search(), name, year);
+		if (!year) return matchTitle(await search(), name, year);
+		// Only an exact year settles it from the year's own results. A film a
+		// year off is weighed against everything either search found, so two
+		// candidates on different sides of the year leave the title unresolved.
+		const inYear = await search(year);
+		const movieId = matchTitle(inYear, name, year, 0);
+		if (movieId) return movieId;
+		const all = new Map(
+			[...inYear, ...(await search())].map((movie) => [movie.id, movie]),
+		);
+		return matchTitle([...all.values()], name, year);
 	}
 
 	private async transfer(transfer: LetterboxdTransfer, leaseUntil: Date) {
@@ -911,6 +915,13 @@ export class LetterboxdTransferService
 			outcome: "existing" as const,
 			reason: "Already transferred.",
 		};
+		// The record of an earlier run is kept as it is, also when the film was
+		// matched differently since: a retry does not move it.
+		const elsewhere = {
+			outcome: "existing" as const,
+			reason:
+				"Already transferred for the film matched earlier. Changing the match does not move it.",
+		};
 		if (kind === "watch") {
 			if (
 				await this.prisma.trackedMovie.findUnique({
@@ -922,6 +933,7 @@ export class LetterboxdTransferService
 			// A diary date has no time: it is kept as that calendar day where the
 			// User lives. A film that was only marked watched gets No date.
 			let created = true;
+			let recorded = movieId;
 			const watchedAt = data.watchedDate
 				? (watchDate(`${data.watchedDate}T00:00:00Z`, options.timeZone)
 						?.value ?? null)
@@ -943,6 +955,7 @@ export class LetterboxdTransferService
 							record,
 						);
 						created = saved.created;
+						recorded = saved.record.movieId;
 						await this.movies.indexTrackedMovie(
 							saved.uri,
 							saved.cid,
@@ -954,7 +967,8 @@ export class LetterboxdTransferService
 					}),
 				"letterboxd-transfer.watch",
 			);
-			return created ? done : already;
+			if (created) return done;
+			return recorded === movieId ? already : elsewhere;
 		}
 		if (kind === "rating") {
 			// Checked again at the moment of writing: a Rating given on Opnshelf
@@ -1028,7 +1042,8 @@ export class LetterboxdTransferService
 				},
 				update: fields,
 			});
-			return saved.created ? done : already;
+			if (saved.created) return done;
+			return saved.record.mediaId === movieId ? already : elsewhere;
 		}
 		const list =
 			kind === "watchlist"
