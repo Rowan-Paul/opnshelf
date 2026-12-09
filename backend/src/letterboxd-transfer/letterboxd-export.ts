@@ -75,8 +75,6 @@ const isDate = (value: string) => {
 		!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 	);
 };
-/** Longest tag worth reading as one; anything longer is kept as text. */
-const TAG_MAX = 2100;
 /** Characters as the List editor counts them: an emoji is one, not two. */
 const chars = (value: string) => [...value].length;
 
@@ -171,7 +169,7 @@ export function reviewMarkdown(text: string): string {
 		if (end < 0) break;
 		const next = source.indexOf("<", start + 1);
 		out.push(source.slice(at, start));
-		if ((next >= 0 && next < end) || end - start > TAG_MAX) {
+		if (next >= 0 && next < end) {
 			out.push("<");
 			at = start + 1;
 			continue;

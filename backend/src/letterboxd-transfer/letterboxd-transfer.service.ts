@@ -549,17 +549,22 @@ export class LetterboxdTransferService
 		if (!movie?.id) throw new BadRequestException("This title was not found.");
 		// The lookup above takes a while. A transfer confirmed on another device
 		// meanwhile keeps the films it was confirmed with.
-		const saved = await this.prisma.letterboxdTransferTitle.updateMany({
-			where: {
-				id: title.id,
-				transfer: { status: { in: ["ready", "completed"] } },
-			},
-			data: { status: "matched", movieId: String(movie.id) },
+		// Taking the transfer's row first puts this edit in line with a
+		// confirmation: it lands wholly before one, or not at all.
+		await this.prisma.$transaction(async (tx) => {
+			const editable = await tx.letterboxdTransfer.updateMany({
+				where: { id: title.transferId, status: { in: ["ready", "completed"] } },
+				data: { lastError: null },
+			});
+			if (!editable.count)
+				throw new ConflictException(
+					"The transfer is running. Wait until it finishes.",
+				);
+			await tx.letterboxdTransferTitle.update({
+				where: { id: title.id },
+				data: { status: "matched", movieId: String(movie.id) },
+			});
 		});
-		if (!saved.count)
-			throw new ConflictException(
-				"The transfer is running. Wait until it finishes.",
-			);
 		return this.summary(userDid);
 	}
 
@@ -599,6 +604,11 @@ export class LetterboxdTransferService
 				"This transfer changed on another device. Review it again.",
 			);
 		const { items, plan } = await this.plan(transfer, options);
+		const matchOf = (title: { status: string; movieId: string | null }) =>
+			`${title.status}:${title.movieId}`;
+		const planned = new Map(
+			items.map((item) => [item.titleId, matchOf(item.title)]),
+		);
 		const selected = new Set(
 			(
 				await this.prisma.letterboxdTransferItem.findMany({
@@ -631,6 +641,19 @@ export class LetterboxdTransferService
 					},
 				});
 				if (!started.count) throw changed();
+				// A match saved after the plan above was made is not what the
+				// User confirmed; with the row held, none can follow this check.
+				const titles = await tx.letterboxdTransferTitle.findMany({
+					where: { transferId: transfer.id },
+					select: { id: true, status: true, movieId: true },
+				});
+				if (
+					titles.some(
+						(title) =>
+							planned.has(title.id) && planned.get(title.id) !== matchOf(title),
+					)
+				)
+					throw changed();
 				for (const [key, ids] of groups) {
 					const [outcome, reason] = JSON.parse(key) as [string, string | null];
 					await tx.letterboxdTransferItem.updateMany({

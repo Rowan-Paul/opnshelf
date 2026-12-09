@@ -143,6 +143,24 @@ describe("LetterboxdTransfer", () => {
 		);
 	});
 
+	it("does not confirm on a kept preview whose refresh failed", async () => {
+		show();
+		const deleted = await screen.findByRole("switch", {
+			name: "Include 2 deleted entries",
+		});
+		const confirm = () =>
+			screen.getByRole("button", { name: "Transfer 10 records" });
+		await waitFor(() => expect(confirm()).toHaveProperty("disabled", false));
+		fireEvent.click(deleted);
+		await waitFor(() => expect(confirm()).toHaveProperty("disabled", false));
+		// Back to the first choice: its preview is still there, but stale.
+		api.status.mockRejectedValue(new Error("offline"));
+		fireEvent.click(deleted);
+		expect(confirm()).toHaveProperty("disabled", true);
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(confirm()).toHaveProperty("disabled", true);
+	});
+
 	it("shows progress and why a transfer is waiting", async () => {
 		api.status.mockResolvedValue({
 			data: {

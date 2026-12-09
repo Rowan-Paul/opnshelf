@@ -118,12 +118,20 @@ export function LetterboxdTransfer({
 				transfer.status === "transferring" ? (
 				<ProgressCard transfer={transfer} onDone={refresh} />
 			) : transfer.status === "ready" ? (
-				<Preview
-					transfer={transfer}
-					options={options}
-					setOptions={setOptions}
-					onDone={refresh}
-				/>
+				<>
+					{status.error && (
+						<p role="alert" className={card}>
+							{errorCopy(status.error)}
+						</p>
+					)}
+					<Preview
+						transfer={transfer}
+						options={options}
+						setOptions={setOptions}
+						onDone={refresh}
+						settled={!status.isFetching && !status.isError}
+					/>
+				</>
 			) : (
 				<Result
 					transfer={transfer}
@@ -321,16 +329,21 @@ function Preview({
 	options,
 	setOptions,
 	onDone,
+	settled,
 }: {
 	transfer: LetterboxdTransferDto;
 	options: LetterboxdTransferOptionsDto;
 	setOptions: (options: LetterboxdTransferOptionsDto) => void;
 	onDone: () => unknown;
+	/** The preview is not being fetched again and its last fetch succeeded. */
+	settled: boolean;
 }) {
 	const pending = letterboxdPendingCount(transfer, options);
 	// Switching deleted entries on or off asks for a new preview. Until it is
-	// here, or when it fails, the counts shown are of the other choice.
-	const stale = transfer.options?.includeDeleted !== options.includeDeleted;
+	// here, or when it fails, the counts shown are of the other choice; a
+	// preview kept from before is only trusted once it has been fetched again.
+	const stale =
+		!settled || transfer.options?.includeDeleted !== options.includeDeleted;
 	const confirm = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "confirm"],
 		mutationFn: () =>
