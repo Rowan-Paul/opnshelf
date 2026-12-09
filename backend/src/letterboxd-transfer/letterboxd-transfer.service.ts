@@ -956,22 +956,27 @@ export class LetterboxdTransferService
 						);
 						created = saved.created;
 						recorded = saved.record.movieId;
-						const index = () =>
-							this.movies.indexTrackedMovie(
+						await this.movies
+							.indexTrackedMovie(
 								saved.uri,
 								saved.cid,
 								rkey,
 								userDid,
 								saved.record.movieId,
 								saved.record.watchedAt,
-							);
-						// The firehose can index the new record in the same moment and
-						// win the insert. The row is then there; a second pass finds it.
-						await index().catch((error) => {
-							if ((error as { code?: unknown } | null)?.code !== "P2002")
-								throw error;
-							return index();
-						});
+							)
+							.catch(async (error) => {
+								// The firehose can index the new record in the same moment and
+								// win the insert. Its row is kept as it is: it may already
+								// carry a later correction (ADR 0042).
+								const indexed =
+									(error as { code?: unknown } | null)?.code === "P2002" &&
+									(await this.prisma.trackedMovie.findUnique({
+										where: { userDid_rkey: { userDid, rkey } },
+										select: { id: true },
+									}));
+								if (!indexed) throw error;
+							});
 					}),
 				"letterboxd-transfer.watch",
 			);
