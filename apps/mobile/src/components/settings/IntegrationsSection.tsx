@@ -9,6 +9,7 @@ import { Link } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { IntegrationMark } from "@/components/integrations/IntegrationMark";
+import { LetterboxdMark } from "@/components/letterboxd/LetterboxdMark";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/theme/colors";
 
@@ -69,6 +70,7 @@ export function IntegrationsSection() {
 					accessibilityLabel="Letterboxd, one-time transfer"
 					className="flex-row items-center gap-3 p-4 active:bg-background-subtle"
 				>
+					<LetterboxdMark size={28} />
 					<View className="flex-1 gap-1">
 						<Text className="font-medium text-foreground">Letterboxd</Text>
 						<Text className="text-muted-foreground text-sm leading-5">

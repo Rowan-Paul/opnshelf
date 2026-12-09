@@ -35,15 +35,23 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LetterboxdMark } from "#/components/letterboxd/LetterboxdMark";
 import { MatchPicker } from "#/components/MatchPicker";
 import { Switch } from "#/components/ui/switch";
 
 const card =
 	"rounded-2xl border border-(--border) bg-(--background-elevated) p-5 sm:p-7";
+const backLink =
+	"inline-flex items-center gap-1 text-(--foreground-muted) text-sm hover:text-(--foreground)";
 const errorCopy = (error: unknown) =>
 	getErrorMessage(error, "Could not complete this action. Try again.");
 
-export function LetterboxdTransfer() {
+export function LetterboxdTransfer({
+	fromOnboarding = false,
+}: {
+	/** Opened from onboarding: Back and Done return to its Integrations step. */
+	fromOnboarding?: boolean;
+}) {
 	const queryClient = useQueryClient();
 	const [options, setOptions] = useState<LetterboxdTransferOptionsDto>(
 		LETTERBOXD_DEFAULT_OPTIONS,
@@ -71,16 +79,26 @@ export function LetterboxdTransfer() {
 
 	return (
 		<div className="mx-auto max-w-3xl space-y-5">
-			<Link
-				to="/settings/$section"
-				params={{ section: "integrations" }}
-				className="inline-flex items-center gap-1 text-(--foreground-muted) text-sm hover:text-(--foreground)"
-			>
-				<ChevronLeft className="size-4" />
-				Integrations
-			</Link>
+			{fromOnboarding ? (
+				<Link to="/onboarding" className={backLink}>
+					<ChevronLeft className="size-4" />
+					Back to setup
+				</Link>
+			) : (
+				<Link
+					to="/settings/$section"
+					params={{ section: "integrations" }}
+					className={backLink}
+				>
+					<ChevronLeft className="size-4" />
+					Integrations
+				</Link>
+			)}
 			<header>
-				<h1 className="font-semibold text-2xl">Letterboxd transfer</h1>
+				<h1 className="flex items-center gap-3 font-semibold text-2xl">
+					<LetterboxdMark className="size-8" />
+					Letterboxd transfer
+				</h1>
 				<p className="mt-1 text-(--foreground-muted)">
 					Bring your Letterboxd history to Opnshelf once, from an account
 					export. Later changes on Letterboxd are not followed.
@@ -107,7 +125,11 @@ export function LetterboxdTransfer() {
 					onDone={refresh}
 				/>
 			) : (
-				<Result transfer={transfer} onDone={refresh} />
+				<Result
+					transfer={transfer}
+					onDone={refresh}
+					fromOnboarding={fromOnboarding}
+				/>
 			)}
 		</div>
 	);
@@ -457,9 +479,11 @@ function Toggle({
 function Result({
 	transfer,
 	onDone,
+	fromOnboarding,
 }: {
 	transfer: LetterboxdTransferDto;
 	onDone: () => unknown;
+	fromOnboarding: boolean;
 }) {
 	const retry = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "retry"],
@@ -499,7 +523,7 @@ function Result({
 						</button>
 					)}
 					<Link
-						to="/"
+						to={fromOnboarding ? "/onboarding" : "/"}
 						className={`btn ${letterboxdCanRetry(transfer) ? "btn-secondary" : "btn-primary"}`}
 					>
 						Done

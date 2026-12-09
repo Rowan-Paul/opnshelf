@@ -8,6 +8,7 @@ import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { IntegrationMark } from "#/components/integrations/IntegrationMark";
+import { LetterboxdMark } from "#/components/letterboxd/LetterboxdMark";
 
 export function IntegrationsSection() {
 	const statuses = useQueries({
@@ -62,6 +63,9 @@ export function IntegrationsSection() {
 				to="/letterboxd-transfer"
 				className="group flex items-center gap-4 p-5 transition-colors hover:bg-(--background-subtle) focus-visible:outline-none focus-visible:ring-(--ring) focus-visible:ring-2 sm:p-7"
 			>
+				<span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--background-subtle)">
+					<LetterboxdMark className="size-6" />
+				</span>
 				<span className="min-w-0 flex-1">
 					<span className="font-semibold">Letterboxd</span>
 					<span className="mt-0.5 block text-(--foreground-muted) text-sm">

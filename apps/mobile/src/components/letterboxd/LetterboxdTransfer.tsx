@@ -62,7 +62,12 @@ function ErrorText({ error }: { error: unknown }) {
 	);
 }
 
-export function LetterboxdTransfer() {
+export function LetterboxdTransfer({
+	onDone = () => router.dismissTo("/"),
+}: {
+	/** Where Done leads; the main screen unless the caller says otherwise. */
+	onDone?: () => void;
+} = {}) {
 	const queryClient = useQueryClient();
 	const [options, setOptions] = useState<LetterboxdTransferOptionsDto>(
 		LETTERBOXD_DEFAULT_OPTIONS,
@@ -126,7 +131,7 @@ export function LetterboxdTransfer() {
 					onDone={refresh}
 				/>
 			) : (
-				<Result transfer={transfer} onDone={refresh} />
+				<Result transfer={transfer} onDone={refresh} onLeave={onDone} />
 			)}
 		</View>
 	);
@@ -467,9 +472,11 @@ function Preview({
 function Result({
 	transfer,
 	onDone,
+	onLeave,
 }: {
 	transfer: LetterboxdTransferDto;
 	onDone: () => unknown;
+	onLeave: () => void;
 }) {
 	const retry = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "retry"],
@@ -522,7 +529,7 @@ function Result({
 				<Button
 					label="Done"
 					variant={letterboxdCanRetry(transfer) ? "secondary" : "primary"}
-					onPress={() => router.dismissTo("/")}
+					onPress={onLeave}
 				/>
 				<UploadButton onDone={onDone} replace />
 				<Button

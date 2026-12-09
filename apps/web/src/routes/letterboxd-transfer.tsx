@@ -1,7 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { LetterboxdTransfer } from "#/components/letterboxd/LetterboxdTransfer";
 import { ssrAuthOptions } from "#/lib/api";
+import { useAuth } from "#/lib/auth-context";
 import { currentUserQueryOptions, fetchCurrentUser } from "#/lib/auth-query";
+import { ONBOARDING_LETTERBOXD } from "#/lib/onboarding-steps";
 
 export const Route = createFileRoute("/letterboxd-transfer")({
 	// Only the browser receives the API's host-only session cookie.
@@ -19,9 +21,19 @@ export const Route = createFileRoute("/letterboxd-transfer")({
 			});
 	},
 	head: () => ({ meta: [{ title: "Letterboxd transfer | Opnshelf" }] }),
-	component: () => (
-		<div className="container-app py-6 sm:py-8">
-			<LetterboxdTransfer />
-		</div>
-	),
+	component: LetterboxdTransferPage,
 });
+
+function LetterboxdTransferPage() {
+	const { user } = useAuth();
+	return (
+		<div className="container-app py-6 sm:py-8">
+			<LetterboxdTransfer
+				fromOnboarding={Boolean(
+					user?.needsOnboarding &&
+						sessionStorage.getItem(ONBOARDING_LETTERBOXD),
+				)}
+			/>
+		</div>
+	);
+}

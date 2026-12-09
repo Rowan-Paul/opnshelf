@@ -1,10 +1,12 @@
-import { Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LetterboxdTransfer } from "@/components/letterboxd/LetterboxdTransfer";
 import { EndReachedScrollView } from "@/lib/use-end-reached";
 
 export default function LetterboxdTransferScreen() {
 	const insets = useSafeAreaInsets();
+	// Opened from onboarding, Done returns to the step it left.
+	const { from } = useLocalSearchParams<{ from?: string }>();
 	return (
 		// The content grows to the viewport so the result's actions sit at its
 		// foot. The bottom inset is padding here, not an automatic content inset:
@@ -21,7 +23,9 @@ export default function LetterboxdTransferScreen() {
 			<Stack.Screen
 				options={{ headerShown: true, title: "Letterboxd transfer" }}
 			/>
-			<LetterboxdTransfer />
+			<LetterboxdTransfer
+				onDone={from === "onboarding" ? () => router.back() : undefined}
+			/>
 		</EndReachedScrollView>
 	);
 }
