@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IntegrationMark } from "#/components/integrations/IntegrationMark";
+import { MatchPicker } from "#/components/MatchPicker";
 import { PermissionRequestDialog } from "#/components/settings/PermissionRequestDialog";
 import {
 	Dialog,
@@ -999,8 +1000,7 @@ function SyncIssue({
 	const rootKey = integrationKey(integration);
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
-	const [search, setSearch] = useState("");
-	const [query, setQuery] = useState<string | null>(null);
+	const [matching, setMatching] = useState(false);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
 		mutationFn: (body: IntegrationResolveDto) =>
@@ -1017,12 +1017,6 @@ function SyncIssue({
 			setChoice(null);
 			void client.invalidateQueries({ queryKey: rootKey });
 		},
-	});
-	const matches = useQuery({
-		queryKey: [...rootKey, "issues", item.id, "matches", query],
-		queryFn: ({ signal }) =>
-			integration.api.matches(item.id, query ?? "", signal),
-		enabled: query !== null,
 	});
 	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
 	return (
@@ -1175,50 +1169,32 @@ function SyncIssue({
 				item.kind !== "favorites" &&
 				item.remote?.mediaId === null &&
 				item.remote?.mediaType !== "list" && (
-					<form
-						className="mt-4 space-y-2"
-						onSubmit={(e) => {
-							e.preventDefault();
-							setQuery(search);
-						}}
+					<button
+						type="button"
+						className="btn btn-secondary mt-4"
+						disabled={mutation.isPending}
+						onClick={() => setMatching(true)}
 					>
-						<label className="block text-sm" htmlFor={`match-${item.id}`}>
-							Find the matching title
-						</label>
-						<div className="flex flex-wrap gap-2">
-							<input
-								id={`match-${item.id}`}
-								className="input min-w-0 flex-1"
-								value={search}
-								onChange={(e) => setSearch(e.target.value)}
-								placeholder={item.remote.title}
-							/>
-							<button
-								type="submit"
-								className="btn btn-secondary max-w-full whitespace-normal"
-							>
-								Search
-							</button>
-						</div>
-						{matches.isFetching && (
-							<div className="h-14 animate-pulse rounded-xl bg-(--background-subtle)" />
-						)}
-						{matches.error && <p role="alert">{traktError(matches.error)}</p>}
-						{matches.data?.map((m) => (
-							<button
-								type="button"
-								key={m.tmdbId}
-								className="block w-full rounded-lg border border-(--border) p-3 text-left"
-								onClick={() =>
-									setChoice({ action: "match", mediaId: m.tmdbId })
-								}
-							>
-								{m.title}
-								{m.year ? ` (${m.year})` : ""}
-							</button>
-						))}
-					</form>
+						Find the matching title
+					</button>
 				)}
+			{matching && item.remote && (
+				<MatchPicker
+					title={item.remote.title}
+					description={`Choose the title this ${name} item is about.`}
+					initialSearch={item.remote.title}
+					queryKey={[...rootKey, "issues", item.id, "matches"]}
+					search={(query, signal) =>
+						integration.api.matches(item.id, query, signal)
+					}
+					onPick={(match) => {
+						setMatching(false);
+						setChoice({ action: "match", mediaId: match.tmdbId });
+					}}
+					onClose={() => setMatching(false)}
+					errorCopy={traktError}
+				/>
+			)}
 			{choice && (
 				<Dialog
 					open

@@ -1,13 +1,21 @@
 import { Stack } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LetterboxdTransfer } from "@/components/letterboxd/LetterboxdTransfer";
 import { EndReachedScrollView } from "@/lib/use-end-reached";
 
 export default function LetterboxdTransferScreen() {
+	const insets = useSafeAreaInsets();
 	return (
+		// The content grows to the viewport so the result's actions sit at its
+		// foot. The bottom inset is padding here, not an automatic content inset:
+		// that one is added on top of the grown content and makes a page that
+		// fits scroll by the height of the home indicator.
 		<EndReachedScrollView
 			className="flex-1 bg-background"
-			contentContainerClassName="px-4 py-4 pb-12"
-			contentInsetAdjustmentBehavior="automatic"
+			contentContainerClassName="grow px-4 pt-4"
+			contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+			contentInsetAdjustmentBehavior="never"
+			alwaysBounceVertical={false}
 			keyboardShouldPersistTaps="handled"
 		>
 			<Stack.Screen

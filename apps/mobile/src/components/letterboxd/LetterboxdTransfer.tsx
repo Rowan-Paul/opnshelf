@@ -33,14 +33,13 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { File as FsFile } from "expo-file-system";
+import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Switch, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
+import { Pressable, Switch, View } from "react-native";
+import { MatchPicker } from "@/components/MatchPicker";
 import { Button } from "@/components/ui/button";
 import { canLoadMore, LoadMoreFooter } from "@/components/ui/load-more";
 import { Text } from "@/components/ui/text";
-import { TextField } from "@/components/ui/text-field";
 import { env } from "@/lib/env";
 import { useEndReached } from "@/lib/use-end-reached";
 
@@ -89,7 +88,7 @@ export function LetterboxdTransfer() {
 	const transfer = status.data;
 
 	return (
-		<View className="gap-4">
+		<View className="flex-1 gap-4">
 			<Text className={copy}>
 				Bring your Letterboxd history to Opnshelf once, from an account export.
 				Later changes on Letterboxd are not followed.
@@ -488,21 +487,6 @@ function Result({
 					</Text>
 				) : null}
 				<RecordList transfer={transfer} finished />
-				<ErrorText error={retry.error} />
-				{letterboxdCanRetry(transfer) ? (
-					<Button
-						label={failed ? "Retry what is left" : "Transfer matched films"}
-						loading={retry.isPending}
-						onPress={() => retry.mutate()}
-					/>
-				) : null}
-				<UploadButton onDone={onDone} replace />
-				<Button
-					label="Clear result"
-					variant="secondary"
-					loading={discard.isPending}
-					onPress={() => discard.mutate()}
-				/>
 			</View>
 			{failed ? (
 				<Issues
@@ -521,6 +505,29 @@ function Result({
 					onDone={onDone}
 				/>
 			) : null}
+			{/* Short results leave the actions at the foot of the screen. */}
+			<View className="mt-auto gap-3 pt-2">
+				<ErrorText error={retry.error} />
+				{letterboxdCanRetry(transfer) ? (
+					<Button
+						label={failed ? "Retry what is left" : "Transfer matched films"}
+						loading={retry.isPending}
+						onPress={() => retry.mutate()}
+					/>
+				) : null}
+				<Button
+					label="Done"
+					variant={letterboxdCanRetry(transfer) ? "secondary" : "primary"}
+					onPress={() => router.dismissTo("/")}
+				/>
+				<UploadButton onDone={onDone} replace />
+				<Button
+					label="Clear result"
+					variant="secondary"
+					loading={discard.isPending}
+					onPress={() => discard.mutate()}
+				/>
+			</View>
 		</>
 	);
 }
@@ -674,22 +681,6 @@ function MatchSheet({
 	onClose: () => void;
 	onDone: () => unknown;
 }) {
-	const insets = useSafeAreaInsets();
-	const [search, setSearch] = useState(title.name);
-	const [query, setQuery] = useState(title.name);
-	const matches = useQuery({
-		queryKey: [...LETTERBOXD_TRANSFER_KEY, "matches", title.id, query],
-		queryFn: async ({ signal }) =>
-			(
-				await letterboxdTransferControllerMatches({
-					path: { titleId: title.id },
-					query: { query },
-					signal,
-					throwOnError: true,
-				})
-			).data,
-		placeholderData: keepPreviousData,
-	});
 	const resolve = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "resolve"],
 		mutationFn: (movieId: string) =>
@@ -703,72 +694,27 @@ function MatchSheet({
 			onClose();
 		},
 	});
-	const submit = () => setQuery(search.trim() || title.name);
 	return (
-		<BottomSheetModal visible onRequestClose={onClose}>
-			<View className="flex-1 justify-end">
-				<Pressable
-					accessibilityLabel="Close film search"
-					className="flex-1"
-					onPress={onClose}
-				/>
-				<View
-					accessibilityViewIsModal
-					className="max-h-[85%] rounded-t-2xl border border-border bg-card"
-					style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-				>
-					<ScrollView
-						contentContainerStyle={{ padding: 20, gap: 12 }}
-						keyboardShouldPersistTaps="handled"
-					>
-						<Text className={heading}>
-							{title.name}
-							{title.year ? ` (${title.year})` : ""}
-						</Text>
-						<Text className={copy}>
-							Choose the film this Letterboxd entry is about.
-						</Text>
-						<TextField
-							label="Search films"
-							variant="subtle"
-							value={search}
-							onChangeText={setSearch}
-							onSubmitEditing={submit}
-							returnKeyType="search"
-							autoCorrect={false}
-						/>
-						<Button label="Search" variant="secondary" onPress={submit} />
-						<ErrorText error={matches.error ?? resolve.error} />
-						{matches.isPending ? rowSkeleton : null}
-						{matches.data?.length === 0 ? (
-							<Text className={copy}>No films found. Try another title.</Text>
-						) : null}
-						<View
-							className={`gap-2 ${matches.isPlaceholderData ? "opacity-60" : ""}`}
-						>
-							{matches.data?.map((match) => (
-								<Pressable
-									key={match.tmdbId}
-									accessibilityRole="button"
-									disabled={resolve.isPending}
-									onPress={() => resolve.mutate(match.tmdbId)}
-									className="gap-1 rounded-xl border border-border p-3 active:bg-background-subtle"
-								>
-									<Text className="font-medium text-foreground">
-										{match.title}
-										{match.year ? ` (${match.year})` : ""}
-									</Text>
-									{match.overview ? (
-										<Text className={copy} numberOfLines={2}>
-											{match.overview}
-										</Text>
-									) : null}
-								</Pressable>
-							))}
-						</View>
-					</ScrollView>
-				</View>
-			</View>
-		</BottomSheetModal>
+		<MatchPicker
+			title={`${title.name}${title.year ? ` (${title.year})` : ""}`}
+			description="Choose the film this Letterboxd entry is about."
+			initialSearch={title.name}
+			queryKey={[...LETTERBOXD_TRANSFER_KEY, "matches", title.id]}
+			search={async (query, signal) =>
+				(
+					await letterboxdTransferControllerMatches({
+						path: { titleId: title.id },
+						query: { query },
+						signal,
+						throwOnError: true,
+					})
+				).data
+			}
+			onPick={(match) => resolve.mutate(match.tmdbId)}
+			onClose={onClose}
+			pending={resolve.isPending}
+			pickError={resolve.error}
+			errorCopy={errorCopy}
+		/>
 	);
 }

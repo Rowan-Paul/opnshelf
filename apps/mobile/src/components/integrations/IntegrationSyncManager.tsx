@@ -45,12 +45,12 @@ import {
 	StatusBar,
 	Switch,
 	Text,
-	TextInput,
 	useWindowDimensions,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IntegrationMark } from "@/components/integrations/IntegrationMark";
+import { MatchPicker } from "@/components/MatchPicker";
 import { usePermissionRequest } from "@/components/settings/permission-request";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { useAuth } from "@/lib/auth-context";
@@ -1036,8 +1036,7 @@ function SyncIssue({
 	const insets = useSafeAreaInsets();
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
-	const [search, setSearch] = useState("");
-	const [query, setQuery] = useState<string | null>(null);
+	const [matching, setMatching] = useState(false);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
 		mutationFn: (body: IntegrationResolveDto) =>
@@ -1054,12 +1053,6 @@ function SyncIssue({
 			setChoice(null);
 			void client.invalidateQueries({ queryKey: rootKey });
 		},
-	});
-	const matches = useQuery({
-		queryKey: [...rootKey, "issues", item.id, "matches", query],
-		queryFn: ({ signal }) =>
-			integration.api.matches(item.id, query ?? "", signal),
-		enabled: query !== null,
 	});
 	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
 	return (
@@ -1203,38 +1196,29 @@ function SyncIssue({
 				item.kind !== "favorites" &&
 				item.remote?.mediaId === null &&
 				item.remote?.mediaType !== "list" && (
-					<View className="gap-2">
-						<Text className="text-foreground text-sm">
-							Find the matching title
-						</Text>
-						<TextInput
-							accessibilityLabel="Find the matching title"
-							className="rounded-xl border border-border bg-background px-3 py-3 text-foreground"
-							value={search}
-							onChangeText={setSearch}
-							placeholder={item.remote.title}
-							onSubmitEditing={() => setQuery(search)}
-						/>
-						<Action label="Search" onPress={() => setQuery(search)} />
-						{matches.isFetching && (
-							<View className="h-14 animate-pulse rounded-xl bg-background-subtle" />
-						)}
-						{matches.error && (
-							<Text selectable accessibilityRole="alert" className={copy}>
-								{traktError(matches.error)}
-							</Text>
-						)}
-						{matches.data?.map((m) => (
-							<Action
-								key={m.tmdbId}
-								label={`${m.title}${m.year ? ` (${m.year})` : ""}`}
-								onPress={() =>
-									setChoice({ action: "match", mediaId: m.tmdbId })
-								}
-							/>
-						))}
-					</View>
+					<Action
+						label="Find the matching title"
+						disabled={mutation.isPending}
+						onPress={() => setMatching(true)}
+					/>
 				)}
+			{matching && item.remote && (
+				<MatchPicker
+					title={item.remote.title}
+					description={`Choose the title this ${name} item is about.`}
+					initialSearch={item.remote.title}
+					queryKey={[...rootKey, "issues", item.id, "matches"]}
+					search={(query, signal) =>
+						integration.api.matches(item.id, query, signal)
+					}
+					onPick={(match) => {
+						setMatching(false);
+						setChoice({ action: "match", mediaId: match.tmdbId });
+					}}
+					onClose={() => setMatching(false)}
+					errorCopy={traktError}
+				/>
+			)}
 			{choice && (
 				<BottomSheetModal visible onRequestClose={() => setChoice(null)}>
 					<View className="flex-1 justify-end">

@@ -80,6 +80,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
+vi.mock("expo-router", () => ({ router: { dismissTo: vi.fn() } }));
 vi.mock("expo-file-system", () => ({ File: { pickFileAsync: vi.fn() } }));
 vi.mock("@/lib/env", () => ({ env: { apiUrl: "http://api.test" } }));
 vi.mock("@/lib/use-end-reached", () => ({ useEndReached: vi.fn() }));
@@ -91,6 +92,7 @@ vi.mock("@/components/ui/load-more", () => ({
 	canLoadMore: () => false,
 	LoadMoreFooter: () => null,
 }));
+vi.mock("@/components/media/PosterImage", () => ({ PosterImage: "poster" }));
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/components/ui/button", () => ({ Button: "button" }));
 

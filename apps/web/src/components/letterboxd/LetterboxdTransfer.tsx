@@ -34,13 +34,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "#/components/ui/dialog";
+import { MatchPicker } from "#/components/MatchPicker";
 import { Switch } from "#/components/ui/switch";
 
 const card =
@@ -501,6 +495,12 @@ function Result({
 							{failed ? "Retry what is left" : "Transfer matched films"}
 						</button>
 					)}
+					<Link
+						to="/"
+						className={`btn ${letterboxdCanRetry(transfer) ? "btn-secondary" : "btn-primary"}`}
+					>
+						Done
+					</Link>
 					<UploadCard onDone={onDone} replace />
 					<button
 						type="button"
@@ -721,21 +721,6 @@ function MatchDialog({
 	onClose: () => void;
 	onDone: () => unknown;
 }) {
-	const [search, setSearch] = useState(title.name);
-	const [query, setQuery] = useState(title.name);
-	const matches = useQuery({
-		queryKey: [...LETTERBOXD_TRANSFER_KEY, "matches", title.id, query],
-		queryFn: async ({ signal }) =>
-			(
-				await letterboxdTransferControllerMatches({
-					path: { titleId: title.id },
-					query: { query },
-					signal,
-					throwOnError: true,
-				})
-			).data,
-		placeholderData: keepPreviousData,
-	});
 	const resolve = useMutation({
 		mutationKey: [...LETTERBOXD_TRANSFER_KEY, "resolve"],
 		mutationFn: (movieId: string) =>
@@ -750,75 +735,26 @@ function MatchDialog({
 		},
 	});
 	return (
-		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="max-h-[85dvh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						{title.name}
-						{title.year ? ` (${title.year})` : ""}
-					</DialogTitle>
-					<DialogDescription>
-						Choose the film this Letterboxd entry is about.
-					</DialogDescription>
-				</DialogHeader>
-				<form
-					className="flex flex-wrap gap-2"
-					onSubmit={(event) => {
-						event.preventDefault();
-						setQuery(search.trim() || title.name);
-					}}
-				>
-					<label className="sr-only" htmlFor="letterboxd-match">
-						Search films
-					</label>
-					<input
-						id="letterboxd-match"
-						className="input min-w-0 flex-1"
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-					/>
-					<button type="submit" className="btn btn-secondary">
-						Search
-					</button>
-				</form>
-				{(matches.error || resolve.error) && (
-					<p role="alert" className="text-sm">
-						{errorCopy(matches.error ?? resolve.error)}
-					</p>
-				)}
-				{matches.isPending && (
-					<div className="h-14 animate-pulse rounded-xl bg-(--background-subtle)" />
-				)}
-				{matches.data?.length === 0 && (
-					<p className="text-(--foreground-muted) text-sm">
-						No films found. Try another title.
-					</p>
-				)}
-				<ul
-					className={`space-y-2 ${matches.isPlaceholderData ? "opacity-60" : ""}`}
-				>
-					{matches.data?.map((match) => (
-						<li key={match.tmdbId}>
-							<button
-								type="button"
-								className="block w-full rounded-lg border border-(--border) p-3 text-left hover:bg-(--background-subtle)"
-								disabled={resolve.isPending}
-								onClick={() => resolve.mutate(match.tmdbId)}
-							>
-								<span className="font-medium">
-									{match.title}
-									{match.year ? ` (${match.year})` : ""}
-								</span>
-								{match.overview && (
-									<span className="mt-0.5 line-clamp-2 block text-(--foreground-muted) text-sm">
-										{match.overview}
-									</span>
-								)}
-							</button>
-						</li>
-					))}
-				</ul>
-			</DialogContent>
-		</Dialog>
+		<MatchPicker
+			title={`${title.name}${title.year ? ` (${title.year})` : ""}`}
+			description="Choose the film this Letterboxd entry is about."
+			initialSearch={title.name}
+			queryKey={[...LETTERBOXD_TRANSFER_KEY, "matches", title.id]}
+			search={async (query, signal) =>
+				(
+					await letterboxdTransferControllerMatches({
+						path: { titleId: title.id },
+						query: { query },
+						signal,
+						throwOnError: true,
+					})
+				).data
+			}
+			onPick={(match) => resolve.mutate(match.tmdbId)}
+			onClose={onClose}
+			pending={resolve.isPending}
+			pickError={resolve.error}
+			errorCopy={errorCopy}
+		/>
 	);
 }
