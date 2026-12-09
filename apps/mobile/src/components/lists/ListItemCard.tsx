@@ -1,14 +1,13 @@
 import type { MediaInListDto } from "@opnshelf/api";
 import { StickyNote, X } from "lucide-react-native";
 import { Pressable, View } from "react-native";
-import { MediaCard } from "@/components/media/MediaCard";
+import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
 import { useDialog } from "@/components/ui/dialog";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 import { listItemToMediaCardItem } from "@/lib/list-media";
 
-export function getItemLabel(item: MediaInListDto) {
-	const { title, episode, label } = listItemToMediaCardItem(item);
+export function getItemLabel({ title, episode, label }: MediaCardItem) {
 	if (episode) {
 		return `${episode.showTitle} S${episode.seasonNumber}E${episode.episodeNumber}${episode.episodeTitle ? ` — ${episode.episodeTitle}` : ""}`;
 	}
@@ -25,18 +24,20 @@ export function ListItemCard({
 	onEditNote?: () => void;
 }) {
 	const { showDialog } = useDialog();
+	const cardItem = listItemToMediaCardItem(item);
+	const itemLabel = getItemLabel(cardItem);
 	const action = onEditNote
 		? item.notes
 			? "Edit note"
 			: "Add note"
 		: "Read note";
-	const actionLabel = `${action} for ${getItemLabel(item)}`;
+	const actionLabel = `${action} for ${itemLabel}`;
 	const openNote =
 		onEditNote ??
 		(() =>
 			showDialog({
 				title: "List item note",
-				description: getItemLabel(item),
+				description: itemLabel,
 				actions: [{ label: "Close" }],
 				body: <Text>{item.notes}</Text>,
 			}));
@@ -44,11 +45,7 @@ export function ListItemCard({
 	return (
 		<View>
 			<View className="relative">
-				<MediaCard
-					item={listItemToMediaCardItem(item)}
-					actions
-					watchCount={item.watchCount}
-				/>
+				<MediaCard item={cardItem} actions watchCount={item.watchCount} />
 				{onRemove && (
 					<Pressable
 						hitSlop={6}

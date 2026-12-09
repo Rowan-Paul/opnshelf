@@ -59,6 +59,7 @@ import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
+import { listItemToMediaCardItem } from "@/lib/list-media";
 
 import { posthog } from "@/lib/posthog";
 import {
@@ -522,7 +523,9 @@ export function OwnListScreen() {
 						/>
 						<View className="gap-4 rounded-t-2xl border border-border bg-card p-5">
 							<Text className="font-display-bold text-lg">List item note</Text>
-							<Text>{getItemLabel(noteEditor.item)}</Text>
+							<Text>
+								{getItemLabel(listItemToMediaCardItem(noteEditor.item))}
+							</Text>
 							<TextField
 								variant="subtle"
 								multiline
