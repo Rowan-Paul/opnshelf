@@ -4,6 +4,7 @@ import {
 	type IntegrationId,
 	integrationKey,
 	integrationSyncBusyRetry,
+	LETTERBOXD_TRANSFER_SUMMARY,
 	onboardingIntegrationAction,
 	onboardingIntegrationsCopy,
 	type SyncStatusDto,
@@ -15,10 +16,13 @@ import {
 	useQueries,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
 import { useState } from "react";
 import { IntegrationMark } from "#/components/integrations/IntegrationMark";
 import { SyncSettings } from "#/components/integrations/IntegrationSyncManager";
+import { LetterboxdMark } from "#/components/letterboxd/LetterboxdMark";
+import { ONBOARDING_LETTERBOXD } from "#/lib/onboarding-steps";
 
 /**
  * Offers every Integration in one onboarding step. Each row connects or sets
@@ -43,7 +47,10 @@ export function IntegrationsStep({
 		})),
 	});
 	const [open, setOpen] = useState<IntegrationId | null>(initialOpen);
-	const copy = onboardingIntegrationsCopy();
+	const copy = onboardingIntegrationsCopy([
+		...INTEGRATIONS,
+		{ name: "Letterboxd" },
+	]);
 	const anyOn = statuses.some(
 		({ data }) => data?.status === "active" || data?.status === "preparing",
 	);
@@ -63,6 +70,29 @@ export function IntegrationsStep({
 						connectionFailed={connectionFailed === integration.id}
 					/>
 				))}
+				<li className="p-4">
+					<div className="flex items-center gap-3">
+						<span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--background-subtle)">
+							<LetterboxdMark className="size-6" />
+						</span>
+						<div className="min-w-0 flex-1">
+							<p className="font-semibold">Letterboxd</p>
+							<p className="text-(--foreground-muted) text-sm">
+								{LETTERBOXD_TRANSFER_SUMMARY}
+							</p>
+						</div>
+						{/* A one-time transfer has its own page; onboarding resumes at
+						    this step when the page is left. */}
+						<Link
+							to="/letterboxd-transfer"
+							className="btn btn-secondary shrink-0"
+							aria-label="Transfer from Letterboxd"
+							onClick={() => sessionStorage.setItem(ONBOARDING_LETTERBOXD, "1")}
+						>
+							Transfer
+						</Link>
+					</div>
+				</li>
 			</ul>
 			<div className="mt-5 flex items-center justify-between gap-3">
 				<p className="text-(--foreground-subtle) text-xs">{copy.later}</p>

@@ -35,6 +35,8 @@ export function nextOnboardingStep(step: OnboardingStep): OnboardingStep {
  * account server, so onboarding resumes at that Integration when it returns.
  */
 export const ONBOARDING_INTEGRATION = "opnshelf-onboarding-integration";
+/** Set when onboarding is left for the Letterboxd transfer page. */
+export const ONBOARDING_LETTERBOXD = "opnshelf-onboarding-letterboxd";
 
 export const RESEND_COOLDOWN_SECONDS = 60;
 

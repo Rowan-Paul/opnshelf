@@ -41,8 +41,9 @@ export class MoviesService {
 	async searchMovies(
 		query: string,
 		page: number = 1,
+		year?: number,
 	): Promise<TMDBSearchResponse> {
-		return this.moviesTmdb.searchMovies(query, page);
+		return this.moviesTmdb.searchMovies(query, page, year);
 	}
 
 	async discoverMovies(

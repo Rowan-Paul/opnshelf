@@ -2,12 +2,14 @@ import {
 	INTEGRATIONS,
 	integrationKey,
 	integrationStatusLabel,
+	LETTERBOXD_TRANSFER_SUMMARY,
 } from "@opnshelf/api";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { IntegrationMark } from "@/components/integrations/IntegrationMark";
+import { LetterboxdMark } from "@/components/letterboxd/LetterboxdMark";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/theme/colors";
 
@@ -59,6 +61,25 @@ export function IntegrationsSection() {
 					</Link>
 				);
 			})}
+			<Text className="border-border border-t px-4 pt-4 font-semibold text-muted-foreground text-sm">
+				One-time transfer
+			</Text>
+			<Link href="/letterboxd-transfer" asChild>
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Letterboxd, one-time transfer"
+					className="flex-row items-center gap-3 p-4 active:bg-background-subtle"
+				>
+					<LetterboxdMark size={28} />
+					<View className="flex-1 gap-1">
+						<Text className="font-medium text-foreground">Letterboxd</Text>
+						<Text className="text-muted-foreground text-sm leading-5">
+							{LETTERBOXD_TRANSFER_SUMMARY}
+						</Text>
+					</View>
+					<ChevronRight color={colors.mutedForeground} size={18} />
+				</Pressable>
+			</Link>
 		</View>
 	);
 }

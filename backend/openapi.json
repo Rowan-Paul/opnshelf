@@ -6317,6 +6317,361 @@
         ]
       }
     },
+    "/letterboxd-transfer": {
+      "get": {
+        "operationId": "LetterboxdTransferController_status",
+        "parameters": [
+          {
+            "name": "includeDeleted",
+            "required": false,
+            "in": "query",
+            "description": "Preview with rows Letterboxd marks deleted included",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The User's Letterboxd transfer and its preview",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      },
+      "post": {
+        "operationId": "LetterboxdTransferController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a Letterboxd export ZIP; nothing is written yet",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      },
+      "delete": {
+        "operationId": "LetterboxdTransferController_discard",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Discard the transfer; records already written are kept",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/issues": {
+      "get": {
+        "operationId": "LetterboxdTransferController_issues",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number to return (1-based)",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "description": "Number of items to return per page",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "view",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unresolved",
+                "conflicts",
+                "failed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferIssuesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Films without a match, conflicting Ratings, or failed rows",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/titles/{titleId}/matches": {
+      "get": {
+        "operationId": "LetterboxdTransferController_matches",
+        "parameters": [
+          {
+            "name": "titleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to the Letterboxd film name",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntegrationMatchCandidateDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "TMDB movies to match a Letterboxd film to",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/titles/{titleId}": {
+      "put": {
+        "operationId": "LetterboxdTransferController_resolve",
+        "parameters": [
+          {
+            "name": "titleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterboxdTransferMatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose the TMDB movie for a Letterboxd film",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/ratings": {
+      "put": {
+        "operationId": "LetterboxdTransferController_chooseRating",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterboxdTransferRatingChoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Keep the Opnshelf Rating or replace it, for one or all",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/confirm": {
+      "post": {
+        "operationId": "LetterboxdTransferController_confirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterboxdTransferConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm the choices and start writing records",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
+    "/letterboxd-transfer/retry": {
+      "post": {
+        "operationId": "LetterboxdTransferController_retry",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run failed rows again, and rows whose film is matched now",
+        "tags": [
+          "letterboxd-transfer"
+        ]
+      }
+    },
     "/notifications/collections/{id}": {
       "get": {
         "operationId": "NotificationsController_collection",
@@ -13180,6 +13535,354 @@
           "tmdbId",
           "mediaType",
           "title"
+        ]
+      },
+      "LetterboxdTransferFileDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "number",
+            "description": "Rows read, or rows present when unsupported"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "rows",
+          "supported"
+        ]
+      },
+      "LetterboxdTransferRecordsDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "watches",
+              "ratings",
+              "reviews",
+              "watchlist",
+              "lists"
+            ]
+          },
+          "pending": {
+            "type": "number",
+            "description": "Will be written, or still waiting to be"
+          },
+          "transferred": {
+            "type": "number"
+          },
+          "existing": {
+            "type": "number",
+            "description": "Already on Opnshelf; nothing is written"
+          },
+          "conflict": {
+            "type": "number",
+            "description": "Differs from an Opnshelf value that is kept"
+          },
+          "unresolved": {
+            "type": "number",
+            "description": "The film has no TMDB match yet"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "excluded": {
+            "type": "number",
+            "description": "Not selected, deleted, or covered elsewhere"
+          }
+        },
+        "required": [
+          "type",
+          "pending",
+          "transferred",
+          "existing",
+          "conflict",
+          "unresolved",
+          "failed",
+          "excluded"
+        ]
+      },
+      "LetterboxdTransferOptionsDto": {
+        "type": "object",
+        "properties": {
+          "watches": {
+            "type": "boolean"
+          },
+          "ratings": {
+            "type": "boolean"
+          },
+          "reviews": {
+            "type": "boolean"
+          },
+          "watchlist": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "type": "boolean",
+            "description": "Also transfer rows Letterboxd marks deleted"
+          },
+          "reviewSpoilers": {
+            "type": "boolean",
+            "description": "Mark every transferred Review as containing spoilers; the export has no spoiler marker"
+          }
+        },
+        "required": [
+          "watches",
+          "ratings",
+          "reviews",
+          "watchlist",
+          "lists",
+          "includeDeleted",
+          "reviewSpoilers"
+        ]
+      },
+      "LetterboxdTransferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Names the upload being previewed"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "matching",
+              "ready",
+              "transferring",
+              "completed"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "number",
+            "description": "Films looked up so far"
+          },
+          "titles": {
+            "type": "number",
+            "description": "Distinct films in the export"
+          },
+          "unresolvedTitles": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number",
+            "description": "Rows from the export's deleted folder"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterboxdTransferFileDto"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterboxdTransferRecordsDto"
+            }
+          },
+          "options": {
+            "$ref": "#/components/schemas/LetterboxdTransferOptionsDto"
+          },
+          "waiting": {
+            "type": "string",
+            "description": "Why the transfer is waiting"
+          },
+          "resumesAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "matched",
+          "titles",
+          "unresolvedTitles",
+          "deleted",
+          "files",
+          "records"
+        ]
+      },
+      "LetterboxdTransferIssueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A film for `unresolved`, otherwise a row"
+          },
+          "name": {
+            "type": "string"
+          },
+          "year": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "watches",
+              "ratings",
+              "reviews",
+              "watchlist",
+              "lists"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "opnshelfRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "letterboxdRating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "choice": {
+            "type": "string",
+            "enum": [
+              "opnshelf",
+              "letterboxd"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LetterboxdTransferIssuesDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "Total count of items across all pages"
+          },
+          "page": {
+            "type": "number",
+            "description": "Current page number after server-side clamping"
+          },
+          "pageSize": {
+            "type": "number",
+            "description": "Number of items per page"
+          },
+          "totalPages": {
+            "type": "number",
+            "description": "Total number of available pages"
+          },
+          "hasNextPage": {
+            "type": "boolean",
+            "description": "Whether a next page exists"
+          },
+          "hasPreviousPage": {
+            "type": "boolean",
+            "description": "Whether a previous page exists"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterboxdTransferIssueDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "totalPages",
+          "hasNextPage",
+          "hasPreviousPage",
+          "items"
+        ]
+      },
+      "LetterboxdTransferMatchDto": {
+        "type": "object",
+        "properties": {
+          "movieId": {
+            "type": "string",
+            "description": "TMDB movie ID"
+          }
+        },
+        "required": [
+          "movieId"
+        ]
+      },
+      "LetterboxdTransferRatingChoiceDto": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string",
+            "enum": [
+              "opnshelf",
+              "letterboxd"
+            ]
+          },
+          "itemId": {
+            "type": "string",
+            "description": "One Rating; omit to choose for all"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "LetterboxdTransferConfirmDto": {
+        "type": "object",
+        "properties": {
+          "watches": {
+            "type": "boolean"
+          },
+          "ratings": {
+            "type": "boolean"
+          },
+          "reviews": {
+            "type": "boolean"
+          },
+          "watchlist": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "type": "boolean",
+            "description": "Also transfer rows Letterboxd marks deleted"
+          },
+          "reviewSpoilers": {
+            "type": "boolean",
+            "description": "Mark every transferred Review as containing spoilers; the export has no spoiler marker"
+          },
+          "transferId": {
+            "type": "string",
+            "description": "The transfer that was previewed, from its `id`"
+          }
+        },
+        "required": [
+          "watches",
+          "ratings",
+          "reviews",
+          "watchlist",
+          "lists",
+          "includeDeleted",
+          "reviewSpoilers",
+          "transferId"
         ]
       },
       "WatchRecapHighlightDto": {

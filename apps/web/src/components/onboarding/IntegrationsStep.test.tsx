@@ -9,6 +9,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ONBOARDING_LETTERBOXD } from "#/lib/onboarding-steps";
 import { IntegrationsStep } from "./IntegrationsStep";
 
 const api = vi.hoisted(() => ({
@@ -26,6 +27,17 @@ vi.mock("@opnshelf/api", async (original) => {
 		})),
 	};
 });
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({
+		to,
+		children,
+		...props
+	}: React.ComponentProps<"a"> & { to: string }) => (
+		<a href={to} {...props}>
+			{children}
+		</a>
+	),
+}));
 vi.mock("#/components/integrations/IntegrationSyncManager", () => ({
 	SyncSettings: ({ integration }: { integration: { name: string } }) => (
 		<p>{integration.name} settings</p>
@@ -71,13 +83,21 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it("offers Trakt, Popfeed and Bingers in one step and can be skipped", async () => {
+it("offers the Integrations and a Letterboxd transfer in one step and can be skipped", async () => {
 	const { onNext } = setup();
 	expect(
 		screen.getByRole("heading", {
-			name: "Already on Trakt, Popfeed, or Bingers?",
+			name: "Already on Trakt, Popfeed, Bingers, or Letterboxd?",
 		}),
 	).toBeTruthy();
+	// The transfer has its own page; leaving marks onboarding to resume here.
+	const transfer = screen.getByRole("link", {
+		name: "Transfer from Letterboxd",
+	});
+	expect(transfer.getAttribute("href")).toBe("/letterboxd-transfer");
+	fireEvent.click(transfer);
+	expect(sessionStorage.getItem(ONBOARDING_LETTERBOXD)).toBe("1");
+	sessionStorage.removeItem(ONBOARDING_LETTERBOXD);
 	expect(
 		await screen.findByRole("button", { name: "Set up Trakt Sync" }),
 	).toBeTruthy();
