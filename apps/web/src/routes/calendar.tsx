@@ -42,14 +42,8 @@ export const Route = createFileRoute("/calendar")({
 });
 
 function CalendarPage() {
-	const {
-		user,
-		userSettings,
-		isAuthenticated,
-		isLoading: authLoading,
-	} = useAuth();
+	const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 	const navigate = useNavigate();
-	const userTimezone = userSettings?.timezone;
 
 	// Redirect to login if not authenticated
 	useEffect(() => {
@@ -217,7 +211,7 @@ function CalendarPage() {
 				<div className="flex flex-col items-center px-4">
 					<h2 className="text-center text-display-3">
 						{selectedWeekStart
-							? formatWeekRange(selectedWeekStart, userTimezone)
+							? formatWeekRange(selectedWeekStart)
 							: "Select a week"}
 					</h2>
 					<button
@@ -256,7 +250,7 @@ function CalendarPage() {
 										: "text-(--foreground-muted)"
 								}`}
 							>
-								{formatWeekDayLabel(day.date, userTimezone)}
+								{formatWeekDayLabel(day.date)}
 							</h3>
 							<p className="text-(--foreground-muted) text-xs">No releases</p>
 						</div>
@@ -273,7 +267,7 @@ function CalendarPage() {
 									day.isToday ? "text-(--accent-text)" : ""
 								}`}
 							>
-								{formatWeekDayLabel(day.date, userTimezone)}
+								{formatWeekDayLabel(day.date)}
 							</h3>
 
 							<div className="space-y-3">
@@ -315,9 +309,7 @@ function CalendarPage() {
 												) : (
 													<Tv className="size-4 shrink-0" aria-label="TV" />
 												)}
-												<span>
-													{formatReleaseDate(day.dateKey, userTimezone)}
-												</span>
+												<span>{formatReleaseDate(day.dateKey)}</span>
 												{formatRelativeReleaseDate(day.dateKey) && (
 													<span className="font-medium text-(--accent-text)">
 														• {formatRelativeReleaseDate(day.dateKey)}
@@ -460,7 +452,7 @@ function CalendarPage() {
 						<h3 className="mb-3 flex items-center gap-2 text-display-3">
 							<CalendarIcon className="h-5 w-5" />
 							{selectedWeekStart
-								? formatWeekRange(selectedWeekStart, userTimezone)
+								? formatWeekRange(selectedWeekStart)
 								: "Select a week"}
 						</h3>
 						{selectedWeekReleases.length === 0 ? (
@@ -518,7 +510,7 @@ function CalendarPage() {
 													) : (
 														<Tv className="size-3" />
 													)}
-													{formatReleaseDate(release.date, userTimezone)}
+													{formatReleaseDate(release.date)}
 												</span>
 											</div>
 										</div>
