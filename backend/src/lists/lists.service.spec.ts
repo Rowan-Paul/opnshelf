@@ -130,6 +130,7 @@ describe("ListsService", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		mockGetRecord.mockReset();
 		mockPutRecord.mockReset();
 		mockDeleteRecord.mockReset();
 		mockListRecords.mockReset();
@@ -1334,7 +1335,159 @@ describe("ListsService", () => {
 				message: "Too many writes to your repository. Try again later.",
 			});
 			expect(mockPutRecord).toHaveBeenCalledTimes(1);
+			expect(mockGetRecord).not.toHaveBeenCalled();
 			expect(mockPrismaService.listItem.create).not.toHaveBeenCalled();
+		});
+
+		describe("when the write response is lost", () => {
+			const did = "did:plc:abc123";
+			const collection = "xyz.opnshelf.list.item";
+			const rkey = "originalkey";
+			const uri = `at://${did}/${collection}/${rkey}`;
+			const identity = { recordKey: rkey, createdAt: new Date("2026-12-10") };
+			const dto = {
+				mediaType: "show",
+				mediaId: "456",
+				notes: "Later",
+			} as const;
+			const disconnect = new Error("UND_ERR_SOCKET error");
+			const indexed = {
+				id: "item-1",
+				rkey,
+				uri,
+				mediaType: "show",
+				mediaId: "456",
+				createdAt: identity.createdAt,
+				movie: null,
+				show: null,
+			};
+			const attempt = () =>
+				service.addToList(did, { did }, "watchlist", dto, identity);
+
+			beforeEach(() => {
+				mockPrismaService.list.findFirst.mockResolvedValue({
+					id: "list-1",
+					rkey: "watchlist-abc123",
+				});
+				mockPrismaService.listItem.findUnique
+					.mockReset()
+					.mockResolvedValue(null);
+				mockPrismaService.listItem.create.mockReset();
+				mockPrismaService.listItem.count.mockResolvedValue(0);
+				mockShowsService.getShowDetails.mockResolvedValue({ id: 456 });
+				mockPutRecord.mockRejectedValueOnce(disconnect);
+				mockGetRecord.mockImplementation(async () => ({
+					data: {
+						uri,
+						cid: "confirmed-cid",
+						value: mockPutRecord.mock.calls[0][0].record,
+					},
+				}));
+			});
+
+			it("confirms the saved item by its original key without a second write", async () => {
+				mockPrismaService.listItem.create.mockResolvedValueOnce(indexed);
+				await expect(attempt()).resolves.toMatchObject({ mediaId: "456" });
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+				expect(mockGetRecord).toHaveBeenCalledExactlyOnceWith({
+					repo: did,
+					collection,
+					rkey,
+				});
+				expect(mockPrismaService.listItem.create).toHaveBeenCalledWith(
+					expect.objectContaining({
+						data: expect.objectContaining({ rkey, uri, cid: "confirmed-cid" }),
+					}),
+				);
+			});
+
+			it("keeps a confirmed private Space URI in the local projection", async () => {
+				const privateUri = `at://${did}/space/xyz.opnshelf.lists/watchlist-abc123/${did}/${collection}/${rkey}`;
+				mockGetRecord.mockImplementationOnce(async () => ({
+					data: {
+						uri: privateUri,
+						cid: "private-cid",
+						value: mockPutRecord.mock.calls[0][0].record,
+					},
+				}));
+				mockPrismaService.listItem.create.mockResolvedValueOnce(indexed);
+				await expect(
+					watchOperation.run(
+						{
+							did,
+							visibility: "private",
+							repository: privacyRepositoryConfig("lists", "watchlist-abc123"),
+							signal: new AbortController().signal,
+						},
+						attempt,
+					),
+				).resolves.toMatchObject({ mediaId: "456" });
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+				expect(mockGetRecord).toHaveBeenCalledExactlyOnceWith({
+					repo: did,
+					collection,
+					rkey,
+				});
+				expect(mockPrismaService.listItem.create).toHaveBeenCalledWith(
+					expect.objectContaining({
+						data: expect.objectContaining({ uri: privateUri }),
+					}),
+				);
+			});
+
+			it("preserves the matching row if the stream indexed it first", async () => {
+				mockPrismaService.listItem.findUnique
+					.mockResolvedValueOnce(null)
+					.mockResolvedValueOnce({
+						...indexed,
+						notes: "Edited note",
+					});
+				mockPrismaService.listItem.create.mockRejectedValueOnce({
+					code: "P2002",
+				});
+				await expect(attempt()).resolves.toMatchObject({
+					notes: "Edited note",
+				});
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+				expect(mockPrismaService.listItem.update).not.toHaveBeenCalled();
+			});
+
+			it("does not mistake another indexed key for the original record", async () => {
+				mockPrismaService.listItem.findUnique
+					.mockResolvedValueOnce(null)
+					.mockResolvedValueOnce({
+						...indexed,
+						rkey: "otherkey",
+					});
+				mockPrismaService.listItem.create.mockRejectedValueOnce({
+					code: "P2002",
+				});
+				await expect(attempt()).rejects.toMatchObject({ code: "P2002" });
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+			});
+
+			it.each([404, 403, 503])(
+				"keeps the original error if confirmation returns %s",
+				async (status) => {
+					mockGetRecord.mockRejectedValueOnce({ status });
+					await expect(attempt()).rejects.toBe(disconnect);
+					expect(mockPutRecord).toHaveBeenCalledTimes(1);
+					expect(mockPrismaService.listItem.create).not.toHaveBeenCalled();
+				},
+			);
+
+			it("does not project a mismatched repository record", async () => {
+				mockGetRecord.mockImplementationOnce(async () => ({
+					data: {
+						uri,
+						cid: "confirmed-cid",
+						value: { ...mockPutRecord.mock.calls[0][0].record, mediaId: "789" },
+					},
+				}));
+				await expect(attempt()).rejects.toBe(disconnect);
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+				expect(mockPrismaService.listItem.create).not.toHaveBeenCalled();
+			});
 		});
 
 		it("should add a movie to a list", async () => {
