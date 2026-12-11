@@ -272,6 +272,27 @@ export function integrationRecords(
 	);
 }
 
+export function canApplyWatchDateChoiceToAll(
+	item: Pick<IntegrationIssueDto, "kind" | "issue" | "opnshelf" | "remote">,
+	action: IntegrationResolveDto["action"],
+) {
+	return (
+		item.kind === "watch" &&
+		item.issue === "Choose which watch date to keep." &&
+		Boolean(item.opnshelf && item.remote) &&
+		(action === "remote" || action === "opnshelf")
+	);
+}
+
+export const BULK_IGNORE_WARNING =
+	"All items in Needs attention will stop syncing and move to Ignored. You can restore them from View ignored.";
+
+export const BULK_WATCH_DATE_WARNING =
+	"This replaces the other service’s Watch dates for all Watch date conflicts. Check that you trust the dates on the service you chose.";
+
+export const BULK_RATING_WARNING =
+	"This replaces the other service’s Rating for every Rating conflict.";
+
 export function integrationResolutionLabel(
 	action: IntegrationResolveDto["action"],
 	sourceExists: boolean,

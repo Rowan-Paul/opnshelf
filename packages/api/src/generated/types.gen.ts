@@ -2568,6 +2568,7 @@ export type IntegrationResolveDto = {
      */
     mediaId?: string;
     allRatings?: boolean;
+    applyToAll?: boolean;
     /**
      * The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.
      */

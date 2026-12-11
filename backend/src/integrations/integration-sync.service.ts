@@ -98,8 +98,11 @@ export type IntegrationResolve = {
 	candidateKey?: string;
 	mediaId?: string;
 	allRatings?: boolean;
+	applyToAll?: boolean;
 	confirmedRemoteMissing?: boolean;
 };
+
+const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
 
 // A run that changed nothing checks again after IDLE_RUN_MS. While a backlog
 // is draining, or right after a transfer, the next batch follows quickly.
@@ -1101,11 +1104,21 @@ export abstract class IntegrationSyncService<Credential>
 				where: { id, connectionId: c.id },
 			});
 			if (!entry) throw new NotFoundException("Sync item not found.");
+			const bulkWatchDates =
+				dto.applyToAll &&
+				entry.kind === "watch" &&
+				entry.issue === WATCH_DATE_CONFLICT &&
+				!entry.ignored &&
+				entry.linked &&
+				(dto.action === "remote" || dto.action === "opnshelf");
+			if (dto.applyToAll && dto.action !== "ignore" && !bulkWatchDates)
+				throw new BadRequestException("This choice cannot be applied in bulk.");
 			if (
-				(!entry.eligible && !entry.linked) ||
-				(c.historyScope === "future" &&
-					entry.kind === "watch" &&
-					entry.issue === "Choose which watch date to keep.")
+				!(dto.applyToAll && dto.action === "ignore") &&
+				((!entry.eligible && !entry.linked) ||
+					(c.historyScope === "future" &&
+						entry.kind === "watch" &&
+						entry.issue === WATCH_DATE_CONFLICT))
 			)
 				throw new BadRequestException(
 					"This existing item is outside your sync scope.",
@@ -1248,7 +1261,7 @@ export abstract class IntegrationSyncService<Credential>
 									? null
 									: isContentRecord(l)
 										? "Choose which version to keep."
-										: "Choose which watch date to keep.",
+										: WATCH_DATE_CONFLICT,
 							resolution: null,
 							pending: Prisma.DbNull,
 						},
@@ -1256,15 +1269,32 @@ export abstract class IntegrationSyncService<Credential>
 				});
 			} else {
 				await this.prisma.integrationEntry.updateMany({
-					where: dto.allRatings
+					where: dto.applyToAll
 						? {
 								connectionId: c.id,
-								kind: "rating",
-								issue:
-									"Both services have different Ratings. Choose which to use.",
 								ignored: false,
+								OR: [{ eligible: true }, { linked: true }],
+								...(bulkWatchDates
+									? {
+											kind: "watch",
+											linked: true,
+											localKey: { not: null },
+											remoteKey: { not: null },
+											issue: WATCH_DATE_CONFLICT,
+											pending: { equals: Prisma.DbNull },
+											resolution: null,
+										}
+									: { issue: { not: null } }),
 							}
-						: { id },
+						: dto.allRatings
+							? {
+									connectionId: c.id,
+									kind: "rating",
+									issue:
+										"Both services have different Ratings. Choose which to use.",
+									ignored: false,
+								}
+							: { id },
 					data:
 						dto.action === "ignore"
 							? { ignored: true }
@@ -1277,11 +1307,11 @@ export abstract class IntegrationSyncService<Credential>
 											: {}),
 										ignored: false,
 										eligible: true,
-										resolution: ["remote", "opnshelf", "separate"].includes(
-											dto.action,
-										)
-											? dto.action
-											: null,
+										resolution: bulkWatchDates
+											? `bulk-${dto.action}`
+											: ["remote", "opnshelf", "separate"].includes(dto.action)
+												? dto.action
+												: null,
 									},
 				});
 			}
@@ -1629,6 +1659,7 @@ export abstract class IntegrationSyncService<Credential>
 						(!e.issue || e.resolution || e.pending) &&
 						enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
 						(e.resolution === "opnshelf" ||
+							e.resolution === "bulk-opnshelf" ||
 							e.pending ||
 							fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
 								fingerprint(readRecord(e.localBase)) ||
@@ -1747,13 +1778,21 @@ export abstract class IntegrationSyncService<Credential>
 			const mapped = readRecord(entry.remoteBase);
 			if (r && !r.mediaId && mapped?.mediaId)
 				r = { ...r, mediaId: mapped.mediaId };
+			let resolution = entry.resolution;
+			if (resolution === "bulk-remote" || resolution === "bulk-opnshelf") {
+				if (!entry.pending && (!l || !r || c.historyScope === "future")) {
+					await this.issue(entry.id, WATCH_DATE_CONFLICT);
+					continue;
+				}
+				resolution = resolution.slice("bulk-".length);
+			}
 			// Older clients could link excluded Watches and create an initial date
 			// choice. Keep both baselines; linking alone must not rewrite history.
 			if (
 				c.historyScope === "future" &&
 				entry.kind === "watch" &&
 				entry.linked &&
-				entry.issue === "Choose which watch date to keep." &&
+				entry.issue === WATCH_DATE_CONFLICT &&
 				!entry.resolution &&
 				!entry.pending
 			) {
@@ -1811,7 +1850,7 @@ export abstract class IntegrationSyncService<Credential>
 							l,
 							r,
 							c.direction as Direction,
-							entry.resolution,
+							resolution,
 						) !== "none")
 				)
 					remaining++;
@@ -1845,13 +1884,7 @@ export abstract class IntegrationSyncService<Credential>
 				localBase: readRecord(entry.localBase),
 				remoteBase: readRecord(entry.remoteBase),
 			};
-			let decision = decide(
-				base,
-				l,
-				r,
-				c.direction as Direction,
-				entry.resolution,
-			);
+			let decision = decide(base, l, r, c.direction as Direction, resolution);
 			if (entry.pending) {
 				const pendingDirection = (
 					entry.pending as { direction: "push" | "pull" }

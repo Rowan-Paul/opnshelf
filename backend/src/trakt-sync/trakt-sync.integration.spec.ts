@@ -2307,6 +2307,66 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			"different Ratings",
 		);
 	});
+	it("ignores the whole review queue while preserving excluded history", async () => {
+		await configure("future");
+		const connection = await db.integrationConnection.findFirstOrThrow({
+			where: { userDid },
+		});
+		const entries = await db.integrationEntry.createManyAndReturn({
+			data: [true, true, false].map((eligible) => ({
+				connectionId: connection.id,
+				kind: "watch",
+				issue: "Confirm whether these Watches are the same viewing.",
+				eligible,
+			})),
+		});
+		await service.resolveIssue(userDid, entries[0].id, {
+			action: "ignore",
+			applyToAll: true,
+		});
+		expect(
+			await db.integrationEntry.count({
+				where: ownedEntries(userDid, { ignored: true, eligible: true }),
+			}),
+		).toBe(2);
+		expect(
+			await db.integrationEntry.count({
+				where: ownedEntries(userDid, { ignored: false, eligible: false }),
+			}),
+		).toBe(1);
+	});
+
+	it("applies a bulk Watch date choice without treating a vanished Watch as a deletion", async () => {
+		localRecords = [watch("local:1"), { ...watch("local:2"), mediaId: "13" }];
+		remoteRecords = [watch("watch:1"), { ...watch("watch:2"), mediaId: "13" }];
+		await configure();
+		await db.integrationEntry.updateMany({
+			where: ownedEntries(userDid),
+			data: { issue: "Choose which watch date to keep." },
+		});
+		const entry = await db.integrationEntry.findFirstOrThrow({
+			where: ownedEntries(userDid),
+		});
+		await service.resolveIssue(userDid, entry.id, {
+			action: "remote",
+			applyToAll: true,
+		});
+		expect(
+			await db.integrationEntry.count({
+				where: ownedEntries(userDid, { resolution: "bulk-remote" }),
+			}),
+		).toBe(2);
+		remoteRecords = [
+			{ ...remoteRecords[0], value: "2020-01-03T12:00:25.000Z" },
+		];
+		await tick();
+		expect(localRecords).toHaveLength(2);
+		expect(localRecords.find((record) => record.key === "local:1")?.value).toBe(
+			remoteRecords[0].value,
+		);
+		expect((await service.listIssues(userDid, {})).items).toHaveLength(1);
+	});
+
 	it.each([
 		{ scope: "all", hasLocal: true },
 		{ scope: "future", hasLocal: true },
