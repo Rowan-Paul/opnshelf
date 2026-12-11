@@ -1,5 +1,9 @@
 import {
 	authControllerPermissions,
+	BULK_IGNORE_WARNING,
+	BULK_RATING_WARNING,
+	BULK_WATCH_DATE_WARNING,
+	canApplyWatchDateChoiceToAll,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
 	type IntegrationResolveDto,
@@ -1147,6 +1151,11 @@ function SyncIssue({
 						disabled={mutation.isPending}
 						onPress={() => resolve({ action: "ignore" })}
 					/>
+					<Action
+						label="Ignore all items"
+						disabled={mutation.isPending}
+						onPress={() => setChoice({ action: "ignore", applyToAll: true })}
+					/>
 				</View>
 			)}
 			{connected &&
@@ -1239,22 +1248,28 @@ function SyncIssue({
 									accessibilityRole="header"
 									className="font-semibold text-foreground text-xl"
 								>
-									Confirm sync choice
+									{choice.action === "ignore"
+										? "Ignore all sync items?"
+										: "Confirm sync choice"}
 								</Text>
 								<Text className={copy}>
-									{choice.action === "link"
-										? item.kind === "watch"
-											? `Link the existing Opnshelf and ${name} Watches as one viewing. This step keeps both dates. If they differ, you’ll next choose which watch date to keep. Future changes follow your sync settings.`
-											: "Link these records?"
-										: choice.action === "match"
+									{choice.action === "ignore"
+										? BULK_IGNORE_WARNING
+										: choice.action === "link"
 											? item.kind === "watch"
-												? `Use this title for this ${name} media identity and its Watch dates?`
-												: `Use this title for this ${name} item?`
-											: integrationResolutionLabel(
-													choice.action,
-													Boolean(item[choice.action as "remote" | "opnshelf"]),
-													name,
-												)}
+												? `Link the existing Opnshelf and ${name} Watches as one viewing. This step keeps both dates. If they differ, you’ll next choose which watch date to keep. Future changes follow your sync settings.`
+												: "Link these records?"
+											: choice.action === "match"
+												? item.kind === "watch"
+													? `Use this title for this ${name} media identity and its Watch dates?`
+													: `Use this title for this ${name} item?`
+												: integrationResolutionLabel(
+														choice.action,
+														Boolean(
+															item[choice.action as "remote" | "opnshelf"],
+														),
+														name,
+													)}
 								</Text>
 								{choice.confirmedRemoteMissing !== undefined && (
 									<View className="gap-3">
@@ -1270,15 +1285,32 @@ function SyncIssue({
 										/>
 									</View>
 								)}
-								{item.kind === "rating" && (
+								{canApplyWatchDateChoiceToAll(item, choice.action) && (
 									<Toggle
-										label="Apply to all Rating conflicts"
-										value={choice.allRatings ?? false}
-										onChange={(allRatings) =>
-											setChoice({ ...choice, allRatings })
+										label="Apply to all Watch date conflicts"
+										value={choice.applyToAll ?? false}
+										onChange={(applyToAll) =>
+											setChoice({ ...choice, applyToAll })
 										}
 									/>
 								)}
+								{choice.applyToAll && choice.action !== "ignore" && (
+									<Text className={copy}>{BULK_WATCH_DATE_WARNING}</Text>
+								)}
+								{choice.allRatings && (
+									<Text className={copy}>{BULK_RATING_WARNING}</Text>
+								)}
+								{item.kind === "rating" &&
+									(choice.action === "remote" ||
+										choice.action === "opnshelf") && (
+										<Toggle
+											label="Apply to all Rating conflicts"
+											value={choice.allRatings ?? false}
+											onChange={(allRatings) =>
+												setChoice({ ...choice, allRatings })
+											}
+										/>
+									)}
 								{mutation.isPending &&
 									isIntegrationSyncBusy(mutation.failureReason) && (
 										<Text accessibilityLiveRegion="polite" className={copy}>
@@ -1293,7 +1325,13 @@ function SyncIssue({
 								<Action label="Cancel" onPress={() => setChoice(null)} />
 								<Action
 									primary
-									label={mutation.isPending ? "Saving…" : "Confirm choice"}
+									label={
+										mutation.isPending
+											? "Saving…"
+											: choice.action === "ignore"
+												? "Ignore all items"
+												: "Confirm choice"
+									}
 									disabled={
 										mutation.isPending ||
 										choice.confirmedRemoteMissing === false

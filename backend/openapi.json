@@ -13496,6 +13496,9 @@
           "allRatings": {
             "type": "boolean"
           },
+          "applyToAll": {
+            "type": "boolean"
+          },
           "confirmedRemoteMissing": {
             "type": "boolean",
             "description": "The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version."

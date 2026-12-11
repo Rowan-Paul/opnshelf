@@ -208,6 +208,7 @@ export class IntegrationResolveDto {
 	@Matches(/^[1-9]\d{0,9}$/)
 	mediaId?: string;
 	@ApiPropertyOptional() @IsOptional() @IsBoolean() allRatings?: boolean;
+	@ApiPropertyOptional() @IsOptional() @IsBoolean() applyToAll?: boolean;
 	@ApiPropertyOptional({
 		description:
 			"The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.",
