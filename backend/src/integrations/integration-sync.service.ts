@@ -106,6 +106,8 @@ export type IntegrationResolve = {
 // Every run holds the connection lease, which User actions also need.
 const BUSY_RUN_MS = 5_000;
 const IDLE_RUN_MS = 2 * 60_000;
+const CONFIRM_SAME_WATCH =
+	"Confirm whether these Watches are the same viewing.";
 // A failed transfer keeps its pending intent so Sync can finish it later.
 // Retrying it on every run forced a full remote read under the lease every
 // few seconds; Retry in Needs attention clears the issue and skips this wait.
@@ -883,7 +885,7 @@ export abstract class IntegrationSyncService<Credential>
 									? "List pairing is ambiguous. Rename the Lists to distinguish them, then retry."
 									: isContentRecord(r)
 										? "Content pairing is ambiguous. Choose a matching record before retrying."
-										: "Confirm whether these Watches are the same viewing."
+										: CONFIRM_SAME_WATCH
 								: null),
 				});
 				if (creations.length >= 500) await flush();
@@ -919,7 +921,7 @@ export abstract class IntegrationSyncService<Credential>
 								? "List pairing is ambiguous. Rename the Lists to distinguish them, then retry."
 								: isContentRecord(l)
 									? "Content pairing is ambiguous. Choose a matching record before retrying."
-									: "Confirm whether these Watches are the same viewing."
+									: CONFIRM_SAME_WATCH
 							: null,
 				});
 				if (creations.length >= 500) await flush();
@@ -1492,6 +1494,103 @@ export abstract class IntegrationSyncService<Credential>
 		);
 	}
 
+	private async recoverTraktWatchIds(
+		c: IntegrationConnection,
+		entries: IntegrationEntry[],
+		localByKey: Map<string, SyncRecord>,
+		remote: SyncRecord[],
+		lease: () => Promise<void>,
+	) {
+		const remoteKeys = new Set(remote.map((record) => record.key));
+		const owners = new Map(entries.map((entry) => [entry.remoteKey, entry]));
+		const current = new Map<string, SyncRecord | null>();
+		for (const record of remote) {
+			if (record.kind !== "watch" || !record.mediaId || !record.value) continue;
+			const key = fingerprint(record);
+			current.set(key, current.has(key) ? null : record);
+		}
+		const missing = new Map<string, IntegrationEntry | null>();
+		for (const entry of entries) {
+			if (
+				entry.kind !== "watch" ||
+				!entry.remoteKey ||
+				remoteKeys.has(entry.remoteKey)
+			)
+				continue;
+			const base = readRecord(entry.remoteBase);
+			if (!base?.mediaId || !base.value || base.key !== entry.remoteKey)
+				continue;
+			const key = fingerprint(base);
+			missing.set(key, missing.has(key) ? null : entry);
+		}
+
+		const matches = [];
+		for (const [key, entry] of missing) {
+			const replacement = current.get(key);
+			if (
+				!replacement ||
+				replacement.problem ||
+				!entry ||
+				(entry.localKey ? !localByKey.has(entry.localKey) : entry.linked) ||
+				entry.ignored ||
+				entry.pending ||
+				entry.resolution ||
+				(entry.eligible && !entry.linked) ||
+				(entry.issue &&
+					entry.issue !== this.replacedWatchIssue() &&
+					!(
+						!entry.eligible &&
+						!entry.localKey &&
+						entry.issue === CONFIRM_SAME_WATCH
+					))
+			)
+				continue;
+			const peer = owners.get(replacement.key);
+			if (
+				peer &&
+				(peer.localKey ||
+					peer.linked ||
+					peer.ignored ||
+					peer.pending ||
+					peer.resolution ||
+					(peer.issue && peer.issue !== CONFIRM_SAME_WATCH))
+			)
+				continue;
+			matches.push({ entry, replacement, peer });
+		}
+
+		// Commit each batch before yielding. The peer and the old link must move
+		// together, and a retry finds only IDs that still need to be recovered.
+		for (let offset = 0; offset < matches.length; offset += 100) {
+			this.throwIfYieldRequested(c);
+			await lease();
+			const batch = matches.slice(offset, offset + 100);
+			await this.prisma.$transaction([
+				this.prisma.integrationEntry.deleteMany({
+					where: {
+						id: { in: batch.flatMap(({ peer }) => (peer ? [peer.id] : [])) },
+					},
+				}),
+				...batch.map(({ entry, replacement }) =>
+					this.prisma.integrationEntry.update({
+						where: { id: entry.id },
+						select: { id: true },
+						data: {
+							remoteKey: replacement.key,
+							remoteBase: json(replacement),
+							issue: null,
+						},
+					}),
+				),
+			]);
+		}
+		return matches.length;
+	}
+
+	private replacedWatchIssue() {
+		return `${this.name} replaced or added a Watch for this title. Confirm whether it is the same viewing before applying the deletion.`;
+	}
+
 	protected async process(
 		c: IntegrationConnection,
 		lease: () => Promise<void>,
@@ -1517,6 +1616,7 @@ export abstract class IntegrationSyncService<Credential>
 		const known = await this.prisma.integrationEntry.findMany({
 			where: { connectionId: c.id },
 		});
+		let recoveredWatchIds = 0;
 		const knownLocalKeys = new Set(known.map((e) => e.localKey));
 		let localByKey = new Map(local.map((r) => [r.key, r]));
 		const mayPush =
@@ -1543,14 +1643,6 @@ export abstract class IntegrationSyncService<Credential>
 				this.throwIfYieldRequested(c),
 			);
 			await lease();
-			await this.prisma.integrationConnection.update({
-				select: { id: true },
-				where: { id: c.id },
-				data: {
-					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
-					remoteReadAt: new Date(),
-				},
-			});
 			this.throwIfYieldRequested(c);
 			local = await this.publicWatchOperation(c, async () => {
 				await lease();
@@ -1565,11 +1657,32 @@ export abstract class IntegrationSyncService<Credential>
 				);
 			});
 			localByKey = new Map(local.map((r) => [r.key, r]));
+			if (this.provider === "trakt" && c.watches)
+				recoveredWatchIds = await this.recoverTraktWatchIds(
+					c,
+					known,
+					localByKey,
+					remote,
+					lease,
+				);
+			await this.prisma.integrationConnection.update({
+				select: { id: true },
+				where: { id: c.id },
+				data: {
+					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
+					remoteReadAt: new Date(),
+				},
+			});
 		}
 		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
 		await lease();
-		await this.discover(c, local, remote, known);
+		await this.discover(
+			c,
+			local,
+			remote,
+			recoveredWatchIds ? undefined : known,
+		);
 		this.throwIfYieldRequested(c);
 		if (!c.initialised) {
 			// Initial comparison runs in the worker: large accounts never hold an HTTP request open.
@@ -1715,10 +1828,7 @@ export abstract class IntegrationSyncService<Credential>
 					(v) => mediaKey(v) === mediaKey(l) && !linkedRemoteKeys.has(v.key),
 				)
 			) {
-				await this.issue(
-					entry.id,
-					`${this.name} replaced or added a Watch for this title. Confirm whether it is the same viewing before applying the deletion.`,
-				);
+				await this.issue(entry.id, this.replacedWatchIssue());
 				continue;
 			}
 			if (entry.issue && !entry.resolution && !entry.pending) continue;
