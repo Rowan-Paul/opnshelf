@@ -2307,6 +2307,73 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			"different Ratings",
 		);
 	});
+	it.each([
+		{ scope: "all", hasLocal: true },
+		{ scope: "future", hasLocal: true },
+		{ scope: "future", hasLocal: false },
+	] as const)(
+		"recovers an exact Trakt ID replacement with $scope history (local: $hasLocal)",
+		async ({ scope, hasLocal }) => {
+			const local = watch("local:original", "2020-01-01T12:00:00.000Z");
+			const original = watch("watch:1");
+			const replacement = watch("watch:2");
+			localRecords = hasLocal ? [local] : [];
+			remoteRecords = [original];
+			await configure(scope, "outbound");
+			const saved = await db.integrationEntry.findFirstOrThrow({
+				where: ownedEntries(userDid, { remoteKey: original.key }),
+			});
+			expect(saved).toMatchObject({
+				remoteKey: original.key,
+				linked: scope === "all",
+				eligible: scope === "all",
+			});
+			if (scope === "future") {
+				await db.integrationEntry.create({
+					data: {
+						connectionId: saved.connectionId,
+						kind: "watch",
+						remoteKey: replacement.key,
+						remoteBase: { ...replacement },
+						issue: "Confirm whether these Watches are the same viewing.",
+					},
+				});
+			}
+			remoteRecords = [replacement];
+			await tick();
+			await tick();
+			const entries = await db.integrationEntry.findMany({
+				where: ownedEntries(userDid),
+			});
+			expect(entries).toMatchObject([
+				{
+					id: saved.id,
+					localKey: hasLocal ? local.key : null,
+					localBase: saved.localBase,
+					remoteKey: replacement.key,
+					linked: saved.linked,
+					eligible: saved.eligible,
+					issue: null,
+				},
+			]);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+			expect(localApi.write).not.toHaveBeenCalled();
+		},
+	);
+	it("holds an exact Trakt ID replacement with multiple candidates for review", async () => {
+		localRecords = [watch("local:original")];
+		remoteRecords = [watch("watch:1")];
+		await configure("all", "outbound");
+		remoteRecords = [watch("watch:2"), watch("watch:3")];
+		await tick();
+		const saved = await db.integrationEntry.findFirstOrThrow({
+			where: ownedEntries(userDid, { localKey: "local:original" }),
+		});
+		expect(saved.remoteKey).toBe("watch:1");
+		expect(saved.issue).toContain("replaced or added a Watch");
+		expect(remoteApi.write).not.toHaveBeenCalled();
+		expect(localApi.write).not.toHaveBeenCalled();
+	});
 	it("holds a replaced remote Watch for confirmation and preserves the local identity", async () => {
 		remoteRecords = [watch("watch:1")];
 		await configure();
