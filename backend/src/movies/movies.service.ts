@@ -1,3 +1,4 @@
+import { isSocketFailure } from "../common/pds-transport-error";
 import { createWatchAgent } from "../privacy/watch-operation";
 import { TID } from "@atproto/common";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -533,21 +534,4 @@ export class MoviesService {
 			`Deleted tracked movie ${trackedMovieId} (rkey: ${trackedMovie.rkey})`,
 		);
 	}
-}
-
-/** Recognize fixed transport codes even when XRPC wraps the cause. */
-function isSocketFailure(error: unknown): boolean {
-	const seen = new Set<object>();
-	while (error && typeof error === "object" && !seen.has(error)) {
-		seen.add(error);
-		const candidate = error as { code?: unknown; cause?: unknown };
-		if (
-			candidate.code === "UND_ERR_SOCKET" ||
-			candidate.code === "ECONNRESET" ||
-			(error instanceof Error && error.message === "UND_ERR_SOCKET error")
-		)
-			return true;
-		error = candidate.cause;
-	}
-	return false;
 }

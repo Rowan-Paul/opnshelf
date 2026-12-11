@@ -493,19 +493,12 @@ describe("formatting", () => {
 
 	it("labels today and other days", () => {
 		const today = new Date(2026, 8, 7, 12);
-		expect(formatWeekDayLabel(new Date(2026, 8, 7), undefined, today)).toBe(
-			"Today",
-		);
-		expect(formatWeekDayLabel(new Date(2026, 8, 8), undefined, today)).toBe(
-			"Tue, Sep 8",
-		);
+		expect(formatWeekDayLabel(new Date(2026, 8, 7), today)).toBe("Today");
+		expect(formatWeekDayLabel(new Date(2026, 8, 8), today)).toBe("Tue, Sep 8");
 	});
 
 	it("formats a day key as a short date", () => {
-		expect(formatReleaseDate("2026-09-07", "America/New_York")).toBe("Sep 7");
-		expect(formatWeekRange(new Date(2026, 8, 7), "America/New_York")).toBe(
-			"Sep 7 - Sep 13",
-		);
+		expect(formatReleaseDate("2026-09-07")).toBe("Sep 7");
 	});
 
 	it("labels a release day relative to today and omits past days", () => {

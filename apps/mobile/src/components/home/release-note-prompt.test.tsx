@@ -46,8 +46,8 @@ function note(slug: string, publishedAt: string): ReleaseNote {
 
 // This is the announcement shipped with this bundle, not the newest server note.
 const installed = note(
-	"bring-your-letterboxd-history",
-	"2026-11-02T13:16:56.000Z",
+	"resolve-trakt-sync-issues-in-bulk",
+	"2026-12-11T19:58:00.000Z",
 );
 let renderer: ReactTestRenderer;
 afterEach(async () => {
@@ -60,7 +60,7 @@ describe("installed Mobile release announcement", () => {
 		{
 			label: "newer server release even when the installed note is in the feed",
 			entries: [
-				note("future-mobile-update", "2026-11-03T20:00:00.000Z"),
+				note("future-mobile-update", "2026-12-12T20:00:00.000Z"),
 				installed,
 			],
 			visible: false,

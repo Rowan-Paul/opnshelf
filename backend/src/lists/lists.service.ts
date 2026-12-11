@@ -7,6 +7,7 @@ import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinato
 import { watchOperation } from "../privacy/watch-operation";
 import { createWatchAgent } from "../privacy/watch-operation";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { isSocketFailure } from "../common/pds-transport-error";
 import { withPdsWriteRateLimit } from "../common/pds-request-error";
 import { TID } from "@atproto/common";
 import {
@@ -958,18 +959,19 @@ export class ListsService {
 		}
 
 		const showId = dto.mediaType === "movie" ? null : dto.mediaId;
-
-		const existing = await this.prisma.listItem.findUnique({
-			where: {
-				listId_mediaType_mediaId_seasonNumber_episodeNumber: {
-					listId: list.id,
-					mediaType: dto.mediaType,
-					mediaId: dto.mediaId,
-					seasonNumber: dto.seasonNumber ?? 0,
-					episodeNumber: dto.episodeNumber ?? 0,
-				},
+		const membership = {
+			listId_mediaType_mediaId_seasonNumber_episodeNumber: {
+				listId: list.id,
+				mediaType: dto.mediaType,
+				mediaId: dto.mediaId,
+				seasonNumber: dto.seasonNumber ?? 0,
+				episodeNumber: dto.episodeNumber ?? 0,
 			},
-			include: { movie: true, show: true },
+		};
+		const include = { movie: true, show: true } as const;
+		const existing = await this.prisma.listItem.findUnique({
+			where: membership,
+			include,
 		});
 
 		if (existing) {
@@ -997,16 +999,49 @@ export class ListsService {
 			createdAt: now,
 		});
 
-		const agent = createWatchAgent(session);
-		const response = await withPdsWriteRateLimit(() =>
-			agent.com.atproto.repo.putRecord({
-				repo: session.did,
-				collection: LIST_ITEM_COLLECTION,
-				rkey,
-				record,
-				validate: false,
-			}),
-		);
+		const repo = createWatchAgent(session).com.atproto.repo;
+		const target = {
+			repo: session.did,
+			collection: LIST_ITEM_COLLECTION,
+			rkey,
+		};
+		const { data } = await withPdsWriteRateLimit(() =>
+			repo.putRecord({ ...target, record, validate: false }),
+		).catch(async (error: unknown) => {
+			if (!isSocketFailure(error)) throw error;
+
+			// A lost response is not a rejected write. Confirm only the original
+			// key in the same repository (including Space); never replay the write.
+			const confirmed = await repo.getRecord(target).catch(() => undefined);
+			const value = confirmed?.data.value;
+			const recordPath = `/${LIST_ITEM_COLLECTION}/${rkey}`;
+			const ownerUri = `at://${session.did}`;
+			const context = watchOperation.getStore();
+			const space = context?.repository;
+			const expectedUri =
+				context?.visibility === "private"
+					? space &&
+						`${ownerUri}/space/${space.spaceType}/${space.skey}/${session.did}${recordPath}`
+					: `${ownerUri}${recordPath}`;
+			if (
+				!confirmed ||
+				!confirmed.data.cid ||
+				!expectedUri ||
+				confirmed.data.uri !== expectedUri ||
+				!value ||
+				value.$type !== record.$type ||
+				value.listRkey !== record.listRkey ||
+				value.mediaType !== record.mediaType ||
+				value.mediaId !== record.mediaId ||
+				(value.seasonNumber ?? 0) !== (record.seasonNumber ?? 0) ||
+				(value.episodeNumber ?? 0) !== (record.episodeNumber ?? 0) ||
+				(value.notes ?? null) !== (record.notes ?? null) ||
+				value.createdAt !== record.createdAt
+			) {
+				throw error;
+			}
+			return confirmed;
+		});
 
 		this.logger.log(`Added ${dto.mediaType} ${dto.mediaId} to list ${slug}`);
 
@@ -1014,24 +1049,42 @@ export class ListsService {
 			where: { listId: list.id },
 		});
 
-		const item = await this.prisma.listItem.create({
-			data: {
-				rkey,
-				uri: response.data.uri,
-				cid: response.data.cid,
-				listId: list.id,
-				userDid,
-				mediaType: dto.mediaType,
-				mediaId: dto.mediaId,
-				seasonNumber: dto.seasonNumber ?? 0,
-				episodeNumber: dto.episodeNumber ?? 0,
-				movieId: dto.mediaType === "movie" ? dto.mediaId : null,
-				showId: dto.mediaType === "movie" ? null : showId,
-				notes: dto.notes,
-				position: itemCount,
-			},
-			include: { movie: true, show: true },
-		});
+		const item = await this.prisma.listItem
+			.create({
+				data: {
+					rkey,
+					uri: data.uri,
+					cid: data.cid,
+					listId: list.id,
+					userDid,
+					mediaType: dto.mediaType,
+					mediaId: dto.mediaId,
+					seasonNumber: dto.seasonNumber ?? 0,
+					episodeNumber: dto.episodeNumber ?? 0,
+					movieId: dto.mediaType === "movie" ? dto.mediaId : null,
+					showId: dto.mediaType === "movie" ? null : showId,
+					notes: dto.notes,
+					position: itemCount,
+				},
+				include,
+			})
+			.catch(async (error: unknown) => {
+				if (
+					typeof error !== "object" ||
+					error === null ||
+					!("code" in error) ||
+					error.code !== "P2002"
+				) {
+					throw error;
+				}
+				// The stream can project the same record before this request.
+				const indexed = await this.prisma.listItem.findUnique({
+					where: membership,
+					include,
+				});
+				if (indexed?.rkey !== rkey || indexed.uri !== data.uri) throw error;
+				return indexed;
+			});
 
 		return mapItemToDto(item);
 	}

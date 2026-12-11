@@ -247,10 +247,7 @@ export function getWeekDays(
 }
 
 /** e.g. "Mar 23 - Mar 29" */
-export function formatWeekRange(
-	weekStart: Date | null,
-	_timezone?: string,
-): string {
+export function formatWeekRange(weekStart: Date | null): string {
 	if (!weekStart) return "";
 	const weekEnd = new Date(weekStart);
 	weekEnd.setDate(weekStart.getDate() + 6);
@@ -264,7 +261,6 @@ export function formatWeekRange(
 /** "Today", or e.g. "Mon, Jan 15". */
 export function formatWeekDayLabel(
 	date: Date,
-	_timezone?: string,
 	today: Date = new Date(),
 ): string {
 	if (isSameDay(date, today)) return "Today";
@@ -277,7 +273,7 @@ export function formatWeekDayLabel(
 }
 
 /** e.g. "Jan 15" for a `YYYY-MM-DD` day key. */
-export function formatReleaseDate(dateKey: string, _timezone?: string): string {
+export function formatReleaseDate(dateKey: string): string {
 	return parseDateKey(dateKey).toLocaleDateString("en-US", {
 		month: "short",
 		day: "numeric",

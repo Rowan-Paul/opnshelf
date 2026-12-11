@@ -1,5 +1,9 @@
 import {
 	authControllerPermissions,
+	BULK_IGNORE_WARNING,
+	BULK_RATING_WARNING,
+	BULK_WATCH_DATE_WARNING,
+	canApplyWatchDateChoiceToAll,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
 	type IntegrationResolveDto,
@@ -1116,6 +1120,14 @@ function SyncIssue({
 					>
 						Ignore this item
 					</button>
+					<button
+						type="button"
+						className="btn btn-secondary max-w-full whitespace-normal"
+						disabled={mutation.isPending}
+						onClick={() => setChoice({ action: "ignore", applyToAll: true })}
+					>
+						Ignore all items
+					</button>
 				</div>
 			)}
 			{connected &&
@@ -1204,30 +1216,36 @@ function SyncIssue({
 				>
 					<DialogContent>
 						<DialogHeader>
-							<DialogTitle>Confirm sync choice</DialogTitle>
+							<DialogTitle>
+								{choice.action === "ignore"
+									? "Ignore all sync items?"
+									: "Confirm sync choice"}
+							</DialogTitle>
 							<DialogDescription>
-								This choice applies to{" "}
-								{traktRecordTitle(item.opnshelf) ??
-									traktRecordTitle(item.remote) ??
-									"this item"}
-								.
+								{choice.action === "ignore"
+									? BULK_IGNORE_WARNING
+									: choice.applyToAll || choice.allRatings
+										? "This choice applies to every eligible conflict of this type."
+										: `This choice applies to ${traktRecordTitle(item.opnshelf) ?? traktRecordTitle(item.remote) ?? "this item"}.`}
 							</DialogDescription>
 						</DialogHeader>
-						<p>
-							{choice.action === "link"
-								? item.kind === "watch"
-									? `Link the existing Opnshelf and ${name} Watches as one viewing. This step keeps both dates. If they differ, you’ll next choose which watch date to keep. Future changes follow your sync settings.`
-									: "Link these records?"
-								: choice.action === "match"
+						{choice.action !== "ignore" && (
+							<p>
+								{choice.action === "link"
 									? item.kind === "watch"
-										? `Use this title for this ${name} media identity and its Watch dates?`
-										: `Use this title for this ${name} item?`
-									: integrationResolutionLabel(
-											choice.action,
-											Boolean(item[choice.action as "remote" | "opnshelf"]),
-											name,
-										)}
-						</p>
+										? `Link the existing Opnshelf and ${name} Watches as one viewing. This step keeps both dates. If they differ, you’ll next choose which watch date to keep. Future changes follow your sync settings.`
+										: "Link these records?"
+									: choice.action === "match"
+										? item.kind === "watch"
+											? `Use this title for this ${name} media identity and its Watch dates?`
+											: `Use this title for this ${name} item?`
+										: integrationResolutionLabel(
+												choice.action,
+												Boolean(item[choice.action as "remote" | "opnshelf"]),
+												name,
+											)}
+							</p>
+						)}
 						{choice.confirmedRemoteMissing !== undefined && (
 							<div className="space-y-3">
 								<p>{integrationUnconfirmedChoiceCopy(name)}</p>
@@ -1246,18 +1264,35 @@ function SyncIssue({
 								</label>
 							</div>
 						)}
-						{item.kind === "rating" && (
+						{canApplyWatchDateChoiceToAll(item, choice.action) && (
 							<label className="flex gap-2 text-sm">
 								<input
 									type="checkbox"
-									checked={choice.allRatings ?? false}
-									onChange={(e) =>
-										setChoice({ ...choice, allRatings: e.target.checked })
+									checked={choice.applyToAll ?? false}
+									onChange={(event) =>
+										setChoice({ ...choice, applyToAll: event.target.checked })
 									}
 								/>
-								Apply to all Rating conflicts
+								Apply to all Watch date conflicts
 							</label>
 						)}
+						{choice.applyToAll && choice.action !== "ignore" && (
+							<p>{BULK_WATCH_DATE_WARNING}</p>
+						)}
+						{choice.allRatings && <p>{BULK_RATING_WARNING}</p>}
+						{item.kind === "rating" &&
+							(choice.action === "remote" || choice.action === "opnshelf") && (
+								<label className="flex gap-2 text-sm">
+									<input
+										type="checkbox"
+										checked={choice.allRatings ?? false}
+										onChange={(e) =>
+											setChoice({ ...choice, allRatings: e.target.checked })
+										}
+									/>
+									Apply to all Rating conflicts
+								</label>
+							)}
 						{mutation.isPending &&
 							isIntegrationSyncBusy(mutation.failureReason) && (
 								<output className="block text-(--foreground-muted) text-sm">
@@ -1284,7 +1319,11 @@ function SyncIssue({
 								aria-busy={mutation.isPending}
 								onClick={() => resolve(choice)}
 							>
-								{mutation.isPending ? "Saving…" : "Confirm choice"}
+								{mutation.isPending
+									? "Saving…"
+									: choice.action === "ignore"
+										? "Ignore all items"
+										: "Confirm choice"}
 							</button>
 						</div>
 					</DialogContent>
