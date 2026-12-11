@@ -13,7 +13,6 @@
     "./analytics-react": "./src/use-search-analytics.ts"
   },
   "dependencies": {
-    "@hey-api/client-fetch": "^0.13.1",
     "@tanstack/react-query": "^5.104.1",
     "slugify": "^1.6.9"
   },

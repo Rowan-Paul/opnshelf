@@ -19,11 +19,12 @@ overrides:
   'undici@7': ^7.30.2
   'seroval@1': ^1.6.11
   'zod@4': ^4.6.7
-  'node-forge@1': ^1.4.3
+  'node-forge@1': ^1.4.4
   'fast-uri@3': ^3.1.9
   'postcss@8': ^8.5.28
   'nanoid@3': ^3.3.18
-  'ws@8': ^8.21.3
+  'ws@7': ^7.5.14
+  'ws@8': ^8.23.2
   'shell-quote@1': ^1.11.0
   'js-yaml@4': ^4.3.2
   # Exception to the major-line rule: @bacons/xcode pins the unmaintained
@@ -36,7 +37,12 @@ overrides:
   'brace-expansion@2': ^2.1.7
   'brace-expansion@5': ^5.0.12
   'mysql2@3': ^3.24.3
-  'dompurify@3': ^3.4.17
+  'dompurify@3': ^3.5.0
+  'cross-spawn@7': ^7.1.1
+  'terser@5': ^5.51.3
+  '@tailwindcss/typography>postcss-selector-parser': 6.1.5
+  # Prisma 7.10.1 pins the vulnerable Effect version in its configuration CLI.
+  '@prisma/config@7.10.1>effect': 3.22.1
   'fflate@0.4': ^0.4.9
   'body-parser@2': ^2.4.0
   'body-parser@1': ^1.20.9
