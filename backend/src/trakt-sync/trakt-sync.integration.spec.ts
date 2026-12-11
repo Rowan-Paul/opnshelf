@@ -2336,6 +2336,32 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		).toBe(1);
 	});
 
+	it("restores a bulk-ignored Watch date conflict in future-only history", async () => {
+		await configure("future");
+		const connection = await db.integrationConnection.findFirstOrThrow({
+			where: { userDid },
+		});
+		const entry = await db.integrationEntry.create({
+			data: {
+				connectionId: connection.id,
+				kind: "watch",
+				linked: true,
+				issue: "Choose which watch date to keep.",
+			},
+		});
+		await service.resolveIssue(userDid, entry.id, {
+			action: "ignore",
+			applyToAll: true,
+		});
+		await expect(
+			service.resolveIssue(userDid, entry.id, { action: "remote" }),
+		).rejects.toThrow("outside your sync scope");
+		await service.resolveIssue(userDid, entry.id, { action: "undo" });
+		expect(
+			await db.integrationEntry.findUnique({ where: { id: entry.id } }),
+		).toMatchObject({ ignored: false, resolution: null });
+	});
+
 	it("applies a bulk Watch date choice without treating a vanished Watch as a deletion", async () => {
 		localRecords = [watch("local:1"), { ...watch("local:2"), mediaId: "13" }];
 		remoteRecords = [watch("watch:1"), { ...watch("watch:2"), mediaId: "13" }];

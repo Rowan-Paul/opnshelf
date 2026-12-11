@@ -1117,6 +1117,7 @@ export abstract class IntegrationSyncService<Credential>
 				!(dto.applyToAll && dto.action === "ignore") &&
 				((!entry.eligible && !entry.linked) ||
 					(c.historyScope === "future" &&
+						dto.action !== "undo" &&
 						entry.kind === "watch" &&
 						entry.issue === WATCH_DATE_CONFLICT))
 			)
