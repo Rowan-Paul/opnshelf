@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -36,11 +36,12 @@ function png(width, height) {
 	return buffer;
 }
 
-test("screenshots are named scenario-viewport-label and paired by viewport size", () => {
+test("screenshots are named scenario-viewport-label and paired by viewport size", (context) => {
 	assert.equal(screenshotName("issue-fixes", "tablet", "before"), "issue-fixes-tablet-before.png");
 	assert.throws(() => screenshotName("issue-fixes", "tablet", "old"));
 	assert.throws(() => screenshotName("issue-fixes", "watch", "after"));
 	const directory = mkdtempSync(join(tmpdir(), "ui-checks-"));
+	context.after(() => rmSync(directory, { recursive: true, force: true }));
 	writeFileSync(join(directory, "s-phone-before.png"), png(390, 844));
 	writeFileSync(join(directory, "s-phone-after.png"), png(390, 844));
 	writeFileSync(join(directory, "s-tablet-before.png"), png(700, 1024));
