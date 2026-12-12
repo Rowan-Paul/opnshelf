@@ -5,6 +5,7 @@ export function reviewReadiness(pr, reviewer) {
 	const reviews = pr.reviews
 		.filter(
 			(review) =>
+				review.author?.login &&
 				login(review.author.login) === login(reviewer) &&
 				review.commit?.oid === pr.headRefOid &&
 				review.state !== "COMMENTED",
