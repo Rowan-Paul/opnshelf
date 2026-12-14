@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
 import Logo from "./Logo";
 
 // Bluesky icon component using local SVG
@@ -43,6 +44,7 @@ const footerLinks = {
 };
 
 export default function Footer() {
+	const openNotes = useReleaseNotesLink();
 	const year = new Date().getFullYear();
 
 	return (
@@ -91,6 +93,7 @@ export default function Footer() {
 					<div className="flex flex-wrap items-center justify-center gap-4">
 						<Link
 							to="/whats-new"
+							onClick={(event) => openNotes(event)}
 							className="text-(--foreground-subtle) text-xs hover:text-(--foreground)"
 						>
 							What’s new

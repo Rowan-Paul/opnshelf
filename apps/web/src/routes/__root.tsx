@@ -13,6 +13,7 @@ import boldFont from "#/assets/fonts/TimelessSans-Bold.woff2?url";
 import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
 import { MobileAppBanner } from "#/components/MobileAppBanner";
+import { ReleaseNotesProvider } from "#/components/release-notes/ReleaseNotesDialog";
 import { WelcomeTour } from "#/components/tour/WelcomeTour";
 import { Toaster } from "#/components/ui/sonner";
 import { WatchingDock } from "#/components/WatchingCheckIn";
@@ -153,23 +154,27 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<PostHogPageviewTracker />
 				<AuthProvider>
 					<SearchDialogProvider>
-						{isEmbed ? (
-							children
-						) : (
-							<div className="flex min-h-screen flex-col">
-								<Header />
-								<IntegrationSyncBanner />
-								<MobileAppBanner />
-								<main className="flex-1">{children}</main>
-								<Footer />
-								<WatchingDock />
-							</div>
-						)}
-						<AccountDeletionGate />
-						{/* Above the router: the tour walks the user across routes
+						<ReleaseNotesProvider>
+							{isEmbed ? (
+								children
+							) : (
+								<div className="flex min-h-screen flex-col">
+									<Header />
+									<IntegrationSyncBanner />
+									<MobileAppBanner />
+									<main tabIndex={-1} className="flex-1">
+										{children}
+									</main>
+									<Footer />
+									<WatchingDock />
+								</div>
+							)}
+							<AccountDeletionGate />
+							{/* Above the router: the tour walks the user across routes
 						    and has to survive each change (ADR 0024). */}
-						{!isEmbed && <WelcomeTour />}
-						<Toaster />
+							{!isEmbed && <WelcomeTour />}
+							<Toaster />
+						</ReleaseNotesProvider>
 					</SearchDialogProvider>
 				</AuthProvider>
 				<TanStackDevtools

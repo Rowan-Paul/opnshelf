@@ -6,8 +6,9 @@ import {
 	releaseNoteDate,
 } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { MarkdownContent } from "#/components/MarkdownContent";
+import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
 import { useReleaseNotes } from "#/lib/use-release-notes";
 
 export function ReleaseAvailability({ entry }: { entry: ReleaseNote }) {
@@ -24,60 +25,77 @@ export function ReleaseAvailability({ entry }: { entry: ReleaseNote }) {
 		</dl>
 	);
 }
-export function ReleaseNotesSkeleton() {
+export function ReleaseNotesSkeleton({
+	embedded = false,
+}: {
+	embedded?: boolean;
+} = {}) {
 	return (
 		<section
-			className="mx-auto max-w-3xl space-y-8 px-4 py-8"
+			className={
+				embedded ? "space-y-8" : "mx-auto max-w-3xl space-y-8 px-4 py-8"
+			}
 			aria-label="Loading release notes"
 		>
 			{[0, 1, 2].map((i) => (
 				<div key={i} className="space-y-4 motion-safe:animate-pulse">
 					<div className="h-3 w-28 rounded bg-(--background-subtle)" />
-					<div className="h-8 w-3/4 rounded bg-(--background-subtle)" />
+					<div className="h-6 w-3/4 rounded bg-(--background-subtle)" />
 					<div className="h-4 w-full rounded bg-(--background-subtle)" />
-					<div className="h-16 rounded-xl bg-(--background-subtle)" />
+					<div className="h-4 w-2/3 rounded bg-(--background-subtle)" />
 				</div>
 			))}
 		</section>
 	);
 }
-export function ReleaseNotesPage({ slug }: { slug?: string }) {
+export function ReleaseNotesPage({
+	slug,
+	embedded = false,
+}: {
+	slug?: string;
+	embedded?: boolean;
+}) {
+	const openNotes = useReleaseNotesLink();
 	const notes = useReleaseNotes({ history: !slug });
-	if (!notes.data && notes.isPending) return <ReleaseNotesSkeleton />;
+	if (!notes.data && notes.isPending)
+		return <ReleaseNotesSkeleton embedded={embedded} />;
 	const entry = notes.data?.find((item) => item.slug === slug);
 	return (
-		<div className="container-app py-8 sm:py-10">
+		<div className={embedded ? undefined : "container-app py-8 sm:py-10"}>
 			<div className="mx-auto max-w-3xl">
 				{slug && (
 					<Link
 						to="/whats-new"
+						onClick={embedded ? (event) => openNotes(event) : undefined}
 						className="mb-6 inline-flex items-center gap-2 text-(--foreground-muted) text-sm hover:text-(--foreground)"
 					>
 						<ArrowLeft className="size-4" />
 						All release notes
 					</Link>
 				)}
-				<header className="mb-6 space-y-3">
-					<h1 className="text-display-1">
-						{slug
-							? (entry?.title ??
-								(notes.data ? "Release note not found" : "Release notes"))
-							: "What’s new"}
-					</h1>
-					{!slug && (
-						<p className="text-(--foreground-muted)">
-							The latest improvements, and how to use them.
-						</p>
-					)}
-					{entry && (
-						<time
-							className="block text-(--foreground-muted) text-sm"
-							dateTime={entry.publishedAt}
-						>
-							{releaseNoteDate(entry.publishedAt)}
-						</time>
-					)}
-				</header>
+				{(!embedded || slug) && (
+					<header className="mb-6 space-y-3">
+						<h1 className={embedded ? "text-display-3" : "text-display-1"}>
+							{slug
+								? (entry?.title ??
+									(notes.data ? "Release note not found" : "Release notes"))
+								: "What’s new"}
+						</h1>
+						{!slug && (
+							<p className="text-(--foreground-muted)">
+								The latest improvements, and how to use them.
+							</p>
+						)}
+						{entry && (
+							<time
+								className="block text-(--foreground-muted) text-sm"
+								dateTime={entry.publishedAt}
+							>
+								{releaseNoteDate(entry.publishedAt)}
+							</time>
+						)}
+					</header>
+				)}
 				{notes.isError && (
 					<div
 						role="alert"
@@ -140,27 +158,40 @@ export function ReleaseNotesPage({ slug }: { slug?: string }) {
 						)}
 						<div className="divide-y divide-(--border)">
 							{notes.data?.map((note) => (
-								<article key={note.slug} className="space-y-4 py-6 first:pt-0">
+								<article
+									key={note.slug}
+									className="space-y-2 py-5 first:pt-0 last:pb-0"
+								>
 									<time
 										className="text-(--foreground-muted) text-xs"
 										dateTime={note.publishedAt}
 									>
 										{releaseNoteDate(note.publishedAt)}
 									</time>
-									<h2 className="text-display-3">
+									<h2
+										className={
+											embedded
+												? "font-display font-semibold text-lg"
+												: "text-display-3"
+										}
+									>
 										<Link
 											to="/whats-new/$slug"
 											params={{ slug: note.slug }}
-											className="group inline-flex items-center gap-3 hover:text-(--accent-text)"
+											onClick={
+												embedded
+													? (event) => openNotes(event, note.slug)
+													: undefined
+											}
+											className="group flex items-center justify-between gap-3 hover:text-(--accent-text)"
 										>
 											{note.title}
-											<ArrowUpRight className="size-5 shrink-0" />
+											<ChevronRight className="size-5 shrink-0 text-(--foreground-muted)" />
 										</Link>
 									</h2>
 									<p className="text-(--foreground-muted) leading-relaxed">
 										{note.summary}
 									</p>
-									<ReleaseAvailability entry={note} />
 								</article>
 							))}
 						</div>

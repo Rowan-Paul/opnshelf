@@ -26,7 +26,7 @@ vi.mock("expo-router", () => ({
 	useFocusEffect: () => {},
 }));
 vi.mock("lucide-react-native", () => ({
-	ArrowUpRight: "ArrowUpRight",
+	ChevronRight: "ChevronRight",
 }));
 vi.mock("react-native", () => ({
 	Pressable: "Pressable",
