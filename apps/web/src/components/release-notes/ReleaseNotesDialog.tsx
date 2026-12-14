@@ -1,3 +1,4 @@
+import { CatchBoundary } from "@tanstack/react-router";
 import {
 	createContext,
 	lazy,
@@ -56,9 +57,13 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 			>
 				<DialogContent
 					onCloseAutoFocus={(event) => {
-						if (trigger.current?.isConnected) {
+						const target =
+							trigger.current?.isConnected && trigger.current !== document.body
+								? trigger.current
+								: document.querySelector("main");
+						if (target) {
 							event.preventDefault();
-							trigger.current.focus();
+							target.focus({ preventScroll: true });
 						}
 					}}
 					aria-describedby={undefined}
@@ -71,12 +76,32 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 						key={view?.slug}
 						className="min-h-0 overflow-y-auto overscroll-contain p-6"
 					>
-						<Suspense fallback={<output>Loading release notes…</output>}>
-							{view && <Content slug={view.slug} embedded />}
-						</Suspense>
+						<CatchBoundary
+							getResetKey={() => 0}
+							errorComponent={ReleaseNotesLoadError}
+						>
+							<Suspense fallback={<output>Loading release notes…</output>}>
+								{view && <Content slug={view.slug} embedded />}
+							</Suspense>
+						</CatchBoundary>
 					</div>
 				</DialogContent>
 			</Dialog>
 		</OpenNotes.Provider>
+	);
+}
+
+function ReleaseNotesLoadError() {
+	return (
+		<div role="alert" className="space-y-3">
+			<p>Couldn’t load release notes.</p>
+			<button
+				type="button"
+				className="btn btn-primary"
+				onClick={() => window.location.reload()}
+			>
+				Reload page
+			</button>
+		</div>
 	);
 }

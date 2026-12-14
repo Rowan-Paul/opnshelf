@@ -162,7 +162,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 									<Header />
 									<IntegrationSyncBanner />
 									<MobileAppBanner />
-									<main className="flex-1">{children}</main>
+									<main tabIndex={-1} className="flex-1">
+										{children}
+									</main>
 									<Footer />
 									<WatchingDock />
 								</div>

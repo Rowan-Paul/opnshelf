@@ -53,12 +53,12 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 				>
 					{slug && (
 						<View className="gap-3">
-							<Text className="text-display-1 text-foreground">
+							<Text selectable className="text-display-1 text-foreground">
 								{entry?.title ??
 									(!notes.data ? "Release notes" : "Release note not found")}
 							</Text>
 							{entry && (
-								<Text className="text-muted-foreground text-sm">
+								<Text selectable className="text-muted-foreground text-sm">
 									{releaseNoteDate(entry.publishedAt)}
 								</Text>
 							)}
