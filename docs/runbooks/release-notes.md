@@ -79,8 +79,7 @@ Apply migrations only with operator approval on shared databases.
 The Mobile change is JavaScript-only and leaves `app.config.ts` version unchanged:
 it can ship by OTA to a compatible runtime, with operator approval. Installations
 without the Release Notes UI need that first update; thereafter notes themselves
-arrive from Web without another Mobile update. An older app's availability text
-is informational, not feature gating.
+arrive from Web without another Mobile update.
 
 ## Link behavior and environment previews
 
@@ -98,8 +97,8 @@ production site default. Use temporary local content and restore draft status
 before committing.
 
 The availability statuses are a compatibility contract for installed Mobile
-clients: do not add or rename a status in the existing feed. Express additional
-detail through the optional `note` or Markdown body. A new status requires a
+clients: do not add or rename a status in the existing feed. Explain platform differences
+in the Markdown body. A new status requires a
 versioned feed and a client migration that preserves the old feed.
 
 The first announcement stays draft until its copy and publication are approved.
