@@ -67,13 +67,10 @@ session. Not deployed.
 - Both clients read the same published feed. Older Mobile App installations
   that support Release Notes fetch new entries without needing an app update
   just to receive the notes.
-- Notes distinguish **available** and **update required**, including minimum
-  app versions where applicable. A Mobile change that needs a store release
-  names the required version instead of saying "coming soon", so the note
-  stays true once the stores approve it; the **coming soon** status remains
-  only for older entries. Entries that bundle changes
-  with different availability explain it per feature. Mobile OTA availability
-  cannot be inferred from the native app version alone.
+- New notes mark shipping platforms **available** and explain differences
+  per feature. Keep version requirements, update prompts and installation
+  instructions out of the copy and platform labels. Older entries retain
+  support for **update required**, **coming soon** and minimum versions.
 - Begin with the next release; do not backfill historical Bluesky announcements.
 - Entries may explain how to use the announced features and include screenshots.
   Standalone feature tutorials are outside the initial scope.

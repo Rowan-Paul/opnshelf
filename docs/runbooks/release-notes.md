@@ -8,26 +8,45 @@ Use absolute HTTPS links and image URLs so they work on both clients.
 
 ## Prepare a release
 
-1. Copy `whats-new.md` as a template. Keep `status: "draft"` until the operator
-   approves the text and at least one client is ready to receive the feature.
+1. Create a Markdown file named after the slug. Use the front matter below
+   and keep the note in draft until the operator approves the final copy.
+   Lead with what people can do or notice. For performance improvements,
+   name the action that feels faster and who benefits. Only include measured
+   speedups when you have evidence.
+
+   ```json
+   {
+     "status": "draft",
+     "slug": "example-release",
+     "title": "Faster browsing",
+     "publishedAt": "2026-12-14T12:00:00.000Z",
+     "summary": "Poster grids load faster for people with long watch histories.",
+     "platforms": {
+       "web": { "status": "available" },
+       "ios": { "status": "available" },
+       "android": { "status": "available" }
+     }
+   }
+   ```
+
+   Wrap the JSON in lines containing only `---`, then write the Markdown body.
 2. Set a unique lowercase hyphenated `slug`, title, short summary, and unique
    `publishedAt` UTC timestamp in ISO form, including milliseconds and `Z`.
    Use the actual publication time, not the date development began. New accounts
    start caught up through their creation time, so backdating hides the dot from
    accounts created after that timestamp.
-3. Set Web availability to `available`, and iOS and Android availability to
-   `available` or `update-required`. A platform may include `minimumVersion`
-   (e.g. `1.7.0`) and a short `note`. State per-feature differences in the Markdown body.
-   OTA availability needs explicit wording; a native version alone cannot prove
-   an OTA has been installed. Do not announce a store feature as available while
-   it is still awaiting review.
-   For iOS and Android, never use `coming-soon` and never write "coming soon" or
-   "awaiting review" in a `note` or the body. Use `update-required` with the
-   `minimumVersion` and a note that names the version, e.g. "Requires the 1.7.30
-   App Store release.", from the first publication on. That wording stays true
-   before and after store approval. A review-state wording needs a follow-up
-   Web deployment once the stores approve, and that follow-up kept being
-   forgotten. `coming-soon` remains in the feed contract for old notes only.
+3. Write for someone using the release. Set each shipping platform to
+   `available` and omit `minimumVersion` and `note`. The clients display these
+   fields directly. Leave update prompts, version numbers, installation steps,
+   and OTA or store details out of the announcement. Describe meaningful
+   platform differences alongside the feature. If a feature has yet to ship
+   on a platform, name where it is available and defer the announcement if
+   the platform labels would be misleading.
+
+   Only the Mobile dashboard prompt checks the installed bundle. The public
+   history and shared links can reach older clients, so avoid claims about
+   what a reader has installed.
+
    For a Mobile release with a dashboard announcement, set
    `INSTALLED_RELEASE_NOTE` in `apps/mobile/src/components/home/release-note-prompt.tsx`
    to the new slug in the Mobile update containing those changes. The card only
@@ -60,8 +79,7 @@ Apply migrations only with operator approval on shared databases.
 The Mobile change is JavaScript-only and leaves `app.config.ts` version unchanged:
 it can ship by OTA to a compatible runtime, with operator approval. Installations
 without the Release Notes UI need that first update; thereafter notes themselves
-arrive from Web without another Mobile update. An older app's availability text
-is informational, not feature gating.
+arrive from Web without another Mobile update.
 
 ## Link behavior and environment previews
 
@@ -79,8 +97,8 @@ production site default. Use temporary local content and restore draft status
 before committing.
 
 The availability statuses are a compatibility contract for installed Mobile
-clients: do not add or rename a status in the existing feed. Express additional
-detail through the optional `note` or Markdown body. A new status requires a
+clients: do not add or rename a status in the existing feed. Explain platform differences
+in the Markdown body. A new status requires a
 versioned feed and a client migration that preserves the old feed.
 
 The first announcement stays draft until its copy and publication are approved.
