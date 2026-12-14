@@ -1210,7 +1210,7 @@ describe("ListsService", () => {
 			);
 		});
 
-		it("rolls back if an item disappeared before positions were written", async () => {
+		it("rejects if an item disappeared before positions were written", async () => {
 			mockPrismaService.list.findFirst.mockResolvedValue({ id: "list-1" });
 			mockPrismaService.listItem.findMany.mockResolvedValue([
 				{ id: "a" },
