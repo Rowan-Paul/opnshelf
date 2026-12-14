@@ -99,6 +99,27 @@ it("navigates to a result screen with the submitted time and filters", async () 
 	expect(screen.queryByText("Tonight’s movie")).toBeNull();
 });
 
+it("keeps the time field name stable when it exposes a validation error", () => {
+	render(<Picker userDid="did:plc:test" country="NL" savedIds={[]} />);
+	const name = "How much time do you have? minutes";
+	const time = screen.getByRole("spinbutton", { name });
+	time.focus();
+	fireEvent.change(time, { target: { value: "0" } });
+
+	const error = "Enter a whole number between 1 and 1440 minutes.";
+	expect(screen.getByRole("spinbutton", { name, description: error })).toBe(
+		time,
+	);
+	expect(time.getAttribute("aria-invalid")).toBe("true");
+	expect(screen.getByRole("alert").textContent).toBe(error);
+	expect(document.activeElement).toBe(time);
+
+	fireEvent.change(time, { target: { value: "180" } });
+	expect(screen.getByRole("spinbutton", { name, description: "" })).toBe(time);
+	expect(time.getAttribute("aria-invalid")).toBe("false");
+	expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("moves focus to the result heading after submitting the picker", async () => {
 	const picker = <Picker userDid="did:plc:test" country="NL" savedIds={[]} />;
 	const { rerender } = render(picker);

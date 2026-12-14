@@ -289,33 +289,35 @@ export function Picker({
 						}
 					}}
 				>
-					<label className="block space-y-2" htmlFor="picker-time">
-						<span className="font-medium">How much time do you have?</span>
-						<div className="flex items-center gap-3">
-							<input
-								id="picker-time"
-								className="input max-w-32"
-								type="number"
-								min="1"
-								max="1440"
-								placeholder="180"
-								value={time}
-								aria-invalid={!valid}
-								aria-describedby={timeError ? "picker-time-error" : undefined}
-								onChange={(event) => {
-									setTime(event.target.value);
-									setSkipped([]);
-									setSelection(undefined);
-								}}
-							/>
-							<span>minutes</span>
-						</div>
+					<div className="space-y-2">
+						<label className="block space-y-2" htmlFor="picker-time">
+							<span className="font-medium">How much time do you have?</span>{" "}
+							<span className="flex items-center gap-3">
+								<input
+									id="picker-time"
+									className="input max-w-32"
+									type="number"
+									min="1"
+									max="1440"
+									placeholder="180"
+									value={time}
+									aria-invalid={!valid}
+									aria-describedby={timeError ? "picker-time-error" : undefined}
+									onChange={(event) => {
+										setTime(event.target.value);
+										setSkipped([]);
+										setSelection(undefined);
+									}}
+								/>
+								<span>minutes</span>
+							</span>
+						</label>
 						{timeError && (
 							<p id="picker-time-error" role="alert" className="text-sm">
 								{timeError}
 							</p>
 						)}
-					</label>
+					</div>
 					<div className="grid gap-4 sm:grid-cols-3">
 						<label className="space-y-2">
 							Type
