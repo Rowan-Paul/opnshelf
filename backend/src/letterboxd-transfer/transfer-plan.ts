@@ -74,14 +74,18 @@ export function transferRkey(
 		.slice(0, 32);
 }
 
-/** The calendar date of an instant where its owner lives. */
+/** Reuse the owner's formatter across dated Watches, leaving undated ones alone. */
 export function calendarDateFormatter(timeZone: string) {
-	return new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).format;
+	let formatter: Intl.DateTimeFormat | undefined;
+	return (instant: Date) => {
+		formatter ??= new Intl.DateTimeFormat("en-CA", {
+			timeZone,
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+		});
+		return formatter.format(instant);
+	};
 }
 
 const normalise = (title: string) =>

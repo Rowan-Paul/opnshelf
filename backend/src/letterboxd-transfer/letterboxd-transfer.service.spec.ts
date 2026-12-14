@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { BackendEnv } from "../config/env.schema";
 import type { ListsService } from "../lists/lists.service";
 import type { MoviesService } from "../movies/movies.service";
+import * as popfeedRecords from "../popfeed-sync/popfeed-records";
 import type { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
 import type { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import type { PrismaService } from "../prisma/prisma.service";
@@ -36,7 +37,15 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 			updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 		},
 		letterboxdTransferItem: {
-			findFirst: vi.fn().mockResolvedValueOnce(item).mockResolvedValue(null),
+			findFirst: vi
+				.fn()
+				.mockResolvedValueOnce(item)
+				.mockResolvedValueOnce({
+					...item,
+					id: "existing",
+					sourceKey: "https://boxd.it/other",
+				})
+				.mockResolvedValue(null),
 			updateMany: updateItem,
 		},
 		trackedMovie: { findUnique },
@@ -73,10 +82,23 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 		{ restore: vi.fn() },
 	);
 
-	await service.tick();
+	const parser = vi.spyOn(popfeedRecords, "createWatchDateParser");
+	try {
+		await service.tick();
+		expect(parser).toHaveBeenCalledExactlyOnceWith("UTC");
+	} finally {
+		parser.mockRestore();
+	}
 
 	expect(repo.putRecord).toHaveBeenCalledOnce();
-	expect(updateItem).toHaveBeenCalledExactlyOnceWith({
+	expect(updateItem).toHaveBeenCalledTimes(2);
+	expect(updateItem).toHaveBeenNthCalledWith(
+		2,
+		expect.objectContaining({
+			data: { outcome: "existing", reason: "Already transferred." },
+		}),
+	);
+	expect(updateItem).toHaveBeenNthCalledWith(1, {
 		where: { id: item.id, transfer: { leaseUntil: expect.any(Date) } },
 		data: { outcome: "transferred", reason: null },
 	});

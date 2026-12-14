@@ -78,7 +78,6 @@ vi.mock("#/lib/hooks", () => ({
 	}),
 	useMediaWatchStatus: () => ({
 		isWatched: true,
-		isTracking: true,
 		movieWatchCount: showWatchHistory.length,
 		episodeWatchCount: (season: number, episode: number) =>
 			showWatchHistory.filter(

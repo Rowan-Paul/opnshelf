@@ -151,7 +151,11 @@ export class WatchPrivacyService {
 				if (visibility === "private") await pds.assertExistingPrivate();
 				// Catalogue requests can be slow too. Warm missing media before taking
 				// the write mutex, so indexing below only touches the local projection.
-				const changed = await this.prepareCatalogue(records, before, signal);
+				const changed = await this.prepareChangedWatches(
+					records,
+					before,
+					signal,
+				);
 				await withWrite(async () => {
 					const current = await this.localWatchFingerprint(did);
 					// Our own final mutex acquisition advances the counter once. Any
@@ -200,7 +204,7 @@ export class WatchPrivacyService {
 		};
 	}
 
-	private async prepareCatalogue(
+	private async prepareChangedWatches(
 		records: Snapshot,
 		before: Awaited<ReturnType<WatchPrivacyService["localWatchFingerprint"]>>,
 		signal: AbortSignal,

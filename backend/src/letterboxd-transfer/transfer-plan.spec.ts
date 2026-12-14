@@ -223,6 +223,10 @@ describe("identity helpers", () => {
 			transferRkey("did:plc:a", "review", "https://boxd.it/hw77Kj"),
 		).not.toBe(key);
 	});
+	it("does not resolve the timezone until a dated Watch needs it", () => {
+		const format = calendarDateFormatter("Invalid/Zone");
+		expect(() => format(new Date(0))).toThrow(RangeError);
+	});
 	it("reads a Watch's calendar date where its owner lives", () => {
 		const format = calendarDateFormatter("Europe/Amsterdam");
 		expect(format(new Date("2026-11-27T23:30:00Z"))).toBe("2026-11-28");

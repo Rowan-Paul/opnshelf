@@ -168,10 +168,7 @@ function SeasonDetailPage() {
 
 	const rating = mediaRating?.averageRating ?? season?.vote_average;
 
-	const watchCounts = useMemo(
-		() => seasonWatchCounts(watchHistory, seasonNum),
-		[watchHistory, seasonNum],
-	);
+	const watchCounts = seasonWatchCounts(watchHistory, seasonNum);
 	const episodesWatched = seasonProgress?.episodesWatched ?? watchCounts.total;
 	const totalEpisodes =
 		seasonProgress?.episodesTotal ?? season?.episodes?.length ?? 0;
