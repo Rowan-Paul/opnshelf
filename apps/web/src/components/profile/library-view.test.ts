@@ -86,3 +86,25 @@ it("matches an episode Library Item by its episode name", () => {
 		}),
 	).toEqual([episode]);
 });
+
+it("keeps loaded order for equivalent titles and uses title to break year ties", () => {
+	const entries = ["Zulu", "écho", "Echo", "Alpha"].map(
+		(title, i): LibraryItemDto => ({
+			id: String(i),
+			rkey: String(i),
+			mediaType: "movie",
+			mediaId: String(i),
+			format: "dvd",
+			createdAt: "2026-10-02",
+			media: { title, releaseYear: 2000 },
+		}),
+	);
+	for (const sort of ["title", "year"] as const) {
+		const sorted = filterLibraryItems(entries, {
+			format: "all",
+			search: "",
+			sort,
+		});
+		expect(sorted.map((item) => item.id)).toEqual(["3", "1", "2", "0"]);
+	}
+});

@@ -24,7 +24,7 @@ interface EpisodeListProps {
 	showId: string;
 	showName: string;
 	seasonNumber: number;
-	watchHistory?: Array<{ seasonNumber: number; episodeNumber: number }>;
+	watchCounts: ReadonlyMap<number, number>;
 	nextEpisode?: { seasonNumber: number; episodeNumber: number } | null;
 	onMarkEpisode: (seasonNumber: number, episodeNumber: number) => void;
 	onUnmarkEpisode: (seasonNumber: number, episodeNumber: number) => void;
@@ -39,7 +39,7 @@ export default function EpisodeList({
 	showId,
 	showName,
 	seasonNumber,
-	watchHistory = [],
+	watchCounts,
 	nextEpisode = null,
 	onMarkEpisode,
 	onUnmarkEpisode,
@@ -69,12 +69,7 @@ export default function EpisodeList({
 	return (
 		<div>
 			{episodes.map((episode, index) => {
-				const episodeWatchHistory = watchHistory.filter(
-					(ep) =>
-						ep.seasonNumber === seasonNumber &&
-						ep.episodeNumber === episode.episode_number,
-				);
-				const isWatched = episodeWatchHistory.length > 0;
+				const watchCount = watchCounts.get(episode.episode_number) ?? 0;
 				const isUpNext =
 					nextEpisode?.seasonNumber === seasonNumber &&
 					nextEpisode?.episodeNumber === episode.episode_number;
@@ -86,7 +81,7 @@ export default function EpisodeList({
 						showId={showId}
 						showName={showName}
 						seasonNumber={seasonNumber}
-						isWatched={isWatched}
+						isWatched={watchCount > 0}
 						isUpNext={isUpNext}
 						isProcessing={
 							processingEpisode?.seasonNumber === seasonNumber &&
@@ -107,7 +102,7 @@ export default function EpisodeList({
 								? () => onUnmarkEpisodeAll(seasonNumber, episode.episode_number)
 								: undefined
 						}
-						watchHistoryCount={episodeWatchHistory.length}
+						watchHistoryCount={watchCount}
 						isLast={index === episodes.length - 1}
 					/>
 				);

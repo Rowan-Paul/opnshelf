@@ -83,11 +83,7 @@ export function MediaActionBar({
 	const watchEntryCount = isMovie
 		? watchStatus.totalMovieWatches
 		: ep
-			? (watchStatus.showWatchHistory?.filter(
-					(entry) =>
-						entry.seasonNumber === ep.seasonNumber &&
-						entry.episodeNumber === ep.episodeNumber,
-				).length ?? 0)
+			? watchStatus.episodeWatchCount(ep.seasonNumber, ep.episodeNumber)
 			: (watchStatus.showWatchHistory?.length ?? 0);
 
 	const removeFromShelf = () => {

@@ -81,18 +81,12 @@ export type PopfeedRepository = {
 const MIDNIGHT_UTC = /T00:00:00(\.0+)?Z$/;
 
 /** Minutes the timezone is ahead of UTC at instant. */
-function offsetMinutes(instant: number, timeZone: string): number {
+function offsetMinutes(
+	instant: number,
+	formatter: Intl.DateTimeFormat,
+): number {
 	const parts = Object.fromEntries(
-		new Intl.DateTimeFormat("en-US", {
-			timeZone,
-			hourCycle: "h23",
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-			hour: "2-digit",
-			minute: "2-digit",
-			second: "2-digit",
-		})
+		formatter
 			.formatToParts(new Date(instant))
 			.map((p) => [p.type, Number(p.value)]),
 	);
@@ -112,23 +106,33 @@ function offsetMinutes(instant: number, timeZone: string): number {
  * Converting that instant would move it to the previous day west of UTC, so
  * keep the calendar date and use noon in the owner's timezone.
  */
-export function watchDate(
-	addedAt: string,
-	timeZone: string,
-): { value: string; dateOnly: boolean } | null {
-	const instant = Date.parse(addedAt);
-	if (!Number.isFinite(instant)) return null;
-	if (!MIDNIGHT_UTC.test(addedAt))
-		return { value: new Date(instant).toISOString(), dateOnly: false };
-	const day = new Date(instant);
-	const noonUtc = Date.UTC(
-		day.getUTCFullYear(),
-		day.getUTCMonth(),
-		day.getUTCDate(),
-		12,
-	);
-	const noon = noonUtc - offsetMinutes(noonUtc, timeZone) * 60_000;
-	return { value: new Date(noon).toISOString(), dateOnly: true };
+export function createWatchDateParser(timeZone: string) {
+	let formatter: Intl.DateTimeFormat | undefined;
+	return (addedAt: string): { value: string; dateOnly: boolean } | null => {
+		const instant = Date.parse(addedAt);
+		if (!Number.isFinite(instant)) return null;
+		if (!MIDNIGHT_UTC.test(addedAt))
+			return { value: new Date(instant).toISOString(), dateOnly: false };
+		const day = new Date(instant);
+		const noonUtc = Date.UTC(
+			day.getUTCFullYear(),
+			day.getUTCMonth(),
+			day.getUTCDate(),
+			12,
+		);
+		formatter ??= new Intl.DateTimeFormat("en-US", {
+			timeZone,
+			hourCycle: "h23",
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			second: "2-digit",
+		});
+		const noon = noonUtc - offsetMinutes(noonUtc, formatter) * 60_000;
+		return { value: new Date(noon).toISOString(), dateOnly: true };
+	};
 }
 
 /** Popfeed review facets are Bluesky-style byte ranges; links become Markdown. */
@@ -214,6 +218,7 @@ export function popfeedRecords(
 	timeZone: string,
 ): SyncRecord[] {
 	const result: SyncRecord[] = [];
+	const watchDate = createWatchDateParser(timeZone);
 	const lists = new Map(
 		repo.lists.map((r) => {
 			// Lists carry no media type, so none can be set aside as another medium's.
@@ -233,7 +238,7 @@ export function popfeedRecords(
 		const title = item.title ?? "";
 		const listType = item.listType ?? lists.get(item.listUri)?.listType;
 		if (types.watches && type === "movie" && listType === "watched_movies") {
-			const date = watchDate(item.addedAt, timeZone);
+			const date = watchDate(item.addedAt);
 			result.push({
 				key: `watch:${raw.uri}`,
 				kind: "watch",

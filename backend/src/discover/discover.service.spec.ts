@@ -264,3 +264,48 @@ describe("DiscoverService popular on your services", () => {
 		).rejects.toBeInstanceOf(TmdbNotFoundError);
 	});
 });
+
+it("excludes tracked titles using grouped IDs while keeping movie and Show IDs separate", async () => {
+	const trackedMovie = {
+		findMany: vi
+			.fn()
+			.mockResolvedValue([
+				{ movieId: "1", movie: { title: "First" }, watchedDate: new Date(2) },
+			]),
+		groupBy: vi.fn().mockResolvedValue([{ movieId: "1" }]),
+	};
+	const trackedEpisode = {
+		findMany: vi
+			.fn()
+			.mockResolvedValue([
+				{ showId: "2", show: { title: "Second" }, watchedDate: new Date(1) },
+			]),
+		groupBy: vi.fn().mockResolvedValue([{ showId: "2" }]),
+	};
+	const service = new DiscoverService(
+		{ trackedMovie, trackedEpisode } as never,
+		{
+			getRecommendations: async () => ({ results: [movie(1), movie(2)] }),
+		} as never,
+		{
+			getRecommendations: async () => ({ results: [show(1), show(2)] }),
+		} as never,
+		{} as never,
+		mockEnvironment({
+			get: vi.fn(() => "test-api-key"),
+		}) as unknown as BackendEnv,
+	);
+	const { rows } = await service.becauseYouWatched("viewer");
+	expect(rows.map((row) => row.items.map((item) => item.id))).toEqual([
+		[2],
+		[1],
+	]);
+	expect(trackedEpisode.groupBy).toHaveBeenCalledWith({
+		where: { userDid: "viewer" },
+		by: ["showId"],
+	});
+	expect(trackedMovie.groupBy).toHaveBeenCalledWith({
+		where: { userDid: "viewer" },
+		by: ["movieId"],
+	});
+});

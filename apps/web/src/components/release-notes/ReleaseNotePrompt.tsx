@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { PromptCard } from "#/components/PromptCard";
+import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
 import { useAuth } from "#/lib/auth-context";
 import { startPromptCooldown } from "#/lib/prompt-state";
 import { useReleaseNotes } from "#/lib/use-release-notes";
@@ -38,6 +39,7 @@ function Announcement({
 	storageKey: string;
 	entry: ReleaseNote;
 }) {
+	const openNotes = useReleaseNotesLink();
 	const [dismissed, setDismissed] = useState(() => {
 		try {
 			return localStorage.getItem(storageKey) === "1";
@@ -68,7 +70,10 @@ function Announcement({
 						to="/whats-new/$slug"
 						params={{ slug: entry.slug }}
 						className="btn btn-primary"
-						onClick={dismiss}
+						onClick={(event) => {
+							dismiss();
+							openNotes(event, entry.slug);
+						}}
 					>
 						Read what’s new
 					</Link>

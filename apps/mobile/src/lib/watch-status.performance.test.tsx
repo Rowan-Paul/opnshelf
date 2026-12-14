@@ -9,7 +9,7 @@ vi.mock("@opnshelf/api", () => ({
 		queryFn: async () => [],
 		queryKey: ["movie-history"],
 	}),
-	moviesControllerGetUserMoviesOptions: () => ({
+	moviesControllerGetUserMovieWatchCountsOptions: () => ({
 		queryFn: async () => [],
 		queryKey: ["movies"],
 	}),
@@ -24,6 +24,7 @@ vi.mock("@/lib/auth-context", () => ({
 function Row({ episode }: { episode: number }) {
 	const status = useWatchStatus({ mediaType: "show", showId: "1" });
 	expect(status.isEpisodeWatched?.(1, episode)).toBe(true);
+	expect(status.episodeWatchCount(1, episode)).toBe(50);
 	return null;
 }
 it.skipIf(!process.env.OPNSHELF_PERF)(

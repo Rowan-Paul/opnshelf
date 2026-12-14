@@ -32,7 +32,7 @@ import { main as reviewSchema } from "../lexicons/xyz/opnshelf/review";
 import type { Main as ReviewRecord } from "../lexicons/xyz/opnshelf/review.defs";
 import { ListsService } from "../lists/lists.service";
 import { MoviesService } from "../movies/movies.service";
-import { watchDate } from "../popfeed-sync/popfeed-records";
+import { createWatchDateParser } from "../popfeed-sync/popfeed-records";
 import { PrismaService } from "../prisma/prisma.service";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
 import {
@@ -50,7 +50,7 @@ import {
 	type TransferKind,
 } from "./letterboxd-export";
 import {
-	calendarDate,
+	calendarDateFormatter,
 	type Existing,
 	matchTitle,
 	type Outcome,
@@ -294,13 +294,12 @@ export class LetterboxdTransferService
 		const watchlist = lists.find(
 			(list) => list.isDefault && list.slug === "watchlist",
 		);
+		const calendarDate = calendarDateFormatter(user.timezone);
 		return {
 			watches: watches.map((watch) => ({
 				rkey: watch.rkey,
 				movieId: watch.movieId,
-				date: watch.watchedDate
-					? calendarDate(watch.watchedDate, user.timezone)
-					: null,
+				date: watch.watchedDate ? calendarDate(watch.watchedDate) : null,
 			})),
 			ratings: new Map(ratings.map((r) => [r.mediaId, r.rating])),
 			reviews: reviews.map((review) => ({
@@ -815,6 +814,7 @@ export class LetterboxdTransferService
 			where: { did: transfer.userDid },
 			select: { timezone: true },
 		});
+		const parseWatchDate = createWatchDateParser(user.timezone);
 		let session: ATSession;
 		try {
 			session = (await syncPdsSession(
@@ -841,7 +841,7 @@ export class LetterboxdTransferService
 			try {
 				result = await this.write(transfer.userDid, session, item, {
 					...options,
-					timeZone: user.timezone,
+					parseWatchDate,
 				});
 			} catch (error) {
 				const pause = this.pause(error);
@@ -902,7 +902,9 @@ export class LetterboxdTransferService
 		userDid: string,
 		session: ATSession,
 		item: ItemWithTitle,
-		options: TransferOptions & { timeZone: string },
+		options: TransferOptions & {
+			parseWatchDate: ReturnType<typeof createWatchDateParser>;
+		},
 	): Promise<{ outcome: Outcome; reason?: string }> {
 		const movieId = item.title.movieId;
 		if (!movieId)
@@ -935,8 +937,8 @@ export class LetterboxdTransferService
 			let created = true;
 			let recorded = movieId;
 			const watchedAt = data.watchedDate
-				? (watchDate(`${data.watchedDate}T00:00:00Z`, options.timeZone)
-						?.value ?? null)
+				? (options.parseWatchDate(`${data.watchedDate}T00:00:00Z`)?.value ??
+					null)
 				: null;
 			await this.watchPrivacy.write(
 				userDid,

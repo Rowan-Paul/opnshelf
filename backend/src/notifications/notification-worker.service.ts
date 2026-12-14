@@ -193,22 +193,29 @@ export class NotificationWorkerService
 				take: PAGE_SIZE,
 				...(cursor && { skip: 1, cursor: { id: cursor } }),
 			});
-			for (const connection of connections) {
+			const warnings = connections.flatMap((connection) => {
 				const event = syncErrorNotification(connection);
-				if (!event) continue;
+				return event ? [{ userDid: connection.userDid, event }] : [];
+			});
+			if (warnings.length) {
 				const devices = await this.prisma.pushDevice.findMany({
 					where: {
-						userDid: connection.userDid,
+						userDid: {
+							in: [...new Set(warnings.map((warning) => warning.userDid))],
+						},
 						user: { notificationSettings: { is: { pushSyncErrors: true } } },
 					},
+					select: { userDid: true, token: true },
 				});
-				for (const device of devices)
-					await this.enqueue(
-						connection.userDid,
-						`push:${device.token}`,
-						"SyncErrors",
-						event,
-					);
+				const tokens = new Map<string, string[]>();
+				for (const device of devices) {
+					const group = tokens.get(device.userDid);
+					if (group) group.push(device.token);
+					else tokens.set(device.userDid, [device.token]);
+				}
+				for (const { userDid, event } of warnings)
+					for (const token of tokens.get(userDid) ?? [])
+						await this.enqueue(userDid, `push:${token}`, "SyncErrors", event);
 			}
 			cursor =
 				connections.length === PAGE_SIZE ? connections.at(-1)?.id : undefined;

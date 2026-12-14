@@ -660,31 +660,29 @@ export class ShowProgressService {
 			entries.push(season);
 			seasonsByShow.set(season.showId, entries);
 		}
-		const episodesByShow = new Map<string, typeof episodes>();
+		const episodesByShow = new Map<string, Map<number, typeof episodes>>();
 		for (const episode of episodes) {
-			const entries = episodesByShow.get(episode.showId) ?? [];
-			entries.push(episode);
-			episodesByShow.set(episode.showId, entries);
+			const { showId, seasonNumber } = episode;
+			let bySeason = episodesByShow.get(showId);
+			if (!bySeason) {
+				bySeason = new Map();
+				episodesByShow.set(showId, bySeason);
+			}
+			const entries = bySeason.get(seasonNumber);
+			if (entries) entries.push(episode);
+			else bySeason.set(seasonNumber, [episode]);
 		}
-		const hasCompleteMetadata = (showId: string) => {
-			const showSeasons = seasonsByShow.get(showId) ?? [];
-			const showEpisodes = episodesByShow.get(showId) ?? [];
-			return (
-				showSeasons.length > 0 &&
-				showSeasons.every(
-					(season) =>
-						season.episodeCount !== null &&
-						showEpisodes.filter(
-							(episode) => episode.seasonNumber === season.seasonNumber,
-						).length === season.episodeCount,
-				)
-			);
-		};
 
 		return ids.map((showId) => {
 			const showSeasons = seasonsByShow.get(showId) ?? [];
-			const showEpisodes = episodesByShow.get(showId) ?? [];
-			const isComplete = hasCompleteMetadata(showId);
+			const bySeason = episodesByShow.get(showId);
+			const isComplete =
+				showSeasons.length > 0 &&
+				showSeasons.every(
+					(season) =>
+						(bySeason?.get(season.seasonNumber)?.length ?? 0) ===
+						season.episodeCount,
+				);
 			const watched = watchedByShow.get(showId) ?? new Set<string>();
 			if (!isComplete) {
 				return {
@@ -702,33 +700,31 @@ export class ShowProgressService {
 			let episodesWatched = 0;
 			let episodesTotal = 0;
 			const seasonProgress = showSeasons.map((season) => {
-				const eligible = showEpisodes.filter(
-					(episode) =>
-						episode.seasonNumber === season.seasonNumber &&
-						episode.airDate !== null &&
-						episode.airDate <= now,
-				);
-				const watchedCount = eligible.filter((episode) =>
-					watched.has(`${season.seasonNumber}:${episode.episodeNumber}`),
-				).length;
+				const seasonEpisodes = bySeason?.get(season.seasonNumber) ?? [];
+				let aired = 0;
+				let watchedCount = 0;
+				for (const episode of seasonEpisodes) {
+					if (episode.airDate === null || episode.airDate > now) continue;
+					aired++;
+					if (watched.has(`${season.seasonNumber}:${episode.episodeNumber}`))
+						watchedCount++;
+				}
 				episodesWatched += watchedCount;
-				episodesTotal += eligible.length;
-				const remainingEpisodes = Math.max(eligible.length - watchedCount, 0);
+				episodesTotal += aired;
+				const remainingEpisodes = Math.max(aired - watchedCount, 0);
 				return {
 					seasonNumber: season.seasonNumber,
 					episodesWatched: watchedCount,
-					episodesTotal: eligible.length,
+					episodesTotal: aired,
 					state:
-						eligible.length === 0 || watchedCount === 0
+						aired === 0 || watchedCount === 0
 							? ("unwatched" as const)
-							: watchedCount === eligible.length
+							: watchedCount === aired
 								? ("complete" as const)
 								: ("partial" as const),
 					remainingEpisodes,
 					percentage:
-						eligible.length === 0
-							? 0
-							: Math.round((watchedCount / eligible.length) * 100),
+						aired === 0 ? 0 : Math.round((watchedCount / aired) * 100),
 				};
 			});
 			const remainingEpisodes = Math.max(episodesTotal - episodesWatched, 0);

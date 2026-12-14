@@ -2,6 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewReadiness } from "./review-readiness.mjs";
 
+test("ignores reviews without an author login", () => {
+	const pr = {
+		headRefOid: "current",
+		reviews: [
+			{ author: null, state: "APPROVED", commit: { oid: "current" } },
+			{ author: {}, state: "CHANGES_REQUESTED", commit: { oid: "current" } },
+			{
+				author: { login: "reviewer" },
+				state: "APPROVED",
+				commit: { oid: "current" },
+			},
+		],
+	};
+	assert.equal(reviewReadiness(pr, "reviewer").ready, true);
+	assert.equal(reviewReadiness(pr, "other-reviewer").ready, false);
+});
+
 test("requires requested reviewer approval on current head; a skipped or stale review is pending", () => {
 	const pr = {
 		url: "https://example.test/pr/1",
