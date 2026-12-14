@@ -75,13 +75,13 @@ export function transferRkey(
 }
 
 /** The calendar date of an instant where its owner lives. */
-export function calendarDate(instant: Date, timeZone: string): string {
+export function calendarDateFormatter(timeZone: string) {
 	return new Intl.DateTimeFormat("en-CA", {
 		timeZone,
 		year: "numeric",
 		month: "2-digit",
 		day: "2-digit",
-	}).format(instant);
+	}).format;
 }
 
 const normalise = (title: string) =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	calendarDate,
+	calendarDateFormatter,
 	type Existing,
 	matchTitle,
 	type PlanItem,
@@ -224,8 +224,8 @@ describe("identity helpers", () => {
 		).not.toBe(key);
 	});
 	it("reads a Watch's calendar date where its owner lives", () => {
-		expect(
-			calendarDate(new Date("2026-11-27T23:30:00Z"), "Europe/Amsterdam"),
-		).toBe("2026-11-28");
+		const format = calendarDateFormatter("Europe/Amsterdam");
+		expect(format(new Date("2026-11-27T23:30:00Z"))).toBe("2026-11-28");
+		expect(format(new Date("2026-07-27T22:30:00Z"))).toBe("2026-07-28");
 	});
 });

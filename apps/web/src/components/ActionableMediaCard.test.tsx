@@ -80,8 +80,10 @@ vi.mock("#/lib/hooks", () => ({
 		isWatched: true,
 		isTracking: true,
 		movieWatchCount: showWatchHistory.length,
-		watchHistory: showWatchHistory,
-		isEpisodeWatched: () => true,
+		episodeWatchCount: (season: number, episode: number) =>
+			showWatchHistory.filter(
+				(w) => w.seasonNumber === season && w.episodeNumber === episode,
+			).length,
 	}),
 	useShowProgressForShow: () => ({
 		data: {

@@ -180,6 +180,34 @@ describe.skipIf(!url)("Watch privacy runtime on PostgreSQL", () => {
 		await pool.end();
 		await db.$disconnect();
 	});
+	it("reuses the verified projection for unchanged Watches and still applies edits and removals", async () => {
+		const value = pds.publicRecords.get("xyz.opnshelf.movie/watch-1")?.value;
+		if (!value) throw new Error("Missing Watch fixture");
+		for (let i = 2; i <= 50; i++)
+			pds.seed("xyz.opnshelf.movie", `watch-${i}`, value);
+		await privacy.sync(did, pds.session);
+		const lookup = vi.spyOn(db.trackedMovie, "findUnique");
+		const catalogue = vi.spyOn(db.movie, "findUnique");
+		try {
+			await privacy.sync(did, pds.session);
+			expect(lookup).not.toHaveBeenCalled();
+			expect(catalogue).not.toHaveBeenCalled();
+		} finally {
+			lookup.mockRestore();
+			catalogue.mockRestore();
+		}
+		pds.publicRecords.delete("xyz.opnshelf.movie/watch-2");
+		pds.seed("xyz.opnshelf.movie", "watch-1", {
+			...value,
+			watchedAt: "2025-01-02T12:00:00.000Z",
+		});
+		await privacy.sync(did, pds.session);
+		expect(await db.trackedMovie.count({ where: { userDid: did } })).toBe(49);
+		const changed = await db.trackedMovie.findUniqueOrThrow({
+			where: { userDid_rkey: { userDid: did, rkey: "watch-1" } },
+		});
+		expect(changed.watchedDate?.toISOString()).toBe("2025-01-02T12:00:00.000Z");
+	});
 	it("moves both ways, hides pending and private owners, preserves identity and full values, cleans recovery snapshots", async () => {
 		const original = structuredClone(
 			pds.publicRecords.get("xyz.opnshelf.movie/watch-1"),

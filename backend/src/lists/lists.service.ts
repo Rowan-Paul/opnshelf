@@ -215,7 +215,7 @@ export class ListsService {
 		const offset =
 			shouldPaginate && safePageSize ? (pagination.page - 1) * safePageSize : 0;
 
-		const watchState = await this.buildWatchState(viewerDid, list.id);
+		let allScopes: ItemScope[] | undefined;
 
 		// `title`/`year` sort across a mix of movie + show relations can't be
 		// expressed as a single deterministic Prisma orderBy, so we sort the whole
@@ -228,6 +228,7 @@ export class ListsService {
 			items = [];
 		} else if (usesRelationSort) {
 			const allItems = await this.fetchItemsForSort(list.id);
+			allScopes = allItems;
 			allItems.sort(this.compareBySort(sort));
 			items =
 				shouldPaginate && safePageSize
@@ -252,6 +253,13 @@ export class ListsService {
 					: {}),
 			});
 		}
+
+		// A partial database page still needs the entire List for watchedCount.
+		const watchState = await this.buildWatchState(
+			viewerDid,
+			list.id,
+			allScopes ?? (items.length === total ? items : undefined),
+		);
 
 		const episodeItems = items.filter(
 			(item) => item.mediaType === "episode" && item.showId,
@@ -337,20 +345,19 @@ export class ListsService {
 				? (item.movie?.releaseYear ?? null)
 				: (item.show?.firstAirYear ?? null);
 
+		if (sort === "title") {
+			const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+			return (a, b) =>
+				collator.compare(titleOf(a), titleOf(b)) ||
+				a.createdAt.getTime() - b.createdAt.getTime();
+		}
 		return (a, b) => {
-			if (sort === "title") {
-				const cmp = titleOf(a).localeCompare(titleOf(b), undefined, {
-					sensitivity: "base",
-				});
-				if (cmp !== 0) return cmp;
-			} else {
-				const ay = yearOf(a);
-				const by = yearOf(b);
-				// Nulls sort last regardless of direction.
-				if (ay === null && by !== null) return 1;
-				if (ay !== null && by === null) return -1;
-				if (ay !== null && by !== null && ay !== by) return ay - by;
-			}
+			const ay = yearOf(a);
+			const by = yearOf(b);
+			// Nulls sort last regardless of direction.
+			if (ay === null && by !== null) return 1;
+			if (ay !== null && by === null) return -1;
+			if (ay !== null && by !== null && ay !== by) return ay - by;
 			// Deterministic tiebreak.
 			return a.createdAt.getTime() - b.createdAt.getTime();
 		};
@@ -365,6 +372,7 @@ export class ListsService {
 	private async buildWatchState(
 		viewerDid: string | null,
 		listId: string,
+		loadedScopes?: ItemScope[],
 	): Promise<{
 		isWatched: (item: ItemScope) => boolean;
 		watchCount: (item: ItemScope) => number;
@@ -374,15 +382,17 @@ export class ListsService {
 			return { isWatched: () => false, watchCount: () => 0, watchedCount: 0 };
 		}
 
-		const scopes = await this.prisma.listItem.findMany({
-			where: { listId },
-			select: {
-				mediaType: true,
-				mediaId: true,
-				seasonNumber: true,
-				episodeNumber: true,
-			},
-		});
+		const scopes =
+			loadedScopes ??
+			(await this.prisma.listItem.findMany({
+				where: { listId },
+				select: {
+					mediaType: true,
+					mediaId: true,
+					seasonNumber: true,
+					episodeNumber: true,
+				},
+			}));
 
 		if (scopes.length === 0) {
 			return { isWatched: () => false, watchCount: () => 0, watchedCount: 0 };
@@ -523,14 +533,19 @@ export class ListsService {
 			seen.add(id);
 		}
 
-		await this.prisma.$transaction(
-			ids.map((id, index) =>
-				this.prisma.listItem.update({
-					where: { id },
-					data: { position: index },
-				}),
-			),
-		);
+		await this.prisma.$transaction(async (tx) => {
+			const updated = await tx.$executeRaw`
+				UPDATE "ListItem" AS item
+				SET position = (ordering.ordinality - 1)::int
+				FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)
+					WITH ORDINALITY AS ordering(id, ordinality)
+				WHERE item."listId" = ${list.id} AND item.id = ordering.id
+			`;
+			if (updated !== ids.length)
+				throw new ConflictException(
+					"List changed while reordering. Reload and retry.",
+				);
+		});
 
 		this.logger.log(`Reordered ${ids.length} items in list ${slug}`);
 	}

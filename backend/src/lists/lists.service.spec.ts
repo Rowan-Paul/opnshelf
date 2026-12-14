@@ -112,8 +112,8 @@ describe("ListsService", () => {
 		episode: {
 			findMany: vi.fn(),
 		},
-		// $transaction receives an array of prepared prisma promises; resolve them.
-		$transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+		$executeRaw: vi.fn(),
+		$transaction: vi.fn(),
 	};
 
 	const mockMoviesService = {
@@ -140,8 +140,8 @@ describe("ListsService", () => {
 		mockPrismaService.trackedMovie.findMany.mockResolvedValue([]);
 		mockPrismaService.trackedEpisode.findMany.mockResolvedValue([]);
 		mockPrismaService.episode.findMany.mockResolvedValue([]);
-		mockPrismaService.$transaction.mockImplementation((ops: unknown[]) =>
-			Promise.all(ops),
+		mockPrismaService.$transaction.mockImplementation((run) =>
+			run(mockPrismaService),
 		);
 
 		const module: TestingModule = await Test.createTestingModule({
@@ -917,7 +917,7 @@ describe("ListsService", () => {
 					createdAt: new Date("2024-01-01"),
 					movie: {
 						movieId: "10",
-						title: "Amelie",
+						title: "Ámelie",
 						posterPath: null,
 						backdropPath: null,
 						releaseYear: 2001,
@@ -961,7 +961,7 @@ describe("ListsService", () => {
 			);
 
 			expect(result?.items.map((i) => i.media.title)).toEqual([
-				"Amelie",
+				"Ámelie",
 				"Better Call Saul",
 				"Casablanca",
 			]);
@@ -1085,8 +1085,6 @@ describe("ListsService", () => {
 				updatedAt: new Date("2024-01-02"),
 				_count: { items: 2 },
 			});
-			// buildWatchState scope fetch (select) + page fetch (include) both hit
-			// listItem.findMany; return the same rows for either shape.
 			const rows = [
 				{
 					id: "item-movie",
@@ -1152,6 +1150,7 @@ describe("ListsService", () => {
 				"did:plc:abc123",
 			);
 
+			expect(mockPrismaService.listItem.findMany).toHaveBeenCalledTimes(1);
 			expect(result?.watchedCount).toBe(2);
 			const byId = new Map(result?.items.map((i) => [i.id, i]));
 			expect(byId.get("item-movie")).toMatchObject({
@@ -1164,6 +1163,17 @@ describe("ListsService", () => {
 				watched: true,
 				watchCount: 0,
 			});
+			const sorted = await service.getList(
+				"did:plc:abc123",
+				"watchlist",
+				"did:plc:abc123",
+				1,
+				1,
+				"title",
+			);
+			expect(sorted?.items).toHaveLength(1);
+			expect(sorted?.watchedCount).toBe(2);
+			expect(mockPrismaService.listItem.findMany).toHaveBeenCalledTimes(2);
 			expect(mockPrismaService.trackedMovie.findMany).toHaveBeenCalledWith({
 				where: {
 					userDid: "did:plc:abc123",
@@ -1183,9 +1193,7 @@ describe("ListsService", () => {
 				{ id: "b" },
 				{ id: "c" },
 			]);
-			mockPrismaService.listItem.update.mockImplementation(
-				(args: unknown) => args,
-			);
+			mockPrismaService.$executeRaw.mockResolvedValue(3);
 
 			await service.reorderListItems("did:plc:abc123", "watchlist", [
 				"c",
@@ -1194,18 +1202,24 @@ describe("ListsService", () => {
 			]);
 
 			expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
-			expect(mockPrismaService.listItem.update).toHaveBeenNthCalledWith(1, {
-				where: { id: "c" },
-				data: { position: 0 },
-			});
-			expect(mockPrismaService.listItem.update).toHaveBeenNthCalledWith(2, {
-				where: { id: "a" },
-				data: { position: 1 },
-			});
-			expect(mockPrismaService.listItem.update).toHaveBeenNthCalledWith(3, {
-				where: { id: "b" },
-				data: { position: 2 },
-			});
+			expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+			expect(mockPrismaService.$executeRaw).toHaveBeenCalledWith(
+				expect.anything(),
+				JSON.stringify(["c", "a", "b"]),
+				"list-1",
+			);
+		});
+
+		it("rolls back if an item disappeared before positions were written", async () => {
+			mockPrismaService.list.findFirst.mockResolvedValue({ id: "list-1" });
+			mockPrismaService.listItem.findMany.mockResolvedValue([
+				{ id: "a" },
+				{ id: "b" },
+			]);
+			mockPrismaService.$executeRaw.mockResolvedValue(1);
+			await expect(
+				service.reorderListItems("did:plc:abc123", "watchlist", ["b", "a"]),
+			).rejects.toThrow("List changed");
 		});
 
 		it("throws NotFound when the list does not exist", async () => {

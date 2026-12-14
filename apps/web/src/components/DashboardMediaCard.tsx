@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
 import { useListItemStatus, useMediaWatchStatus } from "#/lib/hooks";
 import { useWatchActions } from "#/lib/hooks/useWatchActions";
@@ -46,7 +46,7 @@ export default function DashboardMediaCard(props: DashboardMediaCardProps) {
 		? ({ mediaType: "movie", movieId: String(id), skipHistory: true } as const)
 		: ({ mediaType: "show", showId: actualShowId || "" } as const);
 
-	const { movieWatchCount, watchHistory } =
+	const { movieWatchCount, episodeWatchCount } =
 		useMediaWatchStatus(watchStatusOptions);
 
 	const rawMediaId = isMovie ? String(id) : actualShowId || String(id);
@@ -72,18 +72,11 @@ export default function DashboardMediaCard(props: DashboardMediaCardProps) {
 		}
 	};
 
-	const episodeWatchHistory = useMemo(() => {
-		if (isMovie || !watchHistory || !Array.isArray(watchHistory)) return [];
-		if (seasonNumber === undefined || episodeNumber === undefined) return [];
-		return watchHistory.filter(
-			(ep: { seasonNumber: number; episodeNumber: number }) =>
-				ep.seasonNumber === seasonNumber && ep.episodeNumber === episodeNumber,
-		);
-	}, [isMovie, watchHistory, seasonNumber, episodeNumber]);
-
 	const confirmEntryCount = isMovie
 		? movieWatchCount || 0
-		: episodeWatchHistory.length;
+		: seasonNumber !== undefined && episodeNumber !== undefined
+			? episodeWatchCount(seasonNumber, episodeNumber)
+			: 0;
 	// Rows that already know the count (Shelf) pass it; the rest fall back to the
 	// viewer's own history so a card watched in-session badges its count too.
 	const resolvedWatchCount = watchCount ?? confirmEntryCount;

@@ -151,7 +151,7 @@ export class WatchPrivacyService {
 				if (visibility === "private") await pds.assertExistingPrivate();
 				// Catalogue requests can be slow too. Warm missing media before taking
 				// the write mutex, so indexing below only touches the local projection.
-				await this.prepareCatalogue(records, signal);
+				const changed = await this.prepareCatalogue(records, before, signal);
 				await withWrite(async () => {
 					const current = await this.localWatchFingerprint(did);
 					// Our own final mutex acquisition advances the counter once. Any
@@ -162,7 +162,9 @@ export class WatchPrivacyService {
 					)
 						throw new WatchAccountBusyError();
 					signal.throwIfAborted();
-					await this.index(did, records, signal);
+					// Both guards above cover the rows used to select changes. Reconcile
+					// against the full repository so unchanged Watches survive.
+					await this.index(did, changed, signal);
 					signal.throwIfAborted();
 					await this.prisma.$transaction((tx) =>
 						this.reconcile(tx, did, records),
@@ -191,16 +193,33 @@ export class WatchPrivacyService {
 			this.prisma.trackedEpisode.findMany({ where, select, orderBy }),
 		]);
 		return {
+			movies,
+			episodes,
 			generation: owner.watchWriteGeneration,
 			fingerprint: JSON.stringify([movies, episodes]),
 		};
 	}
 
-	private async prepareCatalogue(records: Snapshot, signal: AbortSignal) {
+	private async prepareCatalogue(
+		records: Snapshot,
+		before: Awaited<ReturnType<WatchPrivacyService["localWatchFingerprint"]>>,
+		signal: AbortSignal,
+	) {
+		const movies = new Map(before.movies.map((row) => [row.rkey, row]));
+		const episodes = new Map(before.episodes.map((row) => [row.rkey, row]));
+		const changed: Snapshot = [];
+		const preparedMovies = new Set<string>();
+		const preparedShows = new Set<string>();
 		for (const record of records) {
 			signal.throwIfAborted();
 			if (record.collection === "xyz.opnshelf.movie") {
 				const { movieId } = movieSchema.parse(record.value);
+				const existing = movies.get(record.rkey);
+				if (existing?.cid === record.cid && existing.uri === record.uri)
+					continue;
+				changed.push(record);
+				if (preparedMovies.has(movieId)) continue;
+				preparedMovies.add(movieId);
 				if (
 					!(await this.prisma.movie.findUnique({
 						where: { movieId },
@@ -214,6 +233,12 @@ export class WatchPrivacyService {
 				}
 			} else {
 				const { showId } = episodeSchema.parse(record.value);
+				const existing = episodes.get(record.rkey);
+				if (existing?.cid === record.cid && existing.uri === record.uri)
+					continue;
+				changed.push(record);
+				if (preparedShows.has(showId)) continue;
+				preparedShows.add(showId);
 				if (
 					!(await this.prisma.show.findUnique({
 						where: { showId },
@@ -227,6 +252,7 @@ export class WatchPrivacyService {
 				}
 			}
 		}
+		return changed;
 	}
 
 	/** One account per tick, with small record batches and durable retry state. */

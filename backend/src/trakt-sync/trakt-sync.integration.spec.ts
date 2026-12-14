@@ -1643,6 +1643,28 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(remoteRecords).toHaveLength(1);
 		expect(equivalent(remoteRecords[0], localRecords[0])).toBe(true);
 	});
+	it("persists new history baselines once on the initial comparison", async () => {
+		localRecords = Array.from({ length: 500 }, (_, i) => ({
+			...watch(`movie:${i}`),
+			mediaId: String(i),
+		}));
+		const updates = vi.spyOn(db.integrationEntry, "update");
+		try {
+			await configure("future");
+			expect(updates).not.toHaveBeenCalled();
+			expect(
+				await db.integrationEntry.count({
+					where: { ...ownedEntries(userDid), eligible: false },
+				}),
+			).toBe(localRecords.length);
+			const saved = await db.integrationEntry.findFirstOrThrow({
+				where: { ...ownedEntries(userDid), localKey: localRecords[0].key },
+			});
+			expect(saved.localBase).toEqual(localRecords[0]);
+		} finally {
+			updates.mockRestore();
+		}
+	});
 	it("exports historical future additions and leaves the initial history excluded", async () => {
 		localRecords = [watch("movie:old")];
 		await configure("future");

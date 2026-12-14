@@ -30,6 +30,7 @@ describe("ShowCatalogueService", () => {
 			upsert: vi.fn(),
 		},
 		episode: {
+			createMany: vi.fn().mockResolvedValue({ count: 1 }),
 			findFirst: vi.fn(),
 			findMany: vi.fn(),
 			upsert: vi.fn(),
@@ -138,6 +139,57 @@ describe("ShowCatalogueService", () => {
 			expect(getShow).toHaveBeenCalledWith("123", { fresh: true });
 			expect(getSeason).toHaveBeenCalledWith("123", 1, { fresh: true });
 		});
+
+		it.each([2, 1])(
+			"batches new episodes and retries short inserts (%i of 2 inserted)",
+			async (inserted) => {
+				const tmdb = module.get(ShowsTmdbService);
+				vi.spyOn(tmdb, "getShowDetails").mockResolvedValue({
+					id: 123,
+					name: "Fixture",
+					seasons: [{ season_number: 1 }],
+				} as never);
+				vi.spyOn(tmdb, "getSeasonDetails").mockResolvedValue({
+					episodes: [1, 2, 3, 4].map((n) => ({
+						episode_number: n,
+						id: n,
+						name: String(n),
+					})),
+				} as never);
+				mockPrismaService.season.upsert.mockResolvedValue({ id: "season-1" });
+				mockPrismaService.episode.findMany.mockResolvedValue(
+					[1, 2].map((n) => ({
+						episodeNumber: n,
+						tmdbId: n,
+						name: n === 1 ? "1" : "Old",
+						airDate: null,
+						overview: null,
+						stillPath: null,
+					})),
+				);
+				mockPrismaService.episode.createMany.mockResolvedValueOnce({
+					count: inserted,
+				});
+				await service.syncShowMetadata("123");
+				expect(mockPrismaService.episode.createMany).toHaveBeenCalledWith({
+					data: [
+						expect.objectContaining({ episodeNumber: 3 }),
+						expect.objectContaining({ episodeNumber: 4 }),
+					],
+					skipDuplicates: true,
+				});
+				expect(
+					mockPrismaService.episode.upsert.mock.calls.map(
+						([args]) => args.create.episodeNumber,
+					),
+				).toEqual(inserted === 2 ? [2] : [2, 3, 4]);
+				expect(mockPrismaService.episode.upsert).toHaveBeenCalledWith(
+					expect.objectContaining({
+						update: expect.objectContaining({ name: "2" }),
+					}),
+				);
+			},
+		);
 
 		it("should upsert the show before upserting seasons", async () => {
 			mockPrismaService.season.findFirst.mockResolvedValue(null);

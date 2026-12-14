@@ -1,3 +1,8 @@
+import {
+	movieWatchCount,
+	withMovieWatch,
+	withoutMovieWatches,
+} from "@opnshelf/api";
 import { describe, expect, it } from "vitest";
 import { listsForItem, withMembership } from "./list-memberships";
 
@@ -91,4 +96,48 @@ describe("withMembership", () => {
 		expect(removed[0].listIds).toEqual(["c"]);
 		expect(removed[1]).toBe(memberships[1]);
 	});
+});
+
+it("reads each shared result once across poster cards", () => {
+	let reads = 0;
+	const counts = [
+		{
+			get movieId() {
+				reads++;
+				return "1";
+			},
+			watchCount: 2,
+		},
+	];
+	const rows = [
+		{
+			...memberships[0],
+			get mediaId() {
+				reads++;
+				return "1";
+			},
+		},
+	];
+	for (const mediaId of ["2", "3", "4", "1"]) {
+		const item = { mediaType: "movie" as const, mediaId };
+		expect(listsForItem(rows, lists, item)[0].isInList).toBe(mediaId === "1");
+		expect(movieWatchCount(counts, mediaId)).toBe(mediaId === "1" ? 2 : 0);
+	}
+	expect(reads).toBe(2);
+});
+
+it("keeps optimistic changes and rollbacks separate from the original results", () => {
+	const item = { mediaType: "movie" as const, mediaId: "550" };
+	const counts = [{ movieId: item.mediaId, watchCount: 2 }];
+	expect(movieWatchCount(counts, item.mediaId)).toBe(2);
+	expect(listsForItem(memberships, lists, item)[0].isInList).toBe(true);
+	const removed = withMembership(memberships, item, "w", false);
+	expect(listsForItem(removed, lists, item)[0].isInList).toBe(false);
+	const added = withMovieWatch(counts, item.mediaId);
+	expect(movieWatchCount(added, item.mediaId)).toBe(3);
+	expect(
+		movieWatchCount(withoutMovieWatches(added, item.mediaId), item.mediaId),
+	).toBe(0);
+	expect(movieWatchCount(counts, item.mediaId)).toBe(2);
+	expect(listsForItem(memberships, lists, item)[0].isInList).toBe(true);
 });

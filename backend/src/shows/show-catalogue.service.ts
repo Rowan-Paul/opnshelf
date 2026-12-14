@@ -147,33 +147,69 @@ export class ShowCatalogueService {
 			});
 
 			const episodes = seasonDetail.episodes ?? [];
-			for (const ep of episodes) {
+			if (!episodes.length) continue;
+			const seasonNumber = tmdbSeason.season_number;
+			const current = await this.prisma.episode.findMany({
+				where: { showId: dbShowId, seasonNumber },
+				select: {
+					episodeNumber: true,
+					tmdbId: true,
+					name: true,
+					airDate: true,
+					overview: true,
+					stillPath: true,
+				},
+			});
+			const byNumber = new Map(current.map((row) => [row.episodeNumber, row]));
+			const rows = episodes.map((ep) => ({
+				seasonId: season.id,
+				showId: dbShowId,
+				seasonNumber,
+				episodeNumber: ep.episode_number,
+				tmdbId: ep.id,
+				name: ep.name,
+				airDate: ep.air_date ? new Date(ep.air_date) : null,
+				overview: ep.overview ?? null,
+				stillPath: ep.still_path ?? null,
+			}));
+			const missing = rows.filter((row) => !byNumber.has(row.episodeNumber));
+			const inserted = missing.length
+				? await this.prisma.episode.createMany({
+						data: missing,
+						skipDuplicates: true,
+					})
+				: { count: 0 };
+			for (const row of rows) {
+				const {
+					showId,
+					seasonNumber,
+					episodeNumber,
+					seasonId: _seasonId,
+					...metadata
+				} = row;
+				const old = byNumber.get(episodeNumber);
+				// A concurrent refresh may have inserted a missing row. Fall back to
+				// upserts on a short insert so unique conflicts cannot hide missing data.
+				if (!old && inserted.count === missing.length) continue;
+				if (
+					old &&
+					old.tmdbId === metadata.tmdbId &&
+					old.name === metadata.name &&
+					old.airDate?.getTime() === metadata.airDate?.getTime() &&
+					old.overview === metadata.overview &&
+					old.stillPath === metadata.stillPath
+				)
+					continue;
 				await this.prisma.episode.upsert({
 					where: {
 						showId_seasonNumber_episodeNumber: {
-							showId: dbShowId,
-							seasonNumber: tmdbSeason.season_number,
-							episodeNumber: ep.episode_number,
+							showId,
+							seasonNumber,
+							episodeNumber,
 						},
 					},
-					create: {
-						tmdbId: ep.id,
-						seasonId: season.id,
-						showId: dbShowId,
-						seasonNumber: tmdbSeason.season_number,
-						episodeNumber: ep.episode_number,
-						name: ep.name,
-						airDate: ep.air_date ? new Date(ep.air_date) : null,
-						overview: ep.overview ?? null,
-						stillPath: ep.still_path ?? null,
-					},
-					update: {
-						tmdbId: ep.id,
-						name: ep.name,
-						airDate: ep.air_date ? new Date(ep.air_date) : null,
-						overview: ep.overview ?? null,
-						stillPath: ep.still_path ?? null,
-					},
+					create: row,
+					update: metadata,
 				});
 			}
 		}

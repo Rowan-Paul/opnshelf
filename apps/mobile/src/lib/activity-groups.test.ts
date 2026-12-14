@@ -1,5 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { groupActivities } from "../../../../packages/api/src/activity-groups";
 
 const actor = {
@@ -74,6 +74,26 @@ describe("daily Activity Feed bundles", () => {
 			"Yesterday",
 			"March 7, 2026",
 		]);
+	});
+
+	it("formats older groups without a locale lookup per item", () => {
+		const lookup = vi.spyOn(Date.prototype, "toLocaleDateString");
+		try {
+			const groups = groupActivities(
+				["a", "b"].map((id) =>
+					episode(id, "2026-01-01T23:30:00Z", { showId: id }),
+				),
+				"Europe/Amsterdam",
+				new Date("2026-01-10T12:00:00Z"),
+			);
+			expect(groups.map((group) => group.label)).toEqual([
+				"January 2, 2026",
+				"January 2, 2026",
+			]);
+			expect(lookup).not.toHaveBeenCalled();
+		} finally {
+			lookup.mockRestore();
+		}
 	});
 
 	it("expands complete server bundles and keeps a bundle's newest Watch first", () => {

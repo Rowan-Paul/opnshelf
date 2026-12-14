@@ -861,6 +861,39 @@ describe("ShowProgressService", () => {
 			]);
 		});
 
+		it("checks each episode once for metadata across Seasons and keeps progress separate", async () => {
+			let reads = 0;
+			const seasons = [1, 2, 3].map((seasonNumber) => ({
+				showId: "123",
+				seasonNumber,
+				episodeCount: 1,
+			}));
+			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
+				{ showId: "123", seasonNumber: 2, episodeNumber: 1 },
+			]);
+			mockPrismaService.season.findMany.mockResolvedValue(seasons);
+			mockPrismaService.episode.findMany.mockResolvedValue(
+				seasons.map(({ seasonNumber }) => ({
+					showId: "123",
+					get seasonNumber() {
+						reads++;
+						return seasonNumber;
+					},
+					episodeNumber: 1,
+					airDate: seasonNumber === 3 ? null : new Date(0),
+				})),
+			);
+			const [progress] = await service.getShowProgress("viewer", ["123"]);
+			expect(
+				progress.seasons.map((s) => [s.episodesWatched, s.episodesTotal]),
+			).toEqual([
+				[0, 1],
+				[1, 1],
+				[0, 0],
+			]);
+			expect(reads).toBeLessThanOrEqual(6);
+		});
+
 		it("uses complete persisted metadata without TMDB fan-out", async () => {
 			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
 				{ showId: "123", seasonNumber: 1, episodeNumber: 1 },

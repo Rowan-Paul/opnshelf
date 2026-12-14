@@ -25,6 +25,7 @@ import {
 	buildSeasonPageMeta,
 	getOpenGraphMetaDescriptors,
 } from "#/lib/media-meta";
+import { seasonWatchCounts } from "#/lib/season-watch-counts";
 import { buildSeasonUrl, buildShowUrl, slugifyName } from "#/lib/url-utils";
 import CommunityReviews from "../../../../../components/CommunityReviews";
 import DetailsCard from "../../../../../components/DetailsCard";
@@ -167,16 +168,11 @@ function SeasonDetailPage() {
 
 	const rating = mediaRating?.averageRating ?? season?.vote_average;
 
-	// Season-specific watch history
-	const seasonWatchHistory = useMemo(() => {
-		if (!watchHistory || !Array.isArray(watchHistory)) return [];
-		return watchHistory.filter(
-			(ep: { seasonNumber: number }) => ep.seasonNumber === seasonNum,
-		);
-	}, [watchHistory, seasonNum]);
-
-	const episodesWatched =
-		seasonProgress?.episodesWatched ?? seasonWatchHistory.length;
+	const watchCounts = useMemo(
+		() => seasonWatchCounts(watchHistory, seasonNum),
+		[watchHistory, seasonNum],
+	);
+	const episodesWatched = seasonProgress?.episodesWatched ?? watchCounts.total;
 	const totalEpisodes =
 		seasonProgress?.episodesTotal ?? season?.episodes?.length ?? 0;
 
@@ -496,7 +492,7 @@ function SeasonDetailPage() {
 										showId={showId}
 										showName={slugifyName(show.name)}
 										seasonNumber={seasonNum}
-										watchHistory={watchHistory}
+										watchCounts={watchCounts.byEpisode}
 										nextEpisode={upNextEpisode || null}
 										onMarkEpisode={handleMarkEpisode}
 										onUnmarkEpisode={handleUnmarkEpisode}

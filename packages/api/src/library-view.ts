@@ -42,13 +42,12 @@ export function filterLibraryItems(
 				item.boxSet?.toLowerCase().includes(query)),
 	);
 	if (sort === "added") return matches;
+	const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 	return matches.sort((a, b) => {
 		if (sort === "year") {
 			const byYear = releaseYear(b) - releaseYear(a);
 			if (byYear) return byYear;
 		}
-		return libraryItemTitle(a).localeCompare(libraryItemTitle(b), undefined, {
-			sensitivity: "base",
-		});
+		return collator.compare(libraryItemTitle(a), libraryItemTitle(b));
 	});
 }

@@ -1,5 +1,5 @@
 import { Bookmark, BookmarkCheck, ListPlus, Loader2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
 import ManageListsDialog from "#/components/ManageListsDialog";
 import {
@@ -45,19 +45,10 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 		? ({ mediaType: "show", showId: mediaId } as const)
 		: ({ mediaType: "movie", movieId: mediaId, skipHistory: true } as const);
 
-	const { isWatched, isEpisodeWatched, movieWatchCount, watchHistory } =
+	const { isWatched, episodeWatchCount, movieWatchCount } =
 		useMediaWatchStatus(watchStatusOptions);
 
 	const watchActions = useWatchActions(watchStatusOptions);
-
-	const episodeWatchHistory = useMemo(() => {
-		if (!isShow || !watchHistory || !Array.isArray(watchHistory)) return [];
-		const { seasonNumber, episodeNumber } = props as FeedItemActionsShowProps;
-		return watchHistory.filter(
-			(ep: { seasonNumber: number; episodeNumber: number }) =>
-				ep.seasonNumber === seasonNumber && ep.episodeNumber === episodeNumber,
-		);
-	}, [isShow, watchHistory, props]);
 
 	const { otherLists, userLists, listsForItem } = useListItemStatus({
 		mediaType: props.type,
@@ -78,15 +69,14 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 
 	if (isShow) {
 		const { seasonNumber, episodeNumber } = props;
-		const episodeWatched = isEpisodeWatched
-			? isEpisodeWatched(seasonNumber, episodeNumber)
-			: false;
+		confirmEntryCount = episodeWatchCount(seasonNumber, episodeNumber);
+		const episodeWatched = confirmEntryCount > 0;
 		isInShelf = episodeWatched;
 		isShelfPending =
 			watchActions.isMarkEpisodePending || watchActions.isUnmarkEpisodePending;
 		handleToggleShelf = () => {
 			if (episodeWatched) {
-				if (episodeWatchHistory.length > 1) {
+				if (confirmEntryCount > 1) {
 					setConfirmRemoveOpen(true);
 				} else {
 					watchActions.unmarkEpisodeWatched(seasonNumber, episodeNumber);
@@ -95,7 +85,6 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 				watchActions.markEpisodeWatched(seasonNumber, episodeNumber);
 			}
 		};
-		confirmEntryCount = episodeWatchHistory.length;
 		confirmTitle = title
 			? `${title} S${seasonNumber}E${episodeNumber}`
 			: `S${seasonNumber}E${episodeNumber}`;

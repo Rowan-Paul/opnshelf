@@ -450,11 +450,7 @@ function MediaCardWithActions({
 	const removalEntryCount = isMovie
 		? watchStatus.totalMovieWatches
 		: ep
-			? (watchStatus.showWatchHistory?.filter(
-					(entry) =>
-						entry.seasonNumber === ep.seasonNumber &&
-						entry.episodeNumber === ep.episodeNumber,
-				).length ?? 0)
+			? watchStatus.episodeWatchCount(ep.seasonNumber, ep.episodeNumber)
 			: 0;
 	// What the badge states. Only movies and episodes are Watched; a show is
 	// tracked through its episodes, so "watched N times" is not a quantity it

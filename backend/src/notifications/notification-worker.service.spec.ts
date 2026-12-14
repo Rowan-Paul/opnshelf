@@ -107,8 +107,33 @@ describe("NotificationWorkerService", () => {
 			failingSince: new Date(Date.now() - 20 * 60_000),
 		};
 
+		it("loads devices once per page and keeps each warning with its owner", async () => {
+			prisma.integrationConnection.findMany.mockResolvedValue([
+				connection,
+				{ ...connection, id: "second", userDid: "other", provider: "popfeed" },
+			]);
+			prisma.pushDevice.findMany.mockResolvedValue([
+				{ userDid: "other", token: "second-device" },
+				{ userDid: connection.userDid, token: "first-device" },
+			]);
+			await worker.queueSyncErrors();
+			expect(prisma.pushDevice.findMany).toHaveBeenCalledTimes(1);
+			expect(
+				prisma.notificationDelivery.upsert.mock.calls.map(([args]) => [
+					args.create.userDid,
+					args.create.channel,
+					args.create.url,
+				]),
+			).toEqual([
+				[connection.userDid, "push:first-device", "/integrations/trakt"],
+				["other", "push:second-device", "/integrations/popfeed"],
+			]);
+		});
+
 		it("waits out the retry window for errors but not for reconnection", async () => {
-			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			prisma.pushDevice.findMany.mockResolvedValue([
+				{ userDid: connection.userDid, token: "device" },
+			]);
 			const recent = { ...connection, failingSince: new Date() };
 			prisma.integrationConnection.findMany.mockResolvedValue([recent]);
 			await worker.queueSyncErrors();
@@ -129,13 +154,16 @@ describe("NotificationWorkerService", () => {
 					return Promise.resolve({});
 				},
 			);
-			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			prisma.pushDevice.findMany.mockResolvedValue([
+				{ userDid: connection.userDid, token: "device" },
+			]);
 			prisma.integrationConnection.findMany.mockResolvedValue([connection]);
 			await worker.queueSyncErrors();
 			await worker.queueSyncErrors();
 			expect(prisma.pushDevice.findMany).toHaveBeenCalledWith({
+				select: { userDid: true, token: true },
 				where: {
-					userDid: connection.userDid,
+					userDid: { in: [connection.userDid] },
 					user: { notificationSettings: { is: { pushSyncErrors: true } } },
 				},
 			});
@@ -173,7 +201,9 @@ describe("NotificationWorkerService", () => {
 		);
 
 		it("warns about a Bingers connection that needs reconnecting", async () => {
-			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			prisma.pushDevice.findMany.mockResolvedValue([
+				{ userDid: connection.userDid, token: "device" },
+			]);
 			prisma.integrationConnection.findMany.mockResolvedValue([
 				{
 					...connection,
@@ -204,7 +234,9 @@ describe("NotificationWorkerService", () => {
 			]);
 			await worker.queueSyncErrors();
 			expect(prisma.notificationDelivery.upsert).not.toHaveBeenCalled();
-			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			prisma.pushDevice.findMany.mockResolvedValue([
+				{ userDid: connection.userDid, token: "device" },
+			]);
 			await worker.queueSyncErrors();
 			expect(prisma.notificationDelivery.upsert).toHaveBeenCalledWith(
 				expect.objectContaining({
