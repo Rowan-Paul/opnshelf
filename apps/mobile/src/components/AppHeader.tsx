@@ -34,7 +34,8 @@ export function AppHeader({
 	route,
 	options,
 	back,
-}: NativeStackHeaderProps) {
+	insideModal = false,
+}: NativeStackHeaderProps & { insideModal?: boolean }) {
 	const insets = useSafeAreaInsets();
 	const canGoBack = back !== undefined;
 	const left = options.headerLeft?.({ canGoBack });
@@ -44,10 +45,7 @@ export function AppHeader({
 		<View
 			className="border-border border-b bg-background"
 			style={{
-				paddingTop:
-					Platform.OS === "ios" && options.presentation === "modal"
-						? 0
-						: insets.top,
+				paddingTop: Platform.OS === "ios" && insideModal ? 0 : insets.top,
 				paddingLeft: insets.left,
 				paddingRight: insets.right,
 			}}

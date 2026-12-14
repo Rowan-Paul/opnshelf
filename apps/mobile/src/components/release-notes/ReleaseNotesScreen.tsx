@@ -106,7 +106,7 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 									<Text className="text-muted-foreground">
 										This release note isn’t available.
 									</Text>
-									<Link href="/whats-new">
+									<Link href="/whats-new" dismissTo>
 										<Text className="text-accent-text text-sm">
 											Browse all release notes
 										</Text>

@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
 	ReleaseNotesProvider,
@@ -26,10 +32,23 @@ it("opens a specific announcement over the current screen and dismisses it with 
 		</ReleaseNotesProvider>,
 	);
 	const trigger = screen.getByRole("button");
+	trigger.focus();
 	fireEvent.click(trigger);
 	expect(screen.getByRole("dialog", { name: "What’s new" })).toBeTruthy();
 	expect(await screen.findByText("latest")).toBeTruthy();
 	fireEvent.keyDown(document, { key: "Escape" });
 	expect(screen.queryByRole("dialog")).toBeNull();
-	expect(screen.getByRole("button")).toBe(trigger);
+	await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+it("leaves modified clicks to the browser", () => {
+	render(
+		<ReleaseNotesProvider>
+			<Trigger />
+		</ReleaseNotesProvider>,
+	);
+	expect(fireEvent.click(screen.getByRole("button"), { metaKey: true })).toBe(
+		true,
+	);
+	expect(screen.queryByRole("dialog")).toBeNull();
 });

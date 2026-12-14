@@ -5,6 +5,7 @@ import {
 	type ReactNode,
 	Suspense,
 	useContext,
+	useRef,
 	useState,
 } from "react";
 import { Dialog, DialogContent, DialogTitle } from "#/components/ui/dialog";
@@ -36,9 +37,16 @@ export function useReleaseNotesLink() {
 }
 
 export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
+	const trigger = useRef<HTMLElement | null>(null);
 	const [view, setView] = useState<{ slug?: string } | null>(null);
 	return (
-		<OpenNotes.Provider value={(slug) => setView({ slug })}>
+		<OpenNotes.Provider
+			value={(slug) => {
+				if (!view && document.activeElement instanceof HTMLElement)
+					trigger.current = document.activeElement;
+				setView({ slug });
+			}}
+		>
 			{children}
 			<Dialog
 				open={!!view}
@@ -47,6 +55,12 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 				}}
 			>
 				<DialogContent
+					onCloseAutoFocus={(event) => {
+						if (trigger.current?.isConnected) {
+							event.preventDefault();
+							trigger.current.focus();
+						}
+					}}
 					aria-describedby={undefined}
 					className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
 				>

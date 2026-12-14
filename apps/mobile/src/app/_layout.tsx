@@ -109,14 +109,7 @@ export default function RootLayout() {
 					<Stack.Screen name="signup" />
 					<Stack.Screen name="verify-email" />
 					<Stack.Screen name="onboarding" />
-					<Stack.Screen
-						name="whats-new/index"
-						options={{ headerShown: true, presentation: "modal" }}
-					/>
-					<Stack.Screen
-						name="whats-new/[slug]"
-						options={{ headerShown: true, presentation: "modal" }}
-					/>
+					<Stack.Screen name="whats-new" options={{ presentation: "modal" }} />
 					<Stack.Screen name="settings" options={{ headerShown: true }} />
 					<Stack.Screen
 						name="settings/privacy"

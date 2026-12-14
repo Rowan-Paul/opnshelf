@@ -25,18 +25,24 @@ export function ReleaseAvailability({ entry }: { entry: ReleaseNote }) {
 		</dl>
 	);
 }
-export function ReleaseNotesSkeleton() {
+export function ReleaseNotesSkeleton({
+	embedded = false,
+}: {
+	embedded?: boolean;
+} = {}) {
 	return (
 		<section
-			className="mx-auto max-w-3xl space-y-8 px-4 py-8"
+			className={
+				embedded ? "space-y-8" : "mx-auto max-w-3xl space-y-8 px-4 py-8"
+			}
 			aria-label="Loading release notes"
 		>
 			{[0, 1, 2].map((i) => (
 				<div key={i} className="space-y-4 motion-safe:animate-pulse">
 					<div className="h-3 w-28 rounded bg-(--background-subtle)" />
-					<div className="h-8 w-3/4 rounded bg-(--background-subtle)" />
+					<div className="h-6 w-3/4 rounded bg-(--background-subtle)" />
 					<div className="h-4 w-full rounded bg-(--background-subtle)" />
-					<div className="h-16 rounded-xl bg-(--background-subtle)" />
+					<div className="h-4 w-2/3 rounded bg-(--background-subtle)" />
 				</div>
 			))}
 		</section>
@@ -51,7 +57,8 @@ export function ReleaseNotesPage({
 }) {
 	const openNotes = useReleaseNotesLink();
 	const notes = useReleaseNotes({ history: !slug });
-	if (!notes.data && notes.isPending) return <ReleaseNotesSkeleton />;
+	if (!notes.data && notes.isPending)
+		return <ReleaseNotesSkeleton embedded={embedded} />;
 	const entry = notes.data?.find((item) => item.slug === slug);
 	return (
 		<div className={embedded ? undefined : "container-app py-8 sm:py-10"}>
@@ -185,7 +192,6 @@ export function ReleaseNotesPage({
 									<p className="text-(--foreground-muted) leading-relaxed">
 										{note.summary}
 									</p>
-									{!embedded && <ReleaseAvailability entry={note} />}
 								</article>
 							))}
 						</div>
