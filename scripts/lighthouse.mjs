@@ -197,11 +197,14 @@ async function run() {
 			pages.length * runs,
 			"Incomplete Lighthouse reports",
 		);
-		for (const page of pages)
+		const reportsByUrl = Map.groupBy(reports, (report) => report.requestedUrl);
+		const pageReports = pages.map((page) => ({
+			page,
+			reports: reportsByUrl.get(webOrigin + page.path) ?? [],
+		}));
+		for (const { page, reports: matching } of pageReports)
 			assert.equal(
-				reports.filter(
-					(report) => report.requestedUrl === webOrigin + page.path,
-				).length,
+				matching.length,
 				runs,
 				`Missing runs for ${page.name}`,
 			);
@@ -216,10 +219,7 @@ async function run() {
 		];
 		const median = (values) =>
 			values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
-		for (const page of pages) {
-			const matching = reports.filter(
-				(report) => report.requestedUrl === webOrigin + page.path,
-			);
+		for (const { page, reports: matching } of pageReports) {
 			const score = (category) =>
 				Math.round(
 					100 *
