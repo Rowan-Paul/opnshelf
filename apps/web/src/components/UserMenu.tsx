@@ -1,6 +1,7 @@
 import type { UserDto } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
 import { LogOut, Newspaper, Settings } from "lucide-react";
+import { useOpenReleaseNotes } from "#/components/release-notes/ReleaseNotesDialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -27,6 +28,7 @@ export default function UserMenu({
 	logout,
 	profileNavigation,
 }: UserMenuProps) {
+	const openNotes = useOpenReleaseNotes();
 	return (
 		<DropdownMenu defaultOpen>
 			<DropdownMenuTrigger asChild>
@@ -66,11 +68,12 @@ export default function UserMenu({
 					</DropdownMenuItem>
 				))}
 				<DropdownMenuSeparator />
-				<DropdownMenuItem asChild>
-					<Link to="/whats-new" className="cursor-pointer">
-						<Newspaper />
-						What’s new {unread && <UnreadDot />}
-					</Link>
+				<DropdownMenuItem
+					onSelect={() => openNotes?.()}
+					className="cursor-pointer"
+				>
+					<Newspaper />
+					What’s new {unread && <UnreadDot />}
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
 					<Link to="/settings" className="cursor-pointer">

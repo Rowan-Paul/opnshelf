@@ -2,7 +2,7 @@
 // @react-navigation/native-stack package in this SDK.
 import type { NativeStackHeaderProps } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/theme/colors";
@@ -44,7 +44,10 @@ export function AppHeader({
 		<View
 			className="border-border border-b bg-background"
 			style={{
-				paddingTop: insets.top,
+				paddingTop:
+					Platform.OS === "ios" && options.presentation === "modal"
+						? 0
+						: insets.top,
 				paddingLeft: insets.left,
 				paddingRight: insets.right,
 			}}

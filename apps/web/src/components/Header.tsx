@@ -17,6 +17,7 @@ import {
 	X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
 import { useAuth } from "#/lib/auth-context";
 import { useSearchDialog } from "#/lib/search-dialog-context";
 import { useReleaseNotes } from "#/lib/use-release-notes";
@@ -44,6 +45,7 @@ const profileNavigation = [
 export type ProfileNavigation = typeof profileNavigation;
 
 export default function Header() {
+	const openNotes = useReleaseNotesLink();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const [scrolled, setScrolled] = useState(false);
 	const [menuWanted, setMenuWanted] = useState(false);
@@ -286,7 +288,10 @@ export default function Header() {
 										})}
 										<Link
 											to="/whats-new"
-											onClick={() => setMobileMenuOpen(false)}
+											onClick={(event) => {
+												setMobileMenuOpen(false);
+												openNotes(event);
+											}}
 											className={`flex items-center gap-3 rounded-md px-3 py-3 font-medium text-sm transition-colors ${
 												currentPath === "/whats-new" ||
 												currentPath.startsWith("/whats-new/")

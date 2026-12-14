@@ -111,11 +111,11 @@ export default function RootLayout() {
 					<Stack.Screen name="onboarding" />
 					<Stack.Screen
 						name="whats-new/index"
-						options={{ headerShown: true }}
+						options={{ headerShown: true, presentation: "modal" }}
 					/>
 					<Stack.Screen
 						name="whats-new/[slug]"
-						options={{ headerShown: true }}
+						options={{ headerShown: true, presentation: "modal" }}
 					/>
 					<Stack.Screen name="settings" options={{ headerShown: true }} />
 					<Stack.Screen
