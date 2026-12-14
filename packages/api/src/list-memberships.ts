@@ -19,6 +19,29 @@ export interface ListRef {
 	isDefault: boolean;
 }
 
+function lookupBySnapshot<T>(keyOf: (row: T) => string) {
+	const indexes = new WeakMap<readonly T[], Map<string, T>>();
+	return (rows: readonly T[], key: string) => {
+		let index = indexes.get(rows);
+		if (!index) {
+			index = new Map<string, T>();
+			for (const row of rows) {
+				const id = keyOf(row);
+				if (!index.has(id)) index.set(id, row);
+			}
+			indexes.set(rows, index);
+		}
+		return index.get(key);
+	};
+}
+
+function itemKey(item: ListItemRef): string {
+	return `${item.mediaType}:${item.mediaId}:${item.seasonNumber ?? 0}:${item.episodeNumber ?? 0}`;
+}
+
+const membershipFor = lookupBySnapshot<ListMembershipDto>(itemKey);
+const countFor = lookupBySnapshot<MovieWatchCountDto>((row) => row.movieId);
+
 function sameItem(membership: ListMembershipDto, item: ListItemRef): boolean {
 	return (
 		membership.mediaType === item.mediaType &&
@@ -30,12 +53,12 @@ function sameItem(membership: ListMembershipDto, item: ListItemRef): boolean {
 
 /** The per-item shape `/lists/for-item/...` returned, derived from both reads. */
 export function listsForItem(
-	memberships: ListMembershipDto[],
+	memberships: readonly ListMembershipDto[],
 	userLists: ListRef[],
 	item: ListItemRef,
 ): ListsForItemDto[] {
 	const listIds = new Set(
-		memberships.find((membership) => sameItem(membership, item))?.listIds,
+		membershipFor(memberships, itemKey(item))?.listIds,
 	);
 	return userLists.map((list) => ({
 		listId: list.id,
@@ -79,10 +102,10 @@ export function withMembership(
 
 /** How many Watches the viewer logged of a movie, 0 when none. */
 export function movieWatchCount(
-	counts: MovieWatchCountDto[] | undefined,
+	counts: readonly MovieWatchCountDto[] | undefined,
 	movieId: string,
 ): number {
-	return counts?.find((count) => count.movieId === movieId)?.watchCount ?? 0;
+	return counts ? (countFor(counts, movieId)?.watchCount ?? 0) : 0;
 }
 
 export function withMovieWatch(

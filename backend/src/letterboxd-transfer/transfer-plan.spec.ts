@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	calendarDate,
+	calendarDateFormatter,
 	type Existing,
 	matchTitle,
 	type PlanItem,
@@ -223,9 +223,13 @@ describe("identity helpers", () => {
 			transferRkey("did:plc:a", "review", "https://boxd.it/hw77Kj"),
 		).not.toBe(key);
 	});
+	it("does not resolve the timezone until a dated Watch needs it", () => {
+		const format = calendarDateFormatter("Invalid/Zone");
+		expect(() => format(new Date(0))).toThrow(RangeError);
+	});
 	it("reads a Watch's calendar date where its owner lives", () => {
-		expect(
-			calendarDate(new Date("2026-11-27T23:30:00Z"), "Europe/Amsterdam"),
-		).toBe("2026-11-28");
+		const format = calendarDateFormatter("Europe/Amsterdam");
+		expect(format(new Date("2026-11-27T23:30:00Z"))).toBe("2026-11-28");
+		expect(format(new Date("2026-07-27T22:30:00Z"))).toBe("2026-07-28");
 	});
 });

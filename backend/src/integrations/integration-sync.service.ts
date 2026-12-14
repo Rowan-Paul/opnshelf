@@ -232,6 +232,19 @@ const applyMappings = (
 		return mediaId ? { ...r, mediaId } : r;
 	});
 };
+// Compare only the same media; scanning every link for every Watch
+// blocks the API event loop for large remote histories.
+const groupByMedia = (items: SyncRecord[]) => {
+	const groups = new Map<string, SyncRecord[]>();
+	for (const item of items) {
+		const key = mediaKey(item);
+		const group = groups.get(key);
+		if (group) group.push(item);
+		else groups.set(key, [item]);
+	}
+	return groups;
+};
+
 const enabled = (c: IntegrationConnection, r: Pick<SyncRecord, "kind">) =>
 	r.kind === "watch"
 		? c.watches
@@ -671,18 +684,6 @@ export abstract class IntegrationSyncService<Credential>
 		const usedRemote = new Set(entries.map((e) => e.remoteKey));
 		const localByKey = new Map(local.map((r) => [r.key, r]));
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
-		// Compare only the same media; scanning every link for every Watch
-		// blocks the API event loop for large remote histories.
-		const groupByMedia = (items: SyncRecord[]) => {
-			const groups = new Map<string, SyncRecord[]>();
-			for (const item of items) {
-				const key = mediaKey(item);
-				const group = groups.get(key);
-				if (group) group.push(item);
-				else groups.set(key, [item]);
-			}
-			return groups;
-		};
 		const pendingByMedia = new Map<string, IntegrationEntry[]>();
 		for (const e of entries) {
 			this.throwIfYieldRequested(c);
@@ -994,20 +995,32 @@ export abstract class IntegrationSyncService<Credential>
 		const localByKey = new Map(local.map((r) => [r.key, r]));
 		const localCandidateKeys = new Set<string>();
 		const remoteCandidateKeys = new Set<string>();
+		// Build each index only if this page needs candidates from that side.
+		let localByMedia: Map<string, SyncRecord[]> | undefined;
+		let remoteByMedia: Map<string, SyncRecord[]> | undefined;
 		const pageItems = page.items.map((e) => {
 			const l = localByKey.get(e.localKey ?? "") ?? null;
 			const r = mapped.get(e.remoteKey ?? "") ?? null;
 			const source =
 				l ?? r ?? readRecord(e.localBase) ?? readRecord(e.remoteBase);
-			const matches =
+			let matches: SyncRecord[] = [];
+			if (
 				source &&
 				!r?.problem &&
 				!isListRecord(source) &&
 				(!e.linked || (l && !r))
-					? e.linked
-						? remote.filter((v) => mediaKey(v) === mediaKey(source))
-						: candidates(source, l ? remote : local)
-					: [];
+			) {
+				const key = mediaKey(source);
+				let sameMedia: SyncRecord[];
+				if (l) {
+					remoteByMedia ??= groupByMedia(remote);
+					sameMedia = remoteByMedia.get(key) ?? [];
+				} else {
+					localByMedia ??= groupByMedia(local);
+					sameMedia = localByMedia.get(key) ?? [];
+				}
+				matches = e.linked ? sameMedia : candidates(source, sameMedia);
+			}
 			for (const match of matches)
 				(l ? remoteCandidateKeys : localCandidateKeys).add(match.key);
 			return { e, l, r, matches };
@@ -1162,11 +1175,12 @@ export abstract class IntegrationSyncService<Credential>
 					},
 					select: { remoteKey: true },
 				});
+				const peerKeys = new Set(peers.map((peer) => peer.remoteKey));
 				if (
 					desired &&
 					remote.some(
 						(record) =>
-							!peers.some((peer) => peer.remoteKey === record.key) &&
+							!peerKeys.has(record.key) &&
 							(equivalent(desired, record) ||
 								(isListRecord(desired) &&
 									record.kind === desired.kind &&
@@ -1718,10 +1732,16 @@ export abstract class IntegrationSyncService<Credential>
 		this.throwIfYieldRequested(c);
 		if (!c.initialised) {
 			// Initial comparison runs in the worker: large accounts never hold an HTTP request open.
-			const unlinked = await this.prisma.integrationEntry.findMany({
-				where: { connectionId: c.id, linked: false },
-			});
+			// Discovery already wrote baselines and eligibility for brand-new rows.
+			// Only existing entries need rebasing when settings are saved again.
+			const priorIds = new Set(known.map((entry) => entry.id));
+			const unlinked = priorIds.size
+				? await this.prisma.integrationEntry.findMany({
+						where: { connectionId: c.id, linked: false },
+					})
+				: [];
 			for (const e of unlinked) {
+				if (!priorIds.has(e.id)) continue;
 				this.throwIfYieldRequested(c);
 				if (!enabled(c, { kind: e.kind as SyncRecord["kind"] })) continue;
 				await this.prisma.integrationEntry.update({
@@ -1764,6 +1784,17 @@ export abstract class IntegrationSyncService<Credential>
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
 		);
+		let unlinkedMedia: Set<string> | undefined;
+		const hasReplacement = (watch: SyncRecord) => {
+			if (!unlinkedMedia) {
+				unlinkedMedia = new Set<string>();
+				for (const record of remote) {
+					if (record.kind === "watch" && !linkedRemoteKeys.has(record.key))
+						unlinkedMedia.add(mediaKey(record));
+				}
+			}
+			return unlinkedMedia.has(mediaKey(watch));
+		};
 		let writes = 0;
 		const startedAt = Date.now();
 		// Once this run yields, the rest of the loop only counts what is left,
@@ -1864,9 +1895,7 @@ export abstract class IntegrationSyncService<Credential>
 				!r &&
 				!entry.resolution &&
 				!entry.pending &&
-				remote.some(
-					(v) => mediaKey(v) === mediaKey(l) && !linkedRemoteKeys.has(v.key),
-				)
+				hasReplacement(l)
 			) {
 				await this.issue(entry.id, this.replacedWatchIssue());
 				continue;
@@ -1994,6 +2023,7 @@ export abstract class IntegrationSyncService<Credential>
 							decision,
 						);
 						if (decision === "push") {
+							unlinkedMedia = undefined;
 							remoteByKey.clear();
 							for (const record of remote) remoteByKey.set(record.key, record);
 							entry.remoteKey = result?.key ?? entry.remoteKey;

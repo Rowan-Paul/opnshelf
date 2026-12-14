@@ -250,9 +250,14 @@ it("limits remote ambiguity comparisons to the matching media", async () => {
 	expect(mediaReads).toBeLessThan(remote.length * 15);
 });
 
-it.each([false, true])(
-	"uses indexed processing snapshots (refresh: %s)",
-	async (refresh) => {
+it.each([
+	{ refresh: true, replaced: false },
+	{ refresh: false, replaced: false },
+	{ refresh: false, replaced: true },
+])(
+	"uses indexed processing snapshots (refresh: $refresh, replaced: $replaced)",
+	async ({ refresh, replaced }) => {
+		let mediaReads = 0;
 		let keyReads = 0;
 		const local = Array.from({ length: 200 }, (_, i) => ({
 			get key() {
@@ -261,7 +266,10 @@ it.each([false, true])(
 			},
 			kind: "watch" as const,
 			mediaType: "movie" as const,
-			mediaId: String(i),
+			get mediaId() {
+				mediaReads++;
+				return String(i);
+			},
 			season: 0,
 			episode: 0,
 			title: "Fixture",
@@ -272,7 +280,7 @@ it.each([false, true])(
 			id: String(i),
 			kind: "watch",
 			localKey: r.key,
-			remoteKey: remote[i].key,
+			remoteKey: replaced ? `missing:${i}` : remote[i].key,
 			localBase: r,
 			remoteBase: remote[i],
 			eligible: true,
@@ -283,7 +291,10 @@ it.each([false, true])(
 			.mockResolvedValueOnce(refresh ? [] : local)
 			.mockResolvedValue(local);
 		const prisma = {
-			integrationEntry: { findMany: vi.fn(async () => entries) },
+			integrationEntry: {
+				findMany: vi.fn(async () => entries),
+				update: vi.fn(),
+			},
 			integrationConnection: { update: vi.fn() },
 		};
 		const service = new TraktSyncService(
@@ -300,6 +311,7 @@ it.each([false, true])(
 		const transfer = vi.fn();
 		service["transfer"] = transfer;
 		keyReads = 0;
+		mediaReads = 0;
 		await service["process"](
 			{
 				id: "fixture",
@@ -312,6 +324,10 @@ it.each([false, true])(
 			async () => undefined,
 		);
 		expect(transfer).not.toHaveBeenCalled();
+		expect(prisma.integrationEntry.update).toHaveBeenCalledTimes(
+			replaced ? entries.length : 0,
+		);
+		expect(mediaReads).toBeLessThan(local.length * 15);
 		expect(snapshot).toHaveBeenCalledTimes(refresh ? 2 : 1);
 		expect(keyReads).toBeLessThan(local.length * 10);
 	},
@@ -507,6 +523,14 @@ it("builds candidate comparisons only for the requested sync issue page", async 
 		title: "Fixture",
 		value: null,
 	};
+	const unrelated = Array.from({ length: 100 }, (_, i) => ({
+		...watch,
+		key: `other:${i}`,
+		get mediaId() {
+			comparisons++;
+			return "2";
+		},
+	}));
 	const entries = Array.from({ length: 200 }, (_, i) => ({
 		id: `issue:${i}`,
 		kind: "watch",
@@ -536,7 +560,9 @@ it("builds candidate comparisons only for the requested sync issue page", async 
 			},
 		} as unknown as PrismaService,
 		{} as TraktSyncClient,
-		{ snapshot: vi.fn(async () => [watch]) } as unknown as LocalSyncRecords,
+		{
+			snapshot: vi.fn(async () => [watch, ...unrelated]),
+		} as unknown as LocalSyncRecords,
 		parseEnvironment({ NODE_ENV: "test" }),
 		{} as WatchAccountLock,
 	);
@@ -546,11 +572,16 @@ it("builds candidate comparisons only for the requested sync issue page", async 
 	} as unknown as NonNullable<Awaited<ReturnType<(typeof service)["current"]>>>;
 	service["requireConnection"] = vi.fn(async () => connection);
 	comparisons = 0;
-	const result = await service.listIssues("fixture", { page: 2, pageSize: 1 });
+	const result = await service.listIssues("fixture", { page: 2, pageSize: 3 });
 	expect(result).toMatchObject({ page: 2, total: 200, hasNextPage: true });
-	expect(result.items.map((item) => item.id)).toEqual(["issue:1"]);
+	expect(result.items.map((item) => item.id)).toEqual([
+		"issue:3",
+		"issue:4",
+		"issue:5",
+	]);
 	expect(result.items[0].candidates).toHaveLength(1);
-	expect(comparisons).toBeLessThan(10);
+	// Unrelated Watches are indexed once, regardless of the number of issues.
+	expect(comparisons).toBeLessThan(150);
 });
 
 it("parses saved title mappings once when paging unmatched Trakt records", async () => {
@@ -1007,17 +1038,26 @@ it.each([
 		}
 		const candidateKeys = remote.map((r) => r.key);
 		remote.push({ ...record, key: "unrelated", mediaId: "99" });
-		const findMany = vi.fn(async (input) => (input.select ? peers : [entry]));
+		const other = { ...local, key: "local:second", mediaId: "55" };
+		const second = {
+			...entry,
+			id: "second",
+			localKey: reverse ? null : other.key,
+			remoteKey: reverse ? other.key : null,
+		};
+		const findMany = vi.fn(async (input) =>
+			input.select ? peers : [entry, second],
+		);
 		const service = new TraktSyncService(
 			{
 				integrationEntry: {
-					count: vi.fn(async () => 1),
+					count: vi.fn(async () => 2),
 					findMany,
 				},
 			} as unknown as PrismaService,
 			{} as TraktSyncClient,
 			{
-				snapshot: vi.fn(async () => (reverse ? remote : [local])),
+				snapshot: vi.fn(async () => (reverse ? remote : [local, other])),
 			} as unknown as LocalSyncRecords,
 			parseEnvironment({ NODE_ENV: "test" }),
 			{} as WatchAccountLock,
@@ -1026,7 +1066,7 @@ it.each([
 			async () =>
 				({
 					id: "fixture",
-					remoteSnapshot: reverse ? [local] : remote,
+					remoteSnapshot: reverse ? [local, other] : remote,
 				}) as unknown as Awaited<
 					ReturnType<(typeof service)["requireConnection"]>
 				>,
@@ -1046,6 +1086,7 @@ it.each([
 		expect(
 			result.items[0].candidates.map((candidate) => candidate.key),
 		).toEqual(["remote:available"]);
+		expect(result.items[1].candidates).toEqual([]);
 	},
 );
 

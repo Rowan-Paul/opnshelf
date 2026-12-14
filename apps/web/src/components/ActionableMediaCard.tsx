@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import ConfirmDialog from "#/components/ConfirmDialog";
 import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
 import ManageListsDialog from "#/components/ManageListsDialog";
@@ -116,8 +116,7 @@ export default function ActionableMediaCard({
 	const {
 		isWatched: queryIsWatched,
 		movieWatchCount,
-		watchHistory,
-		isEpisodeWatched,
+		episodeWatchCount,
 	} = useMediaWatchStatus(watchStatusOptions);
 	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !isEpisode);
 	const showProgress = progressQuery.data?.items.find(
@@ -130,32 +129,22 @@ export default function ActionableMediaCard({
 	const isProgressUnavailable =
 		progressQuery.isError || showProgress?.state === "unavailable";
 
-	const episodeWatchHistory = useMemo(() => {
-		if (isMovie || !watchHistory || !Array.isArray(watchHistory)) return [];
-		if (seasonNumber === undefined || episodeNumber === undefined) return [];
-		return watchHistory.filter(
-			(ep: { seasonNumber: number; episodeNumber: number }) =>
-				ep.seasonNumber === seasonNumber && ep.episodeNumber === episodeNumber,
-		);
-	}, [isMovie, watchHistory, seasonNumber, episodeNumber]);
-
+	const episodeCount = isEpisode
+		? episodeWatchCount(seasonNumber, episodeNumber)
+		: 0;
 	const watched =
 		isWatchedProp !== undefined
 			? isWatchedProp
 			: isMovie
 				? (queryIsWatched ?? false)
 				: isEpisode
-					? (isEpisodeWatched?.(seasonNumber, episodeNumber) ?? false)
+					? episodeCount > 0
 					: isCompleteShow;
 
 	// How many Watch records unmarking would delete. For a whole show that's
 	// every episode Watch behind the card, which is what the confirm dialog
 	// needs to say.
-	const confirmEntryCount = isMovie
-		? movieWatchCount || 0
-		: isEpisode
-			? episodeWatchHistory.length
-			: 0;
+	const confirmEntryCount = isMovie ? movieWatchCount || 0 : episodeCount;
 	// What the badge states. Only movies and episodes are Watched; a show is
 	// tracked through its episodes, so "watched N times" is not a quantity it
 	// has — `confirmEntryCount` there counts episodes, a different thing.

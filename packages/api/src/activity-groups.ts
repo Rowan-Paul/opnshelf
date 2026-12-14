@@ -19,6 +19,12 @@ export function groupActivities(
 		month: "2-digit",
 		day: "2-digit",
 	});
+	const labelFormat = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		month: "long",
+		day: "numeric",
+		year: "numeric",
+	});
 	const today = dayFormat.format(now);
 	// Calendar arithmetic in the viewer's zone, including DST transitions.
 	const parts = dayFormat.formatToParts(now);
@@ -60,12 +66,7 @@ export function groupActivities(
 						? "Today"
 						: day === yesterdayKey
 							? "Yesterday"
-							: date.toLocaleDateString("en-US", {
-									timeZone,
-									month: "long",
-									day: "numeric",
-									year: "numeric",
-								}),
+							: labelFormat.format(date),
 				items: [activity],
 			});
 	}

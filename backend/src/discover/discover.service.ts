@@ -317,7 +317,12 @@ export class DiscoverService {
 						{ createdAt: "desc" },
 					],
 					take: 10,
-					include: { movie: { select: { title: true } } },
+					select: {
+						movieId: true,
+						watchedDate: true,
+						createdAt: true,
+						movie: { select: { title: true } },
+					},
 				}),
 				this.prisma.trackedEpisode.findMany({
 					where: { userDid: viewerDid, status: "watched" },
@@ -326,15 +331,20 @@ export class DiscoverService {
 						{ createdAt: "desc" },
 					],
 					take: 20,
-					include: { show: { select: { title: true } } },
+					select: {
+						showId: true,
+						watchedDate: true,
+						createdAt: true,
+						show: { select: { title: true } },
+					},
 				}),
-				this.prisma.trackedMovie.findMany({
+				this.prisma.trackedMovie.groupBy({
 					where: { userDid: viewerDid },
-					select: { movieId: true },
+					by: ["movieId"],
 				}),
-				this.prisma.trackedEpisode.findMany({
+				this.prisma.trackedEpisode.groupBy({
 					where: { userDid: viewerDid },
-					select: { showId: true },
+					by: ["showId"],
 				}),
 			]);
 

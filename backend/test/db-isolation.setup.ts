@@ -15,6 +15,7 @@ const databaseUrls = [
 	"WATCH_PRIVACY_TEST_DATABASE_URL",
 	"SOCIAL_TEST_DATABASE_URL",
 	"FEATURED_TEST_DATABASE_URL",
+	"LISTS_TEST_DATABASE_URL",
 ];
 const FOREIGN = "did:plc:foreign-fixture";
 const foreignDids = [`${FOREIGN}-a`, `${FOREIGN}-b`];
