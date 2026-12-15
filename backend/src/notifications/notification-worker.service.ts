@@ -584,13 +584,15 @@ export class NotificationWorkerService
 			return true;
 		});
 		if (!unique.length) return null;
+		const singleRelease = unique.length === 1 ? unique[0] : undefined;
 		return {
 			key: `watchlist:${date}`,
-			title:
-				unique.length === 1
-					? "One from your Watchlist releases today"
-					: `${unique.length} from your Watchlist release today`,
-			body: releaseTeaser(unique),
+			title: singleRelease
+				? `${singleRelease.title} releases today`
+				: `${unique.length} from your Watchlist release today`,
+			body: singleRelease
+				? "From your Watchlist. Take a look."
+				: releaseTeaser(unique),
 			collection: {
 				heading: "Your Watchlist releases",
 				periodStart: date,
