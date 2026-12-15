@@ -93,6 +93,7 @@ function ShowNotFound({ data }: { data?: unknown }) {
 		// slug is free-form, so never copy it or the browser URL into analytics.
 		posthog.capture("show_page_not_found", {
 			show_url: `https://opnshelf.xyz${buildShowUrl(data, "")}`,
+			http_status: 404,
 		});
 	}, [data]);
 

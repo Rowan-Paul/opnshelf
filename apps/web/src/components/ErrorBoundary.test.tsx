@@ -13,6 +13,7 @@ const { captureException, invalidate, route } = vi.hoisted(() => ({
 	invalidate: vi.fn(),
 	route: {
 		id: "/shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber",
+		params: {} as Record<string, unknown>,
 	},
 }));
 vi.mock("#/integrations/posthog/provider", () => ({
@@ -23,7 +24,10 @@ vi.mock("@tanstack/react-router", () => ({
 		invalidate,
 		history: { back: vi.fn() },
 		state: {
-			matches: [{ routeId: "__root__" }, { routeId: route.id }],
+			matches: [
+				{ routeId: "__root__" },
+				{ routeId: route.id, params: route.params },
+			],
 		},
 	}),
 	Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -37,6 +41,8 @@ it("names failed pages using the route template without capturing path values", 
 	render(<DefaultErrorComponent error={error} />);
 	expect(captureException).toHaveBeenCalledWith(error, {
 		error_boundary: "tanstack_router",
+		route_template: route.id,
+		http_status: 500,
 		$issue_name:
 			"Page failed: /shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber (HTTP 500)",
 	});
@@ -70,6 +76,8 @@ it("captures a Movie 500 with sanitized correlation properties", async () => {
 		expect(captureException).toHaveBeenCalledOnce();
 		expect(captureException.mock.lastCall?.[1]).toEqual({
 			error_boundary: "tanstack_router",
+			route_template: movieDetailRouteId,
+			http_status: 500,
 			$issue_name: "Page failed: /movies/$movieId/$movieName/ (HTTP 500)",
 			api_status: 500,
 			api_request_id: requestId,
@@ -115,4 +123,45 @@ it("resets ordinary route errors without reloading", () => {
 	);
 	fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
 	expect(reset).toHaveBeenCalledOnce();
+});
+
+it("captures a Movie credits 404 with only the numeric catalogue ID in its URL", () => {
+	const previous = route.id;
+	try {
+		route.id = "/movies/$movieId/$movieName/credits";
+		route.params = { movieId: "792", movieName: "private-slug" };
+		render(
+			<DefaultErrorComponent
+				error={{ statusCode: 404, message: "Movie not found" }}
+			/>,
+		);
+		expect(captureException.mock.lastCall?.[1]).toMatchObject({
+			page_url: "https://opnshelf.xyz/movies/792/-/credits",
+			http_status: 404,
+			route_template: route.id,
+		});
+		expect(JSON.stringify(captureException.mock.lastCall)).not.toContain(
+			"private-slug",
+		);
+	} finally {
+		route.id = previous;
+		route.params = {};
+	}
+});
+
+it("does not invent a URL or HTTP status for a private route runtime error", () => {
+	const previous = route.id;
+	try {
+		route.id = "/profile/$handle/";
+		route.params = { handle: "private-handle" };
+		render(<DefaultErrorComponent error={new Error("Request failed")} />);
+		expect(captureException.mock.lastCall?.[1]).toEqual({
+			error_boundary: "tanstack_router",
+			route_template: "/profile/$handle/",
+			$issue_name: "Page failed: /profile/$handle/",
+		});
+	} finally {
+		route.id = previous;
+		route.params = {};
+	}
 });
