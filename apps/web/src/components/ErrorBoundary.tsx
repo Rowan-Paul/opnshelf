@@ -3,7 +3,11 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, Home, RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 import { posthog } from "#/integrations/posthog/provider";
-import { movieBoundaryDiagnostics } from "#/lib/movie-loader-diagnostics";
+import {
+	movieBoundaryDiagnostics,
+	movieDetailRouteId,
+} from "#/lib/movie-loader-diagnostics";
+import { buildMovieUrl, buildShowUrl } from "#/lib/url-utils";
 
 interface ErrorComponentProps {
 	// The router types thrown values as unknown: anything can be thrown.
@@ -17,19 +21,37 @@ export function DefaultErrorComponent({
 }: ErrorComponentProps) {
 	const router = useRouter();
 	const error = thrown instanceof Error ? thrown : undefined;
-	// Route IDs are static templates; never send the visitor's actual pathname.
-	const routeId = router.state.matches.at(-1)?.routeId ?? "__root__";
+	// Do not send the browser URL: slugs, private routes and query strings
+	// can all contain user data. Only known public catalogue IDs get a link.
+	const match = router.state.matches.at(-1);
+	const routeId = match?.routeId ?? "__root__";
+	const params = match?.params as Record<string, unknown> | undefined;
+	const movieId = params?.movieId;
+	const showId = params?.showId;
+	const publicId = (id: unknown): id is string =>
+		typeof id === "string" && /^[1-9][0-9]{0,9}$/.test(id);
+	const pagePath =
+		(routeId === movieDetailRouteId ||
+			routeId === "/movies/$movieId/$movieName/credits") &&
+		publicId(movieId)
+			? `${buildMovieUrl(movieId, "")}${routeId === movieDetailRouteId ? "" : "/credits"}`
+			: routeId === "/shows/$showId/$showName/" && publicId(showId)
+				? buildShowUrl(showId, "")
+				: undefined;
 	const status = getHttpStatus(thrown);
 
 	useEffect(() => {
 		if (thrown) {
 			posthog.captureException(thrown, {
 				error_boundary: "tanstack_router",
+				route_template: routeId,
+				...(pagePath ? { page_url: `https://opnshelf.xyz${pagePath}` } : {}),
+				...(status === undefined ? {} : { http_status: status }),
 				...movieBoundaryDiagnostics(routeId, thrown),
 				$issue_name: `Page failed: ${routeId}${status === undefined ? "" : ` (HTTP ${status})`}`,
 			});
 		}
-	}, [thrown, routeId, status]);
+	}, [thrown, routeId, pagePath, status]);
 
 	const handleRetry = () => {
 		// Browsers cache rejected module imports. Resetting the route cannot fetch

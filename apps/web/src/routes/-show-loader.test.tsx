@@ -98,6 +98,7 @@ it.each([
 		await waitFor(() =>
 			expect(capture).toHaveBeenCalledWith("show_page_not_found", {
 				show_url: showUrl,
+				http_status: 404,
 			}),
 		);
 		expect(capture).toHaveBeenCalledTimes(1);
