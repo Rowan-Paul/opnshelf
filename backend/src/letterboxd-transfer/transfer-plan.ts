@@ -125,11 +125,11 @@ export function matchTitle(
 		Number.parseInt(movie.release_date?.slice(0, 4) ?? "", 10);
 	const within = (distance: number) =>
 		titled.filter((movie) => Math.abs(released(movie) - year) <= distance);
-	const pick = !year
-		? titled
-		: within(0).length
-			? within(0)
-			: within(tolerance);
+	let pick = titled;
+	if (year) {
+		const exact = within(0);
+		pick = exact.length || tolerance === 0 ? exact : within(tolerance);
+	}
 	return pick.length === 1 ? String(pick[0].id) : null;
 }
 

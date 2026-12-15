@@ -566,31 +566,46 @@ describe("NotificationWorkerService", () => {
 		expect(prisma.notificationDelivery.upsert).not.toHaveBeenCalled();
 	});
 
-	it("queues a watchlist movie on its release day", async () => {
-		prisma.notificationSettings.findMany.mockResolvedValue([
-			{
-				...settings,
-				emailNewReleases: false,
-				emailWatchlistReleases: true,
-			},
-		]);
-		prisma.listItem.findMany.mockResolvedValue([
-			{
-				movie: { movieId: "42", title: "A Movie", posterPath: null },
-				show: null,
-			},
-		]);
-		await worker.queueDueEvents(new Date("2026-09-29T08:00:00.000Z"));
-		expect(prisma.notificationDelivery.upsert).toHaveBeenCalledWith(
-			expect.objectContaining({
-				create: expect.objectContaining({
-					category: "WatchlistReleases",
-					eventKey: "watchlist:2026-09-29",
-					body: "A Movie. Take a look.",
-				}),
-			}),
-		);
-	});
+	it.each(["movie", "show"] as const)(
+		"names a single Watchlist %s release in email and push titles",
+		async (mediaType) => {
+			prisma.notificationSettings.findMany.mockResolvedValue([
+				{
+					...settings,
+					emailNewReleases: false,
+					emailWatchlistReleases: true,
+					pushWatchlistReleases: true,
+				},
+			]);
+			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			const isMovie = mediaType === "movie";
+			const title = isMovie ? "A Movie" : "A Show";
+			prisma.listItem.findMany.mockResolvedValue([
+				{
+					movie: isMovie ? { movieId: "42", title, posterPath: null } : null,
+					show: isMovie ? null : { showId: "42", title, posterPath: null },
+				},
+			]);
+
+			await worker.queueDueEvents(new Date("2026-09-29T08:00:00.000Z"));
+
+			expect(prisma.notificationDelivery.upsert).toHaveBeenCalledTimes(2);
+			for (const channel of ["email", "push:device"]) {
+				expect(prisma.notificationDelivery.upsert).toHaveBeenCalledWith(
+					expect.objectContaining({
+						create: expect.objectContaining({
+							channel,
+							category: "WatchlistReleases",
+							eventKey: "watchlist:2026-09-29",
+							title: `${title} releases today`,
+							body: "From your Watchlist. Take a look.",
+							url: isMovie ? "/movies/42/a-movie" : "/shows/42/a-show",
+						}),
+					}),
+				);
+			}
+		},
+	);
 
 	it("keeps the first Watchlist release for each path in selection order", async () => {
 		prisma.notificationSettings.findMany.mockResolvedValue([
