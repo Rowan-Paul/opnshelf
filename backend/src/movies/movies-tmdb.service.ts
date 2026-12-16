@@ -282,11 +282,17 @@ export class MoviesTmdbService {
 		if (!collectionId || !current.release_date) return undefined;
 		const releaseDate = current.release_date;
 		const collection = await this.fetchCollection(collectionId);
-		return (collection?.parts ?? [])
-			.filter(
-				(movie) => eligible(movie) && (movie.release_date ?? "") > releaseDate,
-			)
-			.sort(byReleaseDate)[0];
+		let next: TMDBMovie | undefined;
+		for (const movie of collection?.parts ?? []) {
+			if (
+				eligible(movie) &&
+				(movie.release_date ?? "") > releaseDate &&
+				(!next || byReleaseDate(movie, next) < 0)
+			) {
+				next = movie;
+			}
+		}
+		return next;
 	}
 
 	private async fetchCollection(
