@@ -186,6 +186,36 @@ describe("MoviesService", () => {
 	});
 
 	describe("getWatchSuggestion", () => {
+		it("suggests the earliest sequel, breaking release date ties by lower TMDB ID", async () => {
+			const source = {
+				id: 1,
+				title: "First",
+				release_date: "2020-01-01",
+				belongs_to_collection: { id: 10 },
+			};
+			const parts = [
+				{ id: 2, title: "Later", release_date: "2022-01-01" },
+				{ id: 9, title: "Same day", release_date: "2021-01-01" },
+				{ id: 8, title: "Next", release_date: "2021-01-01" },
+				{ id: 11, title: "Also tied", release_date: "2021-01-01" },
+				{ id: 3, title: "Last", release_date: "2023-01-01" },
+			];
+			mockFetch.mockImplementation(async (input: string | URL) => {
+				const path = new URL(String(input)).pathname;
+				if (path.endsWith("/videos") || path.endsWith("/recommendations"))
+					return Response.json({ results: [] });
+				if (path.endsWith("/collection/10")) return Response.json({ parts });
+				if (path.endsWith("/movie/1")) return Response.json(source);
+				return Response.json(
+					parts.find((movie) => path.endsWith(`/movie/${movie.id}`)) ?? {},
+				);
+			});
+
+			await expect(service.getWatchSuggestion("1")).resolves.toMatchObject({
+				suggestion: { kind: "collection", movieId: "8" },
+			});
+		});
+
 		it.each([
 			{ sequelDate: "2021-01-01", kind: "collection", movieId: "2" },
 			{ sequelDate: "2099-01-01", kind: "similar", movieId: "4" },
