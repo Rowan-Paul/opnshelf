@@ -197,11 +197,13 @@ describe("MoviesService", () => {
 				{ id: 2, title: "Later", release_date: "2022-01-01" },
 				{ id: 9, title: "Same day", release_date: "2021-01-01" },
 				{ id: 8, title: "Next", release_date: "2021-01-01" },
+				{ id: 11, title: "Also tied", release_date: "2021-01-01" },
 				{ id: 3, title: "Last", release_date: "2023-01-01" },
 			];
 			mockFetch.mockImplementation(async (input: string | URL) => {
 				const path = new URL(String(input)).pathname;
-				if (path.endsWith("/videos")) return Response.json({ results: [] });
+				if (path.endsWith("/videos") || path.endsWith("/recommendations"))
+					return Response.json({ results: [] });
 				if (path.endsWith("/collection/10")) return Response.json({ parts });
 				if (path.endsWith("/movie/1")) return Response.json(source);
 				return Response.json(
