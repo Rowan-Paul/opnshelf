@@ -75,6 +75,9 @@ export function getAccountDeletionStatusMessage(
 	if (job.status === "queued") {
 		return "Queued for deletion…";
 	}
+	if (job.status === "waiting_retry" && job.lastError) {
+		return job.lastError;
+	}
 	if (job.status === "failed") {
 		return (
 			job.lastError ??

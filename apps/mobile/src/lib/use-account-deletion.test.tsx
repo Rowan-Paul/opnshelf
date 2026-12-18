@@ -1,4 +1,7 @@
-import type { AccountDeletionJobDto } from "@opnshelf/api";
+import {
+	type AccountDeletionJobDto,
+	getAccountDeletionStatusMessage,
+} from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act, create } from "react-test-renderer";
@@ -89,6 +92,31 @@ describe("useAccountDeletionJob", () => {
 		// Forgotten while running: a revoked session after an app restart would
 		// never reach the completion branch.
 		expect(recent.forgetAccount).toHaveBeenCalledWith("did:plc:deleted");
+		expect(auth.signOut).not.toHaveBeenCalled();
+	});
+
+	it("shows the rate-limit wait for a pending job after app restart", async () => {
+		const lastError =
+			"Your data store is rate limiting deletion. We'll resume automatically.";
+		api.getDeletion.mockResolvedValue({
+			id: "job-1",
+			status: "waiting_retry",
+			currentStep: "episodes",
+			deletedRecords: 3,
+			totalRecords: 20,
+			lastError,
+		});
+		const hook = renderHook();
+
+		await act(async () => {
+			await vi.waitFor(() =>
+				expect(hook.current?.status).toBe("waiting_retry"),
+			);
+		});
+		expect(isAccountDeletionRunning(hook.current)).toBe(true);
+		expect(hook.current && getAccountDeletionStatusMessage(hook.current)).toBe(
+			lastError,
+		);
 		expect(auth.signOut).not.toHaveBeenCalled();
 	});
 

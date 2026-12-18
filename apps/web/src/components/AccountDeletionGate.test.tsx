@@ -45,12 +45,28 @@ afterEach(() => {
 });
 
 describe("AccountDeletionGate", () => {
-	it("blocks the page for a job already running on the server (page reload)", async () => {
-		mockUseQuery.mockReturnValue({ data: job({}), error: null });
+	it.each([
+		{ status: "running", lastError: undefined, message: "Deleting movies…" },
+		{
+			status: "waiting_retry",
+			lastError:
+				"Your data store is rate limiting deletion. We'll resume automatically.",
+			message:
+				"Your data store is rate limiting deletion. We'll resume automatically.",
+		},
+	])("blocks the page for a $status job after reload", async ({
+		status,
+		lastError,
+		message,
+	}) => {
+		mockUseQuery.mockReturnValue({
+			data: job({ status, lastError }),
+			error: null,
+		});
 		render(<AccountDeletionGate />);
 
 		expect(await screen.findByText("Deleting your account")).toBeTruthy();
-		expect(screen.getByText("Deleting movies…")).toBeTruthy();
+		expect(screen.getByText(message)).toBeTruthy();
 		expect(mockLogout).not.toHaveBeenCalled();
 	});
 

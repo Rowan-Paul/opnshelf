@@ -42,6 +42,7 @@ import { syncBusy } from "../integrations/integration-error";
 import { WatchAccountBusyError } from "../privacy/watch-account-lock";
 import type { IntegrationProviderId } from "../integrations/providers";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { pdsRequestError } from "../common/pds-request-error";
 import {
 	ACCOUNT_DELETION_JOB_TYPE,
 	buildAccountDeletionData,
@@ -65,6 +66,9 @@ const PROGRESS_FLUSH_EVERY = 50;
 // Delete at most this many records per worker tick, then yield so other jobs
 // (privacy changes + other deletions) get a turn instead of being starved.
 const DELETION_BATCH_SIZE = 200;
+const MAX_CONSECUTIVE_RATE_LIMIT_RETRIES = 6;
+const RATE_LIMIT_WAIT_MESSAGE =
+	"Your data store is rate limiting deletion. We'll resume automatically.";
 
 // Ordered PDS deletion steps. Resume picks up at the persisted currentStep and
 // skips earlier steps entirely (their records are already gone — re-deleting is
@@ -336,11 +340,24 @@ export class UserDeletionService {
 		try {
 			await this.watchPrivacy.stopForAccountDeletion(job.userDid);
 			if (jobData.deletePdsData && jobData.currentStep !== "db_cleanup") {
-				const finished = await this.deletePdsRecordsWithProgress(
-					job.id,
-					job.userDid,
-					jobData,
-				);
+				let finished: boolean;
+				try {
+					finished = await this.deletePdsRecordsWithProgress(
+						job.id,
+						job.userDid,
+						jobData,
+					);
+				} catch (error) {
+					const rejection = pdsRequestError(error);
+					if (rejection?.upstreamStatus !== 429) throw error;
+					await this.deferRateLimitedDeletion(
+						job.id,
+						jobData,
+						rejection.retrySeconds,
+					);
+					return;
+				}
+				jobData.rateLimitRetries = undefined;
 
 				if (!finished) {
 					// Bounded batch done but more PDS records remain. Persist
@@ -390,6 +407,42 @@ export class UserDeletionService {
 				},
 			});
 		}
+	}
+
+	private async deferRateLimitedDeletion(
+		jobId: string,
+		jobData: AccountDeletionJobData,
+		retrySeconds: number,
+	): Promise<void> {
+		const retries = jobData.rateLimitRetries ?? 0;
+		// Back off across repeated rejections even if the PDS omitted a reset time.
+		const waitSeconds = Math.max(60 * 2 ** retries, retrySeconds);
+		const nextRunAt = new Date(Date.now() + waitSeconds * 1000);
+		if (
+			retries >= MAX_CONSECUTIVE_RATE_LIMIT_RETRIES ||
+			!Number.isFinite(nextRunAt.getTime())
+		) {
+			throw new Error(
+				"Your data store kept rate limiting account deletion. Please try again later from Settings.",
+			);
+		}
+
+		// Re-list remaining PDS records and keep the cursor for local blog mirrors.
+		// Include writes that succeeded before the rejection, even if not yet flushed.
+		jobData.stepBaseline = jobData.deletedRecords;
+		jobData.rateLimitRetries = retries + 1;
+		await this.prisma.backgroundJob.update({
+			where: { id: jobId },
+			data: {
+				status: "waiting_retry",
+				nextRunAt,
+				lastError: RATE_LIMIT_WAIT_MESSAGE,
+				data: { ...jobData },
+			},
+		});
+		this.logger.warn(
+			`Account deletion job ${jobId} was rate limited; retry at ${nextRunAt.toISOString()} (attempt ${jobData.rateLimitRetries})`,
+		);
 	}
 
 	/**
@@ -857,6 +910,8 @@ export class UserDeletionService {
 			const session = await this.authService.restore(userDid);
 			return session ? (session as unknown as ATSession) : null;
 		} catch (error) {
+			const rejection = pdsRequestError(error);
+			if (rejection?.upstreamStatus === 429) throw rejection;
 			this.logger.warn(
 				`Failed to restore auth session for ${userDid}: ${error instanceof Error ? error.message : String(error)}`,
 			);
