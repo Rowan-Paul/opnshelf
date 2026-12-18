@@ -496,10 +496,20 @@ describe("UserDeletionService", () => {
 				vi.mocked(authService.revoke).mock.invocationCallOrder[0],
 			).toBeLessThan(vi.mocked(prisma.user.delete).mock.invocationCallOrder[0]);
 			expect(prisma.$transaction).toHaveBeenCalledOnce();
-			expect(prisma.backgroundJob.update).toHaveBeenCalledWith(
-				expect.objectContaining({
-					data: expect.objectContaining({ status: "completed" }),
-				}),
+			expect(prisma.backgroundJob.update).toHaveBeenLastCalledWith({
+				where: { id: "job-1" },
+				data: {
+					status: "completed",
+					completedAt: expect.any(Date),
+					data: expect.objectContaining({ currentStep: "completed" }),
+				},
+			});
+			expect(
+				vi.mocked(prisma.user.delete).mock.invocationCallOrder[0],
+			).toBeLessThan(
+				vi
+					.mocked(prisma.backgroundJob.update)
+					.mock.invocationCallOrder.at(-1) ?? 0,
 			);
 		});
 
@@ -531,6 +541,11 @@ describe("UserDeletionService", () => {
 			await service.processNextDeletionJob();
 
 			expect(authService.revoke).toHaveBeenCalledOnce();
+			expect(prisma.backgroundJob.update).not.toHaveBeenCalledWith(
+				expect.objectContaining({
+					data: expect.objectContaining({ status: "completed" }),
+				}),
+			);
 			expect(prisma.backgroundJob.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					data: expect.objectContaining({

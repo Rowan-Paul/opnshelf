@@ -4,9 +4,14 @@ import { AccountDeletionGate } from "./AccountDeletionGate";
 
 const mockUseQuery = vi.fn();
 const mockLogout = vi.fn();
+let isAuthenticated = true;
 
 vi.mock("#/lib/auth-context", () => ({
-	useAuth: () => ({ isAuthenticated: true, logout: mockLogout }),
+	useAuth: () => ({
+		isAuthenticated,
+		user: isAuthenticated ? { did: "did:plc:deleted" } : null,
+		logout: mockLogout,
+	}),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -35,6 +40,7 @@ function job(overrides: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+	isAuthenticated = true;
 	mockUseQuery.mockReturnValue({ data: null, error: null });
 });
 
@@ -70,7 +76,7 @@ describe("AccountDeletionGate", () => {
 		expect(mockLogout).not.toHaveBeenCalled();
 	});
 
-	it("logs out once the job it was watching completes", async () => {
+	it("keeps the dialog open until logout clears the user", async () => {
 		mockUseQuery.mockReturnValue({ data: job({}), error: null });
 		const view = render(<AccountDeletionGate />);
 
@@ -80,8 +86,47 @@ describe("AccountDeletionGate", () => {
 		});
 		view.rerender(<AccountDeletionGate />);
 
-		await waitFor(() => expect(mockLogout).toHaveBeenCalled());
+		await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
+		expect(
+			await screen.findByText("Your account has been deleted."),
+		).toBeTruthy();
+
+		mockUseQuery.mockReturnValue({
+			data: undefined,
+			error: null,
+			isPending: true,
+		});
+		view.rerender(<AccountDeletionGate />);
+		expect(screen.getByText("Your account has been deleted.")).toBeTruthy();
+		expect(mockLogout).toHaveBeenCalledTimes(1);
+
+		isAuthenticated = false;
+		view.rerender(<AccountDeletionGate />);
 		expect(screen.queryByText("Deleting your account")).toBeNull();
+	});
+
+	it("keeps the profile blocked when the poll first sees the revoked session", async () => {
+		mockUseQuery.mockReturnValue({ data: job({}), error: null });
+		const view = render(<AccountDeletionGate />);
+
+		mockUseQuery.mockReturnValue({ data: job({}), error: { status: 401 } });
+		view.rerender(<AccountDeletionGate />);
+
+		expect(await screen.findByText("Signing you out…")).toBeTruthy();
+		expect(screen.queryByText("Your account has been deleted.")).toBeNull();
+		expect(mockLogout).toHaveBeenCalledTimes(1);
+	});
+
+	it("blocks a restored session while it checks for an active deletion", () => {
+		mockUseQuery.mockReturnValue({
+			data: undefined,
+			error: null,
+			isPending: true,
+		});
+		render(<AccountDeletionGate />);
+		expect(
+			screen.getByRole("alertdialog", { name: "Checking account status" }),
+		).toBeTruthy();
 	});
 
 	it("stays logged in when the only job on file finished long ago", async () => {

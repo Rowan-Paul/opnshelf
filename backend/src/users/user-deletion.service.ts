@@ -161,7 +161,10 @@ export class UserDeletionService {
 
 	private async deleteLocalAccount(
 		did: string,
-		options?: { wait?: boolean },
+		options?: {
+			wait?: boolean;
+			job?: { id: string; data: AccountDeletionJobData };
+		},
 	): Promise<void> {
 		await this.watchPrivacy.deleteLocalAccount(
 			did,
@@ -175,8 +178,18 @@ export class UserDeletionService {
 					where: { userDid: did, type: LIST_ADD_RETRY_JOB },
 				});
 				await tx.user.delete({ where: { did } });
+				if (options?.job) {
+					await tx.backgroundJob.update({
+						where: { id: options.job.id },
+						data: {
+							status: "completed",
+							completedAt: new Date(),
+							data: { ...options.job.data, currentStep: "completed" },
+						},
+					});
+				}
 			},
-			options,
+			options?.wait === undefined ? undefined : { wait: options.wait },
 		);
 
 		try {
@@ -376,22 +389,12 @@ export class UserDeletionService {
 				}
 			}
 
-			await this.updateJobData(job.id, jobData, { currentStep: "completed" });
-
-			// Mark the job completed before deleting the user/revoking the session.
-			// The frontend polls this endpoint while authenticated; if we revoke the
-			// session first, the client can never observe the final completed state.
-			await this.prisma.backgroundJob.update({
-				where: { id: job.id },
-				data: {
-					status: "completed",
-					completedAt: new Date(),
-					data: { ...jobData },
-				},
+			// A crash or retry at this point must not re-enter PDS cleanup. Report
+			// completion only in the same transaction that removes the local user.
+			await this.updateJobData(job.id, jobData, { currentStep: "db_cleanup" });
+			await this.deleteLocalAccount(job.userDid, {
+				job: { id: job.id, data: jobData },
 			});
-
-			// Revokes the OAuth session under the account lock, then deletes the user.
-			await this.deleteLocalAccount(job.userDid);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			this.logger.error(

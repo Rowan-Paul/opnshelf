@@ -50,7 +50,9 @@ export function DeleteAccountSection() {
 
 	const handleDeleteAccount = async () => {
 		try {
-			await deleteAccountMutation.mutateAsync({ body: { deletePDSData } });
+			const job = await deleteAccountMutation.mutateAsync({
+				body: { deletePDSData },
+			});
 			if (!deletePDSData) {
 				// Immediate deletion, no job returned
 				if (user) forgetAccount(user.did);
@@ -59,9 +61,9 @@ export function DeleteAccountSection() {
 			}
 			// PDS deletion job started — let the shared query pick it up.
 			setShowDeleteDialog(false);
-			await queryClient.invalidateQueries({
-				queryKey: usersControllerGetMyAccountDeletionOptions().queryKey,
-			});
+			const queryKey = usersControllerGetMyAccountDeletionOptions().queryKey;
+			if (job) queryClient.setQueryData(queryKey, job);
+			await queryClient.invalidateQueries({ queryKey });
 		} catch {
 			// Error handled by mutation state
 		}

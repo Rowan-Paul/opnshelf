@@ -1,18 +1,15 @@
-import {
-	type AccountDeletionJobDto,
-	getAccountDeletionStatusMessage,
-} from "@opnshelf/api";
+import { getAccountDeletionStatusMessage } from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act, create } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	isAccountDeletionRunning,
-	useAccountDeletionJob,
+	useAccountDeletionGate,
 } from "./use-account-deletion";
 
 const api = vi.hoisted(() => ({ getDeletion: vi.fn() }));
-const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
+const auth = vi.hoisted(() => ({ signOut: vi.fn(), authenticated: true }));
 const recent = vi.hoisted(() => ({ forgetAccount: vi.fn() }));
 
 vi.mock("@opnshelf/api", async (importOriginal) => ({
@@ -25,9 +22,9 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 
 vi.mock("@/lib/auth-context", () => ({
 	useAuth: () => ({
-		isAuthenticated: true,
+		isAuthenticated: auth.authenticated,
 		signOut: auth.signOut,
-		user: { did: "did:plc:deleted" },
+		user: auth.authenticated ? { did: "did:plc:deleted" } : null,
 	}),
 }));
 
@@ -41,25 +38,33 @@ function renderHook() {
 		defaultOptions: { queries: { retry: false, gcTime: Infinity } },
 	});
 	activeClient = client;
-	let current: AccountDeletionJobDto | null = null;
+	let current: ReturnType<typeof useAccountDeletionGate>["job"] = null;
+	let checking = false;
 
 	function TestComponent(): ReactNode {
-		current = useAccountDeletionJob();
+		({ job: current, checking } = useAccountDeletionGate());
 		return null;
 	}
 
+	const tree = () => (
+		<QueryClientProvider client={client}>
+			<TestComponent />
+		</QueryClientProvider>
+	);
+	let view: ReturnType<typeof create>;
 	act(() => {
-		mounted = create(
-			<QueryClientProvider client={client}>
-				<TestComponent />
-			</QueryClientProvider>,
-		);
+		view = create(tree());
+		mounted = view;
 	});
 
 	return {
 		get current() {
 			return current;
 		},
+		get checking() {
+			return checking;
+		},
+		rerender: () => act(() => view.update(tree())),
 	};
 }
 
@@ -73,10 +78,11 @@ afterEach(() => {
 	activeClient = null;
 	api.getDeletion.mockReset();
 	auth.signOut.mockReset();
+	auth.authenticated = true;
 	recent.forgetAccount.mockReset();
 });
 
-describe("useAccountDeletionJob", () => {
+describe("useAccountDeletionGate", () => {
 	it("picks up a job already running on the server (app restart)", async () => {
 		api.getDeletion.mockResolvedValue({
 			id: "job-1",
@@ -120,7 +126,7 @@ describe("useAccountDeletionJob", () => {
 		expect(auth.signOut).not.toHaveBeenCalled();
 	});
 
-	it("signs out once the job it was watching completes", async () => {
+	it("keeps completion visible until sign-out clears the user", async () => {
 		api.getDeletion.mockResolvedValue({ id: "job-1", status: "running" });
 		const hook = renderHook();
 
@@ -135,8 +141,25 @@ describe("useAccountDeletionJob", () => {
 				id: "job-1",
 				status: "completed",
 			});
-			await vi.waitFor(() => expect(auth.signOut).toHaveBeenCalled());
+			await vi.waitFor(() => expect(auth.signOut).toHaveBeenCalledTimes(1));
 		});
+		expect(hook.current?.status).toBe("completed");
+
+		await act(async () => {
+			activeClient?.setQueryData(["users", "me", "account-deletion"], null);
+		});
+		expect(hook.current?.status).toBe("completed");
+		expect(auth.signOut).toHaveBeenCalledTimes(1);
+
+		auth.authenticated = false;
+		hook.rerender();
+		expect(hook.current).toBeNull();
+	});
+
+	it("blocks before the restored session's first deletion-status response", () => {
+		api.getDeletion.mockReturnValue(new Promise(() => {}));
+		const hook = renderHook();
+		expect(hook.checking).toBe(true);
 	});
 
 	it("stays signed in when the only job on file finished long ago", async () => {
@@ -146,7 +169,8 @@ describe("useAccountDeletionJob", () => {
 		const hook = renderHook();
 
 		await act(async () => {
-			await vi.waitFor(() => expect(hook.current?.status).toBe("completed"));
+			await vi.waitFor(() => expect(hook.checking).toBe(false));
+			expect(hook.current).toBeNull();
 		});
 		expect(auth.signOut).not.toHaveBeenCalled();
 	});

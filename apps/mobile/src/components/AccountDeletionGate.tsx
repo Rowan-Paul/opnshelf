@@ -6,10 +6,7 @@ import { AlertTriangle } from "lucide-react-native";
 import { ActivityIndicator, Modal, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { ToastHost } from "@/components/ui/toast-host";
-import {
-	isAccountDeletionRunning,
-	useAccountDeletionJob,
-} from "@/lib/use-account-deletion";
+import { useAccountDeletionGate } from "@/lib/use-account-deletion";
 import { useThemeColors } from "@/theme/colors";
 
 /**
@@ -20,29 +17,34 @@ import { useThemeColors } from "@/theme/colors";
  */
 export function AccountDeletionGate() {
 	const colors = useThemeColors();
-	const job = useAccountDeletionJob();
-	if (!isAccountDeletionRunning(job) || !job) return null;
+	const { job, checking } = useAccountDeletionGate();
+	if (!job && !checking) return null;
 
-	const progress = getAccountDeletionProgress(job);
+	const progress = job && getAccountDeletionProgress(job);
+	const hideProfile =
+		!job || job.status === "completed" || job.status === "signing_out";
 
 	return (
 		<Modal visible transparent animationType="fade" onRequestClose={() => {}}>
-			<View className="flex-1 items-center justify-center bg-black/70 p-6">
+			<View
+				className={`flex-1 items-center justify-center p-6 ${hideProfile ? "bg-background" : "bg-black/70"}`}
+			>
 				<View className="w-full max-w-sm gap-4 rounded-2xl border border-destructive/40 bg-card p-6">
 					<View className="flex-row items-center gap-2">
 						<AlertTriangle color={colors.destructive} size={20} />
 						<Text className="font-display-semibold text-destructive text-lg">
-							Deleting your account
+							{job ? "Deleting your account" : "Checking account status"}
 						</Text>
 					</View>
 					<Text className="text-muted-foreground text-sm leading-5">
-						This keeps running on our side if you close the app. You'll be
-						signed out when it's done.
+						{job
+							? "This keeps running on our side if you close the app. You'll be signed out when it's done."
+							: "Please wait a moment."}
 					</Text>
 					<View className="flex-row items-center gap-2">
 						<ActivityIndicator size="small" color={colors.destructive} />
 						<Text className="flex-1 font-medium text-destructive text-sm">
-							{getAccountDeletionStatusMessage(job)}
+							{job ? getAccountDeletionStatusMessage(job) : "Checking…"}
 						</Text>
 					</View>
 					{progress !== null ? (

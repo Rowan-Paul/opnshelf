@@ -1,23 +1,19 @@
 import {
 	type AccountDeletionJobDto,
+	type BlockingAccountDeletionJob,
+	getBlockingAccountDeletionJob,
 	isActiveAccountDeletionStatus,
 	isUnauthorizedError,
 	usersControllerGetMyAccountDeletionOptions,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { forgetAccount } from "@/lib/recent-accounts";
 
-/**
- * The current account-deletion job, read from the server instead of component
- * state, so a running PDS deletion is still known after the app is closed and
- * reopened. Polls while the job is active and signs out once it finishes.
- */
-export function useAccountDeletionJob(): AccountDeletionJobDto | null {
-	const { isAuthenticated, signOut, user } = useAuth();
-
-	const { data, error } = useQuery({
+function useAccountDeletionQuery() {
+	const { isAuthenticated } = useAuth();
+	return useQuery({
 		...usersControllerGetMyAccountDeletionOptions(),
 		enabled: isAuthenticated,
 		refetchInterval: (query) =>
@@ -26,47 +22,59 @@ export function useAccountDeletionJob(): AccountDeletionJobDto | null {
 				: false,
 		retry: false,
 	});
+}
 
-	const job = data ?? null;
-	const sawActiveJob = useRef(false);
+export function useAccountDeletionJob(): AccountDeletionJobDto | null {
+	return useAccountDeletionQuery().data ?? null;
+}
 
-	// A deleted account can no longer sign in, so stop offering it as soon as a
-	// deletion is running rather than when it completes: the app may be closed
-	// by then, and the revoked session means this hook never runs again. Also
-	// re-runs when the user refetches, which would otherwise remember it again.
+/** Only the root gate signs out. Settings reads the same job without
+ * also running the sign-out effect. */
+export function useAccountDeletionGate() {
+	const { isAuthenticated, user, signOut } = useAuth();
+	const { data, error, isPending } = useAccountDeletionQuery();
+	const did = isAuthenticated ? user?.did : undefined;
+	const [observed, setObserved] = useState<{
+		did: string;
+		job: BlockingAccountDeletionJob<AccountDeletionJobDto>;
+	} | null>(null);
+	const previous = observed?.did === did ? (observed?.job ?? null) : null;
+	const job = did
+		? getBlockingAccountDeletionJob<AccountDeletionJobDto>(
+				data ?? null,
+				previous,
+				!!error && isUnauthorizedError(error),
+			)
+		: null;
+	// Remember the accepted job before paint. This also keeps it visible if
+	// logout invalidates the query one render before clearing the current user.
+	if (job !== previous || (observed && observed.did !== did)) {
+		setObserved(job && did ? { did, job } : null);
+	}
+
+	const signOutStarted = useRef<string | null>(null);
 	useEffect(() => {
-		if (user && job && isActiveAccountDeletionStatus(job.status)) {
-			void forgetAccount(user.did);
+		if (!did || !job) {
+			signOutStarted.current = null;
+			return;
 		}
-	}, [user, job]);
-
-	useEffect(() => {
-		if (job && isActiveAccountDeletionStatus(job.status)) {
-			sawActiveJob.current = true;
+		if (isActiveAccountDeletionStatus(job.status)) {
+			void forgetAccount(did);
 		}
-		// Only sign out of a deletion we actually watched run. The server returns
-		// the most recent job whatever its status, so an account that was deleted
-		// and later signed up again still has a completed job on file — without
-		// this guard every sign-in gets signed straight back out.
-		if (sawActiveJob.current && job?.status === "completed") {
+		if (
+			(job.status === "completed" || job.status === "signing_out") &&
+			signOutStarted.current !== job.id
+		) {
+			signOutStarted.current = job.id;
 			void signOut();
 		}
-	}, [job, signOut]);
+	}, [did, job, signOut]);
 
-	useEffect(() => {
-		// The backend deletes the user and revokes the session atomically with (or
-		// right after) marking the job completed. If our next poll arrives after
-		// revocation, we get a 401 — treat that as "done" and sign out.
-		if (error && sawActiveJob.current && isUnauthorizedError(error)) {
-			void signOut();
-		}
-	}, [error, signOut]);
-
-	return job;
+	return { job, checking: !!did && isPending };
 }
 
 export function isAccountDeletionRunning(
-	job: AccountDeletionJobDto | null,
+	job: { status: string } | null,
 ): boolean {
 	return !!job && isActiveAccountDeletionStatus(job.status);
 }
