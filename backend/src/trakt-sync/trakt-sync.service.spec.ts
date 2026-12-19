@@ -1143,3 +1143,35 @@ it("reports reconnect once, excludes raw provider errors, and leaves repeated fa
 	await service.tick();
 	expect(analytics.captureProductEvent).not.toHaveBeenCalled();
 });
+
+it.each([
+	{ status: "active", initialised: true, remaining: 600, expected: 30_000 },
+	{ status: "active", initialised: true, remaining: 1, expected: 30_000 },
+	{ status: "active", initialised: true, remaining: 0, expected: undefined },
+	{ status: "active", initialised: false, remaining: 600, expected: undefined },
+	{ status: "paused", initialised: true, remaining: 600, expected: undefined },
+])(
+	"reports the known catch-up size only while it is active ($status, $initialised, $remaining)",
+	async ({ status, initialised, remaining, expected }) => {
+		const service = new TraktSyncService(
+			{
+				integrationConnection: {
+					findFirst: vi.fn(async () => ({
+						id: "fixture",
+						nextRunAt: new Date(),
+						status,
+						initialised,
+						remaining,
+						remainingTotal: 30_000,
+					})),
+				},
+				integrationEntry: { groupBy: vi.fn(async () => []) },
+			} as unknown as PrismaService,
+			{} as TraktSyncClient,
+			{} as LocalSyncRecords,
+			parseEnvironment({ NODE_ENV: "test" }),
+			{} as WatchAccountLock,
+		);
+		expect((await service.status("fixture")).catchUpTotal).toBe(expected);
+	},
+);

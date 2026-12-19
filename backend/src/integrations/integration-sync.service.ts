@@ -402,6 +402,10 @@ export abstract class IntegrationSyncService<Credential>
 			lastSuccessAt: c?.lastSuccessAt?.toISOString(),
 			lastError: c?.lastError ?? undefined,
 			remaining: c?.status === "active" ? c.remaining : 0,
+			catchUpTotal:
+				c?.status === "active" && c.initialised && c.remaining > 0
+					? c.remainingTotal
+					: undefined,
 			progress:
 				c?.status === "active" && c.remaining && c.remainingTotal
 					? Math.floor(

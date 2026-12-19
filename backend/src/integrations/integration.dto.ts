@@ -132,6 +132,10 @@ export class SyncStatusDto {
 	})
 	remaining: number;
 	@ApiPropertyOptional({
+		description: "Peak size of the backlog that is still catching up",
+	})
+	catchUpTotal?: number;
+	@ApiPropertyOptional({
 		description: "Catch-up progress (0–100) while records remain",
 	})
 	progress?: number;

@@ -339,6 +339,8 @@ export function integrationCatchUpMessage(
 	return null;
 }
 
+const TRAKT_IMPORT_BANNER_THRESHOLD = 500;
+
 /**
  * The one Integration the site-wide banner reports, given a status per entry
  * of INTEGRATIONS: the first that needs the User, otherwise the first that is
@@ -350,23 +352,55 @@ export function integrationBanner(
 	integration: IntegrationDefinition;
 	message: string;
 	error: boolean;
+	progress?: number;
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
-		const message = integrationCatchUpMessage(
-			statuses[index],
-			integration.name,
-		);
-		return message
-			? [
+		const sync = statuses[index];
+		const alert = integrationErrorMessage(sync, integration.name);
+		if (
+			integration.id === "trakt" &&
+			sync?.configured &&
+			sync.watches &&
+			sync.historyScope === "all" &&
+			sync.direction !== "outbound" &&
+			(sync.status === "active" || sync.status === "preparing")
+		) {
+			const large =
+				sync.status === "active" &&
+				sync.remaining > 0 &&
+				Math.max(sync.catchUpTotal ?? 0, sync.remaining) >
+					TRAKT_IMPORT_BANNER_THRESHOLD;
+			if (large) {
+				const retrying = sync.syncState === "waiting";
+				const failed = !retrying && Boolean(sync.lastError);
+				const hasIssues = sync.needsAttention > 0;
+				const phase = retrying ? "waiting to retry" : "in progress";
+				const itemsLeft =
+					sync.remaining === 1
+						? "1 item left"
+						: `${sync.remaining.toLocaleString("en")} items left`;
+				const attention = failed
+					? " · Sync error"
+					: hasIssues
+						? " · Needs attention"
+						: "";
+				return [
 					{
 						integration,
-						message,
-						error: Boolean(
-							integrationErrorMessage(statuses[index], integration.name),
-						),
+						message: `Trakt import ${phase} · ${itemsLeft}${attention}`,
+						error: failed || hasIssues,
+						progress:
+							typeof sync.progress === "number" &&
+							Number.isFinite(sync.progress)
+								? Math.min(99, Math.max(0, Math.floor(sync.progress)))
+								: undefined,
 					},
-				]
-			: [];
+				];
+			}
+			return alert ? [{ integration, message: alert, error: true }] : [];
+		}
+		const message = integrationCatchUpMessage(sync, integration.name);
+		return message ? [{ integration, message, error: Boolean(alert) }] : [];
 	});
 	return rows.find((row) => row.error) ?? rows[0] ?? null;
 }
