@@ -32,7 +32,8 @@ export function useAccountDeletionJob(): AccountDeletionJobDto | null {
  * also running the sign-out effect. */
 export function useAccountDeletionGate() {
 	const { isAuthenticated, user, logout } = useAuth();
-	const { data, error, isPending } = useAccountDeletionQuery();
+	const { data, error, isFetching, isPending, refetch } =
+		useAccountDeletionQuery();
 	const did = isAuthenticated ? user?.did : undefined;
 	const [observed, setObserved] = useState<{
 		did: string;
@@ -52,15 +53,27 @@ export function useAccountDeletionGate() {
 		setObserved(job && did ? { did, job } : null);
 	}
 
+	// The auth provider can remember a refreshed user even when its DID is unchanged.
+	useEffect(() => {
+		if (!user || !did || !job || !isActiveAccountDeletionStatus(job.status))
+			return;
+		// Let the provider's rememberAccount effect enqueue its write first.
+		let cancelled = false;
+		queueMicrotask(() => {
+			if (!cancelled) void forgetAccount(did);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [did, job, user]);
+
 	const signOutStarted = useRef<string | null>(null);
 	useEffect(() => {
 		if (!did || !job) {
 			signOutStarted.current = null;
 			return;
 		}
-		if (isActiveAccountDeletionStatus(job.status)) {
-			void forgetAccount(did);
-		}
+
 		if (
 			(job.status === "completed" || job.status === "signing_out") &&
 			signOutStarted.current !== job.id
@@ -70,7 +83,13 @@ export function useAccountDeletionGate() {
 		}
 	}, [did, job, logout]);
 
-	return { job, checking: !!did && isPending };
+	const initialError = !!did && data === undefined && !!error && !isFetching;
+	return {
+		job,
+		checking: !!did && (isPending || (data === undefined && !!error)),
+		initialError,
+		refetch,
+	};
 }
 
 export function isAccountDeletionRunning(

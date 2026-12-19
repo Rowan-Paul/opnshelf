@@ -11,6 +11,8 @@ import {
 	type WatchReference,
 } from "./watch-record-migration";
 
+import { rateLimitRetrySeconds } from "../common/rate-limit-headers";
+
 export const WATCH_SPACE_TYPE = "xyz.opnshelf.watches";
 export interface WatchOAuthSession {
 	did: string;
@@ -21,6 +23,7 @@ export class WatchMigrationPdsError extends Error {
 	constructor(
 		readonly code: string,
 		readonly status: number,
+		readonly retrySeconds?: number,
 	) {
 		// Never include OAuth response headers, URLs, tokens or record bodies.
 		super(`Watch privacy request failed (${code})`);
@@ -103,6 +106,18 @@ export class WatchMigrationPds implements ReversibleWatchMigrationRepository {
 				]),
 			},
 		);
+		const retrySeconds =
+			response.status === 429
+				? rateLimitRetrySeconds(response.headers, 300)
+				: undefined;
+		if (retrySeconds !== undefined) {
+			void response.body?.cancel().catch(() => undefined);
+			throw new WatchMigrationPdsError(
+				"RateLimitExceeded",
+				response.status,
+				retrySeconds,
+			);
+		}
 		const reader = response.body?.getReader();
 		const chunks: Uint8Array[] = [];
 		let size = 0;

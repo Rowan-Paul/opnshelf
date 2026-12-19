@@ -45,6 +45,19 @@ describe("retired Settings cleanup", () => {
 		await expect(service.delete(did, session)).rejects.toThrow("Sign in again");
 		expect(session.fetchHandler).not.toHaveBeenCalled();
 	});
+	it("retains the upstream retry window even when the response is not JSON", async () => {
+		const { service, session } = fixture();
+		session.fetchHandler.mockResolvedValue(
+			new Response("rate limited", {
+				status: 429,
+				headers: { "Retry-After": "900" },
+			}),
+		);
+		await expect(service.delete(did, session)).rejects.toMatchObject({
+			upstreamStatus: 429,
+			retrySeconds: 900,
+		});
+	});
 	it("does not mark a remote failure as successful cleanup", async () => {
 		const { service, session } = fixture();
 		session.fetchHandler.mockResolvedValue(

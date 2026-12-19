@@ -190,6 +190,27 @@ describe("UserDeletionService", () => {
 			// Revocation runs inside the deletion transaction, which rolls back.
 		});
 
+		it("keeps local deletion behind the active-job guard under the account lock", async () => {
+			vi.mocked(prisma.backgroundJob.findFirst)
+				.mockResolvedValueOnce(null)
+				.mockResolvedValueOnce({
+					id: "job-1",
+					status: "waiting_retry",
+				} as never);
+			await expect(
+				service.deleteUserSync("did:plc:test"),
+			).rejects.toBeInstanceOf(ConflictException);
+			expect(prisma.backgroundJob.findFirst).toHaveBeenLastCalledWith({
+				where: {
+					type: "account_deletion",
+					userDid: "did:plc:test",
+					status: { in: ["queued", "running", "waiting_retry"] },
+				},
+			});
+			expect(authService.revoke).not.toHaveBeenCalled();
+			expect(prisma.user.delete).not.toHaveBeenCalled();
+		});
+
 		it("throws when user not found", async () => {
 			prisma.user.findUnique = vi.fn().mockResolvedValue(null);
 
@@ -678,6 +699,7 @@ describe("UserDeletionService", () => {
 				deletePdsData: true,
 				totalRecords: 3,
 				deletedRecords: 0,
+				rateLimitRetries: 6,
 			});
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
 			const remaining = new Set(["first", "second"]);

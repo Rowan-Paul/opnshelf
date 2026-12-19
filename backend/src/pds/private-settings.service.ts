@@ -3,6 +3,8 @@ import {
 	includesWatchSpaceGrant,
 	PRIVATE_SETTINGS_SCOPE,
 } from "../auth/oauth-scopes";
+import { PdsRequestError } from "../common/pds-request-error";
+import { rateLimitRetrySeconds } from "../common/rate-limit-headers";
 import { requireWatchSession } from "../privacy/watch-operation";
 
 /** Cleanup only. ADR 0048 retires the time-format experiment; account settings
@@ -35,6 +37,12 @@ export class PrivateSettingsService {
 			},
 		);
 		if (response.ok) return;
+		if (response.status === 429) {
+			throw new PdsRequestError(
+				429,
+				rateLimitRetrySeconds(response.headers, 300),
+			);
+		}
 		const body: unknown = await response.json();
 		if (
 			body &&

@@ -40,9 +40,16 @@ function renderHook() {
 	activeClient = client;
 	let current: ReturnType<typeof useAccountDeletionGate>["job"] = null;
 	let checking = false;
+	let initialError = false;
+	let refetch: ReturnType<typeof useAccountDeletionGate>["refetch"];
 
 	function TestComponent(): ReactNode {
-		({ job: current, checking } = useAccountDeletionGate());
+		({
+			job: current,
+			checking,
+			initialError,
+			refetch,
+		} = useAccountDeletionGate());
 		return null;
 	}
 
@@ -64,6 +71,10 @@ function renderHook() {
 		get checking() {
 			return checking;
 		},
+		get initialError() {
+			return initialError;
+		},
+		refetch: () => refetch(),
 		rerender: () => act(() => view.update(tree())),
 	};
 }
@@ -160,6 +171,39 @@ describe("useAccountDeletionGate", () => {
 		api.getDeletion.mockReturnValue(new Promise(() => {}));
 		const hook = renderHook();
 		expect(hook.checking).toBe(true);
+	});
+
+	it("blocks after a failed initial check and releases after a successful retry", async () => {
+		api.getDeletion
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValue(null);
+		const hook = renderHook();
+		await act(async () => {
+			await vi.waitFor(() => expect(hook.initialError).toBe(true));
+		});
+		expect(hook.checking).toBe(true);
+		await act(async () => {
+			await hook.refetch();
+			await vi.waitFor(() => expect(hook.checking).toBe(false));
+		});
+		expect(hook.current).toBeNull();
+	});
+
+	it("reconciles an observed job with the latest failed attempt", async () => {
+		api.getDeletion.mockResolvedValue({ id: "job-1", status: "running" });
+		const hook = renderHook();
+		await act(async () => {
+			await vi.waitFor(() => expect(hook.current?.status).toBe("running"));
+		});
+		await act(async () => {
+			activeClient?.setQueryData(["users", "me", "account-deletion"], {
+				id: "job-2",
+				status: "failed",
+			});
+			await vi.waitFor(() => expect(hook.current).toBeNull());
+		});
+		expect(hook.checking).toBe(false);
+		expect(auth.signOut).not.toHaveBeenCalled();
 	});
 
 	it("stays signed in when the only job on file finished long ago", async () => {

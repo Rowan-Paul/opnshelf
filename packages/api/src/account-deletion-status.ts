@@ -46,7 +46,7 @@ export function getBlockingAccountDeletionJob<
 	if (previous?.status === "signing_out") return previous;
 	if (previous && sessionRevoked) return { ...previous, status: "signing_out" };
 	if (job && isActiveAccountDeletionStatus(job.status)) return job;
-	if (job && job.id === previous?.id && job.status === "failed") return null;
+	if (job?.status === "failed") return null;
 	return previous;
 }
 

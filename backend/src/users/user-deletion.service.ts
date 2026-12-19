@@ -20,6 +20,7 @@ import {
 	NotFoundException,
 	Optional,
 } from "@nestjs/common";
+import type { Prisma } from "../generated/client";
 import { BackendEnv } from "../config/env.schema";
 import { $nsid as EPISODE_COLLECTION } from "../lexicons/xyz/opnshelf/episode";
 import { $nsid as FOLLOW_COLLECTION } from "../lexicons/xyz/opnshelf/follow";
@@ -141,7 +142,24 @@ export class UserDeletionService {
 		}
 	}
 
+	private async requireNoActiveDeletion(
+		db: Pick<Prisma.TransactionClient, "backgroundJob">,
+		did: string,
+	) {
+		const existing = await db.backgroundJob.findFirst({
+			where: {
+				type: ACCOUNT_DELETION_JOB_TYPE,
+				userDid: did,
+				status: { in: ACTIVE_DELETION_STATUSES },
+			},
+		});
+		if (existing) {
+			throw new ConflictException("An account deletion is already in progress");
+		}
+	}
+
 	async deleteUserSync(did: string): Promise<void> {
+		await this.requireNoActiveDeletion(this.prisma, did);
 		await this.waitForAccount(() =>
 			this.watchPrivacy.stopForAccountDeletion(did, { wait: true }),
 		);
@@ -169,6 +187,9 @@ export class UserDeletionService {
 		await this.watchPrivacy.deleteLocalAccount(
 			did,
 			async (tx) => {
+				// Recheck under the same lock as async job creation. An active
+				// job must retain the original local account until it terminates.
+				if (!options?.job) await this.requireNoActiveDeletion(tx, did);
 				// Revoke the OAuth session too: it lives in a standalone table (no FK
 				// cascade), so deleting the user alone leaves a live session behind.
 				// Revoke only once the account lock is held, so a busy lock leaves the
@@ -221,17 +242,7 @@ export class UserDeletionService {
 			throw new NotFoundException("User not found");
 		}
 
-		const existingJob = await this.prisma.backgroundJob.findFirst({
-			where: {
-				type: ACCOUNT_DELETION_JOB_TYPE,
-				userDid: did,
-				status: { in: ACTIVE_DELETION_STATUSES },
-			},
-		});
-
-		if (existingJob) {
-			throw new ConflictException("An account deletion is already in progress");
-		}
+		await this.requireNoActiveDeletion(this.prisma, did);
 
 		const [
 			movieCount,
@@ -498,8 +509,10 @@ export class UserDeletionService {
 					for (const collection of WATCH_COLLECTIONS) {
 						const page = await pds.list(collection, true, undefined, 20);
 						if (page.records.length) {
-							for (const record of page.records)
+							for (const record of page.records) {
 								await pds.deletePrivate(record, record.cid);
+								jobData.rateLimitRetries = undefined;
+							}
 							return false;
 						}
 					}
@@ -548,8 +561,10 @@ export class UserDeletionService {
 					for (const collection of config.collections) {
 						const page = await pds.list(collection, true, undefined, 20);
 						if (page.records.length) {
-							for (const record of page.records)
+							for (const record of page.records) {
 								await pds.deletePrivate(record, record.cid);
+								jobData.rateLimitRetries = undefined;
+							}
 							return false;
 						}
 					}
@@ -566,6 +581,7 @@ export class UserDeletionService {
 			// Never claim all PDS data was removed while leaving a known private copy.
 			// A disconnected account must reconnect before retrying this job.
 			await this.privateSettings.delete(userDid, session);
+			jobData.rateLimitRetries = undefined;
 			await this.prisma.user.update({
 				where: { did: userDid },
 				data: { privateSettingsHasCopy: false },
@@ -647,13 +663,14 @@ export class UserDeletionService {
 			if (budget.remaining <= 0) {
 				return false;
 			}
-			await this.tryDeleteRecord(
+			const removed = await this.tryDeleteRecord(
 				agent,
 				repoDid,
 				PROFILE_COLLECTION,
 				"self",
 				"Failed to delete profile record from PDS",
 			);
+			if (removed) jobData.rateLimitRetries = undefined;
 			jobData.deletedRecords = stepBaseline + 1;
 			budget.remaining--;
 			return true;
@@ -673,13 +690,14 @@ export class UserDeletionService {
 			if (budget.remaining <= 0) {
 				return false;
 			}
-			await this.tryDeleteRecord(
+			const removed = await this.tryDeleteRecord(
 				agent,
 				repoDid,
 				collection,
 				rkey,
 				`Failed to delete ${step} record ${rkey} from PDS`,
 			);
+			if (removed) jobData.rateLimitRetries = undefined;
 			if (step === "blog_mirrors") {
 				jobData.stepCursor = rkey;
 			}
@@ -851,9 +869,10 @@ export class UserDeletionService {
 				collection,
 				rkey,
 			});
+			return true;
 		} catch (error) {
 			if (isAtprotoRecordMissingError(error)) {
-				return;
+				return false;
 			}
 			throw new Error(`${warnPrefix}: ${this.getErrorMessage(error)}`, {
 				cause: error,

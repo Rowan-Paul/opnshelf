@@ -1,3 +1,4 @@
+import { pdsRequestError } from "../common/pds-request-error";
 import { WATCH_SPACE_SCOPE } from "../auth/oauth-scopes";
 import { WatchMigrationPds } from "./watch-migration-pds";
 import type { WatchReference } from "./watch-record-migration";
@@ -36,6 +37,21 @@ function fixture() {
 }
 
 describe("Watch migration PDS transport", () => {
+	it("keeps the upstream rate-limit deadline without retaining raw headers", async () => {
+		const f = fixture();
+		f.session.fetchHandler.mockResolvedValue(
+			new Response("rate limited", {
+				status: 429,
+				headers: { "Retry-After": "900" },
+			}),
+		);
+		const error = await f.repo.assertPrivate().catch((error: unknown) => error);
+		expect(pdsRequestError(error)).toMatchObject({
+			upstreamStatus: 429,
+			retrySeconds: 900,
+		});
+		expect(error).not.toHaveProperty("headers");
+	});
 	it("rejects a session belonging to another user", () => {
 		const f = fixture();
 		expect(() => new WatchMigrationPds("did:plc:other", f.session)).toThrow(

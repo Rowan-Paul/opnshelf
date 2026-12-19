@@ -4,6 +4,7 @@ import {
 } from "@opnshelf/api";
 import { AlertTriangle } from "lucide-react-native";
 import { ActivityIndicator, Modal, View } from "react-native";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ToastHost } from "@/components/ui/toast-host";
 import { useAccountDeletionGate } from "@/lib/use-account-deletion";
@@ -17,7 +18,7 @@ import { useThemeColors } from "@/theme/colors";
  */
 export function AccountDeletionGate() {
 	const colors = useThemeColors();
-	const { job, checking } = useAccountDeletionGate();
+	const { job, checking, initialError, refetch } = useAccountDeletionGate();
 	if (!job && !checking) return null;
 
 	const progress = job && getAccountDeletionProgress(job);
@@ -39,14 +40,20 @@ export function AccountDeletionGate() {
 					<Text className="text-muted-foreground text-sm leading-5">
 						{job
 							? "This keeps running on our side if you close the app. You'll be signed out when it's done."
-							: "Please wait a moment."}
+							: initialError
+								? "Couldn’t check your account status. Please try again."
+								: "Please wait a moment."}
 					</Text>
-					<View className="flex-row items-center gap-2">
-						<ActivityIndicator size="small" color={colors.destructive} />
-						<Text className="flex-1 font-medium text-destructive text-sm">
-							{job ? getAccountDeletionStatusMessage(job) : "Checking…"}
-						</Text>
-					</View>
+					{!job && initialError ? (
+						<Button label="Try again" onPress={() => void refetch()} />
+					) : (
+						<View className="flex-row items-center gap-2">
+							<ActivityIndicator size="small" color={colors.destructive} />
+							<Text className="flex-1 font-medium text-destructive text-sm">
+								{job ? getAccountDeletionStatusMessage(job) : "Checking…"}
+							</Text>
+						</View>
+					)}
 					{progress !== null ? (
 						<View className="h-2 w-full overflow-hidden rounded-full bg-destructive/20">
 							<View
