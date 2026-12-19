@@ -146,8 +146,6 @@ export function traktHistoryProgress(
 	const { needsAttention, progress } = status;
 	const remaining = status.status === "preparing" ? 0 : status.remaining;
 	const counts = {
-		// The server estimates progress against the known backlog, not the
-		// entire Trakt history. Never show completion while work remains.
 		percentage:
 			remaining > 0 &&
 			typeof progress === "number" &&

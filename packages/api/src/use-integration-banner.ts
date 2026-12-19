@@ -2,7 +2,6 @@ import { useEffect, useReducer } from "react";
 import type { SyncStatusDto } from "./generated/types.gen";
 import { integrationBanner } from "./integrations";
 
-/** Refresh elapsed time on successful polls; expire retry labels independently. */
 export function useIntegrationBanner(
 	statuses: readonly { data?: SyncStatusDto; dataUpdatedAt?: number }[],
 ) {
