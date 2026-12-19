@@ -58,6 +58,7 @@ it.each(["snapshot", "discovery", "initialisation", "transfer"] as const)(
 		const prisma = {
 			integrationConnection: {
 				findFirst: vi.fn(async () => connection),
+				findUnique: vi.fn(async () => connection),
 				update: vi.fn(async () => ({})),
 				updateMany: vi.fn(
 					async ({ data }: { data: { leaseId?: string | null } }) => {
@@ -141,13 +142,12 @@ it.each(["snapshot", "discovery", "initialisation", "transfer"] as const)(
 		resume.release();
 		await worker;
 		expect(held).toBe(false);
-		expect(prisma.integrationConnection.update).toHaveBeenLastCalledWith({
-			select: { id: true },
-			where: { id: connection.id },
+		expect(prisma.integrationConnection.updateMany).toHaveBeenCalledWith({
+			where: { id: connection.id, leaseId: expect.any(String) },
 			data: { nextRunAt: expect.any(Date) },
 		});
 		expect(transfer).toHaveBeenCalledTimes(phase === "transfer" ? 1 : 0);
-		expect(prisma.integrationConnection.update).not.toHaveBeenCalledWith(
+		expect(prisma.integrationConnection.updateMany).not.toHaveBeenCalledWith(
 			expect.objectContaining({
 				data: expect.objectContaining({ lastError: expect.anything() }),
 			}),

@@ -9,6 +9,7 @@
       "require": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./integration-banner-react": "./src/use-integration-banner.ts",
     "./release-notes-react": "./src/use-release-notes.ts",
     "./analytics-react": "./src/use-search-analytics.ts"
   },

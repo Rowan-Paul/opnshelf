@@ -13186,6 +13186,11 @@
             "type": "number",
             "description": "Peak size of the backlog that is still catching up"
           },
+          "catchUpStartedAt": {
+            "type": "string",
+            "description": "When processing began for the current catch-up backlog, if known.",
+            "format": "date-time"
+          },
           "progress": {
             "type": "number",
             "description": "Catch-up progress (0–100) while records remain"

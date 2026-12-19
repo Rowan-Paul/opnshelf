@@ -69,6 +69,7 @@ export type IntegrationConnectionMinAggregateOutputType = {
   remoteReadAt: Date | null
   remaining: number | null
   remainingTotal: number | null
+  catchUpStartedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -106,6 +107,7 @@ export type IntegrationConnectionMaxAggregateOutputType = {
   remoteReadAt: Date | null
   remaining: number | null
   remainingTotal: number | null
+  catchUpStartedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -146,6 +148,7 @@ export type IntegrationConnectionCountAggregateOutputType = {
   remoteReadAt: number
   remaining: number
   remainingTotal: number
+  catchUpStartedAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -195,6 +198,7 @@ export type IntegrationConnectionMinAggregateInputType = {
   remoteReadAt?: true
   remaining?: true
   remainingTotal?: true
+  catchUpStartedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -232,6 +236,7 @@ export type IntegrationConnectionMaxAggregateInputType = {
   remoteReadAt?: true
   remaining?: true
   remainingTotal?: true
+  catchUpStartedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -272,6 +277,7 @@ export type IntegrationConnectionCountAggregateInputType = {
   remoteReadAt?: true
   remaining?: true
   remainingTotal?: true
+  catchUpStartedAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -399,6 +405,7 @@ export type IntegrationConnectionGroupByOutputType = {
   remoteReadAt: Date | null
   remaining: number
   remainingTotal: number
+  catchUpStartedAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: IntegrationConnectionCountAggregateOutputType | null
@@ -462,6 +469,7 @@ export type IntegrationConnectionWhereInput = {
   remoteReadAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remaining?: Prisma.IntFilter<"IntegrationConnection"> | number
   remainingTotal?: Prisma.IntFilter<"IntegrationConnection"> | number
+  catchUpStartedAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -504,6 +512,7 @@ export type IntegrationConnectionOrderByWithRelationInput = {
   remoteReadAt?: Prisma.SortOrderInput | Prisma.SortOrder
   remaining?: Prisma.SortOrder
   remainingTotal?: Prisma.SortOrder
+  catchUpStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
@@ -550,6 +559,7 @@ export type IntegrationConnectionWhereUniqueInput = Prisma.AtLeast<{
   remoteReadAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remaining?: Prisma.IntFilter<"IntegrationConnection"> | number
   remainingTotal?: Prisma.IntFilter<"IntegrationConnection"> | number
+  catchUpStartedAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -592,6 +602,7 @@ export type IntegrationConnectionOrderByWithAggregationInput = {
   remoteReadAt?: Prisma.SortOrderInput | Prisma.SortOrder
   remaining?: Prisma.SortOrder
   remainingTotal?: Prisma.SortOrder
+  catchUpStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.IntegrationConnectionCountOrderByAggregateInput
@@ -640,6 +651,7 @@ export type IntegrationConnectionScalarWhereWithAggregatesInput = {
   remoteReadAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IntegrationConnection"> | Date | string | null
   remaining?: Prisma.IntWithAggregatesFilter<"IntegrationConnection"> | number
   remainingTotal?: Prisma.IntWithAggregatesFilter<"IntegrationConnection"> | number
+  catchUpStartedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IntegrationConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"IntegrationConnection"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"IntegrationConnection"> | Date | string
 }
@@ -679,6 +691,7 @@ export type IntegrationConnectionCreateInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutIntegrationConnectionsInput
@@ -721,6 +734,7 @@ export type IntegrationConnectionUncheckedCreateInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   entries?: Prisma.IntegrationEntryUncheckedCreateNestedManyWithoutConnectionInput
@@ -761,6 +775,7 @@ export type IntegrationConnectionUpdateInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutIntegrationConnectionsNestedInput
@@ -803,6 +818,7 @@ export type IntegrationConnectionUncheckedUpdateInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   entries?: Prisma.IntegrationEntryUncheckedUpdateManyWithoutConnectionNestedInput
@@ -844,6 +860,7 @@ export type IntegrationConnectionCreateManyInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -883,6 +900,7 @@ export type IntegrationConnectionUpdateManyMutationInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -923,6 +941,7 @@ export type IntegrationConnectionUncheckedUpdateManyInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -987,6 +1006,7 @@ export type IntegrationConnectionCountOrderByAggregateInput = {
   remoteReadAt?: Prisma.SortOrder
   remaining?: Prisma.SortOrder
   remainingTotal?: Prisma.SortOrder
+  catchUpStartedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -1029,6 +1049,7 @@ export type IntegrationConnectionMaxOrderByAggregateInput = {
   remoteReadAt?: Prisma.SortOrder
   remaining?: Prisma.SortOrder
   remainingTotal?: Prisma.SortOrder
+  catchUpStartedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -1066,6 +1087,7 @@ export type IntegrationConnectionMinOrderByAggregateInput = {
   remoteReadAt?: Prisma.SortOrder
   remaining?: Prisma.SortOrder
   remainingTotal?: Prisma.SortOrder
+  catchUpStartedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -1180,6 +1202,7 @@ export type IntegrationConnectionCreateWithoutUserInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   entries?: Prisma.IntegrationEntryCreateNestedManyWithoutConnectionInput
@@ -1220,6 +1243,7 @@ export type IntegrationConnectionUncheckedCreateWithoutUserInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   entries?: Prisma.IntegrationEntryUncheckedCreateNestedManyWithoutConnectionInput
@@ -1290,6 +1314,7 @@ export type IntegrationConnectionScalarWhereInput = {
   remoteReadAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remaining?: Prisma.IntFilter<"IntegrationConnection"> | number
   remainingTotal?: Prisma.IntFilter<"IntegrationConnection"> | number
+  catchUpStartedAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"IntegrationConnection"> | Date | string
 }
@@ -1329,6 +1354,7 @@ export type IntegrationConnectionCreateWithoutEntriesInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutIntegrationConnectionsInput
@@ -1370,6 +1396,7 @@ export type IntegrationConnectionUncheckedCreateWithoutEntriesInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1425,6 +1452,7 @@ export type IntegrationConnectionUpdateWithoutEntriesInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutIntegrationConnectionsNestedInput
@@ -1466,6 +1494,7 @@ export type IntegrationConnectionUncheckedUpdateWithoutEntriesInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1505,6 +1534,7 @@ export type IntegrationConnectionCreateManyUserInput = {
   remoteReadAt?: Date | string | null
   remaining?: number
   remainingTotal?: number
+  catchUpStartedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1544,6 +1574,7 @@ export type IntegrationConnectionUpdateWithoutUserInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   entries?: Prisma.IntegrationEntryUpdateManyWithoutConnectionNestedInput
@@ -1584,6 +1615,7 @@ export type IntegrationConnectionUncheckedUpdateWithoutUserInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   entries?: Prisma.IntegrationEntryUncheckedUpdateManyWithoutConnectionNestedInput
@@ -1624,6 +1656,7 @@ export type IntegrationConnectionUncheckedUpdateManyWithoutUserInput = {
   remoteReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remaining?: Prisma.IntFieldUpdateOperationsInput | number
   remainingTotal?: Prisma.IntFieldUpdateOperationsInput | number
+  catchUpStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1695,6 +1728,7 @@ export type IntegrationConnectionSelect<ExtArgs extends runtime.Types.Extensions
   remoteReadAt?: boolean
   remaining?: boolean
   remainingTotal?: boolean
+  catchUpStartedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1738,6 +1772,7 @@ export type IntegrationConnectionSelectCreateManyAndReturn<ExtArgs extends runti
   remoteReadAt?: boolean
   remaining?: boolean
   remainingTotal?: boolean
+  catchUpStartedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1779,6 +1814,7 @@ export type IntegrationConnectionSelectUpdateManyAndReturn<ExtArgs extends runti
   remoteReadAt?: boolean
   remaining?: boolean
   remainingTotal?: boolean
+  catchUpStartedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -1820,11 +1856,12 @@ export type IntegrationConnectionSelectScalar = {
   remoteReadAt?: boolean
   remaining?: boolean
   remainingTotal?: boolean
+  catchUpStartedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type IntegrationConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userDid" | "provider" | "accountId" | "username" | "accessToken" | "refreshToken" | "expiresAt" | "status" | "direction" | "watches" | "ratings" | "lists" | "watchlist" | "favorites" | "notes" | "library" | "reviews" | "contentPublicationConsent" | "listPublicationConsent" | "historyScope" | "publicationConsent" | "initialised" | "nextRunAt" | "lastSuccessAt" | "lastError" | "failingSince" | "pendingRateLimitWarnings" | "leaseId" | "leaseUntil" | "remoteFeed" | "remoteSnapshot" | "remoteReadAt" | "remaining" | "remainingTotal" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationConnection"]>
+export type IntegrationConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userDid" | "provider" | "accountId" | "username" | "accessToken" | "refreshToken" | "expiresAt" | "status" | "direction" | "watches" | "ratings" | "lists" | "watchlist" | "favorites" | "notes" | "library" | "reviews" | "contentPublicationConsent" | "listPublicationConsent" | "historyScope" | "publicationConsent" | "initialised" | "nextRunAt" | "lastSuccessAt" | "lastError" | "failingSince" | "pendingRateLimitWarnings" | "leaseId" | "leaseUntil" | "remoteFeed" | "remoteSnapshot" | "remoteReadAt" | "remaining" | "remainingTotal" | "catchUpStartedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationConnection"]>
 export type IntegrationConnectionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   entries?: boolean | Prisma.IntegrationConnection$entriesArgs<ExtArgs>
@@ -1879,6 +1916,7 @@ export type $IntegrationConnectionPayload<ExtArgs extends runtime.Types.Extensio
     remoteReadAt: Date | null
     remaining: number
     remainingTotal: number
+    catchUpStartedAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["integrationConnection"]>
@@ -2341,6 +2379,7 @@ export interface IntegrationConnectionFieldRefs {
   readonly remoteReadAt: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
   readonly remaining: Prisma.FieldRef<"IntegrationConnection", 'Int'>
   readonly remainingTotal: Prisma.FieldRef<"IntegrationConnection", 'Int'>
+  readonly catchUpStartedAt: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
 }

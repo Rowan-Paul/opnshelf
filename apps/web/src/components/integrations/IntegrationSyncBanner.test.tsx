@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntegrationSyncBanner } from "./IntegrationSyncBanner";
 
@@ -170,6 +170,59 @@ describe("IntegrationSyncBanner", () => {
 				}),
 			).toBeTruthy();
 			expect(screen.queryByRole("progressbar")).toBeNull();
+		});
+
+		it("refreshes elapsed time when the poll succeeds with identical data", () => {
+			const result = sync({
+				configured: true,
+				watches: true,
+				direction: "inbound",
+				historyScope: "all",
+				catchUpTotal: 30_000,
+				remaining: 18_000,
+				catchUpStartedAt: "2026-12-19T20:00:00Z",
+			});
+			mockUseSyncQuery.mockReturnValue({
+				...result,
+				dataUpdatedAt: Date.parse("2026-12-19T20:12:59Z"),
+			});
+			const { rerender } = render(<IntegrationSyncBanner />);
+			expect(screen.getByRole("link", { name: /12 min elapsed/ })).toBeTruthy();
+			mockUseSyncQuery.mockReturnValue({
+				...result,
+				dataUpdatedAt: Date.parse("2026-12-19T20:13:04Z"),
+			});
+			rerender(<IntegrationSyncBanner />);
+			expect(screen.getByRole("link", { name: /13 min elapsed/ })).toBeTruthy();
+		});
+
+		it("expires a stale retry label even when polling stops updating", () => {
+			vi.useFakeTimers();
+			try {
+				vi.setSystemTime(new Date("2026-12-19T20:12:59Z"));
+				mockUseSyncQuery.mockReturnValue({
+					...sync({
+						configured: true,
+						watches: true,
+						direction: "inbound",
+						historyScope: "all",
+						catchUpTotal: 30_000,
+						remaining: 18_000,
+						syncState: "waiting",
+						rateLimited: true,
+						nextCheckAt: "2026-12-19T20:13:00Z",
+					}),
+					dataUpdatedAt: Date.parse("2026-12-19T20:12:50Z"),
+					isRefetchError: true,
+				});
+				render(<IntegrationSyncBanner />);
+				expect(screen.getByText(/Retry scheduled for/)).toBeTruthy();
+				act(() => vi.advanceTimersByTime(1_000));
+				expect(screen.queryByText(/Retry scheduled for/)).toBeNull();
+				expect(screen.getByText(/Retries automatically/)).toBeTruthy();
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it("shows the first comparison", () => {

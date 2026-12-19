@@ -3,6 +3,7 @@ import type {
 	SyncSettingsDto,
 	SyncStatusDto,
 } from "./generated/types.gen";
+import { integrationElapsedTime } from "./integrations";
 
 export const TRAKT_SYNC_DIRECTIONS: {
 	value: SyncSettingsDto["direction"];
@@ -121,11 +122,16 @@ export function traktRecordTitle(
 	return record.title;
 }
 
-export function traktHistoryProgress(status: SyncStatusDto): {
+export function traktHistoryProgress(
+	status: SyncStatusDto,
+	checkedAt = Date.now(),
+): {
 	heading: string;
 	detail: string;
 	remaining?: string;
 	review?: string;
+	percentage?: number;
+	elapsed?: string;
 } | null {
 	if (
 		!status.configured ||
@@ -137,9 +143,21 @@ export function traktHistoryProgress(status: SyncStatusDto): {
 		return null;
 	}
 
-	const { needsAttention } = status;
+	const { needsAttention, progress } = status;
 	const remaining = status.status === "preparing" ? 0 : status.remaining;
 	const counts = {
+		percentage:
+			remaining > 0 &&
+			typeof progress === "number" &&
+			Number.isFinite(progress) &&
+			progress >= 0
+				? Math.min(99, Math.floor(progress))
+				: undefined,
+		elapsed:
+			remaining > 0
+				? (integrationElapsedTime(status.catchUpStartedAt, checkedAt) ??
+					undefined)
+				: undefined,
 		remaining:
 			remaining > 0
 				? `${remaining.toLocaleString("en")} ${remaining === 1 ? "item" : "items"} left to sync`

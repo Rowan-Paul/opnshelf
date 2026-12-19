@@ -151,6 +151,7 @@ model IntegrationConnection {
   remoteReadAt DateTime?
   remaining Int @default(0)
   remainingTotal Int @default(0)
+  catchUpStartedAt DateTime?
   entries IntegrationEntry[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

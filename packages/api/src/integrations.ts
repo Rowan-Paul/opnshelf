@@ -347,6 +347,31 @@ export function integrationCatchUpMessage(
 
 const TRAKT_IMPORT_BANNER_THRESHOLD = 500;
 
+function integrationRetryTime(status: SyncStatusDto | undefined, now: number) {
+	if (status?.syncState !== "waiting" || !status.nextCheckAt) return null;
+	const next = Date.parse(status.nextCheckAt);
+	if (!Number.isFinite(next) || next <= now) return null;
+	const date = new Date(next);
+	const today = date.toDateString() === new Date(now).toDateString();
+	return date.toLocaleString([], {
+		...(!today && { month: "short", day: "numeric" }),
+		hour: "numeric",
+		minute: "2-digit",
+	});
+}
+
+export function integrationElapsedTime(start: string | undefined, now: number) {
+	if (!start) return null;
+	const minutes = Math.floor((now - Date.parse(start)) / 60_000);
+	if (!Number.isFinite(minutes) || minutes < 0) return null;
+	if (!minutes) return "<1 min elapsed";
+	const hours = Math.floor(minutes / 60);
+	const remainder = minutes % 60;
+	return hours
+		? `${hours}h${remainder ? ` ${remainder}m` : ""} elapsed`
+		: `${minutes} min elapsed`;
+}
+
 /**
  * The one Integration the site-wide banner reports, given a status per entry
  * of INTEGRATIONS: the first that needs the User, otherwise the first that is
@@ -354,6 +379,8 @@ const TRAKT_IMPORT_BANNER_THRESHOLD = 500;
  */
 export function integrationBanner(
 	statuses: readonly (SyncStatusDto | undefined)[],
+	checkedAt = Date.now(),
+	wallNow = checkedAt,
 ): {
 	integration: IntegrationDefinition;
 	message: string;
@@ -361,7 +388,12 @@ export function integrationBanner(
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
 		const sync = statuses[index];
-		const alert = integrationErrorMessage(sync, integration.name);
+		const retryTime = integrationRetryTime(sync, wallNow);
+		const retryLabel = retryTime ? `Retry scheduled for ${retryTime}` : null;
+		const alert =
+			sync?.rateLimited && retryLabel && sync.status !== "disconnected"
+				? `${integration.name} sync hit a rate limit · ${retryLabel}`
+				: integrationErrorMessage(sync, integration.name);
 		if (
 			integration.id === "trakt" &&
 			sync?.configured &&
@@ -380,10 +412,14 @@ export function integrationBanner(
 				const failed = !retrying && Boolean(sync.lastError);
 				const hasIssues = sync.needsAttention > 0;
 				const phase = sync.rateLimited
-					? "hit a rate limit · Retries automatically"
+					? `hit a rate limit · ${retryLabel ?? "Retries automatically"}`
 					: retrying
-						? "waiting to retry"
+						? `waiting to retry${retryLabel ? ` · ${retryLabel}` : ""}`
 						: "in progress";
+				const elapsed =
+					!retrying && !sync.rateLimited && !failed
+						? integrationElapsedTime(sync.catchUpStartedAt, checkedAt)
+						: null;
 				const itemsLeft =
 					sync.remaining === 1
 						? "1 item left"
@@ -397,14 +433,16 @@ export function integrationBanner(
 				return [
 					{
 						integration,
-						message: `Trakt import ${phase} · ${itemsLeft}${attention}`,
-						error: Boolean(sync.rateLimited) || failed || hasIssues,
+						message: `Trakt import ${phase} · ${itemsLeft}${elapsed ? ` · ${elapsed}` : ""}${attention}`,
+						error: Boolean(sync.rateLimited) || failed,
 					},
 				];
 			}
 			return alert ? [{ integration, message: alert, error: true }] : [];
 		}
-		const message = integrationCatchUpMessage(sync, integration.name);
+		const message =
+			(sync?.rateLimited ? alert : null) ??
+			integrationCatchUpMessage(sync, integration.name);
 		return message ? [{ integration, message, error: Boolean(alert) }] : [];
 	});
 	return (
