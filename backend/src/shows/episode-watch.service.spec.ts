@@ -14,6 +14,7 @@ import { BackendEnv } from "../config/env.schema";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { Logger } from "@nestjs/common";
 import { requestContext } from "../common/request-id";
+import { watchOperation } from "../privacy/watch-operation";
 
 vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
@@ -24,9 +25,9 @@ const mockPutRecord = vi.fn();
 const mockDeleteRecord = vi.fn();
 const mockApplyWrites = vi.fn();
 vi.mock("@atproto/api", () => ({
-	Agent: vi.fn().mockImplementation(function () {
-		return {
-			com: {
+	Agent: vi.fn(
+		class {
+			com = {
 				atproto: {
 					repo: {
 						putRecord: mockPutRecord,
@@ -35,9 +36,9 @@ vi.mock("@atproto/api", () => ({
 						applyWrites: mockApplyWrites,
 					},
 				},
-			},
-		};
-	}),
+			};
+		},
+	),
 }));
 
 vi.mock("../lexicons/xyz/opnshelf/episode", () => ({
@@ -103,6 +104,7 @@ describe("EpisodeWatchService", () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		mockPutRecord.mockReset();
+		mockGetRecord.mockReset();
 		mockDeleteRecord.mockReset();
 		mockApplyWrites.mockReset();
 		mockFetch.mockReset();
@@ -157,6 +159,73 @@ describe("EpisodeWatchService", () => {
 				}),
 			);
 			expect(result.rkey).toBeDefined();
+		});
+
+		it.each(["public", "private"] as const)(
+			"confirms the original %s Watch on socket failure without replay",
+			async (visibility) => {
+				const did = "did:plc:abc123";
+
+				mockPutRecord.mockRejectedValue(new Error("UND_ERR_SOCKET error"));
+				mockGetRecord.mockImplementation(async ({ collection, rkey }) => ({
+					data: {
+						uri:
+							visibility === "private"
+								? `at://${did}/space/xyz.opnshelf.watches/self/${did}/${collection}/${rkey}`
+								: `at://${did}/${collection}/${rkey}`,
+						cid: "confirmed",
+						value: mockPutRecord.mock.calls[0][0].record,
+					},
+				}));
+				const result = await watchOperation.run(
+					{ did, visibility, signal: new AbortController().signal },
+					() => service.markEpisodeWatched(did, { did }, "123", 1, 2, null),
+				);
+				expect(result.cid).toBe("confirmed");
+				expect(mockPutRecord).toHaveBeenCalledTimes(1);
+				expect(mockGetRecord).toHaveBeenCalledExactlyOnceWith({
+					repo: did,
+					collection: "xyz.opnshelf.episode",
+					rkey: result.rkey,
+				});
+			},
+		);
+
+		it.each([
+			"absent",
+			"mismatched value",
+			"mismatched URI",
+			"non-socket failure",
+		])("keeps the original error for %s", async (scenario) => {
+			const did = "did:plc:abc123";
+			const error = new Error(
+				scenario === "non-socket failure"
+					? "Rate Limit Exceeded"
+					: "UND_ERR_SOCKET error",
+			);
+			mockPutRecord.mockRejectedValue(error);
+			mockGetRecord.mockImplementation(async ({ collection, rkey }) => {
+				if (scenario === "absent") throw new Error("RecordNotFound");
+				const record = mockPutRecord.mock.calls[0][0].record;
+				return {
+					data: {
+						uri: `at://${did}/${collection}/${scenario === "mismatched URI" ? "other" : rkey}`,
+						cid: "confirmed",
+						value: {
+							...record,
+							episodeNumber:
+								scenario === "mismatched value" ? 9 : record.episodeNumber,
+						},
+					},
+				};
+			});
+			await expect(
+				service.markEpisodeWatched(did, { did }, "123", 1, 2),
+			).rejects.toBe(error);
+			expect(mockPutRecord).toHaveBeenCalledTimes(1);
+			expect(mockGetRecord).toHaveBeenCalledTimes(
+				scenario === "non-socket failure" ? 0 : 1,
+			);
 		});
 
 		it("omits watchedAt when an undated Watch is requested", async () => {

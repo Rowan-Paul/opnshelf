@@ -30,6 +30,26 @@ export function isActiveAccountDeletionStatus(status: string): boolean {
 	);
 }
 
+export type BlockingAccountDeletionJob<T extends AccountDeletionStatusJob> =
+	| T
+	| (Omit<T, "status"> & { status: "signing_out" });
+
+export function getBlockingAccountDeletionJob<
+	T extends AccountDeletionStatusJob & { id: string },
+>(
+	job: T | null,
+	previous: BlockingAccountDeletionJob<T> | null,
+	sessionRevoked: boolean,
+): BlockingAccountDeletionJob<T> | null {
+	if (previous?.status === "completed") return previous;
+	if (job && job.id === previous?.id && job.status === "completed") return job;
+	if (previous?.status === "signing_out") return previous;
+	if (previous && sessionRevoked) return { ...previous, status: "signing_out" };
+	if (job && isActiveAccountDeletionStatus(job.status)) return job;
+	if (job?.status === "failed") return null;
+	return previous;
+}
+
 export function isTerminalAccountDeletionStatus(status: string): boolean {
 	return (TERMINAL_ACCOUNT_DELETION_STATUSES as readonly string[]).includes(
 		status,
@@ -75,6 +95,9 @@ export function getAccountDeletionStatusMessage(
 	if (job.status === "queued") {
 		return "Queued for deletion…";
 	}
+	if (job.status === "waiting_retry" && job.lastError) {
+		return job.lastError;
+	}
 	if (job.status === "failed") {
 		return (
 			job.lastError ??
@@ -83,6 +106,9 @@ export function getAccountDeletionStatusMessage(
 	}
 	if (job.status === "completed") {
 		return "Your account has been deleted.";
+	}
+	if (job.status === "signing_out") {
+		return "Signing you out…";
 	}
 	return getAccountDeletionStepLabel(job.currentStep);
 }

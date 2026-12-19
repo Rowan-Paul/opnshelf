@@ -28,6 +28,7 @@ export function pdsRequestError(error: unknown): PdsRequestError | undefined {
 		const candidate = error as {
 			status?: number;
 			statusCode?: number;
+			retrySeconds?: number;
 			headers?: Headers | Record<string, string>;
 			response?: Response;
 			cause?: unknown;
@@ -38,7 +39,11 @@ export function pdsRequestError(error: unknown): PdsRequestError | undefined {
 			const headers = candidate.response?.headers ?? candidate.headers;
 			return new PdsRequestError(
 				status,
-				rateLimitRetrySeconds(headers, status === 429 ? 300 : 60),
+				typeof candidate.retrySeconds === "number" &&
+					Number.isFinite(candidate.retrySeconds) &&
+					candidate.retrySeconds > 0
+					? Math.max(candidate.retrySeconds, rateLimitRetrySeconds(headers, 0))
+					: rateLimitRetrySeconds(headers, status === 429 ? 300 : 60),
 			);
 		}
 		error = candidate.cause;

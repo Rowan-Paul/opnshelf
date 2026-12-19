@@ -1,12 +1,42 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountDeletionGate } from "./AccountDeletionGate";
 
 const mockUseQuery = vi.fn();
 const mockLogout = vi.fn();
+let isAuthenticated = true;
+const modalOpened = vi.fn();
+const modalClosed = vi.fn();
+
+Object.defineProperties(HTMLDialogElement.prototype, {
+	showModal: {
+		configurable: true,
+		value(this: HTMLDialogElement) {
+			this.open = true;
+			modalOpened();
+		},
+	},
+	close: {
+		configurable: true,
+		value(this: HTMLDialogElement) {
+			this.open = false;
+			modalClosed();
+		},
+	},
+});
 
 vi.mock("#/lib/auth-context", () => ({
-	useAuth: () => ({ isAuthenticated: true, logout: mockLogout }),
+	useAuth: () => ({
+		isAuthenticated,
+		user: isAuthenticated ? { did: "did:plc:deleted" } : null,
+		logout: mockLogout,
+	}),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -35,6 +65,7 @@ function job(overrides: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+	isAuthenticated = true;
 	mockUseQuery.mockReturnValue({ data: null, error: null });
 });
 
@@ -45,16 +76,32 @@ afterEach(() => {
 });
 
 describe("AccountDeletionGate", () => {
-	it("blocks the page for a job already running on the server (page reload)", async () => {
-		mockUseQuery.mockReturnValue({ data: job({}), error: null });
+	it.each([
+		{ status: "running", lastError: undefined, message: "Deleting movies…" },
+		{
+			status: "waiting_retry",
+			lastError:
+				"Your data store is rate limiting deletion. We'll resume automatically.",
+			message:
+				"Your data store is rate limiting deletion. We'll resume automatically.",
+		},
+	])("blocks the page for a $status job after reload", async ({
+		status,
+		lastError,
+		message,
+	}) => {
+		mockUseQuery.mockReturnValue({
+			data: job({ status, lastError }),
+			error: null,
+		});
 		render(<AccountDeletionGate />);
 
 		expect(await screen.findByText("Deleting your account")).toBeTruthy();
-		expect(screen.getByText("Deleting movies…")).toBeTruthy();
+		expect(screen.getByText(message)).toBeTruthy();
 		expect(mockLogout).not.toHaveBeenCalled();
 	});
 
-	it("logs out once the job it was watching completes", async () => {
+	it("keeps the dialog open until logout clears the user", async () => {
 		mockUseQuery.mockReturnValue({ data: job({}), error: null });
 		const view = render(<AccountDeletionGate />);
 
@@ -64,8 +111,80 @@ describe("AccountDeletionGate", () => {
 		});
 		view.rerender(<AccountDeletionGate />);
 
-		await waitFor(() => expect(mockLogout).toHaveBeenCalled());
+		await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
+		expect(
+			await screen.findByText("Your account has been deleted."),
+		).toBeTruthy();
+
+		mockUseQuery.mockReturnValue({
+			data: undefined,
+			error: null,
+			isPending: true,
+		});
+		view.rerender(<AccountDeletionGate />);
+		expect(screen.getByText("Your account has been deleted.")).toBeTruthy();
+		expect(mockLogout).toHaveBeenCalledTimes(1);
+
+		isAuthenticated = false;
+		view.rerender(<AccountDeletionGate />);
 		expect(screen.queryByText("Deleting your account")).toBeNull();
+	});
+
+	it("keeps the profile blocked when the poll first sees the revoked session", async () => {
+		mockUseQuery.mockReturnValue({ data: job({}), error: null });
+		const view = render(<AccountDeletionGate />);
+
+		mockUseQuery.mockReturnValue({ data: job({}), error: { status: 401 } });
+		view.rerender(<AccountDeletionGate />);
+
+		expect(await screen.findByText("Signing you out…")).toBeTruthy();
+		expect(screen.queryByText("Your account has been deleted.")).toBeNull();
+		expect(mockLogout).toHaveBeenCalledTimes(1);
+	});
+
+	it("blocks a restored session while it checks for an active deletion", () => {
+		mockUseQuery.mockReturnValue({
+			data: undefined,
+			error: null,
+			isPending: true,
+		});
+		render(<AccountDeletionGate />);
+		expect(
+			screen.getByRole("alertdialog", { name: "Checking account status" }),
+		).toBeTruthy();
+	});
+
+	it("keeps a failed initial check modal and lets the user retry", () => {
+		const refetch = vi.fn();
+		mockUseQuery.mockReturnValue({
+			data: undefined,
+			error: new Error("offline"),
+			refetch,
+		});
+		const view = render(<AccountDeletionGate />);
+		expect(
+			screen.getByRole("alertdialog", { name: "Checking account status" }),
+		).toBeTruthy();
+		expect(modalOpened).toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		expect(refetch).toHaveBeenCalledOnce();
+		mockUseQuery.mockReturnValue({ data: null, error: null });
+		view.rerender(<AccountDeletionGate />);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(modalClosed).toHaveBeenCalled();
+	});
+
+	it("unblocks after the latest attempt fails under a different job ID", async () => {
+		mockUseQuery.mockReturnValue({ data: job({}), error: null });
+		const view = render(<AccountDeletionGate />);
+		expect(await screen.findByText("Deleting your account")).toBeTruthy();
+		mockUseQuery.mockReturnValue({
+			data: job({ id: "job-2", status: "failed" }),
+			error: null,
+		});
+		view.rerender(<AccountDeletionGate />);
+		expect(screen.queryByText("Deleting your account")).toBeNull();
+		expect(mockLogout).not.toHaveBeenCalled();
 	});
 
 	it("stays logged in when the only job on file finished long ago", async () => {

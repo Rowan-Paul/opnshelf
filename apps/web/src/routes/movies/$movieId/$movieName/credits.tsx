@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { getHttpStatus } from "@opnshelf/api";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
 import { useMovieDetails } from "#/lib/hooks";
@@ -8,7 +9,12 @@ import { FullCredits } from "../../../../components/CreditsSections";
 
 export const Route = createFileRoute("/movies/$movieId/$movieName/credits")({
 	loader: ({ context, params }) =>
-		loadMovieDetails(context.queryClient, params.movieId),
+		loadMovieDetails(context.queryClient, params.movieId).catch(
+			(error: unknown) => {
+				if (getHttpStatus(error) === 404) throw notFound();
+				throw error;
+			},
+		),
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
 	head: ({ loaderData, match }) => {
 		const meta = buildMoviePageMeta(loaderData);

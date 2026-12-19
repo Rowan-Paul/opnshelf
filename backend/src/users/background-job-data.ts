@@ -16,6 +16,8 @@ export type AccountDeletionJobData = {
 	// snapshot (currently managed blog mirrors). PDS-enumerated steps resume by
 	// listing the records that still exist instead.
 	stepCursor?: string;
+	// Consecutive PDS throttles without a successful worker batch.
+	rateLimitRetries?: number;
 };
 
 export function parseAccountDeletionData(
@@ -33,6 +35,12 @@ export function parseAccountDeletionData(
 		stepBaseline:
 			data.stepBaseline != null ? Number(data.stepBaseline) : undefined,
 		stepCursor: data.stepCursor ? String(data.stepCursor) : undefined,
+		rateLimitRetries:
+			typeof data.rateLimitRetries === "number" &&
+			Number.isSafeInteger(data.rateLimitRetries) &&
+			data.rateLimitRetries >= 0
+				? data.rateLimitRetries
+				: undefined,
 	};
 }
 

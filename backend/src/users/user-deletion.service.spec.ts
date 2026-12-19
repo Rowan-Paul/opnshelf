@@ -12,26 +12,22 @@ const mockListRecords = vi.fn();
 const mockRemoveRepos = vi.fn();
 
 vi.mock("@atproto/api", () => ({
-	Agent: vi.fn().mockImplementation(function () {
-		return {
-			com: {
-				atproto: {
-					repo: {
-						listRecords: mockListRecords,
-						deleteRecord: mockDeleteRecord,
-					},
+	Agent: class {
+		com = {
+			atproto: {
+				repo: {
+					listRecords: mockListRecords,
+					deleteRecord: mockDeleteRecord,
 				},
 			},
 		};
-	}),
+	},
 }));
 
 vi.mock("@atproto/tap", () => ({
-	Tap: vi.fn().mockImplementation(function () {
-		return {
-			removeRepos: mockRemoveRepos,
-		};
-	}),
+	Tap: class {
+		removeRepos = mockRemoveRepos;
+	},
 }));
 
 import { PrismaService } from "../prisma/prisma.service";
@@ -192,6 +188,27 @@ describe("UserDeletionService", () => {
 			expect(prisma.user.delete).not.toHaveBeenCalled();
 			expect(prisma.backgroundJob.deleteMany).not.toHaveBeenCalled();
 			// Revocation runs inside the deletion transaction, which rolls back.
+		});
+
+		it("keeps local deletion behind the active-job guard under the account lock", async () => {
+			vi.mocked(prisma.backgroundJob.findFirst)
+				.mockResolvedValueOnce(null)
+				.mockResolvedValueOnce({
+					id: "job-1",
+					status: "waiting_retry",
+				} as never);
+			await expect(
+				service.deleteUserSync("did:plc:test"),
+			).rejects.toBeInstanceOf(ConflictException);
+			expect(prisma.backgroundJob.findFirst).toHaveBeenLastCalledWith({
+				where: {
+					type: "account_deletion",
+					userDid: "did:plc:test",
+					status: { in: ["queued", "running", "waiting_retry"] },
+				},
+			});
+			expect(authService.revoke).not.toHaveBeenCalled();
+			expect(prisma.user.delete).not.toHaveBeenCalled();
 		});
 
 		it("throws when user not found", async () => {
@@ -500,10 +517,20 @@ describe("UserDeletionService", () => {
 				vi.mocked(authService.revoke).mock.invocationCallOrder[0],
 			).toBeLessThan(vi.mocked(prisma.user.delete).mock.invocationCallOrder[0]);
 			expect(prisma.$transaction).toHaveBeenCalledOnce();
-			expect(prisma.backgroundJob.update).toHaveBeenCalledWith(
-				expect.objectContaining({
-					data: expect.objectContaining({ status: "completed" }),
-				}),
+			expect(prisma.backgroundJob.update).toHaveBeenLastCalledWith({
+				where: { id: "job-1" },
+				data: {
+					status: "completed",
+					completedAt: expect.any(Date),
+					data: expect.objectContaining({ currentStep: "completed" }),
+				},
+			});
+			expect(
+				vi.mocked(prisma.user.delete).mock.invocationCallOrder[0],
+			).toBeLessThan(
+				vi
+					.mocked(prisma.backgroundJob.update)
+					.mock.invocationCallOrder.at(-1) ?? 0,
 			);
 		});
 
@@ -535,6 +562,11 @@ describe("UserDeletionService", () => {
 			await service.processNextDeletionJob();
 
 			expect(authService.revoke).toHaveBeenCalledOnce();
+			expect(prisma.backgroundJob.update).not.toHaveBeenCalledWith(
+				expect.objectContaining({
+					data: expect.objectContaining({ status: "completed" }),
+				}),
+			);
 			expect(prisma.backgroundJob.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					data: expect.objectContaining({
@@ -660,6 +692,110 @@ describe("UserDeletionService", () => {
 					}),
 				}),
 			);
+		});
+
+		it("waits for the PDS retry window and resumes remaining episodes", async () => {
+			const job = queueJob({
+				deletePdsData: true,
+				totalRecords: 3,
+				deletedRecords: 0,
+				rateLimitRetries: 6,
+			});
+			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
+			const remaining = new Set(["first", "second"]);
+			mockListRecords.mockImplementation(({ collection }) => ({
+				data: {
+					records:
+						collection === "xyz.opnshelf.episode"
+							? [...remaining].map((rkey) => ({
+									uri: `at://did:plc:test/${collection}/${rkey}`,
+								}))
+							: [],
+				},
+			}));
+			let rateLimited = false;
+			mockDeleteRecord.mockImplementation(({ rkey }) => {
+				if (rkey === "second" && !rateLimited) {
+					rateLimited = true;
+					throw {
+						status: 429,
+						error: "RateLimitExceeded",
+						headers: { "retry-after": "900" },
+					};
+				}
+				remaining.delete(rkey);
+			});
+			let nextRunAt: Date | undefined;
+			prisma.backgroundJob.update = vi.fn().mockImplementation(({ data }) => {
+				if (data.data) job.data = data.data;
+				if (data.status) job.status = data.status;
+				if (data.nextRunAt) nextRunAt = data.nextRunAt;
+				return job;
+			});
+			prisma.backgroundJob.findFirst = vi
+				.fn()
+				.mockImplementation(
+					async ({ where }: { where: { nextRunAt: { lte: Date } } }) => {
+						return !nextRunAt || nextRunAt <= where.nextRunAt.lte ? job : null;
+					},
+				);
+
+			const earliestRetry = Date.now() + 900_000;
+			await service.processNextDeletionJob();
+
+			expect(job.status).toBe("waiting_retry");
+			expect(nextRunAt?.getTime()).toBeGreaterThanOrEqual(earliestRetry);
+			expect(job.data).toMatchObject({
+				currentStep: "episodes",
+				deletedRecords: 1,
+				stepBaseline: 1,
+				rateLimitRetries: 1,
+			});
+			expect(prisma.user.delete).not.toHaveBeenCalled();
+			expect(authService.revoke).not.toHaveBeenCalled();
+			await service.processNextDeletionJob();
+			expect(mockDeleteRecord).toHaveBeenCalledTimes(2);
+
+			// Make the persisted retry eligible without issuing an early retry.
+			nextRunAt = new Date(0);
+			await service.processNextDeletionJob();
+
+			expect(mockDeleteRecord.mock.calls.map(([input]) => input.rkey)).toEqual([
+				"first",
+				"second",
+				"second",
+				"self",
+			]);
+			expect(remaining.size).toBe(0);
+			expect(job.status).toBe("completed");
+			expect(job.data.deletedRecords).toBe(3);
+			expect(authService.revoke).toHaveBeenCalledWith("did:plc:test");
+			expect(prisma.user.delete).toHaveBeenCalledTimes(1);
+		});
+
+		it("leaves the account intact when consecutive throttles exhaust retries", async () => {
+			queueJob({
+				deletePdsData: true,
+				totalRecords: 2,
+				deletedRecords: 1,
+				currentStep: "episodes",
+				rateLimitRetries: 6,
+			});
+			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
+			mockListRecords.mockRejectedValue({ status: 429 });
+
+			await service.processNextDeletionJob();
+
+			expect(prisma.user.delete).not.toHaveBeenCalled();
+			expect(authService.revoke).not.toHaveBeenCalled();
+			expect(prisma.backgroundJob.update).toHaveBeenLastCalledWith({
+				where: { id: "job-1" },
+				data: {
+					status: "failed",
+					completedAt: expect.any(Date),
+					lastError: expect.stringContaining("kept rate limiting"),
+				},
+			});
 		});
 
 		it("fails the job when a PDS record cannot be deleted", async () => {

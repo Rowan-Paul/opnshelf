@@ -1,5 +1,5 @@
 import {
-	type AccountDeletionJobDto,
+	type AccountDeletionStatusJob,
 	getAccountDeletionProgress,
 	getAccountDeletionStatusMessage,
 } from "@opnshelf/api";
@@ -16,7 +16,7 @@ import {
 export default function AccountDeletionDialog({
 	job,
 }: {
-	job: AccountDeletionJobDto;
+	job: AccountDeletionStatusJob;
 }) {
 	const progress = getAccountDeletionProgress(job);
 

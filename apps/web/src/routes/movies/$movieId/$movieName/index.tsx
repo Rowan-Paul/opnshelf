@@ -1,5 +1,14 @@
-import { formatCatalogueDate, formatRuntime } from "@opnshelf/api";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+	formatCatalogueDate,
+	formatRuntime,
+	getHttpStatus,
+} from "@opnshelf/api";
+import {
+	createFileRoute,
+	Link,
+	notFound,
+	useNavigate,
+} from "@tanstack/react-router";
 import { AlertTriangle, Loader2, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GenreLinks } from "#/components/GenreLinks";
@@ -45,7 +54,12 @@ import { DetailPageSkeleton } from "../../../../components/skeletons";
 import WatchProviders from "../../../../components/WatchProviders";
 export const Route = createFileRoute("/movies/$movieId/$movieName/")({
 	loader: ({ context, params }) =>
-		loadMovieDetails(context.queryClient, params.movieId),
+		loadMovieDetails(context.queryClient, params.movieId).catch(
+			(error: unknown) => {
+				if (getHttpStatus(error) === 404) throw notFound();
+				throw error;
+			},
+		),
 	headers: ({ loaderData }) => publicMediaPageHeaders(Boolean(loaderData)),
 	head: ({ loaderData, match }) => {
 		const meta = buildMoviePageMeta(loaderData);
