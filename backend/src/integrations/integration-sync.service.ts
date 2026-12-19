@@ -434,7 +434,7 @@ export abstract class IntegrationSyncService<Credential>
 		};
 	}
 	protected async locked<T>(
-		c: IntegrationConnection,
+		c: Pick<IntegrationConnection, "id" | "accountId">,
 		operation: (lease: () => Promise<void>, leaseId: string) => Promise<T>,
 	): Promise<T> {
 		const leaseId = randomUUID();
@@ -1394,7 +1394,8 @@ export abstract class IntegrationSyncService<Credential>
 	private async runNext(skip: ReadonlySet<string>): Promise<string | null> {
 		let ran: string | null = null;
 		try {
-			const c = await this.prisma.integrationConnection.findFirst({
+			const candidate = await this.prisma.integrationConnection.findFirst({
+				select: { id: true, accountId: true },
 				where: {
 					provider: this.provider,
 					status: "active",
@@ -1404,26 +1405,30 @@ export abstract class IntegrationSyncService<Credential>
 				},
 				orderBy: { nextRunAt: "asc" },
 			});
-			if (!c || skip.has(c.id)) return null;
-			ran = c.id;
-			await this.locked(c, async (lease, leaseId) => {
+			if (!candidate || skip.has(candidate.id)) return null;
+			ran = candidate.id;
+			await this.locked(candidate, async (lease, leaseId) => {
+				const owned = { id: candidate.id, leaseId };
+				// Claiming a lease does not make the pre-claim snapshot current.
+				const c = await this.prisma.integrationConnection.findUnique({
+					where: { ...owned, status: "active", nextRunAt: { lte: new Date() } },
+				});
+				if (!c) return;
 				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
 					await this.process(c, lease, leaseId);
 				} catch (caught) {
 					if (caught instanceof SyncRunYield) {
-						await this.prisma.integrationConnection.update({
-							select: { id: true },
-							where: { id: c.id },
+						await this.prisma.integrationConnection.updateMany({
+							where: owned,
 							data: { nextRunAt: new Date(Date.now() + BUSY_RUN_MS) },
 						});
 						return;
 					}
 					const error = integrationFailure(caught);
 					if (error instanceof WatchAccountBusyError) {
-						await this.prisma.integrationConnection.update({
-							select: { id: true },
-							where: { id: c.id },
+						await this.prisma.integrationConnection.updateMany({
+							where: owned,
 							data: { nextRunAt: new Date(Date.now() + 5000) },
 						});
 						return;
@@ -1456,7 +1461,7 @@ export abstract class IntegrationSyncService<Credential>
 					// Re-read: a credential refresh may already have recorded the failure.
 					const failing =
 						await this.prisma.integrationConnection.findUniqueOrThrow({
-							where: { id: c.id },
+							where: owned,
 							select: { status: true, lastError: true, failingSince: true },
 						});
 					const rateLimited =
@@ -1481,9 +1486,8 @@ export abstract class IntegrationSyncService<Credential>
 						),
 						remoteReadAt: null,
 					};
-					await this.prisma.integrationConnection.update({
-						select: { id: true },
-						where: { id: c.id },
+					const failure = await this.prisma.integrationConnection.updateMany({
+						where: owned,
 						data: {
 							...failureData,
 							// The same write records backoff and the warning, independently
@@ -1497,6 +1501,7 @@ export abstract class IntegrationSyncService<Credential>
 								: {}),
 						},
 					});
+					if (!failure.count) return;
 					const reconnect =
 						error instanceof IntegrationError && error.status === 401;
 					if (!c.lastError || (reconnect && c.status !== "reconnect"))
@@ -1793,9 +1798,8 @@ export abstract class IntegrationSyncService<Credential>
 					},
 				});
 			}
-			await this.prisma.integrationConnection.update({
-				select: { id: true },
-				where: { id: c.id },
+			const prepared = await this.prisma.integrationConnection.updateMany({
+				where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 				data: {
 					initialised: true,
 					nextRunAt: new Date(),
@@ -1804,6 +1808,7 @@ export abstract class IntegrationSyncService<Credential>
 					catchUpStartedAt: null,
 				},
 			});
+			if (!prepared.count) return;
 			captureProductEvent(this.config, c.userDid, "integration_sync_prepared", {
 				provider: this.provider,
 				direction: c.direction,
@@ -2142,9 +2147,8 @@ export abstract class IntegrationSyncService<Credential>
 			)
 				stopped = true;
 		}
-		await this.prisma.integrationConnection.update({
-			select: { id: true },
-			where: { id: c.id },
+		const published = await this.prisma.integrationConnection.updateMany({
+			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 			data: {
 				lastSuccessAt: new Date(),
 				lastError: null,
@@ -2165,6 +2169,7 @@ export abstract class IntegrationSyncService<Credential>
 					: 0,
 			},
 		});
+		if (!published.count) return;
 		if (!isProductAnalyticsEnabled(this.config)) return;
 		const needsAttention = await this.prisma.integrationEntry
 			.count({
