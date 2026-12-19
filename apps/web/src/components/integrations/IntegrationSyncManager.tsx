@@ -61,6 +61,7 @@ import {
 } from "#/components/ui/dialog";
 import { posthog } from "#/integrations/posthog/provider";
 import { ONBOARDING_INTEGRATION } from "#/lib/onboarding-steps";
+import { TraktHistoryProgress } from "./TraktHistoryProgress";
 
 function displayValue(value: string) {
 	return /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value))
@@ -385,6 +386,7 @@ export function IntegrationSyncManager({
 						</DialogContent>
 					</Dialog>
 				)}
+				{integration.id === "trakt" && <TraktHistoryProgress status={data} />}
 				{integrationStateMessage(data, name) && (
 					<output
 						aria-live="polite"

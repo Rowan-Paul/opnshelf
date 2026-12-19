@@ -62,6 +62,7 @@ import { beginHandoff } from "@/lib/auth-handoff";
 import { posthog } from "@/lib/posthog";
 import { EndReachedScrollView } from "@/lib/use-end-reached";
 import { useThemeColors } from "@/theme/colors";
+import { TraktHistoryProgress } from "./TraktHistoryProgress";
 
 function displayValue(value: string) {
 	return /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value))
@@ -378,6 +379,7 @@ export function IntegrationSyncManager({
 						</View>
 					</BottomSheetModal>
 				)}
+				{integration.id === "trakt" && <TraktHistoryProgress status={data} />}
 				{integrationStateMessage(data, name) && (
 					<Text accessibilityLiveRegion="polite" className={copy}>
 						{integrationStateMessage(data, name)}

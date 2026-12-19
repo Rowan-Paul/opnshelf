@@ -58,6 +58,7 @@ import {
 } from "./list-value";
 import type { LocalSyncRecords } from "./local-records.service";
 import { INTEGRATION_PROVIDERS, type IntegrationProviderId } from "./providers";
+import { prioritizeRecentTraktWatches } from "./recent-trakt-watches";
 import {
 	candidates,
 	decide,
@@ -1781,6 +1782,14 @@ export abstract class IntegrationSyncService<Credential>
 			where: { connectionId: c.id, ignored: false },
 			orderBy: { updatedAt: "asc" },
 		});
+		if (
+			this.provider === "trakt" &&
+			c.direction !== "outbound" &&
+			c.historyScope === "all" &&
+			c.watches
+		)
+			prioritizeRecentTraktWatches(entries, remoteByKey);
+
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
 		);
