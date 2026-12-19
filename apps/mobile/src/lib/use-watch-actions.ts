@@ -30,6 +30,7 @@ import {
 	celebrateWatchCompletion,
 } from "@/lib/watch-completion";
 import { insertWatchEntry, optimisticWatchDate } from "@/lib/watch-date";
+import { fetchWholeShowWatch } from "@/lib/whole-show-watch-logging";
 import { requestWidgetUpdate } from "../../modules/widget-bridge";
 
 // Warn before bulk-logging this many episodes — that volume can exhaust a
@@ -424,7 +425,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 
 	const markShow = useMutation({
 		mutationKey: ["shows", showId, "markShowWatched"],
-		...showsControllerMarkShowWatchedMutation(),
+		...showsControllerMarkShowWatchedMutation({ fetch: fetchWholeShowWatch }),
 		onMutate: () => ({
 			completionBefore: cachedCompletionProgress(queryClient, showId, userDid),
 		}),

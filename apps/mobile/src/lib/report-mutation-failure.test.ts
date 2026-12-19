@@ -1,13 +1,16 @@
-import { client } from "@opnshelf/api";
+import { client, showsControllerMarkShowWatchedMutation } from "@opnshelf/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	captureException: vi.fn(),
+	uuid: vi.fn(),
 	posthog: null as { captureException: (...args: unknown[]) => void } | null,
 	pathname: null as string | null,
 	appState: "active",
 	listeners: new Set<(state: string) => void>(),
 }));
+
+vi.mock("expo", () => ({ uuid: { v4: mocks.uuid } }));
 
 vi.mock("@/lib/posthog", () => ({
 	get posthog() {
@@ -30,6 +33,7 @@ vi.mock("react-native", () => ({
 }));
 
 import { queryClient } from "@/lib/query-client";
+import { fetchWholeShowWatch } from "@/lib/whole-show-watch-logging";
 
 async function failMutation(
 	mutationKey: unknown[] | undefined,
@@ -93,6 +97,53 @@ describe("shared QueryClient mutation failure reporting", () => {
 			app_state_at_failure: "active",
 			app_backgrounded_while_pending: false,
 		});
+	});
+
+	it.each([
+		true,
+		false,
+	])("preserves a whole-show Watch failure with UUID available=%s", async (uuidAvailable) => {
+		const id = "77d4e205-552a-45b0-baaa-c49fa635acdf";
+		mocks.uuid.mockImplementation(() => {
+			if (!uuidAvailable) throw new Error("UUID unavailable");
+			return id;
+		});
+		const originalError = new Error("private transport details");
+		const fetch = vi
+			.spyOn(globalThis, "fetch")
+			.mockRejectedValue(originalError);
+		try {
+			const mutation = queryClient.getMutationCache().build(queryClient, {
+				...showsControllerMarkShowWatchedMutation({
+					fetch: fetchWholeShowWatch,
+				}),
+				mutationKey: ["shows", "123", "markShowWatched"],
+			});
+			await expect(mutation.execute({ body: { showId: "123" } })).rejects.toBe(
+				originalError,
+			);
+			expect(fetch).toHaveBeenCalledTimes(1);
+			const request = fetch.mock.calls[0]?.[0];
+			expect(request).toBeInstanceOf(Request);
+			expect(
+				(request as Request).headers.get("X-Opnshelf-Client-Request-ID"),
+			).toBe(uuidAvailable ? id : null);
+			const [error, properties] = mocks.captureException.mock.calls[0];
+			expect(error.message).toBe("shows/123/markShowWatched failed");
+			expect(properties).toMatchObject({
+				api_operation: "POST /shows/show/watched",
+				request_created: true,
+				response_received: false,
+				request_id: null,
+				http_status: null,
+			});
+			expect(properties.client_request_id).toBe(uuidAvailable ? id : undefined);
+			expect(JSON.stringify(properties)).not.toContain(
+				"private transport details",
+			);
+		} finally {
+			fetch.mockRestore();
+		}
 	});
 
 	it("reports the request ID returned with an API failure", async () => {

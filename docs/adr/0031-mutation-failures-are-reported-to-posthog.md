@@ -87,3 +87,17 @@ template when available, rather than grouping unrelated operations as
 the status comes from the response when available, even if the JSON error
 does not repeat it. Authentication failures remain excluded. No raw messages or
 bodies are sent, and this does not change how clients handle the API response.
+
+## Amendment: correlate Mobile whole-show Watches without a response (#926)
+
+A Mobile whole-show Watch failed after the app moved to the background. The
+client had built the request, but saw no response or server request ID. That
+evidence does not establish whether the API received it or why fetch failed.
+
+Mobile now sends a fresh correlation UUID on `POST /shows/show/watched` and
+includes it in the existing PostHog report when fetch rejects. The API logs a
+structured completion or disconnect record for that route and a validated
+client UUID, alongside its own request ID, elapsed time, and status if headers
+were sent. A finished response does not imply the phone received it. No body,
+headers, user identifiers or raw error text are logged by this change. Logging
+does not add retries or alter Watch outcomes.

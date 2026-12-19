@@ -25,13 +25,17 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 	// may override this header with their public metadata cache policy.
 	response.setHeader("Cache-Control", "private, no-store");
 	// This client ID is untrusted and never replaces the server's request ID.
-	// Limit it to show removals so there is no new identifier on other requests.
+	// Only the two Watch routes below opt into client correlation.
 	const showDelete =
 		request.method === "DELETE" &&
 		/^\/shows\/watched\/[^/]+\/?$/.test(request.path);
-	const incoming = showDelete
-		? request.get("X-Opnshelf-Client-Request-ID")
-		: undefined;
+	const wholeShowWatch =
+		request.method === "POST" &&
+		/^\/shows\/show\/watched\/?$/.test(request.path);
+	const incoming =
+		showDelete || wholeShowWatch
+			? request.get("X-Opnshelf-Client-Request-ID")
+			: undefined;
 	const clientRequestId =
 		incoming && uuid.test(incoming) ? incoming : undefined;
 	if (showDelete) {
@@ -47,6 +51,21 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 					}),
 				);
 			}
+		});
+	}
+	if (wholeShowWatch && clientRequestId) {
+		const started = Date.now();
+		response.once("close", () => {
+			logger.log(
+				JSON.stringify({
+					event: "watch_show.request_closed",
+					requestId,
+					clientRequestId,
+					responseFinished: response.writableFinished,
+					httpStatus: response.headersSent ? response.statusCode : null,
+					elapsedMs: Date.now() - started,
+				}),
+			);
 		});
 	}
 	requestContext.run({ requestId, clientRequestId }, next);
