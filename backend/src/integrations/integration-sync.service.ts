@@ -1,3 +1,8 @@
+import {
+	isSyncRateLimitError,
+	queueSyncRateLimitNotification,
+	SYNC_RATE_LIMIT_ERROR,
+} from "../notifications/sync-error-notification";
 import { integrationRateLimitScope } from "./integration-rate-limiter";
 import {
 	captureProductEvent,
@@ -401,6 +406,9 @@ export abstract class IntegrationSyncService<Credential>
 			publicationConsent: c?.publicationConsent ?? false,
 			lastSuccessAt: c?.lastSuccessAt?.toISOString(),
 			lastError: c?.lastError ?? undefined,
+			rateLimited:
+				(c?.status === "active" && isSyncRateLimitError(c.lastError)) ||
+				undefined,
 			remaining: c?.status === "active" ? c.remaining : 0,
 			catchUpTotal:
 				c?.status === "active" && c.initialised && c.remaining > 0
@@ -1444,30 +1452,59 @@ export abstract class IntegrationSyncService<Credential>
 							where: { id: c.id },
 							select: { status: true, lastError: true, failingSince: true },
 						});
-					await this.prisma.integrationConnection.update({
-						select: { id: true },
-						where: { id: c.id },
-						data: {
-							lastError:
-								error instanceof IntegrationError
-									? error.message
-									: "Sync could not finish. Your data is retained; retry or reconnect if needed.",
-							...(error instanceof IntegrationError && error.status === 401
-								? { status: "reconnect" }
-								: {}),
-							// Every recovery path clears lastError, so a failure after a
-							// healthy state starts a new episode for sync warnings.
-							failingSince: failingSince(failing),
-							nextRunAt: new Date(
-								Date.now() +
-									(error instanceof IntegrationError
-										? error.retrySeconds
-										: 60) *
-										1000,
-							),
-							remoteReadAt: null,
-						},
-					});
+					const rateLimited =
+						error instanceof IntegrationError && error.status === 429;
+					const failureData = {
+						lastError:
+							error instanceof IntegrationError
+								? rateLimited && !isSyncRateLimitError(error.message)
+									? SYNC_RATE_LIMIT_ERROR
+									: error.message
+								: "Sync could not finish. Your data is retained; retry or reconnect if needed.",
+						...(error instanceof IntegrationError && error.status === 401
+							? { status: "reconnect" }
+							: {}),
+						// Every recovery path clears lastError, so a failure after a
+						// healthy state starts a new episode for sync warnings.
+						failingSince: failingSince(failing),
+						nextRunAt: new Date(
+							Date.now() +
+								(error instanceof IntegrationError ? error.retrySeconds : 60) *
+									1000,
+						),
+						remoteReadAt: null,
+					};
+					const recordFailure = (
+						db: Pick<typeof this.prisma, "integrationConnection">,
+					) =>
+						db.integrationConnection.update({
+							select: { id: true },
+							where: { id: c.id },
+							data: failureData,
+						});
+					if (rateLimited && !isSyncRateLimitError(failing.lastError)) {
+						try {
+							await this.prisma.$transaction(async (tx) => {
+								await recordFailure(tx);
+								await queueSyncRateLimitNotification(tx, {
+									id: c.id,
+									userDid: c.userDid,
+									provider: this.provider,
+									status: failing.status,
+									lastError: failureData.lastError,
+									failingSince: failureData.failingSince,
+								});
+							});
+						} catch {
+							// A notification enqueue failure must never defeat provider backoff.
+							this.logger.warn(
+								`${this.name} Sync could not queue the rate-limit warning; the notification worker will retry.`,
+							);
+							await recordFailure(this.prisma);
+						}
+					} else {
+						await recordFailure(this.prisma);
+					}
 					const reconnect =
 						error instanceof IntegrationError && error.status === 401;
 					if (!c.lastError || (reconnect && c.status !== "reconnect"))

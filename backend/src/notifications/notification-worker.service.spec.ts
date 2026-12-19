@@ -308,44 +308,57 @@ describe("NotificationWorkerService", () => {
 			},
 		);
 
-		it("delivers operational push without enabling media categories", async () => {
-			const event = syncErrorNotification(connection);
-			assert(event);
-			prisma.notificationDelivery.findMany.mockResolvedValue([
-				{
-					id: "delivery",
-					userDid: connection.userDid,
-					channel: "push:device",
-					category: "SyncErrors",
-					eventKey: event.key,
-					status: "pending",
-					attempts: 0,
-					title: event.title,
-					body: event.body,
-					url: event.path,
-					nextAttemptAt: new Date(),
-					user: { notificationSettings: settings },
-				},
-			]);
-			prisma.pushDevice.findUnique.mockResolvedValue({
-				userDid: connection.userDid,
-			});
-			prisma.integrationConnection.findFirst.mockResolvedValue(connection);
-			const fetch = vi
-				.spyOn(globalThis, "fetch")
-				.mockResolvedValue(
-					new Response(JSON.stringify({ data: { status: "ok" } })),
+		it.each([false, true])(
+			"delivers operational push without media categories (rate limit: %s)",
+			async (rateLimited) => {
+				const event = syncErrorNotification(
+					rateLimited
+						? {
+								...connection,
+								failingSince: new Date(),
+								lastError: "Rate limit reached. Sync will retry.",
+							}
+						: connection,
 				);
-			await worker.deliverPending();
-			expect(fetch).toHaveBeenCalledWith(
-				"https://exp.host/--/api/v2/push/send",
-				expect.objectContaining({
-					body: expect.stringContaining('"path":"/integrations/trakt"'),
-				}),
-			);
-			expect(email.sendNotification).not.toHaveBeenCalled();
-			fetch.mockRestore();
-		});
+				assert(event);
+				prisma.notificationDelivery.findMany.mockResolvedValue([
+					{
+						id: "delivery",
+						userDid: connection.userDid,
+						channel: "push:device",
+						category: "SyncErrors",
+						eventKey: event.key,
+						status: "pending",
+						attempts: 0,
+						title: event.title,
+						body: event.body,
+						url: event.path,
+						nextAttemptAt: new Date(),
+						user: { notificationSettings: settings },
+					},
+				]);
+				prisma.pushDevice.findUnique.mockResolvedValue({
+					userDid: connection.userDid,
+				});
+				prisma.integrationConnection.findFirst.mockResolvedValue(
+					rateLimited ? { ...connection, lastError: null } : connection,
+				);
+				const fetch = vi
+					.spyOn(globalThis, "fetch")
+					.mockResolvedValue(
+						new Response(JSON.stringify({ data: { status: "ok" } })),
+					);
+				await worker.deliverPending();
+				expect(fetch).toHaveBeenCalledWith(
+					"https://exp.host/--/api/v2/push/send",
+					expect.objectContaining({
+						body: expect.stringContaining('"path":"/integrations/trakt"'),
+					}),
+				);
+				expect(email.sendNotification).not.toHaveBeenCalled();
+				fetch.mockRestore();
+			},
+		);
 	});
 
 	describe("startup with a schedule saved by an older deployment", () => {

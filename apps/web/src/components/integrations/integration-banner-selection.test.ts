@@ -77,6 +77,36 @@ describe("large Trakt import banner", () => {
 		).toMatchObject({ error: true });
 	});
 
+	it("shows a rate limit even during comparison or for a small sync", () => {
+		const limited = {
+			...trakt,
+			rateLimited: true,
+			syncState: "waiting" as const,
+		};
+		expect(
+			select({ ...limited, status: "preparing", remaining: 0 }),
+		).toMatchObject({
+			message: "Trakt sync hit a rate limit · Retries automatically",
+			error: true,
+		});
+		expect(
+			select({ ...limited, remaining: 25, catchUpTotal: 25 }),
+		).toMatchObject({
+			message: "Trakt sync hit a rate limit · Retries automatically",
+			error: true,
+		});
+		expect(select({ ...limited, remaining: 240, progress: 99 })).toMatchObject({
+			message:
+				"Trakt import hit a rate limit · Retries automatically · 240 items left",
+			error: true,
+			progress: 99,
+		});
+		expect(select({ ...trakt, remaining: 0, rateLimited: false })).toBeNull();
+		expect(select(undefined, { ...limited, remaining: 0 })).toMatchObject({
+			message: "Popfeed sync hit a rate limit · Retries automatically",
+		});
+	});
+
 	it("falls back to known remaining items when talking to an older server", () => {
 		expect(
 			select({ ...trakt, catchUpTotal: undefined, progress: undefined }),

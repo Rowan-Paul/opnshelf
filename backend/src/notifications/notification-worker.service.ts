@@ -13,6 +13,7 @@ import type {
 import { sendPushNotification } from "./send-push";
 import {
 	syncErrorConnectionId,
+	isSyncRateLimitNotification,
 	syncErrorNotification,
 	syncErrorSelect,
 	syncErrorWhere,
@@ -872,11 +873,14 @@ export class NotificationWorkerService
 								},
 								select: syncErrorSelect,
 							});
-						// Recovery, pause and deliberate disconnect cancel queued warnings.
+						// A recorded rate limit is still useful after recovery. Pause and
+						// disconnect cancel it; other warnings still require an ongoing error.
 						enabled =
 							!!job.user.notificationSettings?.pushSyncErrors &&
 							!!connection &&
-							syncErrorNotification(connection)?.key === job.eventKey;
+							(isSyncRateLimitNotification(job.eventKey)
+								? connection.status === "active"
+								: syncErrorNotification(connection)?.key === job.eventKey);
 					}
 					if (enabled && device?.userDid === job.userDid)
 						accepted = await sendPushNotification(this.prisma, token, job);

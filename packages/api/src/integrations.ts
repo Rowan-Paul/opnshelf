@@ -314,11 +314,15 @@ export function integrationIssueRecovery(
 export function integrationErrorMessage(
 	sync:
 		| (Pick<SyncStatusDto, "status"> &
-				Partial<Pick<SyncStatusDto, "lastError" | "needsAttention">>)
+				Partial<
+					Pick<SyncStatusDto, "lastError" | "needsAttention" | "rateLimited">
+				>)
 		| undefined,
 	name: string,
 ): string | null {
 	if (!sync || sync.status === "disconnected") return null;
+	if (sync.rateLimited)
+		return `${name} sync hit a rate limit · Retries automatically`;
 	if (sync.lastError) return `${name} sync error`;
 	if (sync.needsAttention) return `${name} sync needs attention`;
 	return null;
@@ -327,7 +331,9 @@ export function integrationErrorMessage(
 export function integrationCatchUpMessage(
 	sync:
 		| (Pick<SyncStatusDto, "status" | "remaining" | "progress"> &
-				Partial<Pick<SyncStatusDto, "lastError" | "needsAttention">>)
+				Partial<
+					Pick<SyncStatusDto, "lastError" | "needsAttention" | "rateLimited">
+				>)
 		| undefined,
 	name: string,
 ): string | null {
@@ -374,21 +380,26 @@ export function integrationBanner(
 				const retrying = sync.syncState === "waiting";
 				const failed = !retrying && Boolean(sync.lastError);
 				const hasIssues = sync.needsAttention > 0;
-				const phase = retrying ? "waiting to retry" : "in progress";
+				const phase = sync.rateLimited
+					? "hit a rate limit · Retries automatically"
+					: retrying
+						? "waiting to retry"
+						: "in progress";
 				const itemsLeft =
 					sync.remaining === 1
 						? "1 item left"
 						: `${sync.remaining.toLocaleString("en")} items left`;
-				const attention = failed
-					? " · Sync error"
-					: hasIssues
-						? " · Needs attention"
-						: "";
+				const attention =
+					failed && !sync.rateLimited
+						? " · Sync error"
+						: hasIssues
+							? " · Needs attention"
+							: "";
 				return [
 					{
 						integration,
 						message: `Trakt import ${phase} · ${itemsLeft}${attention}`,
-						error: failed || hasIssues,
+						error: Boolean(sync.rateLimited) || failed || hasIssues,
 						progress:
 							typeof sync.progress === "number" &&
 							Number.isFinite(sync.progress)
@@ -402,7 +413,14 @@ export function integrationBanner(
 		const message = integrationCatchUpMessage(sync, integration.name);
 		return message ? [{ integration, message, error: Boolean(alert) }] : [];
 	});
-	return rows.find((row) => row.error) ?? rows[0] ?? null;
+	return (
+		rows.find(
+			(row) => statuses[INTEGRATIONS.indexOf(row.integration)]?.rateLimited,
+		) ??
+		rows.find((row) => row.error) ??
+		rows[0] ??
+		null
+	);
 }
 
 export function integrationActionLabel(
@@ -443,6 +461,7 @@ export function integrationMissingConfirmation(name: string) {
 export function integrationStatusLabel(status: SyncStatusDto | undefined) {
 	if (!status || status.status === "disconnected") return "Not connected";
 	if (status.status === "reconnect") return "Reconnect to continue";
+	if (status.rateLimited) return "Rate limit reached";
 	if (status.lastError) return "Sync error";
 	if (status.needsAttention) return "Needs attention";
 	if (status.status === "preparing") return "Comparing your history";

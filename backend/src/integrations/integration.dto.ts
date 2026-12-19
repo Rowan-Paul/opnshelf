@@ -127,6 +127,10 @@ export class SyncStatusDto {
 	@ApiProperty() publicationConsent: boolean;
 	@ApiPropertyOptional() lastSuccessAt?: string;
 	@ApiPropertyOptional() lastError?: string;
+	@ApiPropertyOptional({
+		description: "The last sync attempt hit a rate limit",
+	})
+	rateLimited?: boolean;
 	@ApiProperty({
 		description: "Records still waiting to transfer while sync catches up",
 	})

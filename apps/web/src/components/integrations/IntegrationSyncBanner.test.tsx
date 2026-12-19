@@ -143,12 +143,13 @@ describe("IntegrationSyncBanner", () => {
 					progress: 99,
 					syncState: "waiting",
 					lastError: "Trakt rate limit reached.",
+					rateLimited: true,
 				}),
 			);
 			render(<IntegrationSyncBanner />);
 			expect(
 				screen.getByRole("link", {
-					name: /Trakt import waiting to retry.*300/,
+					name: /Trakt import hit a rate limit.*300/,
 				}),
 			).toBeTruthy();
 			expect(
