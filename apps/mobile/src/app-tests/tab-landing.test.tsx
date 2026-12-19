@@ -130,6 +130,7 @@ describe("URL-based Mobile App landing", () => {
 		};
 		mocks.auth.isAuthenticated = true;
 		const root = render(<TabLayout />);
+		expect(hosts(root, "banner")).toHaveLength(0);
 		const tabs = hosts(root, "tab-screen");
 		expect(tabs.map((tab) => tab.props.name)).toEqual([
 			"index",

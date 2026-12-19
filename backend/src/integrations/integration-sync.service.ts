@@ -1,3 +1,8 @@
+import {
+	isSyncRateLimitError,
+	cancelSyncRateLimitWarnings,
+	SYNC_RATE_LIMIT_ERROR,
+} from "../notifications/sync-error-notification";
 import { integrationRateLimitScope } from "./integration-rate-limiter";
 import {
 	captureProductEvent,
@@ -58,6 +63,7 @@ import {
 } from "./list-value";
 import type { LocalSyncRecords } from "./local-records.service";
 import { INTEGRATION_PROVIDERS, type IntegrationProviderId } from "./providers";
+import { prioritizeRecentTraktWatches } from "./recent-trakt-watches";
 import {
 	candidates,
 	decide,
@@ -400,7 +406,14 @@ export abstract class IntegrationSyncService<Credential>
 			publicationConsent: c?.publicationConsent ?? false,
 			lastSuccessAt: c?.lastSuccessAt?.toISOString(),
 			lastError: c?.lastError ?? undefined,
+			rateLimited:
+				(c?.status === "active" && isSyncRateLimitError(c.lastError)) ||
+				undefined,
 			remaining: c?.status === "active" ? c.remaining : 0,
+			catchUpTotal:
+				c?.status === "active" && c.initialised && c.remaining > 0
+					? c.remainingTotal
+					: undefined,
 			progress:
 				c?.status === "active" && c.remaining && c.remainingTotal
 					? Math.floor(
@@ -601,10 +614,13 @@ export abstract class IntegrationSyncService<Credential>
 			});
 			if (action === "disconnect") {
 				// Freeze first, even if remote revocation is temporarily unavailable.
-				await this.prisma.integrationConnection.update({
-					select: { id: true },
-					where: { id: c.id },
-					data: { status: "paused" },
+				await this.prisma.$transaction(async (tx) => {
+					await tx.integrationConnection.update({
+						select: { id: true },
+						where: { id: c.id },
+						data: { status: "paused", pendingRateLimitWarnings: [] },
+					});
+					await cancelSyncRateLimitWarnings(tx, c);
 				});
 				try {
 					await this.revoke(c);
@@ -1439,28 +1455,42 @@ export abstract class IntegrationSyncService<Credential>
 							where: { id: c.id },
 							select: { status: true, lastError: true, failingSince: true },
 						});
+					const rateLimited =
+						error instanceof IntegrationError && error.status === 429;
+					const failureData = {
+						lastError:
+							error instanceof IntegrationError
+								? rateLimited && !isSyncRateLimitError(error.message)
+									? SYNC_RATE_LIMIT_ERROR
+									: error.message
+								: "Sync could not finish. Your data is retained; retry or reconnect if needed.",
+						...(error instanceof IntegrationError && error.status === 401
+							? { status: "reconnect" }
+							: {}),
+						// Every recovery path clears lastError, so a failure after a
+						// healthy state starts a new episode for sync warnings.
+						failingSince: failingSince(failing),
+						nextRunAt: new Date(
+							Date.now() +
+								(error instanceof IntegrationError ? error.retrySeconds : 60) *
+									1000,
+						),
+						remoteReadAt: null,
+					};
 					await this.prisma.integrationConnection.update({
 						select: { id: true },
 						where: { id: c.id },
 						data: {
-							lastError:
-								error instanceof IntegrationError
-									? error.message
-									: "Sync could not finish. Your data is retained; retry or reconnect if needed.",
-							...(error instanceof IntegrationError && error.status === 401
-								? { status: "reconnect" }
+							...failureData,
+							// The same write records backoff and the warning, independently
+							// of lastError and of any notification queue or device failure.
+							...(rateLimited && !isSyncRateLimitError(failing.lastError)
+								? {
+										pendingRateLimitWarnings: {
+											push: failureData.failingSince,
+										},
+									}
 								: {}),
-							// Every recovery path clears lastError, so a failure after a
-							// healthy state starts a new episode for sync warnings.
-							failingSince: failingSince(failing),
-							nextRunAt: new Date(
-								Date.now() +
-									(error instanceof IntegrationError
-										? error.retrySeconds
-										: 60) *
-										1000,
-							),
-							remoteReadAt: null,
 						},
 					});
 					const reconnect =
@@ -1781,6 +1811,14 @@ export abstract class IntegrationSyncService<Credential>
 			where: { connectionId: c.id, ignored: false },
 			orderBy: { updatedAt: "asc" },
 		});
+		if (
+			this.provider === "trakt" &&
+			c.direction !== "outbound" &&
+			c.historyScope === "all" &&
+			c.watches
+		)
+			prioritizeRecentTraktWatches(entries, remoteByKey);
+
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
 		);

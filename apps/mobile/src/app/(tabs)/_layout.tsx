@@ -8,7 +8,6 @@ import {
 	View,
 } from "react-native";
 import { ShakeToFeedback } from "@/components/feedback/ShakeToFeedback";
-import { IntegrationSyncBanner } from "@/components/integrations/IntegrationSyncBanner";
 import { NativeTabAvatar } from "@/components/navigation/native-tab-avatar";
 import { tabIcons } from "@/components/navigation/tab-icons";
 import { useAuth } from "@/lib/auth-context";
@@ -41,7 +40,7 @@ export default function TabLayout() {
 	if (user?.needsOnboarding) return <Redirect href="/onboarding" />;
 	const guest = !isAuthenticated || !user;
 	return (
-		<IntegrationSyncBanner>
+		<>
 			<ShakeToFeedback />
 			{!guest && (
 				<NativeTabAvatar
@@ -129,6 +128,6 @@ export default function TabLayout() {
 					)}
 				</NativeTabs.Trigger>
 			</NativeTabs>
-		</IntegrationSyncBanner>
+		</>
 	);
 }

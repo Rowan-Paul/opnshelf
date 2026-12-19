@@ -138,6 +138,7 @@ export type IntegrationConnectionCountAggregateOutputType = {
   lastSuccessAt: number
   lastError: number
   failingSince: number
+  pendingRateLimitWarnings: number
   leaseId: number
   leaseUntil: number
   remoteFeed: number
@@ -263,6 +264,7 @@ export type IntegrationConnectionCountAggregateInputType = {
   lastSuccessAt?: true
   lastError?: true
   failingSince?: true
+  pendingRateLimitWarnings?: true
   leaseId?: true
   leaseUntil?: true
   remoteFeed?: true
@@ -389,6 +391,7 @@ export type IntegrationConnectionGroupByOutputType = {
   lastSuccessAt: Date | null
   lastError: string | null
   failingSince: Date | null
+  pendingRateLimitWarnings: Date[]
   leaseId: string | null
   leaseUntil: Date | null
   remoteFeed: runtime.JsonValue
@@ -451,6 +454,7 @@ export type IntegrationConnectionWhereInput = {
   lastSuccessAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   lastError?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   failingSince?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
+  pendingRateLimitWarnings?: Prisma.DateTimeNullableListFilter<"IntegrationConnection">
   leaseId?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   leaseUntil?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remoteFeed?: Prisma.JsonFilter<"IntegrationConnection">
@@ -492,6 +496,7 @@ export type IntegrationConnectionOrderByWithRelationInput = {
   lastSuccessAt?: Prisma.SortOrderInput | Prisma.SortOrder
   lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   failingSince?: Prisma.SortOrderInput | Prisma.SortOrder
+  pendingRateLimitWarnings?: Prisma.SortOrder
   leaseId?: Prisma.SortOrderInput | Prisma.SortOrder
   leaseUntil?: Prisma.SortOrderInput | Prisma.SortOrder
   remoteFeed?: Prisma.SortOrder
@@ -537,6 +542,7 @@ export type IntegrationConnectionWhereUniqueInput = Prisma.AtLeast<{
   lastSuccessAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   lastError?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   failingSince?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
+  pendingRateLimitWarnings?: Prisma.DateTimeNullableListFilter<"IntegrationConnection">
   leaseId?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   leaseUntil?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remoteFeed?: Prisma.JsonFilter<"IntegrationConnection">
@@ -578,6 +584,7 @@ export type IntegrationConnectionOrderByWithAggregationInput = {
   lastSuccessAt?: Prisma.SortOrderInput | Prisma.SortOrder
   lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   failingSince?: Prisma.SortOrderInput | Prisma.SortOrder
+  pendingRateLimitWarnings?: Prisma.SortOrder
   leaseId?: Prisma.SortOrderInput | Prisma.SortOrder
   leaseUntil?: Prisma.SortOrderInput | Prisma.SortOrder
   remoteFeed?: Prisma.SortOrder
@@ -625,6 +632,7 @@ export type IntegrationConnectionScalarWhereWithAggregatesInput = {
   lastSuccessAt?: Prisma.DateTimeNullableWithAggregatesFilter<"IntegrationConnection"> | Date | string | null
   lastError?: Prisma.StringNullableWithAggregatesFilter<"IntegrationConnection"> | string | null
   failingSince?: Prisma.DateTimeNullableWithAggregatesFilter<"IntegrationConnection"> | Date | string | null
+  pendingRateLimitWarnings?: Prisma.DateTimeNullableListFilter<"IntegrationConnection">
   leaseId?: Prisma.StringNullableWithAggregatesFilter<"IntegrationConnection"> | string | null
   leaseUntil?: Prisma.DateTimeNullableWithAggregatesFilter<"IntegrationConnection"> | Date | string | null
   remoteFeed?: Prisma.JsonWithAggregatesFilter<"IntegrationConnection">
@@ -663,6 +671,7 @@ export type IntegrationConnectionCreateInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -704,6 +713,7 @@ export type IntegrationConnectionUncheckedCreateInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -743,6 +753,7 @@ export type IntegrationConnectionUpdateInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -784,6 +795,7 @@ export type IntegrationConnectionUncheckedUpdateInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -824,6 +836,7 @@ export type IntegrationConnectionCreateManyInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -862,6 +875,7 @@ export type IntegrationConnectionUpdateManyMutationInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -901,6 +915,7 @@ export type IntegrationConnectionUncheckedUpdateManyInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -920,6 +935,14 @@ export type IntegrationConnectionListRelationFilter = {
 
 export type IntegrationConnectionOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
+}
+
+export type DateTimeNullableListFilter<$PrismaModel = never> = {
+  equals?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel> | null
+  has?: Date | string | Prisma.DateTimeFieldRefInput<$PrismaModel> | null
+  hasEvery?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel>
+  hasSome?: Date[] | string[] | Prisma.ListDateTimeFieldRefInput<$PrismaModel>
+  isEmpty?: boolean
 }
 
 export type IntegrationConnectionUserDidProviderAccountIdCompoundUniqueInput = {
@@ -956,6 +979,7 @@ export type IntegrationConnectionCountOrderByAggregateInput = {
   lastSuccessAt?: Prisma.SortOrder
   lastError?: Prisma.SortOrder
   failingSince?: Prisma.SortOrder
+  pendingRateLimitWarnings?: Prisma.SortOrder
   leaseId?: Prisma.SortOrder
   leaseUntil?: Prisma.SortOrder
   remoteFeed?: Prisma.SortOrder
@@ -1098,6 +1122,15 @@ export type IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput = {
   deleteMany?: Prisma.IntegrationConnectionScalarWhereInput | Prisma.IntegrationConnectionScalarWhereInput[]
 }
 
+export type IntegrationConnectionCreatependingRateLimitWarningsInput = {
+  set: Date[] | string[]
+}
+
+export type IntegrationConnectionUpdatependingRateLimitWarningsInput = {
+  set?: Date[] | string[]
+  push?: Date | string | Date[] | string[]
+}
+
 export type IntegrationConnectionCreateNestedOneWithoutEntriesInput = {
   create?: Prisma.XOR<Prisma.IntegrationConnectionCreateWithoutEntriesInput, Prisma.IntegrationConnectionUncheckedCreateWithoutEntriesInput>
   connectOrCreate?: Prisma.IntegrationConnectionCreateOrConnectWithoutEntriesInput
@@ -1139,6 +1172,7 @@ export type IntegrationConnectionCreateWithoutUserInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1178,6 +1212,7 @@ export type IntegrationConnectionUncheckedCreateWithoutUserInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1247,6 +1282,7 @@ export type IntegrationConnectionScalarWhereInput = {
   lastSuccessAt?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   lastError?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   failingSince?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
+  pendingRateLimitWarnings?: Prisma.DateTimeNullableListFilter<"IntegrationConnection">
   leaseId?: Prisma.StringNullableFilter<"IntegrationConnection"> | string | null
   leaseUntil?: Prisma.DateTimeNullableFilter<"IntegrationConnection"> | Date | string | null
   remoteFeed?: Prisma.JsonFilter<"IntegrationConnection">
@@ -1285,6 +1321,7 @@ export type IntegrationConnectionCreateWithoutEntriesInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1325,6 +1362,7 @@ export type IntegrationConnectionUncheckedCreateWithoutEntriesInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1379,6 +1417,7 @@ export type IntegrationConnectionUpdateWithoutEntriesInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1419,6 +1458,7 @@ export type IntegrationConnectionUncheckedUpdateWithoutEntriesInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1457,6 +1497,7 @@ export type IntegrationConnectionCreateManyUserInput = {
   lastSuccessAt?: Date | string | null
   lastError?: string | null
   failingSince?: Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionCreatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: string | null
   leaseUntil?: Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1495,6 +1536,7 @@ export type IntegrationConnectionUpdateWithoutUserInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1534,6 +1576,7 @@ export type IntegrationConnectionUncheckedUpdateWithoutUserInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1573,6 +1616,7 @@ export type IntegrationConnectionUncheckedUpdateManyWithoutUserInput = {
   lastSuccessAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   failingSince?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  pendingRateLimitWarnings?: Prisma.IntegrationConnectionUpdatependingRateLimitWarningsInput | Date[] | string[]
   leaseId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   leaseUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   remoteFeed?: Prisma.JsonNullValueInput | runtime.InputJsonValue
@@ -1643,6 +1687,7 @@ export type IntegrationConnectionSelect<ExtArgs extends runtime.Types.Extensions
   lastSuccessAt?: boolean
   lastError?: boolean
   failingSince?: boolean
+  pendingRateLimitWarnings?: boolean
   leaseId?: boolean
   leaseUntil?: boolean
   remoteFeed?: boolean
@@ -1685,6 +1730,7 @@ export type IntegrationConnectionSelectCreateManyAndReturn<ExtArgs extends runti
   lastSuccessAt?: boolean
   lastError?: boolean
   failingSince?: boolean
+  pendingRateLimitWarnings?: boolean
   leaseId?: boolean
   leaseUntil?: boolean
   remoteFeed?: boolean
@@ -1725,6 +1771,7 @@ export type IntegrationConnectionSelectUpdateManyAndReturn<ExtArgs extends runti
   lastSuccessAt?: boolean
   lastError?: boolean
   failingSince?: boolean
+  pendingRateLimitWarnings?: boolean
   leaseId?: boolean
   leaseUntil?: boolean
   remoteFeed?: boolean
@@ -1765,6 +1812,7 @@ export type IntegrationConnectionSelectScalar = {
   lastSuccessAt?: boolean
   lastError?: boolean
   failingSince?: boolean
+  pendingRateLimitWarnings?: boolean
   leaseId?: boolean
   leaseUntil?: boolean
   remoteFeed?: boolean
@@ -1776,7 +1824,7 @@ export type IntegrationConnectionSelectScalar = {
   updatedAt?: boolean
 }
 
-export type IntegrationConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userDid" | "provider" | "accountId" | "username" | "accessToken" | "refreshToken" | "expiresAt" | "status" | "direction" | "watches" | "ratings" | "lists" | "watchlist" | "favorites" | "notes" | "library" | "reviews" | "contentPublicationConsent" | "listPublicationConsent" | "historyScope" | "publicationConsent" | "initialised" | "nextRunAt" | "lastSuccessAt" | "lastError" | "failingSince" | "leaseId" | "leaseUntil" | "remoteFeed" | "remoteSnapshot" | "remoteReadAt" | "remaining" | "remainingTotal" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationConnection"]>
+export type IntegrationConnectionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userDid" | "provider" | "accountId" | "username" | "accessToken" | "refreshToken" | "expiresAt" | "status" | "direction" | "watches" | "ratings" | "lists" | "watchlist" | "favorites" | "notes" | "library" | "reviews" | "contentPublicationConsent" | "listPublicationConsent" | "historyScope" | "publicationConsent" | "initialised" | "nextRunAt" | "lastSuccessAt" | "lastError" | "failingSince" | "pendingRateLimitWarnings" | "leaseId" | "leaseUntil" | "remoteFeed" | "remoteSnapshot" | "remoteReadAt" | "remaining" | "remainingTotal" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationConnection"]>
 export type IntegrationConnectionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   entries?: boolean | Prisma.IntegrationConnection$entriesArgs<ExtArgs>
@@ -1823,6 +1871,7 @@ export type $IntegrationConnectionPayload<ExtArgs extends runtime.Types.Extensio
     lastSuccessAt: Date | null
     lastError: string | null
     failingSince: Date | null
+    pendingRateLimitWarnings: Date[]
     leaseId: string | null
     leaseUntil: Date | null
     remoteFeed: runtime.JsonValue
@@ -2284,6 +2333,7 @@ export interface IntegrationConnectionFieldRefs {
   readonly lastSuccessAt: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
   readonly lastError: Prisma.FieldRef<"IntegrationConnection", 'String'>
   readonly failingSince: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
+  readonly pendingRateLimitWarnings: Prisma.FieldRef<"IntegrationConnection", 'DateTime[]'>
   readonly leaseId: Prisma.FieldRef<"IntegrationConnection", 'String'>
   readonly leaseUntil: Prisma.FieldRef<"IntegrationConnection", 'DateTime'>
   readonly remoteFeed: Prisma.FieldRef<"IntegrationConnection", 'Json'>

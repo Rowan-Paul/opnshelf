@@ -3312,6 +3312,7 @@ export const IntegrationConnectionScalarFieldEnum = {
   lastSuccessAt: 'lastSuccessAt',
   lastError: 'lastError',
   failingSince: 'failingSince',
+  pendingRateLimitWarnings: 'pendingRateLimitWarnings',
   leaseId: 'leaseId',
   leaseUntil: 'leaseUntil',
   remoteFeed: 'remoteFeed',

@@ -12,7 +12,11 @@ import type {
 } from "./notifications.dto";
 import { sendPushNotification } from "./send-push";
 import {
+	RATE_LIMIT_PENDING,
+	RATE_LIMIT_SENDING,
+	SYNC_RATE_LIMIT_ERROR,
 	syncErrorConnectionId,
+	isSyncRateLimitNotification,
 	syncErrorNotification,
 	syncErrorSelect,
 	syncErrorWhere,
@@ -167,6 +171,7 @@ export class NotificationWorkerService
 				this.schedulesReconciled = true;
 			}
 			// Deliver sync warnings before the slower catalog refresh.
+			await this.queueRateLimitWarnings();
 			await this.queueSyncErrors();
 			await this.deliverPending();
 			await this.refreshRelevantCatalog();
@@ -195,7 +200,9 @@ export class NotificationWorkerService
 			});
 			const warnings = connections.flatMap((connection) => {
 				const event = syncErrorNotification(connection);
-				return event ? [{ userDid: connection.userDid, event }] : [];
+				return event && !isSyncRateLimitNotification(event.key)
+					? [{ userDid: connection.userDid, event }]
+					: [];
 			});
 			if (warnings.length) {
 				const devices = await this.prisma.pushDevice.findMany({
@@ -216,6 +223,85 @@ export class NotificationWorkerService
 				for (const { userDid, event } of warnings)
 					for (const token of tokens.get(userDid) ?? [])
 						await this.enqueue(userDid, `push:${token}`, "SyncErrors", event);
+			}
+			cursor =
+				connections.length === PAGE_SIZE ? connections.at(-1)?.id : undefined;
+		} while (cursor);
+	}
+
+	/** Drain saved episodes even when the provider has already recovered. */
+	async queueRateLimitWarnings(): Promise<void> {
+		const PAGE_SIZE = 100;
+		let cursor: string | undefined;
+		do {
+			const connections = await this.prisma.integrationConnection.findMany({
+				where: {
+					status: "active",
+					pendingRateLimitWarnings: { isEmpty: false },
+				},
+				select: { ...syncErrorSelect, pendingRateLimitWarnings: true },
+				orderBy: { id: "asc" },
+				take: PAGE_SIZE,
+				...(cursor && { skip: 1, cursor: { id: cursor } }),
+			});
+			for (const connection of connections) {
+				try {
+					await this.prisma.$transaction(async (tx) => {
+						// Claim these exact episodes. The connection row serializes this
+						// with a new 429 or disconnect; a failed enqueue rolls back the claim.
+						const claimed = await tx.integrationConnection.updateMany({
+							where: {
+								id: connection.id,
+								status: "active",
+								pendingRateLimitWarnings: {
+									equals: connection.pendingRateLimitWarnings,
+								},
+							},
+							data: { pendingRateLimitWarnings: [] },
+						});
+						if (!claimed.count) return;
+						const devices = await tx.pushDevice.findMany({
+							where: {
+								userDid: connection.userDid,
+								user: {
+									notificationSettings: { is: { pushSyncErrors: true } },
+								},
+							},
+							select: { token: true },
+						});
+						for (const failingSince of connection.pendingRateLimitWarnings) {
+							const event = syncErrorNotification({
+								...connection,
+								failingSince,
+								lastError: SYNC_RATE_LIMIT_ERROR,
+							});
+							if (!event) continue;
+							for (const { token } of devices) {
+								const delivery = {
+									userDid: connection.userDid,
+									channel: `push:${token}`,
+									eventKey: event.key,
+								};
+								await tx.notificationDelivery.upsert({
+									where: { userDid_channel_eventKey: delivery },
+									create: {
+										...delivery,
+										status: RATE_LIMIT_PENDING,
+										category: "SyncErrors",
+										title: event.title,
+										body: event.body,
+										url: event.path,
+									},
+									update: {},
+								});
+							}
+						}
+					});
+				} catch {
+					this.logger.warn(
+						"Could not queue a rate-limit warning; it remains pending.",
+					);
+				}
 			}
 			cursor =
 				connections.length === PAGE_SIZE ? connections.at(-1)?.id : undefined;
@@ -807,7 +893,9 @@ export class NotificationWorkerService
 		const now = new Date();
 		const jobs = await this.prisma.notificationDelivery.findMany({
 			where: {
-				status: { in: ["pending", "sending"] },
+				status: {
+					in: ["pending", "sending", RATE_LIMIT_PENDING, RATE_LIMIT_SENDING],
+				},
 				nextAttemptAt: { lte: now },
 			},
 			orderBy: { nextAttemptAt: "asc" },
@@ -818,6 +906,11 @@ export class NotificationWorkerService
 			},
 		});
 		for (const job of jobs) {
+			const rateLimited =
+				job.status === RATE_LIMIT_PENDING || job.status === RATE_LIMIT_SENDING;
+			const sending = rateLimited ? RATE_LIMIT_SENDING : "sending";
+			const nextAttemptAt = new Date(Date.now() + 15 * 60_000);
+			const claim = { id: job.id, status: sending, nextAttemptAt };
 			const claimed = await this.prisma.notificationDelivery.updateMany({
 				where: {
 					id: job.id,
@@ -825,9 +918,9 @@ export class NotificationWorkerService
 					nextAttemptAt: job.nextAttemptAt,
 				},
 				data: {
-					status: "sending",
+					status: sending,
 					attempts: { increment: 1 },
-					nextAttemptAt: new Date(Date.now() + 15 * 60_000),
+					nextAttemptAt,
 				},
 			});
 			if (!claimed.count) continue;
@@ -872,17 +965,24 @@ export class NotificationWorkerService
 								},
 								select: syncErrorSelect,
 							});
-						// Recovery, pause and deliberate disconnect cancel queued warnings.
+						// A recorded rate limit is still useful after recovery. Pause and
+						// disconnect cancel it; other warnings still require an ongoing error.
 						enabled =
 							!!job.user.notificationSettings?.pushSyncErrors &&
 							!!connection &&
-							syncErrorNotification(connection)?.key === job.eventKey;
+							(isSyncRateLimitNotification(job.eventKey)
+								? connection.status === "active" &&
+									!!(await this.prisma.notificationDelivery.findFirst({
+										where: claim,
+										select: { id: true },
+									}))
+								: syncErrorNotification(connection)?.key === job.eventKey);
 					}
 					if (enabled && device?.userDid === job.userDid)
 						accepted = await sendPushNotification(this.prisma, token, job);
 				}
-				await this.prisma.notificationDelivery.update({
-					where: { id: job.id },
+				await this.prisma.notificationDelivery.updateMany({
+					where: claim,
 					data: { status: "sent", sentAt: new Date() },
 				});
 				captureProductEvent(
@@ -898,10 +998,15 @@ export class NotificationWorkerService
 				);
 			} catch (error) {
 				const attempts = job.attempts + 1;
-				await this.prisma.notificationDelivery.update({
-					where: { id: job.id },
+				await this.prisma.notificationDelivery.updateMany({
+					where: claim,
 					data: {
-						status: attempts >= MAX_ATTEMPTS ? "failed" : "pending",
+						status:
+							attempts >= MAX_ATTEMPTS
+								? "failed"
+								: rateLimited
+									? RATE_LIMIT_PENDING
+									: "pending",
 						nextAttemptAt: new Date(
 							Date.now() + Math.min(2 ** attempts, 24) * HOUR_MS,
 						),

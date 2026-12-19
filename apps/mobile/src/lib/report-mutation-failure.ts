@@ -2,6 +2,7 @@ import { describeMutationFailure } from "@opnshelf/api";
 import { MutationCache } from "@tanstack/react-query";
 import { AppState } from "react-native";
 import { getCurrentPathname, posthog, release } from "@/lib/posthog";
+import { wholeShowWatchFailureId } from "@/lib/whole-show-watch-logging";
 
 /**
  * MutationCache for the shared QueryClient. Every failed mutation becomes one
@@ -46,8 +47,10 @@ export function createReportingMutationCache(): MutationCache {
 			);
 			if (report) {
 				const lifecycle = lifecycleByMutation.get(mutation);
+				const clientRequestId = wholeShowWatchFailureId(error);
 				posthog.captureException(report.error, {
 					...report.properties,
+					...(clientRequestId ? { client_request_id: clientRequestId } : {}),
 					app_state_at_start: lifecycle?.startedIn ?? "unknown",
 					app_state_at_failure: appState(),
 					app_backgrounded_while_pending: lifecycle?.backgrounded ?? null,

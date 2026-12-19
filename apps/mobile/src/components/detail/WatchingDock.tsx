@@ -9,6 +9,7 @@ import { Check, Play, X } from "lucide-react-native";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { IntegrationSyncBanner } from "@/components/integrations/IntegrationSyncBanner";
 import { PosterImage } from "@/components/media/PosterImage";
 import { TabOverlayHeightContext } from "@/components/navigation/native-tab-screen";
 import { UpdateBanner } from "@/components/UpdateBanner";
@@ -264,7 +265,9 @@ function DockSlot({ children }: { children: ReactNode }) {
 export function WatchingDockLayout({ children }: { children: ReactNode }) {
 	return (
 		<UpdateBanner>
-			<DockSlot>{children}</DockSlot>
+			<DockSlot>
+				<IntegrationSyncBanner>{children}</IntegrationSyncBanner>
+			</DockSlot>
 		</UpdateBanner>
 	);
 }
