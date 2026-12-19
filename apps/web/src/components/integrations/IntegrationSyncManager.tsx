@@ -386,7 +386,12 @@ export function IntegrationSyncManager({
 						</DialogContent>
 					</Dialog>
 				)}
-				{integration.id === "trakt" && <TraktHistoryProgress status={data} />}
+				{integration.id === "trakt" && (
+					<TraktHistoryProgress
+						status={data}
+						checkedAt={status.dataUpdatedAt}
+					/>
+				)}
 				{integrationStateMessage(data, name) && (
 					<output
 						aria-live="polite"

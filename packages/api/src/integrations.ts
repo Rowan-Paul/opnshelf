@@ -360,7 +360,7 @@ function integrationRetryTime(status: SyncStatusDto | undefined, now: number) {
 	});
 }
 
-function importElapsedTime(start: string | undefined, now: number) {
+export function integrationElapsedTime(start: string | undefined, now: number) {
 	if (!start) return null;
 	const minutes = Math.floor((now - Date.parse(start)) / 60_000);
 	if (!Number.isFinite(minutes) || minutes < 0) return null;
@@ -418,7 +418,7 @@ export function integrationBanner(
 						: "in progress";
 				const elapsed =
 					!retrying && !sync.rateLimited && !failed
-						? importElapsedTime(sync.catchUpStartedAt, checkedAt)
+						? integrationElapsedTime(sync.catchUpStartedAt, checkedAt)
 						: null;
 				const itemsLeft =
 					sync.remaining === 1
