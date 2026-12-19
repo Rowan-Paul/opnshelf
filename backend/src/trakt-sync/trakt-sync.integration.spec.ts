@@ -1485,16 +1485,19 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		);
 		await configure("all", "inbound");
 		await tick();
-		expect(await service.status(userDid)).toMatchObject({
+		const first = await service.status(userDid);
+		expect(first).toMatchObject({
 			remaining: 15,
 			catchUpTotal: 25,
 			progress: 40,
+			catchUpStartedAt: expect.any(String),
 		});
 		await tick();
 		expect(await service.status(userDid)).toMatchObject({
 			remaining: 5,
 			catchUpTotal: 25,
 			progress: 80,
+			catchUpStartedAt: first.catchUpStartedAt,
 		});
 		await tick();
 		const done = await service.status(userDid);
@@ -1502,6 +1505,63 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(done.remaining).toBe(0);
 		expect(done.progress).toBeUndefined();
 		expect(done.catchUpTotal).toBeUndefined();
+		expect(done.catchUpStartedAt).toBeUndefined();
+	});
+	it("does not reuse a backlog clock after a legacy worker catches up", async () => {
+		remoteRecords = Array.from({ length: 25 }, (_, i) =>
+			watch(`watch:${i}`, new Date(Date.UTC(2020, 0, i + 1)).toISOString()),
+		);
+		await configure("all", "inbound");
+		await tick();
+		expect((await service.status(userDid)).catchUpStartedAt).toEqual(
+			expect.any(String),
+		);
+
+		// A pre-migration worker writes progress without knowing about the clock.
+		await db.integrationConnection.updateMany({
+			where: { userDid },
+			data: { remaining: 0, remainingTotal: 0 },
+		});
+		await db.integrationConnection.updateMany({
+			where: { userDid },
+			data: { remaining: 15, remainingTotal: 25 },
+		});
+		const second = await service.status(userDid);
+		expect(second.remaining).toBe(15);
+		expect(second.catchUpStartedAt).toBeUndefined();
+	});
+	it("does not restore a drained backlog clock from a pre-lease connection snapshot", async () => {
+		remoteRecords = Array.from({ length: 25 }, (_, i) =>
+			watch(`watch:${i}`, new Date(Date.UTC(2020, 0, i + 1)).toISOString()),
+		);
+		await configure("all", "inbound");
+		await tick();
+		const oldClock = new Date("2020-01-01T00:00:00Z");
+		const stale = await db.integrationConnection.findFirstOrThrow({
+			where: { userDid },
+		});
+		expect(stale.remaining).toBe(15);
+		await db.integrationConnection.updateMany({
+			where: { userDid },
+			data: { remaining: 0, remainingTotal: 0 },
+		});
+
+		const selection = vi
+			.spyOn(db.integrationConnection, "findFirst")
+			.mockResolvedValueOnce({
+				...stale,
+				catchUpStartedAt: oldClock,
+				remoteReadAt: null,
+			});
+		try {
+			await tick();
+		} finally {
+			selection.mockRestore();
+		}
+		const status = await service.status(userDid);
+		expect(status.remaining).toBe(5);
+		expect(status.catchUpStartedAt).toEqual(expect.any(String));
+		expect(status.catchUpStartedAt).not.toBe(oldClock.toISOString());
 	});
 	it("leaves historical pairing issues outside future-only sync until a record changes", async () => {
 		localRecords = [

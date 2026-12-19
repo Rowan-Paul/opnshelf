@@ -258,7 +258,7 @@ it("preserves a linked Watch when the remote becomes an unsupported aggregate", 
 	};
 	const prisma = {
 		integrationEntry: { findMany: vi.fn(async () => [entry]), update: vi.fn() },
-		integrationConnection: { update: vi.fn() },
+		integrationConnection: { updateMany: vi.fn(async () => ({ count: 1 })) },
 	};
 	const service = new BingersSyncService(
 		prisma as unknown as PrismaService,
@@ -279,6 +279,7 @@ it("preserves a linked Watch when the remote becomes an unsupported aggregate", 
 	await service["process"](
 		{
 			id: "fixture",
+			leaseId: "fixture-lease",
 			direction: "inbound",
 			watches: true,
 			initialised: true,
@@ -286,8 +287,14 @@ it("preserves a linked Watch when the remote becomes an unsupported aggregate", 
 			remoteReadAt: new Date(),
 		} as unknown as Parameters<(typeof service)["process"]>[0],
 		async () => undefined,
+		"fixture-lease",
 	);
 	expect(transfer).not.toHaveBeenCalled();
+	expect(prisma.integrationConnection.updateMany).toHaveBeenCalledWith(
+		expect.objectContaining({
+			where: { id: "fixture", leaseId: "fixture-lease" },
+		}),
+	);
 	expect(prisma.integrationEntry.update).toHaveBeenCalledWith(
 		expect.objectContaining({
 			data: expect.objectContaining({ issue: "aggregate history" }),

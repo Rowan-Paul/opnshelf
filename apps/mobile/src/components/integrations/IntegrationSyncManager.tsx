@@ -379,7 +379,12 @@ export function IntegrationSyncManager({
 						</View>
 					</BottomSheetModal>
 				)}
-				{integration.id === "trakt" && <TraktHistoryProgress status={data} />}
+				{integration.id === "trakt" && (
+					<TraktHistoryProgress
+						status={data}
+						checkedAt={status.dataUpdatedAt}
+					/>
+				)}
 				{integrationStateMessage(data, name) && (
 					<Text accessibilityLiveRegion="polite" className={copy}>
 						{integrationStateMessage(data, name)}

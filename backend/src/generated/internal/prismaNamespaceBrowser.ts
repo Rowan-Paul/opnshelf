@@ -196,6 +196,7 @@ export const IntegrationConnectionScalarFieldEnum = {
   remoteReadAt: 'remoteReadAt',
   remaining: 'remaining',
   remainingTotal: 'remainingTotal',
+  catchUpStartedAt: 'catchUpStartedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

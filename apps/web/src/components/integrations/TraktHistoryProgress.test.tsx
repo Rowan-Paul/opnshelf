@@ -43,13 +43,19 @@ it("distinguishes reading from transferring, waiting, reviewing and catching up"
 			"22,500 items left to sync · 1 item needs attention",
 		),
 	).toBeTruthy();
-	expect(within(panel).queryByRole("progressbar")).toBeNull();
+	expect(
+		within(panel)
+			.getByRole("progressbar", { name: "Estimated Trakt import progress" })
+			.getAttribute("aria-valuenow"),
+	).toBe("25");
 
 	rerender(
 		<TraktHistoryProgress status={{ ...transfer, syncState: "waiting" }} />,
 	);
 	expect(within(panel).getByText("Waiting to retry")).toBeTruthy();
-	expect(within(panel).queryByRole("progressbar")).toBeNull();
+	expect(
+		within(panel).getByRole("progressbar").getAttribute("aria-valuenow"),
+	).toBe("25");
 
 	rerender(<TraktHistoryProgress status={{ ...active, needsAttention: 1 }} />);
 	expect(within(panel).getByText("Trakt history needs review")).toBeTruthy();
@@ -91,4 +97,46 @@ it.each([
 it("uses the singular when one item remains", () => {
 	render(<TraktHistoryProgress status={{ ...active, remaining: 1 }} />);
 	expect(screen.getByText("1 item left to sync")).toBeTruthy();
+});
+
+it("updates elapsed time on a fresh poll and shows small imports without the global threshold", () => {
+	const status = {
+		...active,
+		remaining: 30,
+		progress: 40,
+		catchUpStartedAt: "2026-12-19T10:00:00Z",
+	};
+	const { rerender } = render(
+		<TraktHistoryProgress
+			status={status}
+			checkedAt={Date.parse("2026-12-19T10:12:59Z")}
+		/>,
+	);
+	expect(screen.getByText("40% of known backlog processed")).toBeTruthy();
+	expect(screen.getByText("12 min elapsed")).toBeTruthy();
+	rerender(
+		<TraktHistoryProgress
+			status={{ ...status, syncState: "waiting" }}
+			checkedAt={Date.parse("2026-12-19T10:13:04Z")}
+		/>,
+	);
+	expect(screen.getByText("13 min elapsed")).toBeTruthy();
+	expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+		"40",
+	);
+	rerender(<TraktHistoryProgress status={active} />);
+	expect(screen.queryByText(/elapsed/)).toBeNull();
+	expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("never displays 100% while transfers remain and omits an unknown start time", () => {
+	render(
+		<TraktHistoryProgress
+			status={{ ...active, remaining: 1, progress: 100 }}
+		/>,
+	);
+	expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+		"99",
+	);
+	expect(screen.queryByText(/elapsed/)).toBeNull();
 });

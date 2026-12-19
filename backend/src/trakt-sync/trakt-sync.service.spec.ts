@@ -295,7 +295,10 @@ it.each([
 				findMany: vi.fn(async () => entries),
 				update: vi.fn(),
 			},
-			integrationConnection: { update: vi.fn() },
+			integrationConnection: {
+				update: vi.fn(),
+				updateMany: vi.fn(async () => ({ count: 1 })),
+			},
 		};
 		const service = new TraktSyncService(
 			prisma as unknown as PrismaService,
@@ -365,7 +368,10 @@ it.each([false, true])(
 		const update = vi.fn();
 		const prisma = {
 			integrationEntry: { findMany: vi.fn(async () => entries), update },
-			integrationConnection: { update: vi.fn() },
+			integrationConnection: {
+				update: vi.fn(),
+				updateMany: vi.fn(async () => ({ count: 1 })),
+			},
 		};
 		const service = new TraktSyncService(
 			prisma as unknown as PrismaService,
@@ -1105,6 +1111,9 @@ it("reports reconnect once, excludes raw provider errors, and leaves repeated fa
 	const prisma = {
 		integrationConnection: {
 			findFirst: vi.fn(async () => connection),
+			findUnique: vi.fn(async () =>
+				connection.status === "active" ? connection : null,
+			),
 			findUniqueOrThrow: vi.fn(async () => connection),
 			updateMany: vi.fn(async () => ({ count: 1 })),
 			update: vi.fn(async () => ({})),

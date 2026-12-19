@@ -51,9 +51,13 @@ it.each([
 		const prisma = {
 			integrationConnection: {
 				findFirst: vi.fn(async () => connection),
+				findUnique: vi.fn(async () => connection),
 				findUniqueOrThrow: vi.fn(async () => connection),
-				update: vi.fn(
-					async (_args: { data: { status?: string; nextRunAt: Date } }) => ({}),
+				update: vi.fn(async () => ({})),
+				updateMany: vi.fn(
+					async (_args: { data: { status?: string; nextRunAt: Date } }) => ({
+						count: 1,
+					}),
 				),
 			},
 			integrationEntry: {
@@ -97,7 +101,8 @@ it.each([
 		await service.tick();
 		expect(transfer).toHaveBeenCalledOnce();
 		expect(prisma.integrationEntry.update).not.toHaveBeenCalled();
-		const update = prisma.integrationConnection.update.mock.calls.at(-1)?.[0];
+		const update =
+			prisma.integrationConnection.updateMany.mock.calls.at(-1)?.[0];
 		expect(update).toMatchObject({
 			data: { lastError: expect.any(String), remoteReadAt: null },
 		});

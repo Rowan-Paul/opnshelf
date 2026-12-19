@@ -1,9 +1,9 @@
 import {
 	INTEGRATIONS,
-	integrationBanner,
 	integrationCatchUpMessage,
 	integrationKey,
 } from "@opnshelf/api";
+import { useIntegrationBanner } from "@opnshelf/api/integration-banner-react";
 import { useQueries } from "@tanstack/react-query";
 import { Link, usePathname } from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
@@ -44,9 +44,8 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 					: (false as const),
 		})),
 	});
-	const banner = showBanner
-		? integrationBanner(statuses.map((status) => status.data))
-		: null;
+	const selected = useIntegrationBanner(showBanner ? statuses : []);
+	const banner = showBanner ? selected : null;
 	const alreadyOnDetails =
 		banner != null &&
 		pathname.replace(/\/$/, "") === `/integrations/${banner.integration.id}`;
@@ -64,7 +63,7 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 				{banner.error ? (
 					<AlertTriangle color={colors.warning} size={17} />
 				) : (
-					<ActivityIndicator size="small" color={colors.accent} />
+					<ActivityIndicator size="small" color={colors.mutedForeground} />
 				)}
 				<Text
 					className={`flex-1 text-sm leading-5 ${banner.error ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}

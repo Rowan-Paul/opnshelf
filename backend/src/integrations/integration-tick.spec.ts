@@ -12,8 +12,12 @@ function fixture(ids: string[], reschedule = true) {
 					return id ? { id, accountId: id, userDid: id } : null;
 				},
 			),
-			updateMany: vi.fn(async () => ({ count: 1 })),
-			update: vi.fn(async (_args: { data: unknown }) => ({})),
+			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+				due.has(where.id)
+					? { id: where.id, accountId: where.id, userDid: where.id }
+					: null,
+			),
+			updateMany: vi.fn(async (_args: { data: object }) => ({ count: 1 })),
 			findUniqueOrThrow: vi.fn<
 				() => Promise<{
 					status: string;
@@ -61,7 +65,7 @@ it("records the 429 episode in the same write as provider backoff", async () => 
 		new IntegrationError("Too many requests.", 429, 300),
 	);
 	await service.tick();
-	expect(prisma.integrationConnection.update).toHaveBeenLastCalledWith(
+	expect(prisma.integrationConnection.updateMany).toHaveBeenCalledWith(
 		expect.objectContaining({
 			data: expect.objectContaining({
 				lastError: "Rate limit reached. Sync will retry.",
@@ -70,6 +74,7 @@ it("records the 429 episode in the same write as provider backoff", async () => 
 			}),
 		}),
 	);
+	prisma.integrationConnection.updateMany.mockClear();
 	prisma.integrationConnection.findUniqueOrThrow.mockResolvedValue({
 		status: "active",
 		lastError: "Rate limit reached. Sync will retry.",
@@ -77,6 +82,15 @@ it("records the 429 episode in the same write as provider backoff", async () => 
 	});
 	await service.tick();
 	expect(
-		prisma.integrationConnection.update.mock.lastCall?.[0]?.data,
+		prisma.integrationConnection.updateMany.mock.calls.find(
+			([args]) => "lastError" in args.data,
+		)?.[0].data,
 	).not.toHaveProperty("pendingRateLimitWarnings");
+});
+
+it("skips a connection that is no longer due after claiming its lease", async () => {
+	const { service, process, prisma } = fixture(["a"]);
+	prisma.integrationConnection.findUnique.mockResolvedValueOnce(null);
+	await service.tick();
+	expect(process).not.toHaveBeenCalled();
 });

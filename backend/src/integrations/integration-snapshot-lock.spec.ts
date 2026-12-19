@@ -20,6 +20,7 @@ it("reads the local snapshot under the shared barrier so Watch writes are not re
 	const prisma = {
 		integrationConnection: {
 			findFirst: vi.fn(async () => connection),
+			findUnique: vi.fn(async () => connection),
 			update: vi.fn(async () => ({})),
 			updateMany: vi.fn(
 				async ({ data }: { data: { leaseId?: string | null } }) => {

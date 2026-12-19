@@ -1,9 +1,9 @@
 import {
 	INTEGRATIONS,
-	integrationBanner,
 	integrationCatchUpMessage,
 	integrationKey,
 } from "@opnshelf/api";
+import { useIntegrationBanner } from "@opnshelf/api/integration-banner-react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -28,8 +28,7 @@ export function IntegrationSyncBanner() {
 					: (false as const),
 		})),
 	});
-	if (!isAuthenticated) return null;
-	const banner = integrationBanner(statuses.map((status) => status.data));
+	const banner = useIntegrationBanner(isAuthenticated ? statuses : []);
 	if (!banner) return null;
 	const { message: syncMessage, error: syncError } = banner;
 	return (

@@ -140,6 +140,13 @@ export class SyncStatusDto {
 	})
 	catchUpTotal?: number;
 	@ApiPropertyOptional({
+		description:
+			"When processing began for the current catch-up backlog, if known.",
+		type: String,
+		format: "date-time",
+	})
+	catchUpStartedAt?: string;
+	@ApiPropertyOptional({
 		description: "Catch-up progress (0–100) while records remain",
 	})
 	progress?: number;

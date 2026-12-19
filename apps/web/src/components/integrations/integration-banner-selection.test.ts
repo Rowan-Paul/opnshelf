@@ -21,7 +21,11 @@ const trakt: SyncStatusDto = {
 	syncState: "running",
 };
 
-function select(traktStatus?: SyncStatusDto, popfeedStatus?: SyncStatusDto) {
+function select(
+	traktStatus?: SyncStatusDto,
+	popfeedStatus?: SyncStatusDto,
+	now?: number,
+) {
 	return integrationBanner(
 		INTEGRATIONS.map(({ id }) =>
 			id === "trakt"
@@ -30,6 +34,7 @@ function select(traktStatus?: SyncStatusDto, popfeedStatus?: SyncStatusDto) {
 					? popfeedStatus
 					: undefined,
 		),
+		now,
 	);
 }
 
@@ -109,6 +114,54 @@ describe("large Trakt import banner", () => {
 		).toMatchObject({
 			message: "Trakt import in progress · 23,400 items left",
 		});
+	});
+
+	it("shows measured elapsed time without styling review items as an import error", () => {
+		const now = Date.parse("2026-12-19T20:42:00Z");
+		expect(
+			select(
+				{
+					...trakt,
+					catchUpStartedAt: "2026-12-19T19:11:00Z",
+					needsAttention: 2,
+				},
+				undefined,
+				now,
+			),
+		).toMatchObject({
+			message:
+				"Trakt import in progress · 23,400 items left · 1h 31m elapsed · 2 items need attention",
+			error: false,
+		});
+		expect(
+			select({ ...trakt, catchUpStartedAt: "not-a-date" }, undefined, now)
+				?.message,
+		).not.toContain("elapsed");
+		expect(
+			select(
+				{ ...trakt, catchUpStartedAt: "2026-12-19T20:43:00Z" },
+				undefined,
+				now,
+			)?.message,
+		).not.toContain("elapsed");
+	});
+
+	it("shows the scheduled retry instead of elapsed time and drops stale times", () => {
+		const now = Date.parse("2026-12-19T20:42:00Z");
+		const waiting = {
+			...trakt,
+			catchUpStartedAt: "2026-12-19T19:11:00Z",
+			syncState: "waiting" as const,
+			rateLimited: true,
+			nextCheckAt: "2026-12-19T20:50:00Z",
+		};
+		const pending = select(waiting, undefined, now);
+		expect(pending?.message).toContain("Retry scheduled for");
+		expect(pending?.message).not.toContain("elapsed");
+		expect(pending?.error).toBe(true);
+		expect(select(waiting, undefined, now + 600_000)?.message).toContain(
+			"Retries automatically",
+		);
 	});
 
 	it("preserves other integration alerts and non-import sync messages", () => {

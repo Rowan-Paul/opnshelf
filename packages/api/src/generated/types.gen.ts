@@ -2459,6 +2459,10 @@ export type SyncStatusDto = {
      */
     catchUpTotal?: number;
     /**
+     * When processing began for the current catch-up backlog, if known.
+     */
+    catchUpStartedAt?: string;
+    /**
      * Catch-up progress (0–100) while records remain
      */
     progress?: number;
