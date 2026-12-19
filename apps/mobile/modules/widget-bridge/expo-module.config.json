@@ -1,9 +1,0 @@
-{
-  "platforms": ["android", "apple"],
-  "android": {
-    "modules": ["com.opnshelf.widgetbridge.WidgetBridgeModule"]
-  },
-  "apple": {
-    "modules": ["WidgetBridgeModule"]
-  }
-}
