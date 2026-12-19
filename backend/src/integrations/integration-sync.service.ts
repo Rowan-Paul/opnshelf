@@ -1,6 +1,6 @@
 import {
 	isSyncRateLimitError,
-	queueSyncRateLimitNotification,
+	cancelSyncRateLimitWarnings,
 	SYNC_RATE_LIMIT_ERROR,
 } from "../notifications/sync-error-notification";
 import { integrationRateLimitScope } from "./integration-rate-limiter";
@@ -614,10 +614,13 @@ export abstract class IntegrationSyncService<Credential>
 			});
 			if (action === "disconnect") {
 				// Freeze first, even if remote revocation is temporarily unavailable.
-				await this.prisma.integrationConnection.update({
-					select: { id: true },
-					where: { id: c.id },
-					data: { status: "paused" },
+				await this.prisma.$transaction(async (tx) => {
+					await tx.integrationConnection.update({
+						select: { id: true },
+						where: { id: c.id },
+						data: { status: "paused", pendingRateLimitWarnings: [] },
+					});
+					await cancelSyncRateLimitWarnings(tx, c);
 				});
 				try {
 					await this.revoke(c);
@@ -1474,37 +1477,22 @@ export abstract class IntegrationSyncService<Credential>
 						),
 						remoteReadAt: null,
 					};
-					const recordFailure = (
-						db: Pick<typeof this.prisma, "integrationConnection">,
-					) =>
-						db.integrationConnection.update({
-							select: { id: true },
-							where: { id: c.id },
-							data: failureData,
-						});
-					if (rateLimited && !isSyncRateLimitError(failing.lastError)) {
-						try {
-							await this.prisma.$transaction(async (tx) => {
-								await recordFailure(tx);
-								await queueSyncRateLimitNotification(tx, {
-									id: c.id,
-									userDid: c.userDid,
-									provider: this.provider,
-									status: failing.status,
-									lastError: failureData.lastError,
-									failingSince: failureData.failingSince,
-								});
-							});
-						} catch {
-							// A notification enqueue failure must never defeat provider backoff.
-							this.logger.warn(
-								`${this.name} Sync could not queue the rate-limit warning; the notification worker will retry.`,
-							);
-							await recordFailure(this.prisma);
-						}
-					} else {
-						await recordFailure(this.prisma);
-					}
+					await this.prisma.integrationConnection.update({
+						select: { id: true },
+						where: { id: c.id },
+						data: {
+							...failureData,
+							// The same write records backoff and the warning, independently
+							// of lastError and of any notification queue or device failure.
+							...(rateLimited && !isSyncRateLimitError(failing.lastError)
+								? {
+										pendingRateLimitWarnings: {
+											push: failureData.failingSince,
+										},
+									}
+								: {}),
+						},
+					});
 					const reconnect =
 						error instanceof IntegrationError && error.status === 401;
 					if (!c.lastError || (reconnect && c.status !== "reconnect"))

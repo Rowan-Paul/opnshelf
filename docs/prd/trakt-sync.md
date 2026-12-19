@@ -88,10 +88,18 @@ ADR 0042 preserves Watch identity through watch-date corrections. Existing impor
 ## Large history catch-up
 
 Web and Mobile show the current Trakt history phase for an inbound all-history
-Watch sync. The first comparison has no percentage. After that, the panel
-shows the worker's known backlog and progress, with Needs attention counted
-separately. Waiting to retry keeps the last known progress visible. The
-backlog includes other enabled record types, and the percentage is not an ETA.
+Watch sync. After the first comparison, the panel shows the remaining backlog
+and counts items needing attention separately. Waiting to retry keeps the last
+known count visible. The backlog includes other enabled record types. We do not
+display a percentage: a shrinking queue can also mean an item moved to review
+rather than successfully syncing.
+
+A provider rate limit is visible regardless of backlog size. The same write
+that records provider backoff records the warning episode on the connection.
+The notification worker can queue push deliveries after automatic recovery,
+and a disconnect clears the saved episodes and cancels outstanding deliveries.
+Rate-limit deliveries use a separate queue state so an older worker does not
+consume them during a rollout or rollback.
 
 When adding new Watches from Trakt, process dated Watches newest first and
 undated Watches last. Change only the order of eligible, new, remote-only

@@ -153,13 +153,9 @@ it("keeps the navigator mounted as the large Trakt bar appears and moves from ta
 		...insets,
 		top: 0,
 	});
-	const progress = () => root.findByProps({ accessibilityRole: "progressbar" });
-	expect(progress().props.accessibilityValue.now).toBe(0);
 	expect(
-		root
-			.findAll(isHost("text"))
-			.some((node) => node.children.join("") === "0%"),
-	).toBe(true);
+		root.findAllByProps({ accessibilityRole: "progressbar" }),
+	).toHaveLength(0);
 	expect(root.find(isHost("pressable")).props.style).toMatchObject({
 		paddingTop: 48,
 		paddingLeft: 24,
@@ -168,9 +164,15 @@ it("keeps the navigator mounted as the large Trakt bar appears and moves from ta
 	expect(root.find(isHost("link")).props.href.params.provider).toBe("trakt");
 
 	state.pathname = "/movies/42/example";
-	state.banner.progress = 72;
+	state.banner.message = "700 Watches remaining";
 	render();
-	expect(progress().props.accessibilityValue.now).toBe(72);
+	expect(
+		root
+			.findAll(isHost("text"))
+			.some((node) =>
+				String(node.children.join("")).includes("700 Watches remaining"),
+			),
+	).toBe(true);
 	expect(root.findAll(isHost("pressable"))).toHaveLength(1);
 	state.banner = null;
 	render();
@@ -205,7 +207,6 @@ it.each([
 	state.banner = {
 		message: "2,500 Watches remaining",
 		error: false,
-		progress: 72,
 	};
 	state.pathname = pathname;
 	const root = render();
@@ -222,15 +223,13 @@ it("keeps qualified progress on the integration screen without linking back to i
 	state.banner = {
 		message: "2,500 Watches remaining",
 		error: true,
-		progress: 72,
 	};
 	const root = render();
 	expect(root.findAll(isHost("warning"))).toHaveLength(1);
 	expect(root.findAll(isHost("link"))).toHaveLength(0);
 	expect(
-		root.findByProps({ accessibilityRole: "progressbar" }).props
-			.accessibilityValue.now,
-	).toBe(72);
+		root.findAllByProps({ accessibilityRole: "progressbar" }),
+	).toHaveLength(0);
 });
 
 it("does not consume the top inset twice with an OTA banner or remount the stack on a modal route", () => {
@@ -238,7 +237,6 @@ it("does not consume the top inset twice with an OTA banner or remount the stack
 	state.banner = {
 		message: "2,500 Watches remaining",
 		error: false,
-		progress: 72,
 	};
 	const root = render();
 	expect(root.find(isHost("pressable")).props.style.paddingTop).toBe(4);

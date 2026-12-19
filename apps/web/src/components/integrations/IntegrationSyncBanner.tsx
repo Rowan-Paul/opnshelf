@@ -31,7 +31,7 @@ export function IntegrationSyncBanner() {
 	if (!isAuthenticated) return null;
 	const banner = integrationBanner(statuses.map((status) => status.data));
 	if (!banner) return null;
-	const { message: syncMessage, error: syncError, progress } = banner;
+	const { message: syncMessage, error: syncError } = banner;
 	return (
 		<Link
 			to="/integrations/$provider"
@@ -45,38 +45,18 @@ export function IntegrationSyncBanner() {
 						aria-hidden
 						className="size-4 shrink-0 text-amber-600"
 					/>
-				) : progress === undefined ? (
+				) : (
 					<Loader2
 						aria-hidden
 						className="size-4 shrink-0 motion-safe:animate-spin"
 					/>
-				) : null}
+				)}
 				<span className="min-w-0 flex-1">
 					{syncMessage}.{" "}
 					<span className="font-semibold underline underline-offset-4">
 						View details
 					</span>
 				</span>
-				{progress !== undefined && (
-					<div className="flex shrink-0 items-center gap-2">
-						<div
-							role="progressbar"
-							aria-label={`${banner.integration.name} Watch history import`}
-							aria-valuemin={0}
-							aria-valuemax={100}
-							aria-valuenow={progress}
-							className="h-1.5 w-12 overflow-hidden rounded-full bg-(--border) sm:w-24"
-						>
-							<div
-								className="h-full rounded-full bg-(--primary)"
-								style={{ width: `${progress}%` }}
-							/>
-						</div>
-						<span aria-hidden className="min-w-[4ch] text-right tabular-nums">
-							{progress}%
-						</span>
-					</div>
-				)}
 			</div>
 		</Link>
 	);

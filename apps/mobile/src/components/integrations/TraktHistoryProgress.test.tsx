@@ -5,7 +5,7 @@ import { TraktHistoryProgress } from "./TraktHistoryProgress";
 
 vi.mock("react-native", () => ({ Text: "text", View: "view" }));
 
-it("keeps the accessible catch-up value visible during automatic retry", async () => {
+it("keeps remaining and review counts visible during automatic retry", async () => {
 	const status: SyncStatusDto = {
 		configured: true,
 		status: "active",
@@ -40,9 +40,8 @@ it("keeps the accessible catch-up value visible during automatic retry", async (
 			"18,000 items left to sync · 12 items need attention",
 		);
 		expect(
-			renderer?.root.findAllByProps({ accessibilityRole: "progressbar" })[0]
-				?.props.accessibilityValue,
-		).toEqual({ min: 0, max: 100, now: 40 });
+			renderer?.root.findAllByProps({ accessibilityRole: "progressbar" }),
+		).toHaveLength(0);
 	} finally {
 		await act(() => renderer?.unmount());
 	}

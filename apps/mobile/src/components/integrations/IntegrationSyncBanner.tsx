@@ -47,7 +47,6 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 	const banner = showBanner
 		? integrationBanner(statuses.map((status) => status.data))
 		: null;
-	const progress = banner?.progress;
 	const alreadyOnDetails =
 		banner != null &&
 		pathname.replace(/\/$/, "") === `/integrations/${banner.integration.id}`;
@@ -64,33 +63,15 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 			<View className="flex-row items-center gap-2">
 				{banner.error ? (
 					<AlertTriangle color={colors.warning} size={17} />
-				) : progress === undefined ? (
+				) : (
 					<ActivityIndicator size="small" color={colors.accent} />
-				) : null}
+				)}
 				<Text
 					className={`flex-1 text-sm leading-5 ${banner.error ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}
 				>
 					{banner.message}.{!alreadyOnDetails && " View details."}
 				</Text>
-				{progress !== undefined && (
-					<Text className="font-semibold text-foreground text-sm">
-						{progress}%
-					</Text>
-				)}
 			</View>
-			{progress !== undefined && (
-				<View
-					accessibilityLabel={`${banner.integration.name} catch-up progress`}
-					accessibilityRole="progressbar"
-					accessibilityValue={{ min: 0, max: 100, now: progress }}
-					className="mt-1 h-1 overflow-hidden rounded-full bg-border"
-				>
-					<View
-						className="h-full rounded-full bg-accent"
-						style={{ width: `${progress}%` }}
-					/>
-				</View>
-			)}
 		</Surface>
 	);
 	return (

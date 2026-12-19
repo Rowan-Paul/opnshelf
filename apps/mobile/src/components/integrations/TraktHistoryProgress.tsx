@@ -13,25 +13,7 @@ export function TraktHistoryProgress({ status }: { status: SyncStatusDto }) {
 				>
 					{progress.heading}
 				</Text>
-				{progress.percent !== undefined && (
-					<Text className="font-medium text-foreground text-sm">
-						{progress.percent}%
-					</Text>
-				)}
 			</View>
-			{progress.percent !== undefined && (
-				<View
-					accessibilityLabel="Trakt catch-up progress"
-					accessibilityRole="progressbar"
-					accessibilityValue={{ min: 0, max: 100, now: progress.percent }}
-					className="h-2 overflow-hidden rounded-full bg-border"
-				>
-					<View
-						className="h-full rounded-full bg-accent"
-						style={{ width: `${progress.percent}%` }}
-					/>
-				</View>
-			)}
 			<Text className="text-muted-foreground text-sm">{progress.detail}</Text>
 			{(progress.remaining || progress.review) && (
 				<Text className="font-medium text-foreground text-sm">

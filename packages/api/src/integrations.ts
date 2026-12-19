@@ -358,7 +358,6 @@ export function integrationBanner(
 	integration: IntegrationDefinition;
 	message: string;
 	error: boolean;
-	progress?: number;
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
 		const sync = statuses[index];
@@ -393,18 +392,13 @@ export function integrationBanner(
 					failed && !sync.rateLimited
 						? " · Sync error"
 						: hasIssues
-							? " · Needs attention"
+							? ` · ${sync.needsAttention.toLocaleString("en")} ${sync.needsAttention === 1 ? "item needs" : "items need"} attention`
 							: "";
 				return [
 					{
 						integration,
 						message: `Trakt import ${phase} · ${itemsLeft}${attention}`,
 						error: Boolean(sync.rateLimited) || failed || hasIssues,
-						progress:
-							typeof sync.progress === "number" &&
-							Number.isFinite(sync.progress)
-								? Math.min(99, Math.max(0, Math.floor(sync.progress)))
-								: undefined,
 					},
 				];
 			}

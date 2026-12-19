@@ -13,7 +13,7 @@ function fixture(ids: string[], reschedule = true) {
 				},
 			),
 			updateMany: vi.fn(async () => ({ count: 1 })),
-			update: vi.fn(async () => ({})),
+			update: vi.fn(async (_args: { data: unknown }) => ({})),
 			findUniqueOrThrow: vi.fn<
 				() => Promise<{
 					status: string;
@@ -26,11 +26,6 @@ function fixture(ids: string[], reschedule = true) {
 				failingSince: null,
 			})),
 		},
-		pushDevice: { findMany: vi.fn(async () => [{ token: "device" }]) },
-		notificationDelivery: { upsert: vi.fn(async () => ({})) },
-		$transaction: vi.fn(
-			async (run: (tx: unknown) => unknown): Promise<unknown> => run(prisma),
-		),
 	};
 	const service = new PopfeedSyncService(
 		prisma as never,
@@ -60,35 +55,18 @@ it("runs a connection at most once per tick, even if it is still due afterwards"
 	expect(f.process.mock.calls.map(([c]) => c.id)).toEqual(["a", "b"]);
 });
 
-it("records a 429 and queues an opted-in warning without waiting for a worker scan", async () => {
+it("records the 429 episode in the same write as provider backoff", async () => {
 	const { service, process, prisma } = fixture(["a"], false);
 	process.mockRejectedValue(
 		new IntegrationError("Too many requests.", 429, 300),
 	);
 	await service.tick();
-	expect(prisma.$transaction).toHaveBeenCalledOnce();
-	expect(prisma.integrationConnection.update).toHaveBeenCalledWith(
+	expect(prisma.integrationConnection.update).toHaveBeenLastCalledWith(
 		expect.objectContaining({
 			data: expect.objectContaining({
 				lastError: "Rate limit reached. Sync will retry.",
 				nextRunAt: expect.any(Date),
-			}),
-		}),
-	);
-	expect(prisma.pushDevice.findMany).toHaveBeenCalledWith({
-		where: {
-			userDid: "a",
-			user: { notificationSettings: { is: { pushSyncErrors: true } } },
-		},
-		select: { token: true },
-	});
-	expect(prisma.notificationDelivery.upsert).toHaveBeenCalledWith(
-		expect.objectContaining({
-			create: expect.objectContaining({
-				category: "SyncErrors",
-				eventKey: expect.stringMatching(/^sync:a:.*:rate-limit$/),
-				title: "Popfeed Sync hit a rate limit",
-				url: "/integrations/popfeed",
+				pendingRateLimitWarnings: { push: expect.any(Date) },
 			}),
 		}),
 	);
@@ -98,5 +76,7 @@ it("records a 429 and queues an opted-in warning without waiting for a worker sc
 		failingSince: new Date(),
 	});
 	await service.tick();
-	expect(prisma.notificationDelivery.upsert).toHaveBeenCalledOnce();
+	expect(
+		prisma.integrationConnection.update.mock.lastCall?.[0]?.data,
+	).not.toHaveProperty("pendingRateLimitWarnings");
 });

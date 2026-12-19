@@ -106,7 +106,7 @@ describe("IntegrationSyncBanner", () => {
 
 		it.each([
 			0, 40,
-		])("shows one accessible app-wide percentage for a large import (%s%%)", (progress) => {
+		])("shows the app-wide remaining count without an estimated percentage (%s)", (progress) => {
 			const remaining = 30_000 - (30_000 * progress) / 100;
 			mockUseSyncQuery.mockReturnValue(
 				sync({
@@ -123,12 +123,7 @@ describe("IntegrationSyncBanner", () => {
 			const link = screen.getByRole("link", { name: /Trakt.*View details/i });
 			expect(link.getAttribute("href")).toBe("/integrations/trakt");
 			expect(link.textContent).toContain(remaining.toLocaleString("en-US"));
-			expect(screen.getAllByText(`${progress}%`)).toHaveLength(1);
-			expect(
-				screen
-					.getByRole("progressbar", { name: "Trakt Watch history import" })
-					.getAttribute("aria-valuenow"),
-			).toBe(String(progress));
+			expect(screen.queryByRole("progressbar")).toBeNull();
 		});
 
 		it("keeps the import progress visible while Trakt waits to retry", () => {
@@ -152,12 +147,10 @@ describe("IntegrationSyncBanner", () => {
 					name: /Trakt import hit a rate limit.*300/,
 				}),
 			).toBeTruthy();
-			expect(
-				screen.getByRole("progressbar").getAttribute("aria-valuenow"),
-			).toBe("99");
+			expect(screen.queryByRole("progressbar")).toBeNull();
 		});
 
-		it("keeps determinate progress when a large import needs attention", () => {
+		it("separates remaining items from review items", () => {
 			mockUseSyncQuery.mockReturnValue(
 				sync({
 					configured: true,
@@ -172,11 +165,11 @@ describe("IntegrationSyncBanner", () => {
 			);
 			render(<IntegrationSyncBanner />);
 			expect(
-				screen.getByRole("link", { name: /Trakt import.*Needs attention/ }),
+				screen.getByRole("link", {
+					name: /Trakt import.*18,000 items left.*2 items need attention/,
+				}),
 			).toBeTruthy();
-			expect(
-				screen.getByRole("progressbar").getAttribute("aria-valuenow"),
-			).toBe("40");
+			expect(screen.queryByRole("progressbar")).toBeNull();
 		});
 
 		it("shows the first comparison", () => {

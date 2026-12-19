@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { mockEnvironment } from "../../test/env";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationWorkerService } from "./notification-worker.service";
-import { syncErrorNotification } from "./sync-error-notification";
+import {
+	cancelSyncRateLimitWarnings,
+	RATE_LIMIT_PENDING,
+	RATE_LIMIT_SENDING,
+	syncErrorNotification,
+} from "./sync-error-notification";
 
 describe("NotificationWorkerService", () => {
 	const user = {
@@ -27,11 +32,19 @@ describe("NotificationWorkerService", () => {
 		pushSyncErrors: true,
 	};
 	const prisma = {
-		integrationConnection: { findMany: vi.fn(), findFirst: vi.fn() },
+		$transaction: vi.fn(
+			async (run: (tx: unknown) => unknown): Promise<unknown> => run(prisma),
+		),
+		integrationConnection: {
+			findMany: vi.fn(),
+			findFirst: vi.fn(),
+			updateMany: vi.fn(),
+		},
 		notificationCollection: { upsert: vi.fn() },
 		notificationSettings: { findMany: vi.fn(), updateMany: vi.fn() },
 		pushDevice: { findMany: vi.fn(), findUnique: vi.fn() },
 		notificationDelivery: {
+			findFirst: vi.fn(),
 			upsert: vi.fn(),
 			findMany: vi.fn(),
 			updateMany: vi.fn(),
@@ -61,6 +74,7 @@ describe("NotificationWorkerService", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		prisma.integrationConnection.findMany.mockResolvedValue([]);
+		prisma.integrationConnection.updateMany.mockResolvedValue({ count: 1 });
 		prisma.notificationCollection.upsert.mockImplementation(({ create }) =>
 			Promise.resolve({ id: "collection-1", ...create }),
 		);
@@ -84,6 +98,7 @@ describe("NotificationWorkerService", () => {
 		prisma.pushDevice.findMany.mockResolvedValue([]);
 		prisma.notificationDelivery.upsert.mockResolvedValue({});
 		prisma.notificationDelivery.findMany.mockResolvedValue([]);
+		prisma.notificationDelivery.findFirst.mockResolvedValue({ id: "delivery" });
 		prisma.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
 		prisma.notificationDelivery.update.mockResolvedValue({});
 		email.sendNotification.mockResolvedValue(undefined);
@@ -308,9 +323,12 @@ describe("NotificationWorkerService", () => {
 			},
 		);
 
-		it.each([false, true])(
+		it.each(["ordinary", "recovered", "reconnected after disconnect"])(
 			"delivers operational push without media categories (rate limit: %s)",
-			async (rateLimited) => {
+			async (scenario) => {
+				const rateLimited = scenario !== "ordinary";
+				if (scenario === "reconnected after disconnect")
+					prisma.notificationDelivery.findFirst.mockResolvedValueOnce(null);
 				const event = syncErrorNotification(
 					rateLimited
 						? {
@@ -328,7 +346,7 @@ describe("NotificationWorkerService", () => {
 						channel: "push:device",
 						category: "SyncErrors",
 						eventKey: event.key,
-						status: "pending",
+						status: rateLimited ? RATE_LIMIT_PENDING : "pending",
 						attempts: 0,
 						title: event.title,
 						body: event.body,
@@ -349,16 +367,85 @@ describe("NotificationWorkerService", () => {
 						new Response(JSON.stringify({ data: { status: "ok" } })),
 					);
 				await worker.deliverPending();
-				expect(fetch).toHaveBeenCalledWith(
-					"https://exp.host/--/api/v2/push/send",
-					expect.objectContaining({
-						body: expect.stringContaining('"path":"/integrations/trakt"'),
-					}),
-				);
+				if (scenario === "reconnected after disconnect")
+					expect(fetch).not.toHaveBeenCalled();
+				else
+					expect(fetch).toHaveBeenCalledWith(
+						"https://exp.host/--/api/v2/push/send",
+						expect.objectContaining({
+							body: expect.stringContaining('"path":"/integrations/trakt"'),
+						}),
+					);
 				expect(email.sendNotification).not.toHaveBeenCalled();
 				fetch.mockRestore();
 			},
 		);
+
+		it("queues the persisted 429 after recovery and retries if device enqueue fails", async () => {
+			const failingSince = new Date();
+			prisma.integrationConnection.findMany.mockResolvedValue([
+				{
+					...connection,
+					lastError: null,
+					failingSince: null,
+					pendingRateLimitWarnings: [failingSince],
+				},
+			]);
+			prisma.pushDevice.findMany.mockResolvedValue([{ token: "device" }]);
+			prisma.notificationDelivery.upsert.mockRejectedValueOnce(
+				new Error("fan-out failed"),
+			);
+			await worker.queueRateLimitWarnings();
+			expect(prisma.$transaction).toHaveBeenCalledOnce();
+			expect(prisma.integrationConnection.updateMany).toHaveBeenLastCalledWith({
+				where: {
+					id: connection.id,
+					status: "active",
+					pendingRateLimitWarnings: { equals: [failingSince] },
+				},
+				data: { pendingRateLimitWarnings: [] },
+			});
+			await worker.queueRateLimitWarnings();
+			expect(prisma.notificationDelivery.upsert).toHaveBeenCalledTimes(2);
+			expect(prisma.notificationDelivery.upsert).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					create: expect.objectContaining({
+						status: RATE_LIMIT_PENDING,
+						channel: "push:device",
+						eventKey: `sync:${connection.id}:${failingSince.toISOString()}:rate-limit`,
+					}),
+				}),
+			);
+		});
+
+		it("does not fan out a warning if a disconnect invalidates its claim", async () => {
+			prisma.integrationConnection.findMany.mockResolvedValue([
+				{
+					...connection,
+					pendingRateLimitWarnings: [new Date()],
+				},
+			]);
+			prisma.integrationConnection.updateMany.mockResolvedValue({ count: 0 });
+			await worker.queueRateLimitWarnings();
+			expect(prisma.pushDevice.findMany).not.toHaveBeenCalled();
+			expect(prisma.notificationDelivery.upsert).not.toHaveBeenCalled();
+		});
+
+		it("cancels rate-limit device jobs when disconnecting", async () => {
+			await cancelSyncRateLimitWarnings(prisma as never, connection);
+			expect(prisma.notificationDelivery.updateMany).toHaveBeenCalledWith({
+				where: {
+					userDid: connection.userDid,
+					category: "SyncErrors",
+					eventKey: {
+						startsWith: `sync:${connection.id}:`,
+						endsWith: ":rate-limit",
+					},
+					status: { in: [RATE_LIMIT_PENDING, RATE_LIMIT_SENDING] },
+				},
+				data: { status: "cancelled" },
+			});
+		});
 	});
 
 	describe("startup with a schedule saved by an older deployment", () => {

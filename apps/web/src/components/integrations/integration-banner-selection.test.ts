@@ -40,7 +40,6 @@ describe("large Trakt import banner", () => {
 			select({ ...trakt, remaining: 501, catchUpTotal: 501, progress: 0 }),
 		).toMatchObject({
 			message: "Trakt import in progress · 501 items left",
-			progress: 0,
 		});
 		expect(select({ ...trakt, remaining: 0, status: "preparing" })).toBeNull();
 	});
@@ -48,7 +47,6 @@ describe("large Trakt import banner", () => {
 	it("keeps the bar below the threshold until the backlog is finished", () => {
 		expect(select({ ...trakt, remaining: 1, progress: 100 })).toMatchObject({
 			message: "Trakt import in progress · 1 item left",
-			progress: 99,
 		});
 		expect(select({ ...trakt, remaining: 0 })).toBeNull();
 	});
@@ -59,7 +57,6 @@ describe("large Trakt import banner", () => {
 		).toMatchObject({
 			message: "Trakt import waiting to retry · 23,400 items left",
 			error: false,
-			progress: 22,
 		});
 		expect(select({ ...trakt, remaining: 0, needsAttention: 2 })).toMatchObject(
 			{
@@ -99,7 +96,6 @@ describe("large Trakt import banner", () => {
 			message:
 				"Trakt import hit a rate limit · Retries automatically · 240 items left",
 			error: true,
-			progress: 99,
 		});
 		expect(select({ ...trakt, remaining: 0, rateLimited: false })).toBeNull();
 		expect(select(undefined, { ...limited, remaining: 0 })).toMatchObject({
@@ -112,7 +108,6 @@ describe("large Trakt import banner", () => {
 			select({ ...trakt, catchUpTotal: undefined, progress: undefined }),
 		).toMatchObject({
 			message: "Trakt import in progress · 23,400 items left",
-			progress: undefined,
 		});
 	});
 

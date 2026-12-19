@@ -68,38 +68,25 @@ export function syncErrorConnectionId(eventKey: string) {
 	return eventKey.split(":")[1];
 }
 
-/** Queue under the same transaction as the 429 so a fast recovery cannot lose the alert. */
-export async function queueSyncRateLimitNotification(
-	db: Pick<Prisma.TransactionClient, "pushDevice" | "notificationDelivery">,
-	connection: Pick<IntegrationConnection, keyof typeof syncErrorSelect>,
+// Older workers ignore this lane during rolling deploys and rollbacks.
+export const RATE_LIMIT_PENDING = "rate-limit-pending";
+export const RATE_LIMIT_SENDING = "rate-limit-sending";
+export async function cancelSyncRateLimitWarnings(
+	db: Pick<Prisma.TransactionClient, "notificationDelivery">,
+	connection: Pick<IntegrationConnection, "id" | "userDid">,
 ) {
-	const event = syncErrorNotification(connection);
-	if (!event || !isSyncRateLimitNotification(event.key)) return;
-	const devices = await db.pushDevice.findMany({
+	await db.notificationDelivery.updateMany({
 		where: {
 			userDid: connection.userDid,
-			user: { notificationSettings: { is: { pushSyncErrors: true } } },
-		},
-		select: { token: true },
-	});
-	for (const { token } of devices) {
-		const delivery = {
-			userDid: connection.userDid,
-			channel: `push:${token}`,
-			eventKey: event.key,
-		};
-		await db.notificationDelivery.upsert({
-			where: { userDid_channel_eventKey: delivery },
-			create: {
-				...delivery,
-				category: "SyncErrors",
-				title: event.title,
-				body: event.body,
-				url: event.path,
+			category: "SyncErrors",
+			eventKey: {
+				startsWith: `sync:${connection.id}:`,
+				endsWith: ":rate-limit",
 			},
-			update: {},
-		});
-	}
+			status: { in: [RATE_LIMIT_PENDING, RATE_LIMIT_SENDING] },
+		},
+		data: { status: "cancelled" },
+	});
 }
 
 export function isSyncRateLimitNotification(key: string) {

@@ -43,27 +43,27 @@ it("distinguishes reading from transferring, waiting, reviewing and catching up"
 			"22,500 items left to sync · 1 item needs attention",
 		),
 	).toBeTruthy();
-	expect(
-		within(panel).getByRole("progressbar").getAttribute("aria-valuenow"),
-	).toBe("25");
+	expect(within(panel).queryByRole("progressbar")).toBeNull();
 
 	rerender(
 		<TraktHistoryProgress status={{ ...transfer, syncState: "waiting" }} />,
 	);
 	expect(within(panel).getByText("Waiting to retry")).toBeTruthy();
-	expect(
-		within(panel).getByRole("progressbar").getAttribute("aria-valuenow"),
-	).toBe("25");
+	expect(within(panel).queryByRole("progressbar")).toBeNull();
 
 	rerender(<TraktHistoryProgress status={{ ...active, needsAttention: 1 }} />);
 	expect(within(panel).getByText("Trakt history needs review")).toBeTruthy();
 	expect(within(panel).queryByRole("progressbar")).toBeNull();
 
 	rerender(<TraktHistoryProgress status={active} />);
-	expect(within(panel).getByText("Trakt history is caught up")).toBeTruthy();
+	expect(
+		within(panel)
+			.getByRole("heading", { name: "Trakt history is caught up" })
+			.getAttribute("aria-live"),
+	).toBe("polite");
 });
 
-it("does not claim completion for a first check or promise a percentage before it is known", () => {
+it("does not claim completion for a first check or promise a percentage from the backlog estimate", () => {
 	const { rerender } = render(
 		<TraktHistoryProgress
 			status={{ ...active, lastSuccessAt: undefined, syncState: "queued" }}
@@ -86,4 +86,9 @@ it.each([
 	expect(
 		screen.queryByRole("region", { name: "Trakt import progress" }),
 	).toBeNull();
+});
+
+it("uses the singular when one item remains", () => {
+	render(<TraktHistoryProgress status={{ ...active, remaining: 1 }} />);
+	expect(screen.getByText("1 item left to sync")).toBeTruthy();
 });

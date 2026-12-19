@@ -124,7 +124,6 @@ export function traktRecordTitle(
 export function traktHistoryProgress(status: SyncStatusDto): {
 	heading: string;
 	detail: string;
-	percent?: number;
 	remaining?: string;
 	review?: string;
 } | null {
@@ -138,16 +137,12 @@ export function traktHistoryProgress(status: SyncStatusDto): {
 		return null;
 	}
 
-	const { needsAttention, progress } = status;
+	const { needsAttention } = status;
 	const remaining = status.status === "preparing" ? 0 : status.remaining;
 	const counts = {
 		remaining:
 			remaining > 0
-				? `${remaining.toLocaleString("en")} items left to sync`
-				: undefined,
-		percent:
-			remaining > 0 && typeof progress === "number" && Number.isFinite(progress)
-				? Math.min(99, Math.max(0, Math.floor(progress)))
+				? `${remaining.toLocaleString("en")} ${remaining === 1 ? "item" : "items"} left to sync`
 				: undefined,
 		review:
 			needsAttention > 0
