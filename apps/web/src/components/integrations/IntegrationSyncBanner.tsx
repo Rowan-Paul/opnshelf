@@ -41,9 +41,15 @@ export function IntegrationSyncBanner() {
 		>
 			<div className="container-app flex items-center gap-2 py-2 text-sm">
 				{syncError ? (
-					<AlertTriangle className="size-4 shrink-0 text-amber-600" />
+					<AlertTriangle
+						aria-hidden
+						className="size-4 shrink-0 text-amber-600"
+					/>
 				) : (
-					<Loader2 className="size-4 shrink-0 animate-spin" />
+					<Loader2
+						aria-hidden
+						className="size-4 shrink-0 motion-safe:animate-spin"
+					/>
 				)}
 				<span className="min-w-0 flex-1">
 					{syncMessage}.{" "}

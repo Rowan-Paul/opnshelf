@@ -314,11 +314,15 @@ export function integrationIssueRecovery(
 export function integrationErrorMessage(
 	sync:
 		| (Pick<SyncStatusDto, "status"> &
-				Partial<Pick<SyncStatusDto, "lastError" | "needsAttention">>)
+				Partial<
+					Pick<SyncStatusDto, "lastError" | "needsAttention" | "rateLimited">
+				>)
 		| undefined,
 	name: string,
 ): string | null {
 	if (!sync || sync.status === "disconnected") return null;
+	if (sync.rateLimited)
+		return `${name} sync hit a rate limit · Retries automatically`;
 	if (sync.lastError) return `${name} sync error`;
 	if (sync.needsAttention) return `${name} sync needs attention`;
 	return null;
@@ -327,7 +331,9 @@ export function integrationErrorMessage(
 export function integrationCatchUpMessage(
 	sync:
 		| (Pick<SyncStatusDto, "status" | "remaining" | "progress"> &
-				Partial<Pick<SyncStatusDto, "lastError" | "needsAttention">>)
+				Partial<
+					Pick<SyncStatusDto, "lastError" | "needsAttention" | "rateLimited">
+				>)
 		| undefined,
 	name: string,
 ): string | null {
@@ -338,6 +344,8 @@ export function integrationCatchUpMessage(
 		return `Syncing with ${name}${sync.progress !== undefined ? ` — ${sync.progress}%` : ""}`;
 	return null;
 }
+
+const TRAKT_IMPORT_BANNER_THRESHOLD = 500;
 
 /**
  * The one Integration the site-wide banner reports, given a status per entry
@@ -352,23 +360,61 @@ export function integrationBanner(
 	error: boolean;
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
-		const message = integrationCatchUpMessage(
-			statuses[index],
-			integration.name,
-		);
-		return message
-			? [
+		const sync = statuses[index];
+		const alert = integrationErrorMessage(sync, integration.name);
+		if (
+			integration.id === "trakt" &&
+			sync?.configured &&
+			sync.watches &&
+			sync.historyScope === "all" &&
+			sync.direction !== "outbound" &&
+			(sync.status === "active" || sync.status === "preparing")
+		) {
+			const large =
+				sync.status === "active" &&
+				sync.remaining > 0 &&
+				Math.max(sync.catchUpTotal ?? 0, sync.remaining) >
+					TRAKT_IMPORT_BANNER_THRESHOLD;
+			if (large) {
+				const retrying = sync.syncState === "waiting";
+				const failed = !retrying && Boolean(sync.lastError);
+				const hasIssues = sync.needsAttention > 0;
+				const phase = sync.rateLimited
+					? "hit a rate limit · Retries automatically"
+					: retrying
+						? "waiting to retry"
+						: "in progress";
+				const itemsLeft =
+					sync.remaining === 1
+						? "1 item left"
+						: `${sync.remaining.toLocaleString("en")} items left`;
+				const attention =
+					failed && !sync.rateLimited
+						? " · Sync error"
+						: hasIssues
+							? ` · ${sync.needsAttention.toLocaleString("en")} ${sync.needsAttention === 1 ? "item needs" : "items need"} attention`
+							: "";
+				return [
 					{
 						integration,
-						message,
-						error: Boolean(
-							integrationErrorMessage(statuses[index], integration.name),
-						),
+						message: `Trakt import ${phase} · ${itemsLeft}${attention}`,
+						error: Boolean(sync.rateLimited) || failed || hasIssues,
 					},
-				]
-			: [];
+				];
+			}
+			return alert ? [{ integration, message: alert, error: true }] : [];
+		}
+		const message = integrationCatchUpMessage(sync, integration.name);
+		return message ? [{ integration, message, error: Boolean(alert) }] : [];
 	});
-	return rows.find((row) => row.error) ?? rows[0] ?? null;
+	return (
+		rows.find(
+			(row) => statuses[INTEGRATIONS.indexOf(row.integration)]?.rateLimited,
+		) ??
+		rows.find((row) => row.error) ??
+		rows[0] ??
+		null
+	);
 }
 
 export function integrationActionLabel(
@@ -409,6 +455,7 @@ export function integrationMissingConfirmation(name: string) {
 export function integrationStatusLabel(status: SyncStatusDto | undefined) {
 	if (!status || status.status === "disconnected") return "Not connected";
 	if (status.status === "reconnect") return "Reconnect to continue";
+	if (status.rateLimited) return "Rate limit reached";
 	if (status.lastError) return "Sync error";
 	if (status.needsAttention) return "Needs attention";
 	if (status.status === "preparing") return "Comparing your history";

@@ -2447,9 +2447,17 @@ export type SyncStatusDto = {
     lastSuccessAt?: string;
     lastError?: string;
     /**
+     * The last sync attempt hit a rate limit
+     */
+    rateLimited?: boolean;
+    /**
      * Records still waiting to transfer while sync catches up
      */
     remaining: number;
+    /**
+     * Peak size of the backlog that is still catching up
+     */
+    catchUpTotal?: number;
     /**
      * Catch-up progress (0–100) while records remain
      */

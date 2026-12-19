@@ -13174,9 +13174,17 @@
           "lastError": {
             "type": "string"
           },
+          "rateLimited": {
+            "type": "boolean",
+            "description": "The last sync attempt hit a rate limit"
+          },
           "remaining": {
             "type": "number",
             "description": "Records still waiting to transfer while sync catches up"
+          },
+          "catchUpTotal": {
+            "type": "number",
+            "description": "Peak size of the backlog that is still catching up"
           },
           "progress": {
             "type": "number",

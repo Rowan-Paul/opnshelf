@@ -5,7 +5,7 @@ import {
 	integrationKey,
 } from "@opnshelf/api";
 import { useQueries } from "@tanstack/react-query";
-import { Link } from "expo-router";
+import { Link, usePathname } from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -15,12 +15,19 @@ import {
 } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
+import { isUpdateBannerSuppressed } from "@/lib/update-banner-routes";
 import { useThemeColors } from "@/theme/colors";
-/** Strip above the tabs for whichever Integration needs the User or is catching up. */
+/** Strip above the root navigator for whichever integration needs attention. */
 export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
-	const { isAuthenticated } = useAuth();
+	const { isAuthenticated, user } = useAuth();
+	const pathname = usePathname();
+	const showBanner =
+		isAuthenticated &&
+		!user?.needsEmailVerification &&
+		!user?.needsOnboarding &&
+		!isUpdateBannerSuppressed(pathname);
 	// Shares each Integration's status cache, so Settings changes show up here at once.
 	const statuses = useQueries({
 		queries: INTEGRATIONS.map((integration) => ({
@@ -37,40 +44,55 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 					: (false as const),
 		})),
 	});
-	const banner = isAuthenticated
+	const banner = showBanner
 		? integrationBanner(statuses.map((status) => status.data))
 		: null;
-	const syncMessage = banner?.message;
-	const syncError = banner?.error;
-	if (!syncMessage) return <>{children}</>;
+	const alreadyOnDetails =
+		banner != null &&
+		pathname.replace(/\/$/, "") === `/integrations/${banner.integration.id}`;
+	const Surface = alreadyOnDetails ? View : Pressable;
+	const strip = banner && (
+		<Surface
+			className={`border-b pb-2 ${banner.error ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950" : "border-border bg-background-subtle"}`}
+			style={{
+				paddingTop: insets.top + 4,
+				paddingLeft: insets.left + 16,
+				paddingRight: insets.right + 16,
+			}}
+		>
+			<View className="flex-row items-center gap-2">
+				{banner.error ? (
+					<AlertTriangle color={colors.warning} size={17} />
+				) : (
+					<ActivityIndicator size="small" color={colors.accent} />
+				)}
+				<Text
+					className={`flex-1 text-sm leading-5 ${banner.error ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}
+				>
+					{banner.message}.{!alreadyOnDetails && " View details."}
+				</Text>
+			</View>
+		</Surface>
+	);
 	return (
 		<View className="flex-1 bg-background">
-			<Link
-				href={{
-					pathname: "/integrations/[provider]",
-					params: { provider: banner?.integration.id ?? "trakt" },
-				}}
-				asChild
+			{banner &&
+				(alreadyOnDetails ? (
+					strip
+				) : (
+					<Link
+						href={{
+							pathname: "/integrations/[provider]",
+							params: { provider: banner.integration.id },
+						}}
+						asChild
+					>
+						{strip}
+					</Link>
+				))}
+			<SafeAreaInsetsContext.Provider
+				value={banner ? { ...insets, top: 0 } : insets}
 			>
-				<Pressable
-					className={`border-b px-4 pb-2 ${syncError ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950" : "border-border bg-background-subtle"}`}
-					style={{ paddingTop: insets.top }}
-				>
-					<View className="flex-row items-center gap-2">
-						{syncError ? (
-							<AlertTriangle color={colors.warning} size={17} />
-						) : (
-							<ActivityIndicator size="small" color={colors.accent} />
-						)}
-						<Text
-							className={`flex-1 text-sm leading-5 ${syncError ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}
-						>
-							{syncMessage}. View details.
-						</Text>
-					</View>
-				</Pressable>
-			</Link>
-			<SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
 				{children}
 			</SafeAreaInsetsContext.Provider>
 		</View>

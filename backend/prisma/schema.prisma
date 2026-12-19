@@ -141,6 +141,8 @@ model IntegrationConnection {
   lastError String?
   // Start of the current failure episode; drives sync warning notifications.
   failingSince DateTime?
+  // Undelivered rate-limit episodes; normal sync recovery must not clear them.
+  pendingRateLimitWarnings DateTime[] @default([])
   leaseId String?
   leaseUntil DateTime?
   // Provider-owned durable change-feed cursor and materialized records.

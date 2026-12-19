@@ -120,3 +120,83 @@ export function traktRecordTitle(
 		return `${record.title} · Season ${record.season}`;
 	return record.title;
 }
+
+export function traktHistoryProgress(status: SyncStatusDto): {
+	heading: string;
+	detail: string;
+	remaining?: string;
+	review?: string;
+} | null {
+	if (
+		!status.configured ||
+		!status.watches ||
+		status.historyScope !== "all" ||
+		status.direction === "outbound" ||
+		!["preparing", "active"].includes(status.status)
+	) {
+		return null;
+	}
+
+	const { needsAttention } = status;
+	const remaining = status.status === "preparing" ? 0 : status.remaining;
+	const counts = {
+		remaining:
+			remaining > 0
+				? `${remaining.toLocaleString("en")} ${remaining === 1 ? "item" : "items"} left to sync`
+				: undefined,
+		review:
+			needsAttention > 0
+				? `${needsAttention.toLocaleString("en")} ${needsAttention === 1 ? "item needs" : "items need"} attention`
+				: undefined,
+	};
+
+	if (status.syncState === "waiting") {
+		return {
+			...counts,
+			heading: "Waiting to retry",
+			detail: "Sync retries automatically. You can close the app.",
+		};
+	}
+	if (
+		status.status === "preparing" ||
+		(!status.lastSuccessAt && remaining === 0)
+	) {
+		return {
+			...counts,
+			heading:
+				status.syncState === "queued"
+					? "Trakt sync is queued"
+					: "Reading Trakt history",
+			detail:
+				"Opnshelf compares your history before adding missing Watches. You can close the app.",
+		};
+	}
+	if (remaining > 0) {
+		return {
+			...counts,
+			heading: "Syncing Trakt history",
+			detail: "New Watches are added from most recent to oldest.",
+		};
+	}
+	if (
+		status.syncState === "running" ||
+		status.syncState === "queued" ||
+		status.lastError
+	) {
+		return {
+			...counts,
+			heading: "Checking Trakt history",
+			detail: "There’s no known backlog. You can keep using Opnshelf.",
+		};
+	}
+
+	return {
+		...counts,
+		heading: needsAttention
+			? "Trakt history needs review"
+			: "Trakt history is caught up",
+		detail: needsAttention
+			? "The remaining transfers need your attention."
+			: "Sync will keep checking for new activity.",
+	};
+}

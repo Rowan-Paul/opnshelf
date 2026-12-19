@@ -84,3 +84,25 @@ The implementation includes automated reconciliation, transport, PDS recovery, d
 ADR 0049 defines ongoing Trakt Sync. ADR 0050 removes one-time Import, its retained outcomes and its handoff workflow.
 
 ADR 0042 preserves Watch identity through watch-date corrections. Existing import identity derives from media coordinates and the original date rather than a Trakt history-event ID. Ongoing sync therefore needs deliberate event linkage and cannot safely be implemented by repeatedly restarting the existing importer.
+
+## Large history catch-up
+
+Web and Mobile show the current Trakt history phase for an inbound all-history
+Watch sync. After the first comparison, the panel shows the remaining backlog
+and counts items needing attention separately. Waiting to retry keeps the last
+known count visible. The backlog includes other enabled record types. We do not
+display a percentage: a shrinking queue can also mean an item moved to review
+rather than successfully syncing.
+
+A provider rate limit is visible regardless of backlog size. The same write
+that records provider backoff records the warning episode on the connection.
+The notification worker can queue push deliveries after automatic recovery,
+and a disconnect clears the saved episodes and cancels outstanding deliveries.
+Rate-limit deliveries use a separate queue state so an older worker does not
+consume them during a rollout or rollback.
+
+When adding new Watches from Trakt, process dated Watches newest first and
+undated Watches last. Change only the order of eligible, new, remote-only
+Watches. Leave pending transfers, linked records, conflicts, other record
+types, and outbound-only or future-only sync unchanged. This improves the
+time until recent Watches appear without raising the transfer rate limit.
