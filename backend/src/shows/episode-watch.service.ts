@@ -1,4 +1,6 @@
-import { createWatchAgent } from "../privacy/watch-operation";
+import { createWatchAgent, watchOperation } from "../privacy/watch-operation";
+import { privacyRepositoryConfig } from "../privacy/privacy-category";
+import { isSocketFailure } from "../common/pds-transport-error";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "../generated/client";
 import { updateWatchDate } from "../common/update-watch-date";
@@ -62,21 +64,43 @@ export class EpisodeWatchService {
 			customWatchedAt,
 		);
 
-		const agent = createWatchAgent(session);
-		const response = await agent.com.atproto.repo.putRecord({
-			repo: session.did,
-			collection: COLLECTION,
-			rkey,
-			record,
-			validate: false,
-		});
+		const repo = createWatchAgent(session).com.atproto.repo;
+		const target = { repo: session.did, collection: COLLECTION, rkey };
+		const data = await repo
+			.putRecord({ ...target, record, validate: false })
+			.then((response) => response.data)
+			.catch(async (error: unknown) => {
+				if (!isSocketFailure(error)) throw error;
 
-		return {
-			uri: response.data.uri,
-			cid: response.data.cid,
-			rkey,
-			record,
-		};
+				// The PDS may have committed the Watch before dropping the reply.
+				// Confirm the original key in the same repository; never replay it.
+				const confirmed = await repo.getRecord(target).catch(() => undefined);
+				const value = confirmed?.data.value;
+				const context = watchOperation.getStore();
+				const owner = `at://${session.did}`;
+				const space = context?.repository ?? privacyRepositoryConfig("watches");
+				const prefix =
+					context?.visibility === "private"
+						? `${owner}/space/${space.spaceType}/${space.skey}/${session.did}`
+						: owner;
+				if (
+					!confirmed?.data.cid ||
+					confirmed.data.uri !== `${prefix}/${COLLECTION}/${rkey}` ||
+					!value ||
+					value.$type !== record.$type ||
+					value.showId !== record.showId ||
+					value.seasonNumber !== record.seasonNumber ||
+					value.episodeNumber !== record.episodeNumber ||
+					value.source !== record.source ||
+					value.createdAt !== record.createdAt ||
+					value.watchedAt !== record.watchedAt
+				) {
+					throw error;
+				}
+				return { uri: confirmed.data.uri, cid: confirmed.data.cid };
+			});
+
+		return { uri: data.uri, cid: data.cid, rkey, record };
 	}
 
 	async updateEpisodeWatchDate(
