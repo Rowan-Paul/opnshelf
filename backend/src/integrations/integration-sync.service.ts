@@ -410,6 +410,10 @@ export abstract class IntegrationSyncService<Credential>
 				(c?.status === "active" && isSyncRateLimitError(c.lastError)) ||
 				undefined,
 			remaining: c?.status === "active" ? c.remaining : 0,
+			catchUpStartedAt:
+				c?.status === "active" && c.initialised && c.remaining > 0
+					? c.catchUpStartedAt?.toISOString()
+					: undefined,
 			catchUpTotal:
 				c?.status === "active" && c.initialised && c.remaining > 0
 					? c.remainingTotal
@@ -1797,6 +1801,7 @@ export abstract class IntegrationSyncService<Credential>
 					nextRunAt: new Date(),
 					remaining: 0,
 					remainingTotal: 0,
+					catchUpStartedAt: null,
 				},
 			});
 			captureProductEvent(this.config, c.userDid, "integration_sync_prepared", {
@@ -2147,6 +2152,12 @@ export abstract class IntegrationSyncService<Credential>
 					Date.now() + (writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS),
 				),
 				remaining,
+				// Do not invent a start time for a backlog already present at rollout.
+				catchUpStartedAt: remaining
+					? c.remaining > 0
+						? c.catchUpStartedAt
+						: new Date(startedAtRun)
+					: null,
 				// The largest backlog since sync last caught up, so progress
 				// only moves forward while new changes trickle in.
 				remainingTotal: remaining

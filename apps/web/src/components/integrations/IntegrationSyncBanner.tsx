@@ -28,8 +28,16 @@ export function IntegrationSyncBanner() {
 					: (false as const),
 		})),
 	});
+	// Refresh time labels when polling succeeds, even when the status hasn't changed.
+	const checkedAt = Math.max(
+		0,
+		...statuses.map((status) => status.dataUpdatedAt ?? 0),
+	);
 	if (!isAuthenticated) return null;
-	const banner = integrationBanner(statuses.map((status) => status.data));
+	const banner = integrationBanner(
+		statuses.map((status) => status.data),
+		checkedAt || undefined,
+	);
 	if (!banner) return null;
 	const { message: syncMessage, error: syncError } = banner;
 	return (

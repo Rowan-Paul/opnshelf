@@ -44,8 +44,16 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 					: (false as const),
 		})),
 	});
+	// Refresh time labels when polling succeeds, even when the status hasn't changed.
+	const checkedAt = Math.max(
+		0,
+		...statuses.map((status) => status.dataUpdatedAt ?? 0),
+	);
 	const banner = showBanner
-		? integrationBanner(statuses.map((status) => status.data))
+		? integrationBanner(
+				statuses.map((status) => status.data),
+				checkedAt || undefined,
+			)
 		: null;
 	const alreadyOnDetails =
 		banner != null &&
@@ -64,7 +72,7 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 				{banner.error ? (
 					<AlertTriangle color={colors.warning} size={17} />
 				) : (
-					<ActivityIndicator size="small" color={colors.accent} />
+					<ActivityIndicator size="small" color={colors.mutedForeground} />
 				)}
 				<Text
 					className={`flex-1 text-sm leading-5 ${banner.error ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}

@@ -95,7 +95,9 @@ vi.mock("@/lib/use-watching-check-in", () => ({
 	useCheckInSuggestion: () => ({}),
 }));
 vi.mock("@/lib/use-wide-layout", () => ({ useWideLayout: () => false }));
-vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
+vi.mock("@/theme/colors", () => ({
+	useThemeColors: () => ({ mutedForeground: "#5e6d83", warning: "#d97706" }),
+}));
 
 let renderer: ReactTestRenderer | undefined;
 const mounted = vi.fn();
@@ -183,7 +185,7 @@ it("keeps the navigator mounted as the large Trakt bar appears and moves from ta
 it("shows indeterminate progress and keeps warning links without a percentage", () => {
 	state.banner = { message: "Comparing with Trakt", error: false };
 	const root = render();
-	expect(root.findAll(isHost("spinner"))).toHaveLength(1);
+	expect(root.find(isHost("spinner")).props.color).toBe("#5e6d83");
 	expect(
 		root.findAllByProps({ accessibilityRole: "progressbar" }),
 	).toHaveLength(0);
@@ -192,7 +194,7 @@ it("shows indeterminate progress and keeps warning links without a percentage", 
 		error: true,
 	};
 	render();
-	expect(root.findAll(isHost("warning"))).toHaveLength(1);
+	expect(root.find(isHost("warning")).props.color).toBe("#d97706");
 	expect(root.findAll(isHost("link"))).toHaveLength(1);
 	expect(
 		root.findAllByProps({ accessibilityRole: "progressbar" }),

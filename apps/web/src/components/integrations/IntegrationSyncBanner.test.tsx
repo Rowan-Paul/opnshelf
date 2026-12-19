@@ -172,6 +172,30 @@ describe("IntegrationSyncBanner", () => {
 			expect(screen.queryByRole("progressbar")).toBeNull();
 		});
 
+		it("refreshes elapsed time when the poll succeeds with identical data", () => {
+			const result = sync({
+				configured: true,
+				watches: true,
+				direction: "inbound",
+				historyScope: "all",
+				catchUpTotal: 30_000,
+				remaining: 18_000,
+				catchUpStartedAt: "2026-12-19T20:00:00Z",
+			});
+			mockUseSyncQuery.mockReturnValue({
+				...result,
+				dataUpdatedAt: Date.parse("2026-12-19T20:12:59Z"),
+			});
+			const { rerender } = render(<IntegrationSyncBanner />);
+			expect(screen.getByRole("link", { name: /12 min elapsed/ })).toBeTruthy();
+			mockUseSyncQuery.mockReturnValue({
+				...result,
+				dataUpdatedAt: Date.parse("2026-12-19T20:13:04Z"),
+			});
+			rerender(<IntegrationSyncBanner />);
+			expect(screen.getByRole("link", { name: /13 min elapsed/ })).toBeTruthy();
+		});
+
 		it("shows the first comparison", () => {
 			mockUseSyncQuery.mockReturnValue(sync({ status: "preparing" }));
 			render(<IntegrationSyncBanner />);

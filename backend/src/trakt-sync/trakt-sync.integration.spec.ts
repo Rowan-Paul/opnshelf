@@ -1485,16 +1485,19 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		);
 		await configure("all", "inbound");
 		await tick();
-		expect(await service.status(userDid)).toMatchObject({
+		const first = await service.status(userDid);
+		expect(first).toMatchObject({
 			remaining: 15,
 			catchUpTotal: 25,
 			progress: 40,
+			catchUpStartedAt: expect.any(String),
 		});
 		await tick();
 		expect(await service.status(userDid)).toMatchObject({
 			remaining: 5,
 			catchUpTotal: 25,
 			progress: 80,
+			catchUpStartedAt: first.catchUpStartedAt,
 		});
 		await tick();
 		const done = await service.status(userDid);
@@ -1502,6 +1505,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(done.remaining).toBe(0);
 		expect(done.progress).toBeUndefined();
 		expect(done.catchUpTotal).toBeUndefined();
+		expect(done.catchUpStartedAt).toBeUndefined();
 	});
 	it("leaves historical pairing issues outside future-only sync until a record changes", async () => {
 		localRecords = [
