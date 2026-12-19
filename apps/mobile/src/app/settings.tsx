@@ -4,12 +4,13 @@ import {
 	authControllerPermissionsMutation,
 	getAccountDeletionProgress,
 	getAccountDeletionStatusMessage,
+	getSessionToken,
 	integrationNames,
 	integrationSyncBusyRetry,
 	isIntegrationSyncBusy,
 	reviewsControllerListMyPublicationsOptions,
 	type UserDto,
-	usersControllerDeleteMyAccountMutation,
+	usersControllerDeleteMyAccount,
 	usersControllerGetMyAccountDeletionOptions,
 	usersControllerGetMySettingsOptions,
 	usersControllerResetOnboardingMutation,
@@ -445,29 +446,54 @@ export function SettingsCategoryScreen({
 
 	const deleteAccountMutation = useMutation({
 		mutationKey: ["users", "me", "account", "delete"],
-		...usersControllerDeleteMyAccountMutation(),
+		mutationFn: async ({
+			deletePDSData,
+			isCurrentSession,
+		}: {
+			deletePDSData: boolean;
+			isCurrentSession: () => boolean;
+		}) => {
+			// TanStack may retry after a sync lock clears. Do not retry under a
+			// replacement session or publish a result to that session's cache.
+			if (!isCurrentSession()) throw new Error("Session changed");
+			const { data } = await usersControllerDeleteMyAccount({
+				body: { deletePDSData },
+				throwOnError: true,
+			});
+			return data;
+		},
 		// A running sync can hold the account briefly; nothing is deleted until
 		// it finishes, so wait for it instead of failing.
 		...integrationSyncBusyRetry,
-		onError: (error) =>
-			toast.error(
-				error instanceof Error ? error.message : "Failed to delete account",
-			),
+		onError: (error, { isCurrentSession }) => {
+			if (isCurrentSession()) {
+				toast.error(
+					error instanceof Error ? error.message : "Failed to delete account",
+				);
+			}
+		},
 	});
 
 	const runDeletion = async (deletePDSData: boolean) => {
+		const token = getSessionToken();
+		if (!token) return;
+		const isCurrentSession = () => getSessionToken() === token;
 		try {
-			await deleteAccountMutation.mutateAsync({ body: { deletePDSData } });
+			const job = await deleteAccountMutation.mutateAsync({
+				deletePDSData,
+				isCurrentSession,
+			});
+			if (!isCurrentSession()) return;
 			if (!deletePDSData) {
 				// Immediate deletion, no job returned (204).
 				if (user) await forgetAccount(user.did);
-				await signOut();
+				if (isCurrentSession()) await signOut();
 				return;
 			}
 			// PDS deletion job started — let the shared query pick it up.
-			await queryClient.invalidateQueries({
-				queryKey: usersControllerGetMyAccountDeletionOptions().queryKey,
-			});
+			const queryKey = usersControllerGetMyAccountDeletionOptions().queryKey;
+			if (job) queryClient.setQueryData(queryKey, job);
+			await queryClient.invalidateQueries({ queryKey });
 		} catch {
 			// Surfaced by the mutation's onError toast.
 		}
