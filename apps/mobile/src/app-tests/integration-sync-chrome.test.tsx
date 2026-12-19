@@ -60,13 +60,15 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 vi.mock("@opnshelf/api", () => ({
 	INTEGRATIONS: [],
-	integrationBanner: () =>
+	moviesControllerGetMovieDetailsOptions: () => ({}),
+	showsControllerGetShowDetailsOptions: () => ({}),
+}));
+vi.mock("@opnshelf/api/integration-banner-react", () => ({
+	useIntegrationBanner: () =>
 		state.banner && {
 			...state.banner,
 			integration: { id: "trakt", name: "Trakt" },
 		},
-	moviesControllerGetMovieDetailsOptions: () => ({}),
-	showsControllerGetShowDetailsOptions: () => ({}),
 }));
 vi.mock("@/components/UpdateBanner", () => ({
 	UpdateBanner: ({ children }: PropsWithChildren) => {

@@ -1,9 +1,9 @@
 import {
 	INTEGRATIONS,
-	integrationBanner,
 	integrationCatchUpMessage,
 	integrationKey,
 } from "@opnshelf/api";
+import { useIntegrationBanner } from "@opnshelf/api/integration-banner-react";
 import { useQueries } from "@tanstack/react-query";
 import { Link, usePathname } from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
@@ -44,17 +44,8 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 					: (false as const),
 		})),
 	});
-	// Refresh time labels when polling succeeds, even when the status hasn't changed.
-	const checkedAt = Math.max(
-		0,
-		...statuses.map((status) => status.dataUpdatedAt ?? 0),
-	);
-	const banner = showBanner
-		? integrationBanner(
-				statuses.map((status) => status.data),
-				checkedAt || undefined,
-			)
-		: null;
+	const selected = useIntegrationBanner(showBanner ? statuses : []);
+	const banner = showBanner ? selected : null;
 	const alreadyOnDetails =
 		banner != null &&
 		pathname.replace(/\/$/, "") === `/integrations/${banner.integration.id}`;

@@ -1,9 +1,9 @@
 import {
 	INTEGRATIONS,
-	integrationBanner,
 	integrationCatchUpMessage,
 	integrationKey,
 } from "@opnshelf/api";
+import { useIntegrationBanner } from "@opnshelf/api/integration-banner-react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -28,16 +28,7 @@ export function IntegrationSyncBanner() {
 					: (false as const),
 		})),
 	});
-	// Refresh time labels when polling succeeds, even when the status hasn't changed.
-	const checkedAt = Math.max(
-		0,
-		...statuses.map((status) => status.dataUpdatedAt ?? 0),
-	);
-	if (!isAuthenticated) return null;
-	const banner = integrationBanner(
-		statuses.map((status) => status.data),
-		checkedAt || undefined,
-	);
+	const banner = useIntegrationBanner(isAuthenticated ? statuses : []);
 	if (!banner) return null;
 	const { message: syncMessage, error: syncError } = banner;
 	return (

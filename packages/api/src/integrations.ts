@@ -379,7 +379,8 @@ function importElapsedTime(start: string | undefined, now: number) {
  */
 export function integrationBanner(
 	statuses: readonly (SyncStatusDto | undefined)[],
-	now = Date.now(),
+	checkedAt = Date.now(),
+	wallNow = checkedAt,
 ): {
 	integration: IntegrationDefinition;
 	message: string;
@@ -387,7 +388,7 @@ export function integrationBanner(
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
 		const sync = statuses[index];
-		const retryTime = integrationRetryTime(sync, now);
+		const retryTime = integrationRetryTime(sync, wallNow);
 		const retryLabel = retryTime ? `Retry scheduled for ${retryTime}` : null;
 		const alert =
 			sync?.rateLimited && retryLabel && sync.status !== "disconnected"
@@ -417,7 +418,7 @@ export function integrationBanner(
 						: "in progress";
 				const elapsed =
 					!retrying && !sync.rateLimited && !failed
-						? importElapsedTime(sync.catchUpStartedAt, now)
+						? importElapsedTime(sync.catchUpStartedAt, checkedAt)
 						: null;
 				const itemsLeft =
 					sync.remaining === 1
