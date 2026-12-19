@@ -103,3 +103,81 @@ it.each([
 		}
 	},
 );
+
+it.each([
+	{
+		method: "POST",
+		path: "/shows/show/watched",
+		state: "finished",
+		valid: true,
+	},
+	{
+		method: "POST",
+		path: "/shows/show/watched",
+		state: "headers",
+		valid: true,
+	},
+	{
+		method: "POST",
+		path: "/shows/show/watched",
+		state: "no headers",
+		valid: true,
+	},
+	{
+		method: "POST",
+		path: "/shows/show/watched",
+		state: "finished",
+		valid: false,
+	},
+	{ method: "POST", path: "/shows/watched", state: "finished", valid: true },
+	{
+		method: "GET",
+		path: "/shows/show/watched",
+		state: "finished",
+		valid: true,
+	},
+])(
+	"correlates whole-show Watch completion or disconnect ($method $path, $state, valid=$valid)",
+	({ method, path, state, valid }) => {
+		const logger = vi
+			.spyOn(Logger.prototype, "log")
+			.mockImplementation(() => {});
+		const clientRequestId = "77d4e205-552a-45b0-baaa-c49fa635acdf";
+		try {
+			const response = Object.assign(new EventEmitter(), {
+				locals: { requestId: "" },
+				setHeader: vi.fn(),
+				writableFinished: state === "finished",
+				headersSent: state !== "no headers",
+				statusCode: 201,
+			});
+			assignRequestId(
+				{
+					method,
+					path,
+					get: () => (valid ? clientRequestId : "private text"),
+				} as unknown as Request,
+				response as unknown as Response,
+				vi.fn(),
+			);
+			expect(response.locals.requestId).not.toBe(clientRequestId);
+			expect(logger).not.toHaveBeenCalled();
+			response.emit("close");
+			if (!valid || method !== "POST" || path !== "/shows/show/watched") {
+				expect(logger).not.toHaveBeenCalled();
+				return;
+			}
+			expect(logger).toHaveBeenCalledTimes(1);
+			expect(JSON.parse(String(logger.mock.lastCall?.[0]))).toEqual({
+				event: "watch_show.request_closed",
+				requestId: response.locals.requestId,
+				clientRequestId,
+				responseFinished: state === "finished",
+				httpStatus: state === "no headers" ? null : 201,
+				elapsedMs: expect.any(Number),
+			});
+		} finally {
+			logger.mockRestore();
+		}
+	},
+);
