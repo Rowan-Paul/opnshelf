@@ -30,14 +30,14 @@ describe("catalog edge cache", () => {
 	});
 
 	it.each([
-		{ Cookie: "opnshelf_session=example" },
-		{ Cookie: "opnshelf_session_hint=1" },
-		{ Cookie: "preferences=example" },
-		{ Authorization: "Bearer example" },
-		{ Range: "bytes=0-10" },
-	])("rejects request-specific headers: %j", (headers) => {
+		["Cookie", "opnshelf_session=example"],
+		["Cookie", "opnshelf_session_hint=1"],
+		["Cookie", "preferences=example"],
+		["Authorization", "Bearer example"],
+		["Range", "bytes=0-10"],
+	])("rejects request-specific header %s", (key, value) => {
 		const request = new Request(ORIGIN + PATH, {
-			headers: { Accept: "text/html", ...headers } as Record<string, string>,
+			headers: { Accept: "text/html", [key]: value },
 		});
 		expect(applyCatalogEdgeCache(request, html()).headers.get(EDGE)).toBe(
 			"no-store",
