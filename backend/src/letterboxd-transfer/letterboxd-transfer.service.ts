@@ -14,6 +14,7 @@ import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import { paginateItems } from "../common/pagination";
+import { requestContext } from "../common/request-id";
 import { BackendEnv } from "../config/env.schema";
 import type {
 	LetterboxdTransfer,
@@ -42,6 +43,7 @@ import {
 } from "../privacy/watch-operation";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import { type ATSession, RatingsService } from "../ratings/ratings.service";
+import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import {
 	ExportError,
 	type ItemData,
@@ -544,8 +546,22 @@ export class LetterboxdTransferService
 
 	async resolveTitle(userDid: string, titleId: string, movieId: string) {
 		const title = await this.title(userDid, titleId);
-		const movie = await this.movies.getMovieDetails(movieId).catch(() => null);
-		if (!movie?.id) throw new BadRequestException("This title was not found.");
+		const movie = await this.movies
+			.getMovieDetails(movieId)
+			.catch((error: unknown) => {
+				throw this.matchLookupFailure(
+					error instanceof TmdbNotFoundError
+						? "tmdb_not_found"
+						: error instanceof TmdbServiceError
+							? "tmdb_service_error"
+							: "unexpected_lookup_error",
+					error instanceof TmdbNotFoundError ||
+						error instanceof TmdbServiceError
+						? error.status
+						: undefined,
+				);
+			});
+		if (!movie?.id) throw this.matchLookupFailure("missing_movie_id");
 		// The lookup above takes a while. A transfer confirmed on another device
 		// meanwhile keeps the films it was confirmed with.
 		// Taking the transfer's row first puts this edit in line with a
@@ -565,6 +581,27 @@ export class LetterboxdTransferService
 			});
 		});
 		return this.summary(userDid);
+	}
+
+	private matchLookupFailure(
+		reason:
+			| "tmdb_not_found"
+			| "tmdb_service_error"
+			| "unexpected_lookup_error"
+			| "missing_movie_id",
+		upstreamStatus?: number,
+	) {
+		this.logger.warn(
+			JSON.stringify({
+				event: "letterboxd.match_lookup_failed",
+				requestId: requestContext.getStore()?.requestId,
+				route: "PUT /letterboxd-transfer/titles/:titleId",
+				httpStatus: 400,
+				reason,
+				upstreamStatus,
+			}),
+		);
+		return new BadRequestException("This title was not found.");
 	}
 
 	/** Keep the Opnshelf Rating (the default) or replace it, for one or all. */
