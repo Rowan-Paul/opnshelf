@@ -1,0 +1,41 @@
+name: Upload test report
+description: Upload a workspace's single-file Vitest HTML report and link it from the run.
+
+inputs:
+  workspace:
+    description: Short name used in the artifact's file name.
+    required: true
+  directory:
+    description: Workspace directory that holds `.vitest/index.html`.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # An unzipped artifact is named after its file, so three `index.html`
+    # uploads in one run would collide.
+    - name: Name the report after its workspace
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+        DIRECTORY: ${{ inputs.directory }}
+      run: mv "$DIRECTORY/.vitest/index.html" "$RUNNER_TEMP/$WORKSPACE-test-report.html"
+
+    - name: Upload
+      id: upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: ${{ runner.temp }}/${{ inputs.workspace }}-test-report.html
+        archive: false
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7
+
+    - name: Link the report
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+        REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: |
+        echo "::notice title=Test report ($WORKSPACE)::$REPORT_URL"
+        echo "[Open the $WORKSPACE test report]($REPORT_URL)" >> "$GITHUB_STEP_SUMMARY"

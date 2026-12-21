@@ -13,6 +13,15 @@ export default defineConfig({
 		dedupe: ["react", "react-dom"],
 	},
 	test: {
+		// CI uploads the HTML file as an artifact. Setting reporters drops Vitest's
+		// automatic github-actions reporter (job summary), so list it here too.
+		...(process.env.GITHUB_ACTIONS === "true" && {
+			reporters: [
+				"default",
+				"github-actions",
+				["html", { singleFile: true }],
+			],
+		}),
 		environment: "jsdom",
 		globals: true,
 	},

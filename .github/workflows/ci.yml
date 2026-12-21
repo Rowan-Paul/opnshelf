@@ -65,6 +65,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
               - '.github/workflows/ci.yml'
+              - '.github/actions/upload-test-report/**'
             web_image:
               - 'apps/web/**'
               - 'packages/**'
@@ -82,6 +83,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
               - '.github/workflows/ci.yml'
+              - '.github/actions/upload-test-report/**'
             mobile:
               - 'apps/mobile/**'
               - 'packages/**'
@@ -90,6 +92,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
               - '.github/workflows/ci.yml'
+              - '.github/actions/upload-test-report/**'
             api:
               - 'scripts/check-api-comments*.mjs'
               - 'scripts/api-comment-baseline.json'
@@ -185,7 +188,16 @@ jobs:
         run: pnpm --filter "./apps/web" exec tsc --noEmit
 
       - name: Test
+        id: test
         run: pnpm --filter "./apps/web" run test
+
+      - name: Upload test report
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: ./.github/actions/upload-test-report
+        with:
+          workspace: web
+          directory: apps/web
 
   web-image:
     needs: changes
@@ -261,7 +273,16 @@ jobs:
         run: pnpm --filter backend exec prisma migrate deploy
 
       - name: Test
+        id: test
         run: pnpm --filter backend run test
+
+      - name: Upload test report
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: ./.github/actions/upload-test-report
+        with:
+          workspace: backend
+          directory: backend
 
       - name: Build
         run: pnpm --filter backend run build
@@ -295,7 +316,16 @@ jobs:
         run: pnpm --filter mobile exec tsc --noEmit
 
       - name: Test
+        id: test
         run: pnpm --filter mobile run test
+
+      - name: Upload test report
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: ./.github/actions/upload-test-report
+        with:
+          workspace: mobile
+          directory: apps/mobile
 
   api:
     needs: changes
