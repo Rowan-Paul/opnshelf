@@ -15,7 +15,7 @@ Public is the default. Settings retain the separately agreed always-private
 boundary. Movie and episode Watches share one visibility choice; Reviews,
 Ratings and independent Lists are not implicitly changed by that choice.
 
-The private destination is `at://<owner>/space/xyz.opnshelf.watches/self`, with
+The private destination is `at:space/<owner>/xyz.opnshelf.watches/self`, with
 `xyz.opnshelf.movie` and `xyz.opnshelf.episode` collections and their original
 record keys and complete record values. This keeps Watch identity and extension
 fields intact. The new optional OAuth scope is not in Core sign-in or the

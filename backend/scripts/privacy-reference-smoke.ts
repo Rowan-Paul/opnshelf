@@ -178,7 +178,7 @@ async function main() {
 						record: updated,
 						validate: false,
 					});
-					assert(put.data.uri.includes("/space/"));
+					assert(put.data.uri.startsWith(`${pds.space}/`));
 					const read = await agent.com.atproto.repo.getRecord({
 						repo: did,
 						...ref,

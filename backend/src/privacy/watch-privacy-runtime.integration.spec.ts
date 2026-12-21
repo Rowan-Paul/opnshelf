@@ -40,7 +40,7 @@ function pdsFixture(did: string) {
 				? JSON.parse(String(init.body))
 				: Object.fromEntries(endpoint.searchParams);
 			const method = endpoint.pathname.split(".").at(-1);
-			const space = `at://${did}/space/xyz.opnshelf.watches/self`;
+			const space = `at:space/${did}/xyz.opnshelf.watches/self`;
 			const isPrivate = endpoint.pathname.includes(".space.");
 			const records = isPrivate ? privateRecords : publicRecords;
 			const key = `${params.collection}/${params.rkey}`;
@@ -230,7 +230,7 @@ describe.skipIf(!url)("Watch privacy runtime on PostgreSQL", () => {
 		const local = await db.trackedMovie.findUniqueOrThrow({
 			where: { userDid_rkey: { userDid: did, rkey: "watch-1" } },
 		});
-		expect(local.uri).toContain("/space/");
+		expect(local.uri).toMatch(/^at:space\//);
 		expect((await privacy.status(did, pds.session)).visibility).toBe("private");
 		const visible = await db.$queryRaw<{ count: bigint }[]>(
 			Prisma.sql`SELECT COUNT(*) AS count FROM "TrackedMovie" tm WHERE tm."userDid" = ${did} AND ${publicWatchOwnerSql(Prisma.sql`tm."userDid"`)}`,
@@ -251,7 +251,7 @@ describe.skipIf(!url)("Watch privacy runtime on PostgreSQL", () => {
 			where: { userDid_rkey: { userDid: did, rkey: "watch-1" } },
 		});
 		expect(restored.id).toBe(local.id);
-		expect(restored.uri).not.toContain("/space/");
+		expect(restored.uri).toMatch(/^at:\/\/[^/]+\/xyz\.opnshelf\./);
 		expect(
 			await db.watchPrivacyCopy.count({ where: { job: { userDid: did } } }),
 		).toBe(0);

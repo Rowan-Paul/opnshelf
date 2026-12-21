@@ -12,6 +12,7 @@ import {
 } from "./watch-record-migration";
 
 import { rateLimitRetrySeconds } from "../common/rate-limit-headers";
+import { spaceUri } from "./space-uri";
 
 export const WATCH_SPACE_TYPE = "xyz.opnshelf.watches";
 export interface WatchOAuthSession {
@@ -50,7 +51,7 @@ export class WatchMigrationPds implements ReversibleWatchMigrationRepository {
 	) {
 		if (session.did !== ownerDid)
 			throw new Error("Watch migration owner does not match the session");
-		this.space = `at://${ownerDid}/space/${config.spaceType}/${config.skey}`;
+		this.space = spaceUri(ownerDid, config.spaceType, config.skey);
 	}
 	private params(ref: WatchReference, privateRepo: boolean) {
 		if (

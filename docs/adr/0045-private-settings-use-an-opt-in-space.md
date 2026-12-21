@@ -11,7 +11,7 @@ an owner-controlled AT Protocol Space. The integration is disabled unless the
 backend sets `ENABLE_ATPROTO_SPACES=true`. This first trial carries one setting;
 Circles retain the Postgres-only boundary of ADR 0010.
 
-The Space is `at://<owner>/space/xyz.opnshelf.settings/self`. The owner's repo
+The Space is `at:space/<owner>/xyz.opnshelf.settings/self`. The owner's repo
 contains `xyz.opnshelf.privateSettings/self`. No private record is sent to the
 public repository, Tab, a public index or an AppView. Both policies use
 `memberListPolicy`; before saving, Opnshelf checks that no other member is

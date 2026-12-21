@@ -27,7 +27,7 @@ export function privacyPdsFixture(
 				? JSON.parse(String(init.body))
 				: Object.fromEntries(endpoint.searchParams);
 			const method = endpoint.pathname.split(".").at(-1);
-			const space = `at://${did}/space/${config.spaceType}/${config.skey}`;
+			const space = `at:space/${did}/${config.spaceType}/${config.skey}`;
 			const isPrivate = endpoint.pathname.includes(".space.");
 			const records = isPrivate ? privateRecords : publicRecords;
 			const key = `${params.collection}/${params.rkey}`;

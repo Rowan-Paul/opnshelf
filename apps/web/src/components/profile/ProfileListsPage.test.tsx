@@ -234,7 +234,7 @@ it("keeps the episode scope on reorder cards", () => {
 
 it.each([
 	["at://did:test/xyz.opnshelf.list/favorites", "Public"],
-	["at://did:test/space/private/xyz.opnshelf.list/favorites", "Private"],
+	["at:space/did:test/xyz.opnshelf.lists/favorites", "Private"],
 ])("shows a visitor the visibility of %s", (uri, visibility) => {
 	mocks.uri = uri;
 	render(
