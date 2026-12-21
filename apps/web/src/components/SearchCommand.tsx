@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { CatchBoundary } from "@tanstack/react-router";
 import { RefreshCw, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -23,22 +24,12 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
 	const [failed, setFailed] = useState(false);
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	if (open && !wanted) setWanted(true);
-	const isOpenRef = useRef(open);
-	isOpenRef.current = open;
-	const onOpenChangeRef = useRef(onOpenChange);
-	onOpenChangeRef.current = onOpenChange;
 
-	useEffect(() => {
-		const down = (e: KeyboardEvent) => {
-			if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-				e.preventDefault();
-				if (failed) window.location.reload();
-				else onOpenChangeRef.current(!isOpenRef.current);
-			}
-		};
-		document.addEventListener("keydown", down);
-		return () => document.removeEventListener("keydown", down);
-	}, [failed]);
+	// Both modifiers on every platform, rather than the per-platform `Mod`.
+	useHotkey({ default: "Meta+K", alternates: ["Control+K"] }, () => {
+		if (failed) window.location.reload();
+		else onOpenChange(!open);
+	});
 
 	useEffect(() => {
 		if (failed) buttonRef.current?.focus();

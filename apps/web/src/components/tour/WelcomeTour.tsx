@@ -2,6 +2,7 @@ import {
 	usersControllerGetMySettingsOptions,
 	usersControllerUpdateMySettingsMutation,
 } from "@opnshelf/api";
+import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -103,6 +104,16 @@ export function shouldRunTour(input: {
 	return input.seenVersion < TOUR_VERSION;
 }
 
+/**
+ * Escape skips, matching every other overlay in the app. It needs its own named
+ * scope: an unscoped Escape hotkey stands down while focus is inside a dialog,
+ * and the tour is one, so it would stop working after clicking Next.
+ */
+function SkipOnEscape({ onSkip }: { onSkip: () => void }) {
+	useHotkey("Escape", onSkip);
+	return null;
+}
+
 export function WelcomeTour() {
 	const { isAuthenticated, user, userSettings } = useAuth();
 	const navigate = useNavigate();
@@ -171,16 +182,6 @@ export function WelcomeTour() {
 		navigate({ to: "/" });
 	}, [complete, navigate]);
 
-	// Escape skips, matching every other overlay in the app.
-	useEffect(() => {
-		if (!step) return;
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") end();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [step, end]);
-
 	const rect = useAnchorRect(step?.anchor, index);
 
 	const cardRef = useRef<HTMLDivElement>(null);
@@ -201,6 +202,10 @@ export function WelcomeTour() {
 
 	return (
 		<div className="fixed inset-0 z-100" role="dialog" aria-modal="true">
+			<HotkeysProvider scope="welcome-tour">
+				<SkipOnEscape onSkip={end} />
+			</HotkeysProvider>
+
 			{/* Swallows every click underneath. Carries the dim itself only when
 			    there is no hole to cast it. */}
 			<div className={`absolute inset-0 ${rect ? "" : "bg-black/65"}`} />
