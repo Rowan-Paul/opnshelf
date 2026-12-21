@@ -1,5 +1,4 @@
 import { strFromU8, unzipSync } from "fflate";
-
 /**
  * Reads a Letterboxd account export (ADR 0056). The schema here is the one
  * observed in real exports, documented in docs/letterboxd-transfer.md. A file
@@ -69,11 +68,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar day: 2026-02-31 is not one, and must not become 3 March. */
 const isDate = (value: string) => {
 	if (!DATE.test(value)) return false;
-	const date = new Date(`${value}T00:00:00Z`);
-	// Month 13 is no date at all; day 31 of February is one, in March.
-	return (
-		!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-	);
+	try {
+		Temporal.PlainDate.from(value);
+		return true;
+	} catch {
+		return false;
+	}
 };
 /** Characters as the List editor counts them: an emoji is one, not two. */
 const chars = (value: string) => [...value].length;

@@ -8,6 +8,7 @@ import {
 	ratingsControllerGetRatingQueryKey,
 	ratingsControllerSetRatingMutation,
 } from "@opnshelf/api";
+import { nowIso } from "@opnshelf/api/time";
 import {
 	useMutation,
 	useQueries,
@@ -136,8 +137,8 @@ export function useSetRating({
 							mediaId,
 							seasonNumber,
 							episodeNumber,
-							createdAt: new Date().toISOString(),
-							updatedAt: new Date().toISOString(),
+							createdAt: nowIso(),
+							updatedAt: nowIso(),
 						},
 			);
 			return { previous };

@@ -1,12 +1,13 @@
 import { useEffect, useReducer } from "react";
 import type { SyncStatusDto } from "./generated/types.gen";
 import { integrationBanner } from "./integrations";
+import { epochMs, nowMs } from "./time";
 
 export function useIntegrationBanner(
 	statuses: readonly { data?: SyncStatusDto; dataUpdatedAt?: number }[],
 ) {
 	const [, expireRetry] = useReducer((count: number) => count + 1, 0);
-	const wallNow = Date.now();
+	const wallNow = nowMs();
 	const checkedAt = Math.max(
 		0,
 		...statuses.map((status) => status.dataUpdatedAt ?? 0),
@@ -14,7 +15,7 @@ export function useIntegrationBanner(
 	const nextExpiry = Math.min(
 		...statuses.flatMap(({ data }) => {
 			if (data?.syncState !== "waiting" || !data.nextCheckAt) return [];
-			const expiry = Date.parse(data.nextCheckAt);
+			const expiry = epochMs(data.nextCheckAt);
 			return expiry > wallNow ? [expiry] : [];
 		}),
 	);
@@ -22,7 +23,7 @@ export function useIntegrationBanner(
 		if (!Number.isFinite(nextExpiry)) return;
 		let timer: ReturnType<typeof setTimeout>;
 		function scheduleExpiry() {
-			const delay = nextExpiry - Date.now();
+			const delay = nextExpiry - nowMs();
 			if (delay <= 0) {
 				expireRetry();
 			} else {

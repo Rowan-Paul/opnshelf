@@ -1,4 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { Image } from "expo-image";
 import { type Href, Link } from "expo-router";
 import { Clock, User } from "lucide-react-native";
@@ -17,9 +18,7 @@ export function formatActivityDate(
 	timeZone?: string,
 	timeFormat?: "12h" | "24h",
 ): string {
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return "";
-	return d.toLocaleString(undefined, {
+	return formatInstant(iso, undefined, {
 		timeZone,
 		...(timeFormat ? { hour12: timeFormat === "12h" } : {}),
 		month: "short",

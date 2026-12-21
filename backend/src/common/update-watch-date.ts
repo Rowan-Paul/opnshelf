@@ -1,6 +1,7 @@
 import { createWatchAgent } from "../privacy/watch-operation";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { isAtprotoRecordMissingError } from "./atproto-record-errors";
+import { dbDateOf, epochMs, nowMs } from "./time";
 
 /** Edit only the date; retain identity, creation time, and any extension fields. */
 export async function updateWatchDate(
@@ -9,16 +10,12 @@ export async function updateWatchDate(
 	rkey: string,
 	watchedAt: string | null,
 ): Promise<{ cid: string; watchedDate: Date | null }> {
-	const watchedDate = watchedAt === null ? null : new Date(watchedAt);
-	if (
-		watchedDate &&
-		(!Number.isFinite(watchedDate.getTime()) ||
-			watchedDate.getTime() > Date.now())
-	) {
+	if (watchedAt !== null && !(epochMs(watchedAt) <= nowMs())) {
 		throw new BadRequestException(
 			"Watch date must be a valid date that is not in the future",
 		);
 	}
+	const watchedDate = watchedAt === null ? null : dbDateOf(watchedAt);
 	const agent = createWatchAgent(session);
 	try {
 		const existing = await agent.com.atproto.repo.getRecord({

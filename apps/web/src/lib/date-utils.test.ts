@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { datetimeLocalToISO, formatRelativeTime } from "./date-utils";
+import {
+	datetimeLocalToISO,
+	formatDate,
+	formatDateTime,
+	formatRelativeTime,
+	InvalidDatetimeLocalError,
+	isoAsDatetimeLocal,
+} from "./date-utils";
 
 describe("datetimeLocalToISO", () => {
 	it("converts Amsterdam summer time (CEST, +2) to UTC", () => {
@@ -38,6 +45,36 @@ describe("datetimeLocalToISO", () => {
 			"2026-07-05T00:15:00.000Z",
 		);
 	});
+});
+
+describe("datetimeLocalToISO edge cases", () => {
+	it("moves a skipped hour forward and takes the first of a repeated hour", () => {
+		expect(datetimeLocalToISO("2026-03-29T02:30", "Europe/Amsterdam")).toBe(
+			"2026-03-29T01:30:00.000Z",
+		);
+		expect(datetimeLocalToISO("2026-10-25T02:30", "Europe/Amsterdam")).toBe(
+			"2026-10-25T00:30:00.000Z",
+		);
+	});
+
+	it("rejects an empty or impossible value with a typed error", () => {
+		for (const value of ["", "nope", "2026-02-31T10:00"])
+			expect(() => datetimeLocalToISO(value, "UTC")).toThrow(
+				InvalidDatetimeLocalError,
+			);
+	});
+
+	it("round-trips through the input format, including midnight", () => {
+		const midnight = "2026-07-04T22:00:45.000Z";
+		expect(isoAsDatetimeLocal(midnight, "Europe/Amsterdam")).toBe(
+			"2026-07-05T00:00",
+		);
+	});
+});
+
+it("falls back to the raw string when a date cannot be read", () => {
+	expect(formatDate("soon")).toBe("soon");
+	expect(formatDateTime("soon")).toBe("soon");
 });
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();

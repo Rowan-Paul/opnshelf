@@ -1,4 +1,5 @@
 import { usersControllerGetMySettingsOptions } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link } from "expo-router";
 import {
@@ -91,7 +92,7 @@ function watchSummary(
 ): string | undefined {
 	if (watchCount === 0) return undefined;
 	if (!latest) return "Watched · No date";
-	const day = new Date(latest).toLocaleDateString(undefined, {
+	const day = formatInstant(latest, undefined, {
 		day: "numeric",
 		month: "long",
 		year: "numeric",

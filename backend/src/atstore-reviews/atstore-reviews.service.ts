@@ -13,6 +13,7 @@ import {
 } from "../auth/oauth-scopes";
 import { PrismaService } from "../prisma/prisma.service";
 import type { PublishAtStoreReviewDto } from "./dto/atstore-review.dto";
+import { dbNow, nowIso, nowMs } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -67,7 +68,7 @@ export class AtStoreReviewsService {
 		if (
 			user.atStoreReviewHandledAt ||
 			!user.onboardingCompletedAt ||
-			Date.now() - user.onboardingCompletedAt.getTime() < ONBOARDING_AGE_MS
+			nowMs() - user.onboardingCompletedAt.getTime() < ONBOARDING_AGE_MS
 		) {
 			return { eligible: false, permissionGranted };
 		}
@@ -112,7 +113,7 @@ export class AtStoreReviewsService {
 			subject: listingUri,
 			rating: dto.rating,
 			...(text ? { text } : {}),
-			createdAt: new Date().toISOString(),
+			createdAt: nowIso(),
 		};
 		const agent = new Agent(
 			session as unknown as ConstructorParameters<typeof Agent>[0],
@@ -215,7 +216,7 @@ export class AtStoreReviewsService {
 	private async markHandled(did: string): Promise<void> {
 		await this.prisma.user.update({
 			where: { did },
-			data: { atStoreReviewHandledAt: new Date() },
+			data: { atStoreReviewHandledAt: dbNow() },
 		});
 	}
 }

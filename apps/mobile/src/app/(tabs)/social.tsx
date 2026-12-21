@@ -6,6 +6,7 @@ import {
 	socialControllerSearchPeopleOptions,
 	usersControllerGetMySettingsOptions,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
@@ -66,9 +67,9 @@ export default function SocialScreen() {
 	const { user } = useAuth();
 	const { data: settings } = useQuery(usersControllerGetMySettingsOptions());
 	const [refreshing, setRefreshing] = useState(false);
-	const [now, setNow] = useState(() => new Date());
+	const [now, setNow] = useState(nowMs);
 	useEffect(() => {
-		const timer = setInterval(() => setNow(new Date()), 60_000);
+		const timer = setInterval(() => setNow(nowMs()), 60_000);
 		return () => clearInterval(timer);
 	}, []);
 	const listStyle = useTwStyle("px-4 pb-8");

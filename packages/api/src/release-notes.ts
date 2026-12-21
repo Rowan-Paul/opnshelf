@@ -1,3 +1,5 @@
+import { epochMs, formatInstant, isoFromMs } from "./time";
+
 export type ReleasePlatform = "web" | "ios" | "android";
 export type ReleaseAvailability = {
 	status: "available" | "coming-soon" | "update-required";
@@ -28,7 +30,7 @@ export function releaseAvailabilityLabel(value: ReleaseAvailability): string {
 	return `${label}${value.minimumVersion ? ` · v${value.minimumVersion}+` : ""}${value.note ? ` · ${value.note}` : ""}`;
 }
 export function releaseNoteDate(value: string): string {
-	return new Date(value).toLocaleDateString("en-US", {
+	return formatInstant(value, "en-US", {
 		year: "numeric",
 		month: "long",
 		day: "numeric",
@@ -56,8 +58,8 @@ export function parseReleaseNotes(value: unknown): ReleaseNote[] {
 				typeof entry.markdown !== "string" ||
 				!entry.markdown.trim() ||
 				typeof entry.publishedAt !== "string" ||
-				!Number.isFinite(Date.parse(entry.publishedAt)) ||
-				new Date(entry.publishedAt).toISOString() !== entry.publishedAt ||
+				!Number.isFinite(epochMs(entry.publishedAt)) ||
+				isoFromMs(epochMs(entry.publishedAt)) !== entry.publishedAt ||
 				!isRecord(entry.platforms)
 			)
 				throw new Error("Invalid Release Notes entry");

@@ -3,6 +3,7 @@ import {
 	groupActivities,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Activity, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -39,9 +40,9 @@ export function ActivityFeed({
 	onLoadMore,
 	onRetry,
 }: ActivityFeedProps) {
-	const [now, setNow] = useState(() => new Date());
+	const [now, setNow] = useState(nowMs);
 	useEffect(() => {
-		const timer = setInterval(() => setNow(new Date()), 60_000);
+		const timer = setInterval(() => setNow(nowMs()), 60_000);
 		return () => clearInterval(timer);
 	}, []);
 

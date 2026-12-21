@@ -1,3 +1,6 @@
+import { formatInstant, isoFromMs, nowIso } from "@opnshelf/api/time";
+import { Temporal } from "temporal-polyfill";
+
 export { formatRelativeTime } from "@opnshelf/api";
 
 /**
@@ -35,19 +38,22 @@ export function formatDateTime(
 ): string {
 	if (!dateString) return "Unknown";
 	try {
-		return new Date(dateString).toLocaleString(
-			"en-US",
-			withUserLocale(
-				{
-					month: "short",
-					day: "numeric",
-					year: "numeric",
-					hour: "numeric",
-					minute: "2-digit",
-				},
-				timezone,
-				timeFormat,
-			),
+		return (
+			formatInstant(
+				dateString,
+				"en-US",
+				withUserLocale(
+					{
+						month: "short",
+						day: "numeric",
+						year: "numeric",
+						hour: "numeric",
+						minute: "2-digit",
+					},
+					timezone,
+					timeFormat,
+				),
+			) || dateString
 		);
 	} catch {
 		return dateString;
@@ -61,12 +67,15 @@ export function formatDateTime(
 export function formatDate(dateString: string, timezone?: string): string {
 	if (!dateString) return "Unknown";
 	try {
-		return new Date(dateString).toLocaleDateString(
-			"en-US",
-			withUserLocale(
-				{ month: "long", day: "numeric", year: "numeric" },
-				timezone,
-			),
+		return (
+			formatInstant(
+				dateString,
+				"en-US",
+				withUserLocale(
+					{ month: "long", day: "numeric", year: "numeric" },
+					timezone,
+				),
+			) || dateString
 		);
 	} catch {
 		return dateString;
@@ -81,35 +90,23 @@ export class InvalidDatetimeLocalError extends Error {
 	}
 }
 
-/** datetime-local omits seconds; `Date.parse` wants them. */
-function normalizeDatetimeLocal(value: string): string {
-	return value.length === 16 ? `${value}:00` : value;
-}
-
 /**
  * The current wall-clock time in `timezone` (browser timezone if omitted),
  * formatted for a `datetime-local` input.
  */
 export function nowAsDatetimeLocal(timezone?: string): string {
-	return dateAsDatetimeLocal(new Date(), timezone);
+	return isoAsDatetimeLocal(nowIso(), timezone);
 }
 
 /** Format an existing instant in the same timezone as the Watch editor. */
-export function dateAsDatetimeLocal(date: Date, timezone?: string): string {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		// h23, not hour12:false — en-US renders midnight as "24" under the
-		// latter, which is not a value a datetime-local input accepts.
-		hourCycle: "h23",
-		timeZone: timezone,
-	}).formatToParts(date);
-	const part = (type: string) =>
-		parts.find((p) => p.type === type)?.value ?? "00";
-	return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+export function isoAsDatetimeLocal(
+	iso: string,
+	timezone: string = Temporal.Now.timeZoneId(),
+): string {
+	return Temporal.Instant.from(iso)
+		.toZonedDateTimeISO(timezone)
+		.toPlainDateTime()
+		.toString({ smallestUnit: "minute" });
 }
 
 /**
@@ -117,45 +114,23 @@ export function dateAsDatetimeLocal(date: Date, timezone?: string): string {
  * wall-clock time in the given IANA timezone (browser timezone if omitted),
  * to a UTC ISO string. Sending the bare string to the backend makes the
  * server parse it as UTC, shifting the stored time by the zone offset.
+ *
+ * A wall clock that DST skips moves forward by the gap; one that occurs twice
+ * means the first occurrence. Both match how `Date` reads a local time.
  */
-export function datetimeLocalToISO(value: string, timezone?: string): string {
-	const withSeconds = normalizeDatetimeLocal(value);
+export function datetimeLocalToISO(
+	value: string,
+	timezone: string = Temporal.Now.timeZoneId(),
+): string {
 	// An empty or unparseable field is a caller bug, not a way to express an
 	// undated Watch — that is `watchedAt: null`, chosen via "No date". Throwing
 	// a typed error keeps a cleared input from taking down a click handler with
 	// a bare RangeError from deep inside the conversion.
-	if (!value || Number.isNaN(Date.parse(withSeconds))) {
+	let wallClock: Temporal.PlainDateTime;
+	try {
+		wallClock = Temporal.PlainDateTime.from(value);
+	} catch {
 		throw new InvalidDatetimeLocalError(value);
 	}
-	if (!timezone) return new Date(value).toISOString();
-	const wallAsUTC = Date.parse(`${withSeconds}Z`);
-	// Guess the instant by treating the wall clock as UTC, then correct by the
-	// zone offset at that instant; recompute once in case the guess lands on
-	// the other side of a DST transition.
-	// ponytail: the skipped/ambiguous DST hour itself resolves to the later
-	// offset — fine for a watch log.
-	let utc = wallAsUTC;
-	for (let i = 0; i < 2; i++) {
-		utc = wallAsUTC - wallClockOffsetMs(utc, timezone);
-	}
-	return new Date(utc).toISOString();
-}
-
-/** Offset (ms) between the wall clock in `timezone` and UTC at instant atMs. */
-function wallClockOffsetMs(atMs: number, timezone: string): number {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone: timezone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-		hourCycle: "h23",
-	}).formatToParts(new Date(atMs));
-	const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
-	const wall = Date.parse(
-		`${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}Z`,
-	);
-	return wall - atMs;
+	return isoFromMs(wallClock.toZonedDateTime(timezone).epochMilliseconds);
 }

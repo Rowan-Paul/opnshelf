@@ -1,4 +1,5 @@
 import { parseReleaseNotes, type ReleaseNote } from "@opnshelf/api";
+import { epochMs, nowMs } from "@opnshelf/api/time";
 
 /** JSON front matter keeps authoring dependency-free; the body remains Markdown. */
 export function compileReleaseNotes(
@@ -21,10 +22,10 @@ export function visibleReleaseNotes(
 	entries: ReleaseNote[],
 	siteUrl: string | undefined,
 	development: boolean,
-	now = Date.now(),
+	now = nowMs(),
 ): ReleaseNote[] {
 	// Fail closed on Staging and unknown deployments. Never infer production from
 	// a caller-controlled Host header. Local development previews approved entries.
 	if (!development && siteUrl !== "https://opnshelf.xyz") return [];
-	return entries.filter((entry) => Date.parse(entry.publishedAt) <= now);
+	return entries.filter((entry) => epochMs(entry.publishedAt) <= now);
 }

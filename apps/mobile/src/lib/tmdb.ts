@@ -1,3 +1,5 @@
+import { formatCatalogueDate } from "@opnshelf/api";
+
 /**
  * TMDB image URL helpers. The API returns bare `*_path` fragments
  * (e.g. `/abc.jpg`); these resolve them to fully-qualified CDN URLs at the
@@ -47,12 +49,5 @@ export function yearFromDate(
 export function formatLongDate(
 	date: string | null | undefined,
 ): string | undefined {
-	if (!date) return undefined;
-	const d = new Date(date);
-	if (Number.isNaN(d.getTime())) return undefined;
-	return d.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "long",
-		year: "numeric",
-	});
+	return formatCatalogueDate(date);
 }

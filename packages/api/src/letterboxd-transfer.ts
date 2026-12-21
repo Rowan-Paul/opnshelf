@@ -3,6 +3,7 @@ import type {
 	LetterboxdTransferOptionsDto,
 	LetterboxdTransferRecordsDto,
 } from "./generated/types.gen";
+import { formatInstant } from "./time";
 
 export type LetterboxdRecordType = LetterboxdTransferRecordsDto["type"];
 
@@ -147,7 +148,7 @@ export function letterboxdStars(rating: number): string {
 export function letterboxdWaitingCopy(transfer: LetterboxdTransferDto) {
 	if (!transfer.waiting) return null;
 	const at = transfer.resumesAt
-		? new Date(transfer.resumesAt).toLocaleTimeString([], {
+		? formatInstant(transfer.resumesAt, [], {
 				hour: "2-digit",
 				minute: "2-digit",
 			})

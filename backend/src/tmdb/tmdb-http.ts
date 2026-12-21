@@ -4,6 +4,7 @@ import {
 	TMDB_CACHE_MAX_ENTRIES,
 	type TmdbCacheStore,
 } from "./tmdb-cache.store";
+import { epochMs, httpDateMs, nowMs } from "../common/time";
 
 /**
  * Shared HTTP plumbing for the TMDB v3 REST API.
@@ -159,9 +160,9 @@ function computeBackoffMs(
 		if (Number.isFinite(asSeconds) && asSeconds >= 0) {
 			return Math.min(asSeconds * 1000, 30_000);
 		}
-		const asDate = Date.parse(retryAfterHeader);
+		const asDate = httpDateMs(retryAfterHeader);
 		if (!Number.isNaN(asDate)) {
-			return Math.max(0, Math.min(asDate - Date.now(), 30_000));
+			return Math.max(0, Math.min(asDate - nowMs(), 30_000));
 		}
 	}
 	return TMDB_BACKOFF_BASE_MS * 2 ** attempt;

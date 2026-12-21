@@ -74,3 +74,4 @@ Numbering notes:
 | [0054-check-ins-create-watches-on-completion.md](0054-check-ins-create-watches-on-completion.md) | 0054 | Check-ins create Watches on completion | Accepted |
 | [0055-defer-explicitly-rate-limited-list-adds.md](0055-defer-explicitly-rate-limited-list-adds.md) | 0055 | Defer explicitly rate-limited List adds | Proposed |
 | [0056-letterboxd-transfer-is-a-one-time-upload.md](0056-letterboxd-transfer-is-a-one-time-upload.md) | 0056 | Letterboxd Transfer is a one-time upload, not an Integration | Accepted |
+| [0057-application-code-uses-temporal.md](0057-application-code-uses-temporal.md) | 0057 | Application code uses Temporal | Accepted; implemented |

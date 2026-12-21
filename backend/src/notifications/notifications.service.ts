@@ -14,6 +14,7 @@ import type {
 	RegisterPushDeviceDto,
 	UpdateNotificationSettingsDto,
 } from "./notifications.dto";
+import { dbDateFromNow, dbNow } from "../common/time";
 
 const EMAIL_CODE_LIFETIME_MS = 10 * 60_000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
@@ -77,7 +78,7 @@ export class NotificationsService {
 		await this.prisma.notificationSettings.upsert({
 			where: { userDid: did },
 			create: { userDid: did, ...patch },
-			update: { ...patch, nextQueueAt: new Date() },
+			update: { ...patch, nextQueueAt: dbNow() },
 		});
 		return this.getSettings(did);
 	}
@@ -97,12 +98,12 @@ export class NotificationsService {
 				userDid: did,
 				pendingEmail: email,
 				emailCodeHash: this.hashCode(code),
-				emailCodeExpiresAt: new Date(Date.now() + EMAIL_CODE_LIFETIME_MS),
+				emailCodeExpiresAt: dbDateFromNow(EMAIL_CODE_LIFETIME_MS),
 			},
 			update: {
 				pendingEmail: email,
 				emailCodeHash: this.hashCode(code),
-				emailCodeExpiresAt: new Date(Date.now() + EMAIL_CODE_LIFETIME_MS),
+				emailCodeExpiresAt: dbDateFromNow(EMAIL_CODE_LIFETIME_MS),
 				emailCodeAttempts: 0,
 			},
 		});
@@ -114,7 +115,7 @@ export class NotificationsService {
 			!settings.pendingEmail ||
 			!settings.emailCodeHash ||
 			!settings.emailCodeExpiresAt ||
-			settings.emailCodeExpiresAt <= new Date() ||
+			settings.emailCodeExpiresAt <= dbNow() ||
 			settings.emailCodeAttempts >= EMAIL_CODE_MAX_ATTEMPTS
 		) {
 			throw new BadRequestException("Code expired; request a new one");
@@ -132,13 +133,13 @@ export class NotificationsService {
 			where: { userDid: did },
 			data: {
 				email: settings.pendingEmail,
-				emailVerifiedAt: new Date(),
+				emailVerifiedAt: dbNow(),
 				emailIsCustom: true,
 				pendingEmail: null,
 				emailCodeHash: null,
 				emailCodeExpiresAt: null,
 				emailCodeAttempts: 0,
-				nextQueueAt: new Date(),
+				nextQueueAt: dbNow(),
 			},
 		});
 		return this.getSettings(did);
@@ -166,13 +167,13 @@ export class NotificationsService {
 					pushNewSeasons: true,
 					pushStats: true,
 					pushInitialized: true,
-					nextQueueAt: new Date(),
+					nextQueueAt: dbNow(),
 				},
 			});
 		} else if (previous?.userDid !== did) {
 			await this.prisma.notificationSettings.update({
 				where: { userDid: did },
-				data: { nextQueueAt: new Date() },
+				data: { nextQueueAt: dbNow() },
 			});
 		}
 		return this.getSettings(did);

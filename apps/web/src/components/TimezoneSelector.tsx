@@ -1,5 +1,7 @@
+import { nowMs } from "@opnshelf/api/time";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Temporal } from "temporal-polyfill";
 import {
 	Command,
 	CommandEmpty,
@@ -45,12 +47,11 @@ function getTimeZones(): string[] {
 
 function getTimezoneOffsetLabel(tz: string): string {
 	try {
-		const now = new Date();
 		const formatter = new Intl.DateTimeFormat("en-US", {
 			timeZone: tz,
 			timeZoneName: "shortOffset",
 		});
-		const parts = formatter.formatToParts(now);
+		const parts = formatter.formatToParts(nowMs());
 		const offsetPart = parts.find((p) => p.type === "timeZoneName");
 		return offsetPart?.value ?? "";
 	} catch {
@@ -60,10 +61,7 @@ function getTimezoneOffsetLabel(tz: string): string {
 
 function getTimezoneOffsetMinutes(tz: string): number {
 	try {
-		const now = new Date();
-		const utcDate = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }));
-		const tzDate = new Date(now.toLocaleString("en-US", { timeZone: tz }));
-		return (tzDate.getTime() - utcDate.getTime()) / 60000;
+		return Temporal.Now.zonedDateTimeISO(tz).offsetNanoseconds / 60e9;
 	} catch {
 		return 0;
 	}

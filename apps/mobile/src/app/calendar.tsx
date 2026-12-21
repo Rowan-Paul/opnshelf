@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Temporal } from "temporal-polyfill";
 import { CalendarMonth } from "@/components/calendar/CalendarMonth";
 import {
 	ReleaseRow,
@@ -10,7 +11,6 @@ import {
 } from "@/components/calendar/ReleaseRow";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { calendarDateKey } from "@/lib/calendar-date";
 import { useReleaseCalendar } from "@/lib/use-release-calendar";
 import { useThemeColors } from "@/theme/colors";
 
@@ -31,36 +31,20 @@ const MONTH_NAMES = [
 	"December",
 ];
 
-/** Monday-anchored start of the week containing `date`, at local midnight. */
-function getWeekStart(date: Date): Date {
-	const d = new Date(date);
-	const day = d.getDay();
-	const diff = day === 0 ? 6 : day - 1; // Monday = 0
-	d.setDate(d.getDate() - diff);
-	d.setHours(0, 0, 0, 0);
-	return d;
+/** Monday-anchored start of the week containing `date`. */
+function getWeekStart(date: Temporal.PlainDate): Temporal.PlainDate {
+	return date.subtract({ days: date.dayOfWeek - 1 });
 }
 
-function addDays(date: Date, n: number): Date {
-	const d = new Date(date);
-	d.setDate(d.getDate() + n);
-	return d;
-}
-
-/** First day of the month containing `date`, at local midnight. */
-function getMonthStart(date: Date): Date {
-	return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function formatRange(weekStart: Date): string {
-	const end = addDays(weekStart, 6);
+function formatRange(weekStart: Temporal.PlainDate): string {
+	const end = weekStart.add({ days: 6 });
 	const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-	return `${weekStart.toLocaleDateString(undefined, opts)} – ${end.toLocaleDateString(undefined, opts)}`;
+	return `${weekStart.toLocaleString(undefined, opts)} – ${end.toLocaleString(undefined, opts)}`;
 }
 
-function formatDayLabel(date: Date, isToday: boolean): string {
+function formatDayLabel(date: Temporal.PlainDate, isToday: boolean): string {
 	if (isToday) return "Today";
-	return date.toLocaleDateString(undefined, {
+	return date.toLocaleString(undefined, {
 		weekday: "short",
 		month: "short",
 		day: "numeric",
@@ -73,10 +57,11 @@ function releaseRowKey(release: ReleaseCalendarItemDto): string {
 
 export default function CalendarScreen() {
 	const themeColors = useThemeColors();
-	const todayKey = calendarDateKey(new Date());
+	const today = Temporal.Now.plainDateISO();
+	const todayKey = today.toString();
 	const [view, setView] = useState<CalendarView>("week");
-	const [weekStart, setWeekStart] = useState(() => getWeekStart(new Date()));
-	const [monthStart, setMonthStart] = useState(() => getMonthStart(new Date()));
+	const [weekStart, setWeekStart] = useState(() => getWeekStart(today));
+	const [monthStart, setMonthStart] = useState(() => today.with({ day: 1 }));
 	const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
 
 	// Fetch a window that covers the visible range plus padding so adjacent
@@ -84,24 +69,14 @@ export default function CalendarScreen() {
 	// surrounding months (matching the web calendar's 3-month window).
 	const { startDate, endDate } = useMemo(() => {
 		if (view === "month") {
-			const start = new Date(
-				monthStart.getFullYear(),
-				monthStart.getMonth() - 1,
-				1,
-			);
-			const end = new Date(
-				monthStart.getFullYear(),
-				monthStart.getMonth() + 2,
-				0,
-			);
 			return {
-				startDate: calendarDateKey(start),
-				endDate: calendarDateKey(end),
+				startDate: monthStart.subtract({ months: 1 }).toString(),
+				endDate: monthStart.add({ months: 2 }).subtract({ days: 1 }).toString(),
 			};
 		}
 		return {
-			startDate: calendarDateKey(addDays(weekStart, -7)),
-			endDate: calendarDateKey(addDays(weekStart, 13)),
+			startDate: weekStart.subtract({ days: 7 }).toString(),
+			endDate: weekStart.add({ days: 13 }).toString(),
 		};
 	}, [view, weekStart, monthStart]);
 
@@ -133,8 +108,8 @@ export default function CalendarScreen() {
 	const days = useMemo(
 		() =>
 			Array.from({ length: 7 }, (_, i) => {
-				const date = addDays(weekStart, i);
-				const key = calendarDateKey(date);
+				const date = weekStart.add({ days: i });
+				const key = date.toString();
 				return {
 					date,
 					key,
@@ -149,20 +124,20 @@ export default function CalendarScreen() {
 		: [];
 
 	const goToToday = () => {
-		const now = new Date();
+		const now = Temporal.Now.plainDateISO();
 		setWeekStart(getWeekStart(now));
-		setMonthStart(getMonthStart(now));
+		setMonthStart(now.with({ day: 1 }));
 		setSelectedDayKey(null);
 	};
 
 	const stepMonth = (delta: number) => {
-		setMonthStart((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
+		setMonthStart((m) => m.add({ months: delta }));
 		setSelectedDayKey(null);
 	};
 
 	const headerTitle =
 		view === "month"
-			? `${MONTH_NAMES[monthStart.getMonth()]} ${monthStart.getFullYear()}`
+			? `${MONTH_NAMES[monthStart.month - 1]} ${monthStart.year}`
 			: formatRange(weekStart);
 
 	return (
@@ -204,7 +179,7 @@ export default function CalendarScreen() {
 					onPress={() =>
 						view === "month"
 							? stepMonth(-1)
-							: setWeekStart((w) => addDays(w, -7))
+							: setWeekStart((w) => w.subtract({ days: 7 }))
 					}
 					className="h-10 w-10 items-center justify-center rounded-lg border border-border"
 				>
@@ -221,7 +196,9 @@ export default function CalendarScreen() {
 				<Pressable
 					hitSlop={8}
 					onPress={() =>
-						view === "month" ? stepMonth(1) : setWeekStart((w) => addDays(w, 7))
+						view === "month"
+							? stepMonth(1)
+							: setWeekStart((w) => w.add({ days: 7 }))
 					}
 					className="h-10 w-10 items-center justify-center rounded-lg border border-border"
 				>
@@ -255,7 +232,7 @@ export default function CalendarScreen() {
 						<Text className="font-display-semibold text-base text-foreground">
 							{selectedDayKey
 								? formatDayLabel(
-										new Date(`${selectedDayKey}T00:00:00`),
+										Temporal.PlainDate.from(selectedDayKey),
 										selectedDayKey === todayKey,
 									)
 								: "Releases"}

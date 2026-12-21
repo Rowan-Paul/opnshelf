@@ -5,6 +5,7 @@ import {
 	featuredTitle,
 	scheduleFeaturedExpiry,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
@@ -30,7 +31,7 @@ export function FeaturedContent({ isFocused }: { isFocused: boolean }) {
 		staleTime: 0,
 		refetchInterval: isFocused ? 30_000 : false,
 	});
-	const [now, setNow] = useState(Date.now);
+	const [now, setNow] = useState(nowMs);
 	useEffect(() => {
 		if (isFocused && query.data?.items)
 			return scheduleFeaturedExpiry(query.data.items, setNow);

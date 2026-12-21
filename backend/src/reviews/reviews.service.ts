@@ -35,6 +35,7 @@ import type {
 	MediaReviewsQueryDto,
 	UpdateReviewDto,
 } from "./dto/review.dto";
+import { nowIso } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -429,7 +430,7 @@ export class ReviewsService {
 		);
 
 		const rkey = TID.nextStr();
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		// mirrorToBlog is an opnshelf mirroring preference (like the publication
 		// target on the User row), not review content — it lives only in the DB,
@@ -534,7 +535,7 @@ export class ReviewsService {
 			content: markdown,
 			spoiler: spoiler || undefined,
 			createdAt: existing.createdAt.toISOString() as ReviewRecord["createdAt"],
-			updatedAt: new Date().toISOString() as ReviewRecord["updatedAt"],
+			updatedAt: nowIso() as ReviewRecord["updatedAt"],
 		});
 
 		const response = await agent.com.atproto.repo.putRecord({

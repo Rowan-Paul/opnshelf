@@ -33,6 +33,7 @@ import {
 	mediaKey,
 	type SyncRecord,
 } from "./reconcile";
+import { dbDateOf, nowIso } from "../common/time";
 
 const collections = {
 	note: "xyz.opnshelf.note",
@@ -335,7 +336,7 @@ export class LocalSyncContent {
 					createdAt:
 						typeof old?.value.createdAt === "string"
 							? old.value.createdAt
-							: (desired.createdAt ?? new Date().toISOString()),
+							: (desired.createdAt ?? nowIso()),
 					...(kind === "note"
 						? { content: value.content }
 						: kind === "library"
@@ -351,7 +352,7 @@ export class LocalSyncContent {
 										typeof old?.value.title === "string"
 											? old.value.title
 											: desired.title.slice(0, 300),
-									updatedAt: new Date().toISOString(),
+									updatedAt: nowIso(),
 								}),
 				}),
 			};
@@ -441,7 +442,7 @@ export class LocalSyncContent {
 				rkey: stored.rkey,
 				uri: stored.uri,
 				mirrorToBlog: false,
-				createdAt: new Date(r.createdAt),
+				createdAt: dbDateOf(r.createdAt),
 			},
 			update: fields,
 		});

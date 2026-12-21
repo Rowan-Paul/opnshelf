@@ -15,5 +15,8 @@ export default defineConfig({
 	test: {
 		environment: "jsdom",
 		globals: true,
+		setupFiles: ["../../scripts/vitest-temporal-clock.mjs"],
+		// Node's own localStorage is undefined without a file and hides jsdom's.
+		execArgv: ["--no-experimental-webstorage"],
 	},
 });

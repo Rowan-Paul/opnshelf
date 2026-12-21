@@ -85,6 +85,7 @@ import { SocialService } from "../social/social.service";
 import { ShowsService } from "../shows/shows.service";
 import { ProfileService } from "../users/profile.service";
 import { UsersService } from "../users/users.service";
+import { dbDateOf, dbNow } from "../common/time";
 
 /**
  * Prisma error codes that indicate a transient/infrastructure failure rather
@@ -345,7 +346,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 			try {
 				await this.prisma.user.update({
 					where: { did },
-					data: { backfillStartedAt: new Date() },
+					data: { backfillStartedAt: dbNow() },
 				});
 			} catch (err) {
 				this.logger.warn(
@@ -366,7 +367,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 		try {
 			await this.prisma.user.update({
 				where: { did },
-				data: { lastIngestAt: new Date() },
+				data: { lastIngestAt: dbNow() },
 			});
 		} catch (err) {
 			this.logger.debug(
@@ -648,14 +649,14 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 						userDid: evt.did,
 						movieId: movieRecord.movieId,
 						watchedDate: movieRecord.watchedAt
-							? new Date(movieRecord.watchedAt)
+							? dbDateOf(movieRecord.watchedAt)
 							: null,
 						status: "watched",
 					},
 					update: {
 						cid: evt.cid ?? "",
 						watchedDate: movieRecord.watchedAt
-							? new Date(movieRecord.watchedAt)
+							? dbDateOf(movieRecord.watchedAt)
 							: null,
 						status: "watched",
 					},
@@ -813,7 +814,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 						seasonNumber: episodeRecord.seasonNumber,
 						episodeNumber: episodeRecord.episodeNumber,
 						watchedDate: episodeRecord.watchedAt
-							? new Date(episodeRecord.watchedAt)
+							? dbDateOf(episodeRecord.watchedAt)
 							: null,
 						status: "watched",
 					},
@@ -822,7 +823,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 						seasonNumber: episodeRecord.seasonNumber,
 						episodeNumber: episodeRecord.episodeNumber,
 						watchedDate: episodeRecord.watchedAt
-							? new Date(episodeRecord.watchedAt)
+							? dbDateOf(episodeRecord.watchedAt)
 							: null,
 						status: "watched",
 					},

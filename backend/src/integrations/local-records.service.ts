@@ -19,6 +19,7 @@ import {
 	rankMovieMatchCandidates,
 	rankShowMatchCandidates,
 } from "./match-candidates";
+import { isoOf, nowIso, nowMs } from "../common/time";
 
 export function collection(record: SyncRecord) {
 	return record.kind === "rating"
@@ -325,11 +326,10 @@ export class LocalSyncRecords {
 				seasonNumber: desired.season || undefined,
 				episodeNumber: desired.episode || undefined,
 				rating: Number(desired.value),
-				createdAt: new Date(
+				createdAt:
 					typeof existing?.value.createdAt === "string"
-						? existing.value.createdAt
-						: Date.now(),
-				).toISOString(),
+						? isoOf(existing.value.createdAt)
+						: nowIso(),
 			});
 		else {
 			record =

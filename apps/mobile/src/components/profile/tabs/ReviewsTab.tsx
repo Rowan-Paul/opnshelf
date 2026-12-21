@@ -7,6 +7,7 @@ import {
 	reviewsControllerUpdateReviewMutation,
 	type UserReviewDto,
 } from "@opnshelf/api";
+import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Href } from "expo-router";
 import { Heart, Pencil, Star, Trash2 } from "lucide-react-native";
@@ -233,7 +234,7 @@ function ReviewCard({
 				}
 				href={mediaHref({ ...review, reviewId: review.id })}
 				title={review.mediaLabel || "Unknown"}
-				meta={new Date(review.createdAt).toLocaleDateString()}
+				meta={formatInstant(review.createdAt, undefined, NUMERIC_DATE)}
 				headerRight={
 					isOwner ||
 					(review.authorRating != null && review.authorRating > 0) ? (

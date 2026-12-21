@@ -51,6 +51,7 @@ import type {
 	UpdateListDto,
 } from "./dto/list.dto";
 import { mapItemToDto } from "./list-mappers";
+import { dbDateOf, dbNow, nowIso } from "../common/time";
 
 type ItemScope = {
 	mediaType: "movie" | "show" | "season" | "episode";
@@ -701,8 +702,8 @@ export class ListsService {
 				description: createdDefault.description ?? null,
 				slug: createdDefault.slug,
 				isDefault: createdDefault.isDefault,
-				createdAt: new Date(createdDefault.createdAt),
-				updatedAt: new Date(createdDefault.updatedAt),
+				createdAt: dbDateOf(createdDefault.createdAt),
+				updatedAt: dbDateOf(createdDefault.updatedAt),
 			});
 			existingSlugs.add(defaultList.slug);
 		}
@@ -744,7 +745,7 @@ export class ListsService {
 			);
 		const rkey = TID.nextStr();
 		await this.privacy.prepareNewList(userDid, rkey);
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: defaultList.name,
@@ -809,7 +810,7 @@ export class ListsService {
 
 		const rkey = TID.nextStr();
 		await this.privacy.prepareNewList(userDid, rkey);
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: dto.name,
@@ -880,7 +881,7 @@ export class ListsService {
 				? this.generateSlug(dto.name, userDid)
 				: list.slug;
 
-		const _now = new Date().toISOString();
+		const _now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: newName,
@@ -1002,7 +1003,7 @@ export class ListsService {
 		}
 
 		const rkey = identity?.recordKey ?? TID.nextStr();
-		const now = (identity?.createdAt ?? new Date()).toISOString();
+		const now = (identity?.createdAt ?? dbNow()).toISOString();
 
 		const record: ListItemRecord = listItemSchema.build({
 			listRkey: list.rkey,

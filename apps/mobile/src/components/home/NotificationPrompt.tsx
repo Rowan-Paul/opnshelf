@@ -1,4 +1,5 @@
 import { notificationsControllerSettingsOptions } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -26,7 +27,7 @@ export function NotificationPrompt() {
 		setDismissed(true);
 		void SecureStore.getItemAsync(key)
 			.then((until) => {
-				if (active) setDismissed(Number(until) > Date.now());
+				if (active) setDismissed(Number(until) > nowMs());
 			})
 			.catch(() => {
 				if (active) setDismissed(false);
@@ -51,7 +52,7 @@ export function NotificationPrompt() {
 								setDismissed(true);
 								void SecureStore.setItemAsync(
 									key,
-									String(Date.now() + 7 * 86400000),
+									String(nowMs() + 7 * 86400000),
 								).catch(() => {});
 								startCooldown();
 							}}

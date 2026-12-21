@@ -1,13 +1,17 @@
 import type { ReleaseCalendarItemDto, UpNextShowDto } from "@opnshelf/api";
 import {
+	formatRelativeReleaseDay,
+	formatReleaseDay,
 	showsControllerGetUserReleaseCalendarOptions,
 	socialControllerGetFeedOptions,
 	usersControllerGetPublicProfileOptions,
 } from "@opnshelf/api";
+import { formatInstant, parseInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Calendar, ChevronRight, Clock, Film, Loader2, Tv } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
+import { Temporal } from "temporal-polyfill";
 import { AtStoreReviewPrompt } from "#/components/atstore/AtStoreReviewPrompt";
 import DashboardMediaCard from "#/components/DashboardMediaCard";
 import { FriendsActivitySection } from "#/components/following/FriendsActivitySection";
@@ -19,41 +23,10 @@ import { ReleaseNotePrompt } from "#/components/release-notes/ReleaseNotePrompt"
 import { StatsStrip } from "#/components/StatsStrip";
 import { useFollowingWatchingActivity } from "#/components/WatchingActivity";
 import { useAuth } from "#/lib/auth-context";
-import { formatLocalDateKey } from "#/lib/calendar-grid";
 import { withUserLocale } from "#/lib/date-utils";
 import { useShelfSyncStatus, useUserShelf } from "#/lib/hooks";
 import { useUserUpNext } from "#/lib/hooks/useMedia";
 import { buildEpisodeUrl, buildMovieUrl, buildShowUrl } from "#/lib/url-utils";
-
-// Helper function to format relative time
-function formatRelativeDate(dateStr: string): string {
-	const releaseDate = new Date(dateStr);
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	releaseDate.setHours(0, 0, 0, 0);
-
-	const diffTime = releaseDate.getTime() - today.getTime();
-	const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-	if (diffDays === 0) return "Today";
-	if (diffDays === 1) return "Tomorrow";
-	if (diffDays < 7) return `in ${diffDays} days`;
-	if (diffDays < 30) return `in ${Math.ceil(diffDays / 7)} weeks`;
-	return `in ${Math.ceil(diffDays / 30)} months`;
-}
-
-// Helper function to format date
-function formatDate(
-	dateStr: string,
-	timezone?: string,
-	timeFormat?: "12h" | "24h",
-): string {
-	const date = new Date(dateStr);
-	return date.toLocaleDateString(
-		"en-US",
-		withUserLocale({ month: "short", day: "numeric" }, timezone, timeFormat),
-	);
-}
 
 // Helper function to get episode info
 function getEpisodeInfo(item: ReleaseCalendarItemDto): string | undefined {
@@ -76,10 +49,11 @@ function formatWatchedDate(
 	timezone?: string,
 	timeFormat?: "12h" | "24h",
 ): string {
-	const date = new Date(dateStr);
-	const now = new Date();
-	const isThisYear = date.getFullYear() === now.getFullYear();
-	const timeString = date.toLocaleTimeString(
+	const isThisYear =
+		parseInstant(dateStr)?.toZonedDateTimeISO(Temporal.Now.timeZoneId())
+			.year === Temporal.Now.plainDateISO().year;
+	const timeString = formatInstant(
+		dateStr,
 		"en-US",
 		withUserLocale(
 			{ hour: "numeric", minute: "2-digit" },
@@ -89,13 +63,15 @@ function formatWatchedDate(
 	);
 
 	if (isThisYear) {
-		const formattedDate = date.toLocaleDateString(
+		const formattedDate = formatInstant(
+			dateStr,
 			"en-US",
 			withUserLocale({ month: "short", day: "numeric" }, timezone, timeFormat),
 		);
 		return `${formattedDate} · ${timeString}`;
 	}
-	const formattedDate = date.toLocaleDateString(
+	const formattedDate = formatInstant(
+		dateStr,
 		"en-US",
 		withUserLocale(
 			{ month: "short", day: "numeric", year: "numeric" },
@@ -171,15 +147,11 @@ export function HomeView() {
 	// Ask for the two weeks Home shows, like the Mobile App. Without a range
 	// the API returns every episode of every tracked show, which ran to
 	// megabytes for a reader with a long watch history.
-	const releaseRange = useMemo(() => {
-		const today = new Date();
-		const twoWeeksLater = new Date(today);
-		twoWeeksLater.setDate(today.getDate() + 14);
-		return {
-			startDate: formatLocalDateKey(today),
-			endDate: formatLocalDateKey(twoWeeksLater),
-		};
-	}, []);
+	const today = Temporal.Now.plainDateISO();
+	const releaseRange = {
+		startDate: today.toString(),
+		endDate: today.add({ days: 14 }).toString(),
+	};
 	const { data: calendarData, isLoading: calendarLoading } = useQuery({
 		...showsControllerGetUserReleaseCalendarOptions({
 			path: { userDid: user?.did || "" },
@@ -191,18 +163,10 @@ export function HomeView() {
 	const upcomingReleases = calendarData?.items
 		? calendarData.items
 				.filter((item) => {
-					const releaseDate = new Date(item.releaseDate);
-					const today = new Date();
-					today.setHours(0, 0, 0, 0);
-					const twoWeeksLater = new Date(today);
-					twoWeeksLater.setDate(today.getDate() + 14);
-					return releaseDate >= today && releaseDate <= twoWeeksLater;
+					const day = item.releaseDate.slice(0, 10);
+					return day >= releaseRange.startDate && day <= releaseRange.endDate;
 				})
-				.sort(
-					(a, b) =>
-						new Date(a.releaseDate).getTime() -
-						new Date(b.releaseDate).getTime(),
-				)
+				.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate))
 				.slice(0, 10)
 		: [];
 
@@ -599,14 +563,10 @@ export function HomeView() {
 											</p>
 											<div className="mt-0.5 flex items-center gap-2 text-(--foreground-muted) text-xs">
 												<span>
-													{formatDate(
-														release.releaseDate,
-														userTimezone,
-														userTimeFormat,
-													)}
+													{formatReleaseDay(release.releaseDate, "en-US")}
 												</span>
 												<span className="text-(--accent-text)">
-													• {formatRelativeDate(release.releaseDate)}
+													• {formatRelativeReleaseDay(release.releaseDate)}
 												</span>
 											</div>
 											{getEpisodeInfo(release) && (

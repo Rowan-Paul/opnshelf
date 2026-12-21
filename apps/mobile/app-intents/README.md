@@ -63,7 +63,7 @@ Changes to native declarations, phrases, inline-module config or the dependency
 require a new binary. An OTA cannot install the action. This implementation leaves
 the release version unchanged and publishes nothing: bump the version for the
 approved store release rather than sending this as an OTA-only feature.
-For local verification use Node 24, the repository pnpm version and the
+For local verification use Node 26, the repository pnpm version and the
 [development-session runbook](../../../docs/runbooks/development-sessions.md).
 Build with an embedded bundle to test cold launch; the Expo development launcher
 can otherwise intercept a cold start before the action's JavaScript runs.

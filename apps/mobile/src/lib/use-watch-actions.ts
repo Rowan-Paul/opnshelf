@@ -19,6 +19,7 @@ import {
 	withMovieWatch,
 	withoutMovieWatches,
 } from "@opnshelf/api";
+import { nowIso, nowMs } from "@opnshelf/api/time";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useDialog } from "@/components/ui/dialog";
@@ -175,7 +176,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 
 			const watchedDate = optimisticWatchDate(
 				variables.body.watchedAt,
-				new Date().toISOString(),
+				nowIso(),
 			);
 			// Only patch a history list that has actually been fetched. Seeding
 			// one from nothing would cache a one-entry "history", and onError
@@ -185,7 +186,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 					movieHistoryKey,
 					(old) =>
 						insertWatchEntry(old ?? [], {
-							id: `optimistic-${Date.now()}`,
+							id: `optimistic-${nowMs()}`,
 							watchedDate,
 						}),
 				);
@@ -314,10 +315,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 			const prevHistory =
 				queryClient.getQueryData<EpisodeHistoryItemDto[]>(showHistoryKey);
 			const { seasonNumber, episodeNumber, watchedAt } = variables.body;
-			const watchedDate = optimisticWatchDate(
-				watchedAt,
-				new Date().toISOString(),
-			);
+			const watchedDate = optimisticWatchDate(watchedAt, nowIso());
 			// Only patch an already-fetched history list; see the movie branch.
 			if (prevHistory !== undefined) {
 				queryClient.setQueryData<EpisodeHistoryItemDto[]>(
@@ -325,7 +323,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 					(old) =>
 						insertWatchEntry(old ?? [], {
 							episodeNumber,
-							id: `optimistic-${Date.now()}`,
+							id: `optimistic-${nowMs()}`,
 							seasonNumber,
 							watchedDate,
 						}),

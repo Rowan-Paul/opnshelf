@@ -31,6 +31,7 @@ import {
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
+import { epochMs, formatInstant, NUMERIC_DATE_TIME } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
 	useMutation,
@@ -65,8 +66,8 @@ import { useThemeColors } from "@/theme/colors";
 import { TraktHistoryProgress } from "./TraktHistoryProgress";
 
 function displayValue(value: string) {
-	return /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value))
-		? new Date(value).toLocaleString([], {
+	return /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(epochMs(value))
+		? formatInstant(value, [], {
 				dateStyle: "medium",
 				timeStyle: "short",
 			})
@@ -298,7 +299,7 @@ export function IntegrationSyncManager({
 						</View>
 						<Text selectable className={copy}>
 							{data.lastSuccessAt
-								? `Last successful check: ${new Date(data.lastSuccessAt).toLocaleString()}`
+								? `Last successful check: ${formatInstant(data.lastSuccessAt, undefined, NUMERIC_DATE_TIME)}`
 								: "No successful sync yet."}{" "}
 							{integration.checkCopy}
 						</Text>

@@ -129,4 +129,5 @@ export { useListAddRetry } from "./use-list-add-retry";
 export { knownForTitles } from "./known-for";
 export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel, shelfItemKey } from "./shelf-grouping";
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";
+export { formatRelativeReleaseDay, formatReleaseDay } from "./release-day";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";

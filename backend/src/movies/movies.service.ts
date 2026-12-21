@@ -24,6 +24,7 @@ import {
 	type WatchProvidersResponse,
 } from "./movies-tmdb.service";
 import { watchDateOrderBy } from "../common/watch-ordering";
+import { dbDateOf, isoOf, nowIso, yearOf } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -159,10 +160,10 @@ export class MoviesService {
 				posterPath: movieData.poster_path ?? null,
 				backdropPath: movieData.backdrop_path ?? null,
 				releaseYear: movieData.release_date
-					? new Date(movieData.release_date).getFullYear()
+					? yearOf(movieData.release_date)
 					: null,
 				releaseDate: movieData.release_date
-					? new Date(movieData.release_date)
+					? dbDateOf(movieData.release_date)
 					: null,
 				overview: movieData.overview ?? null,
 				colors: colors ?? undefined,
@@ -172,10 +173,10 @@ export class MoviesService {
 				posterPath: movieData.poster_path ?? null,
 				backdropPath: movieData.backdrop_path ?? null,
 				releaseYear: movieData.release_date
-					? new Date(movieData.release_date).getFullYear()
+					? yearOf(movieData.release_date)
 					: null,
 				releaseDate: movieData.release_date
-					? new Date(movieData.release_date)
+					? dbDateOf(movieData.release_date)
 					: null,
 				overview: movieData.overview ?? null,
 				// Keep palette in sync with current extraction algorithm.
@@ -251,13 +252,13 @@ export class MoviesService {
 		deterministicRkey?: string,
 	) {
 		const rkey = deterministicRkey ?? TID.nextStr();
-		const now = new Date().toISOString();
+		const now = nowIso();
 		const watchedAt =
 			customWatchedAt === undefined
 				? now
 				: customWatchedAt === null
 					? undefined
-					: new Date(customWatchedAt).toISOString();
+					: isoOf(customWatchedAt);
 		const record: MovieRecord = movieSchema.build({
 			movieId,
 			source: "tmdb",
@@ -277,11 +278,11 @@ export class MoviesService {
 		const rkey = TID.nextStr();
 		const watchedAt =
 			customWatchedAt === undefined
-				? new Date().toISOString()
+				? nowIso()
 				: customWatchedAt === null
 					? undefined
-					: new Date(customWatchedAt).toISOString();
-		const now = new Date().toISOString();
+					: isoOf(customWatchedAt);
+		const now = nowIso();
 
 		// Build the AT Protocol record using the generated schema builder
 		const record: MovieRecord = movieSchema.build({
@@ -465,7 +466,7 @@ export class MoviesService {
 				cid,
 				userDid,
 				movieId: normalizedMovieId,
-				watchedDate: watchedAt ? new Date(watchedAt) : null,
+				watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 				status: "watched",
 			},
 			update: preserveExisting
@@ -473,7 +474,7 @@ export class MoviesService {
 				: {
 						uri,
 						cid,
-						watchedDate: watchedAt ? new Date(watchedAt) : null,
+						watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 						status: "watched",
 					},
 			include: { movie: true },

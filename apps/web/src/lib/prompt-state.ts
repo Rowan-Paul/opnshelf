@@ -1,3 +1,4 @@
+import { nowMs } from "@opnshelf/api/time";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -44,13 +45,13 @@ export function dismissMobileApp(): void {
 /** Silence the whole Home prompt slot for a few days after any dismissal, so
  *  saying no to one card does not immediately produce the next one. */
 export function startPromptCooldown(): void {
-	write(COOLDOWN_KEY, String(Date.now() + COOLDOWN_MS));
+	write(COOLDOWN_KEY, String(nowMs() + COOLDOWN_MS));
 	window.dispatchEvent(new Event(COOLDOWN_EVENT));
 }
 
 export function isPromptCooldownActive(): boolean {
 	const until = read(COOLDOWN_KEY);
-	return until ? Number(until) > Date.now() : false;
+	return until ? Number(until) > nowMs() : false;
 }
 
 function subscribeCooldown(listener: () => void): () => void {

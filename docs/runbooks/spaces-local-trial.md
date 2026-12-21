@@ -9,7 +9,7 @@ Read [session ownership](development-sessions.md) before starting or stopping it
 
 ## Start the stack
 
-This runner targets macOS with OrbStack. Use Node 24, the repository's pnpm
+This runner targets macOS with OrbStack. Use Node 26, the repository's pnpm
 version, OpenSSL, and the Rust toolchain pinned by the Tranquil checkout. Docker host networking is needed
 for Tab to resolve the loopback PDS advertised in local DID documents. This has
 been verified with OrbStack on macOS. The nip.io wildcard resolves account handles

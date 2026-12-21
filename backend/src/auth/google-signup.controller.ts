@@ -46,6 +46,7 @@ import {
 	mapCreateAccountError,
 	ssoErrorMessage,
 } from "./signup-support";
+import { nowMs } from "../common/time";
 
 /** CSRF state for the Google consent round trip. */
 const GOOGLE_STATE_COOKIE_NAME = "google_state";
@@ -189,12 +190,11 @@ export class GoogleSignupController {
 				this.googleCookieOptions(),
 			);
 			for (const [token, entry] of this.pendingGoogleEmails) {
-				if (entry.expiresAt <= Date.now())
-					this.pendingGoogleEmails.delete(token);
+				if (entry.expiresAt <= nowMs()) this.pendingGoogleEmails.delete(token);
 			}
 			this.pendingGoogleEmails.set(pending.token, {
 				email: pending.email,
-				expiresAt: Date.now() + GOOGLE_COOKIE_MAX_AGE_MS,
+				expiresAt: nowMs() + GOOGLE_COOKIE_MAX_AGE_MS,
 			});
 			const expiry = setTimeout(
 				() => this.pendingGoogleEmails.delete(pending.token as string),
@@ -253,7 +253,7 @@ export class GoogleSignupController {
 		res.setHeader("Cache-Control", "no-store");
 		const token = this.readPendingToken(req);
 		const pending = token ? this.pendingGoogleEmails.get(token) : undefined;
-		if (!pending || pending.expiresAt <= Date.now()) {
+		if (!pending || pending.expiresAt <= nowMs()) {
 			if (token) this.pendingGoogleEmails.delete(token);
 			throw new UnauthorizedException("Google signup is not pending");
 		}

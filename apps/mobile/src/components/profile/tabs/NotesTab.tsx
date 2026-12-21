@@ -4,6 +4,7 @@ import {
 	notesControllerUpsertNoteMutation,
 	type UserNoteDto,
 } from "@opnshelf/api";
+import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, StickyNote, Trash2 } from "lucide-react-native";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -187,7 +188,7 @@ function NoteCard({
 				}
 				href={mediaHref(note)}
 				title={note.mediaLabel || "Unknown title"}
-				meta={new Date(note.updatedAt).toLocaleDateString()}
+				meta={formatInstant(note.updatedAt, undefined, NUMERIC_DATE)}
 				headerRight={
 					isOwner ? (
 						<View className="flex-row gap-1">

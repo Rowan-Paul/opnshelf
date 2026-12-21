@@ -37,6 +37,7 @@ import {
 	moveWatchToPublic,
 	WatchMigrationConflict,
 } from "./watch-record-migration";
+import { dbDateFromNow, dbNow } from "../common/time";
 
 function categoryOf(state: Pick<PrivacyScope, "category">): ContentCategory {
 	if (
@@ -361,8 +362,8 @@ export class ContentPrivacyService {
 								migrationId: null,
 								status: null,
 								error: null,
-								syncedAt: new Date(),
-								syncAttemptedAt: new Date(),
+								syncedAt: dbNow(),
+								syncAttemptedAt: dbNow(),
 							},
 						});
 					});
@@ -432,8 +433,8 @@ export class ContentPrivacyService {
 					await tx.privacyScope.update({
 						where: { id },
 						data: {
-							syncedAt: new Date(),
-							syncAttemptedAt: new Date(),
+							syncedAt: dbNow(),
+							syncAttemptedAt: dbNow(),
 							error: null,
 						},
 					});
@@ -476,7 +477,7 @@ export class ContentPrivacyService {
 					{
 						OR: [
 							{ syncAttemptedAt: null },
-							{ syncAttemptedAt: { lt: new Date(Date.now() - 60000) } },
+							{ syncAttemptedAt: { lt: dbDateFromNow(-60000) } },
 						],
 					},
 				],
@@ -490,7 +491,7 @@ export class ContentPrivacyService {
 			await this.prisma.privacyScope.updateMany({
 				where: { id: state.id },
 				data: {
-					syncAttemptedAt: new Date(),
+					syncAttemptedAt: dbNow(),
 					...(!busy(error)
 						? {
 								error:

@@ -1,4 +1,5 @@
 import { requireWatchSession } from "./watch-operation";
+import { nowMs } from "../common/time";
 
 export type SpacesAvailability = "available" | "unsupported" | "unavailable";
 const availabilityCache = new WeakMap<
@@ -13,11 +14,11 @@ export async function spacesAvailability(
 ): Promise<SpacesAvailability> {
 	if (!session || typeof session !== "object") return "unavailable";
 	const cached = availabilityCache.get(session);
-	if (cached && cached.until > Date.now()) return cached.value;
+	if (cached && cached.until > nowMs()) return cached.value;
 	const value = await probeAvailability(session);
 	availabilityCache.set(session, {
 		value,
-		until: Date.now() + (value === "unavailable" ? 5000 : 30000),
+		until: nowMs() + (value === "unavailable" ? 5000 : 30000),
 	});
 	return value;
 }

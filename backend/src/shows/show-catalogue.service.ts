@@ -6,6 +6,7 @@ import {
 	type TMDBSeason,
 	type TMDBShow,
 } from "./shows-tmdb.service";
+import { dbDateOf, dbNow, nowMs, yearOf } from "../common/time";
 
 export type ShowColors = {
 	primary?: string;
@@ -44,10 +45,10 @@ export class ShowCatalogueService {
 			posterPath: showData.poster_path ?? null,
 			backdropPath: showData.backdrop_path ?? null,
 			firstAirYear: showData.first_air_date
-				? new Date(showData.first_air_date).getFullYear()
+				? yearOf(showData.first_air_date)
 				: null,
 			firstAirDate: showData.first_air_date
-				? new Date(showData.first_air_date)
+				? dbDateOf(showData.first_air_date)
 				: null,
 			overview: showData.overview ?? null,
 			colors: colors ?? undefined,
@@ -90,7 +91,7 @@ export class ShowCatalogueService {
 			!options.force &&
 			catalogueComplete &&
 			newestMetadata &&
-			Date.now() - newestMetadata.getTime() < STALE_MS
+			nowMs() - newestMetadata.getTime() < STALE_MS
 		) {
 			return;
 		}
@@ -134,14 +135,14 @@ export class ShowCatalogueService {
 					seasonNumber: tmdbSeason.season_number,
 					name: tmdbSeason.name,
 					posterPath: tmdbSeason.poster_path ?? null,
-					airDate: tmdbSeason.air_date ? new Date(tmdbSeason.air_date) : null,
+					airDate: tmdbSeason.air_date ? dbDateOf(tmdbSeason.air_date) : null,
 					episodeCount: tmdbSeason.episode_count ?? null,
 				},
 				update: {
 					tmdbId: tmdbSeason.id,
 					name: tmdbSeason.name,
 					posterPath: tmdbSeason.poster_path ?? null,
-					airDate: tmdbSeason.air_date ? new Date(tmdbSeason.air_date) : null,
+					airDate: tmdbSeason.air_date ? dbDateOf(tmdbSeason.air_date) : null,
 					episodeCount: tmdbSeason.episode_count ?? null,
 				},
 			});
@@ -168,7 +169,7 @@ export class ShowCatalogueService {
 				episodeNumber: ep.episode_number,
 				tmdbId: ep.id,
 				name: ep.name,
-				airDate: ep.air_date ? new Date(ep.air_date) : null,
+				airDate: ep.air_date ? dbDateOf(ep.air_date) : null,
 				overview: ep.overview ?? null,
 				stillPath: ep.still_path ?? null,
 			}));
@@ -261,7 +262,7 @@ export class ShowCatalogueService {
 				where: {
 					showId,
 					seasonNumber: { not: 0 },
-					airDate: { not: null, lte: new Date() },
+					airDate: { not: null, lte: dbNow() },
 					OR: [
 						{
 							seasonNumber,

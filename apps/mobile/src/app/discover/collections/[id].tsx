@@ -4,6 +4,7 @@ import {
 	notificationsControllerCollection,
 	type WatchRecapDto,
 } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link, Stack, useLocalSearchParams } from "expo-router";
 import { Bookmark, Check } from "lucide-react-native";
@@ -112,7 +113,7 @@ export default function NotificationCollectionScreen() {
 }
 
 function formatDate(date: string) {
-	return new Date(`${date}T12:00:00Z`).toLocaleDateString("en", {
+	return formatInstant(`${date}T12:00:00Z`, "en", {
 		day: "numeric",
 		month: "short",
 		year: "numeric",
@@ -264,7 +265,7 @@ function RecapSummary({ recap }: { recap: WatchRecapDto }) {
 										</Text>
 									</Link>
 									<Text className="text-muted-foreground text-sm">
-										{new Date(watch.watchedAt).toLocaleString("en-GB", {
+										{formatInstant(watch.watchedAt, "en-GB", {
 											timeZone: recap.timezone,
 											dateStyle: "medium",
 											timeStyle: "short",

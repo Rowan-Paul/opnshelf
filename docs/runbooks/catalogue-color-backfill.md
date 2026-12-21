@@ -5,7 +5,7 @@ upserts already extract and persist palettes, including when existing colors are
 NULL. Older records that are never hydrated again need a one-time backfill before
 rolling out the persisted-only Shelf read path.
 
-With Node.js 24 and dependencies installed, supply the intended database's
+With Node.js 26 and dependencies installed, supply the intended database's
 `DATABASE_URL` through the operator's environment, then run from the repository root:
 
 ```sh

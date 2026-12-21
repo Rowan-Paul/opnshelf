@@ -10,6 +10,7 @@ import {
 	type UnifiedSearchResultDto,
 } from "@opnshelf/api";
 import { useSearchAnalytics } from "@opnshelf/api/analytics-react";
+import { yearOf } from "@opnshelf/api/time";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -244,11 +245,7 @@ export default function SearchCommandDialog({
 	};
 
 	const getYear = (item: UnifiedSearchResultDto): string => {
-		const date = item.release_date || item.first_air_date;
-		if (date) {
-			return new Date(date).getFullYear().toString();
-		}
-		return "";
+		return yearOf(item.release_date || item.first_air_date)?.toString() ?? "";
 	};
 
 	const goTo = (to: string, params?: Record<string, string>) => {

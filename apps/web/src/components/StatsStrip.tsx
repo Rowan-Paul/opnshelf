@@ -1,13 +1,13 @@
 import type { MostWatchedShowDto, ProfileActivityDayDto } from "@opnshelf/api";
 import { slugifyName } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock } from "lucide-react";
 import { useState } from "react";
 
 /** Format a "YYYY-MM-DD" calendar day as e.g. "Thu, Jun 20" (UTC, no drift). */
 function formatDayLabel(date: string): string {
-	const [year, month, day] = date.split("-").map(Number);
-	return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", {
+	return formatInstant(date, "en-US", {
 		weekday: "short",
 		month: "short",
 		day: "numeric",

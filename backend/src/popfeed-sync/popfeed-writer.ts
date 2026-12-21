@@ -10,6 +10,7 @@ import {
 	popfeedRecords,
 	REVIEW,
 } from "./popfeed-records";
+import { dbNow, isoOf, nowIso } from "../common/time";
 
 /** TMDB details Popfeed records carry alongside their identifiers. */
 export type PopfeedMedia = {
@@ -68,7 +69,7 @@ const CURRENTLY_WATCHING = "currently_watching_tv_shows";
 // Popfeed reads midnight UTC as a date without a time. A Watch at exactly
 // midnight keeps its time by moving one millisecond.
 const addedAt = (value: string) => {
-	const iso = new Date(value).toISOString();
+	const iso = isoOf(value);
 	return iso.endsWith("T00:00:00.000Z") ? iso.replace(/\.000Z$/, ".001Z") : iso;
 };
 /** Popfeed cannot hold this record. The sync loop keeps it in Needs attention. */
@@ -89,7 +90,7 @@ export class PopfeedWriter {
 		private readonly repo: PopfeedRepo,
 		private readonly lookup: PopfeedMediaLookup,
 		private readonly timeZone: string,
-		private readonly now: () => Date = () => new Date(),
+		private readonly now: () => string = nowIso,
 	) {}
 
 	async write(
@@ -168,7 +169,7 @@ export class PopfeedWriter {
 			listType,
 			ordered: false,
 			tags: [],
-			createdAt: this.now().toISOString(),
+			createdAt: this.now(),
 		});
 	}
 
@@ -260,7 +261,7 @@ export class PopfeedWriter {
 			$type: LIST_ITEM,
 			...(await this.fields("show", record.mediaId)),
 			listUri,
-			addedAt: this.now().toISOString(),
+			addedAt: this.now(),
 			watchedEpisodes: [episode],
 		});
 	}
@@ -319,7 +320,7 @@ export class PopfeedWriter {
 			tags: [],
 			isRevisit: false,
 			containsSpoilers: false,
-			createdAt: this.now().toISOString(),
+			createdAt: this.now(),
 		});
 	}
 
@@ -366,7 +367,7 @@ export class PopfeedWriter {
 			...text,
 			tags: [],
 			isRevisit: false,
-			createdAt: record.createdAt ?? this.now().toISOString(),
+			createdAt: record.createdAt ?? this.now(),
 		});
 		await onCreated?.({ ...record, key: `review:${created}`, title: "" });
 	}
@@ -415,7 +416,7 @@ export class PopfeedWriter {
 				)),
 				listUri,
 				listType,
-				addedAt: this.now().toISOString(),
+				addedAt: this.now(),
 			});
 		}
 	}
@@ -463,7 +464,7 @@ export class PopfeedWriter {
 					listType: "default",
 					ordered: false,
 					tags: [],
-					createdAt: this.now().toISOString(),
+					createdAt: this.now(),
 				});
 		if (existing)
 			await this.repo.put(existing, {

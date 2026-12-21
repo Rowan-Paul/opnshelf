@@ -25,6 +25,7 @@ import type {
 } from "./dto/user-settings.dto";
 import { ProfileService } from "./profile.service";
 import { UserDeletionService } from "./user-deletion.service";
+import { dbDateFromNow, dbNow, nowIso } from "../common/time";
 
 interface ATSession {
 	did: string;
@@ -549,7 +550,7 @@ export class UsersService {
 				where: {
 					userDid: did,
 					status: "watched",
-					watchedDate: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+					watchedDate: { gte: dbDateFromNow(-(30 * 24 * 60 * 60 * 1000)) },
 				},
 				_count: { showId: true },
 				_max: { watchedDate: true },
@@ -618,7 +619,7 @@ export class UsersService {
 		const updated = await this.prisma.user.update({
 			where: { did },
 			data: {
-				onboardingCompletedAt: new Date(),
+				onboardingCompletedAt: dbNow(),
 			},
 			select: {
 				onboardingCompletedAt: true,
@@ -627,8 +628,7 @@ export class UsersService {
 
 		return {
 			onboardingCompletedAt:
-				updated.onboardingCompletedAt?.toISOString() ??
-				new Date().toISOString(),
+				updated.onboardingCompletedAt?.toISOString() ?? nowIso(),
 			needsOnboarding: false,
 		};
 	}

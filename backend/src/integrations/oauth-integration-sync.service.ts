@@ -18,6 +18,7 @@ import {
 	failingSince,
 	IntegrationSyncService,
 } from "./integration-sync.service";
+import { dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 export type OAuthToken = {
 	access_token: string;
@@ -118,7 +119,7 @@ export abstract class OAuthIntegrationSyncService<
 				stateData: this.crypt(
 					JSON.stringify({ userDid, verifier, platform, returnTo }),
 				),
-				expiresAt: new Date(Date.now() + 10 * 60_000),
+				expiresAt: dbDateFromNow(10 * 60_000),
 			},
 		});
 		const url = new URL(this.authorizationEndpoint);
@@ -162,12 +163,12 @@ export abstract class OAuthIntegrationSyncService<
 				data.platform === "mobile"
 					? `opnshelf://${path}`
 					: `${this.config.FRONTEND_URL}/${path}`;
-			if (!saved || saved.expiresAt <= new Date())
+			if (!saved || saved.expiresAt <= dbNow())
 				throw new BadRequestException(
 					`${this.name} authorization expired. Start again.`,
 				);
 			const claimed = await this.prisma.authState.deleteMany({
-				where: { key: saved.key, expiresAt: { gt: new Date() } },
+				where: { key: saved.key, expiresAt: { gt: dbNow() } },
 			});
 			if (claimed.count !== 1)
 				throw new BadRequestException(
@@ -312,10 +313,7 @@ export abstract class OAuthIntegrationSyncService<
 		});
 		if (!current.accessToken || !current.refreshToken)
 			throw new BadRequestException(`Connect ${this.name} first.`);
-		if (
-			!current.expiresAt ||
-			current.expiresAt.getTime() < Date.now() + 60_000
-		) {
+		if (!current.expiresAt || current.expiresAt.getTime() < nowMs() + 60_000) {
 			try {
 				const fresh = await this.oauth.refresh(
 					this.crypt(current.refreshToken, true),

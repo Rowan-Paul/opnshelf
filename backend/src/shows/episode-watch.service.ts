@@ -17,6 +17,7 @@ import {
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowsTmdbService } from "./shows-tmdb.service";
 import { watchDateOrderBy } from "../common/watch-ordering";
+import { dbDateOf, nowMs } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -182,7 +183,7 @@ export class EpisodeWatchService {
 				showId: normalizedShowId,
 				seasonNumber,
 				episodeNumber,
-				watchedDate: watchedAt ? new Date(watchedAt) : null,
+				watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 				status: "watched",
 			},
 			update: preserveExisting
@@ -193,7 +194,7 @@ export class EpisodeWatchService {
 						showId: normalizedShowId,
 						seasonNumber,
 						episodeNumber,
-						watchedDate: watchedAt ? new Date(watchedAt) : null,
+						watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 						status: "watched",
 					},
 			include: { show: true },
@@ -210,7 +211,7 @@ export class EpisodeWatchService {
 	) {
 		const agent = createWatchAgent(session);
 		const context = requestContext.getStore();
-		const started = Date.now();
+		const started = nowMs();
 		const logOutcome = (targeted: number, confirmedAbsent: number) => {
 			if (!context) return;
 			this.logger.log(
@@ -228,7 +229,7 @@ export class EpisodeWatchService {
 					targeted,
 					confirmedAbsent,
 					unconfirmed: targeted - confirmedAbsent,
-					elapsedMs: Date.now() - started,
+					elapsedMs: nowMs() - started,
 				}),
 			);
 		};
@@ -429,7 +430,7 @@ export class EpisodeWatchService {
 			showId,
 			seasonNumber: w.seasonNumber,
 			episodeNumber: w.episodeNumber,
-			watchedDate: watchedAt ? new Date(watchedAt) : null,
+			watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 			status: "watched",
 		}));
 		for (let attempt = 1; ; attempt++) {

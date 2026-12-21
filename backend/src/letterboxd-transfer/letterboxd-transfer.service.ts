@@ -62,6 +62,14 @@ import {
 	type TransferOptions,
 	transferRkey,
 } from "./transfer-plan";
+import {
+	dbDateFromMs,
+	dbDateFromNow,
+	dbDateOf,
+	dbNow,
+	epochMs,
+	nowMs,
+} from "../common/time";
 
 type RecordType = (typeof RECORD_TYPES)[TransferKind];
 type Counts = Record<Outcome, number>;
@@ -412,7 +420,7 @@ export class LetterboxdTransferService
 			transfer.status !== "ready" &&
 			transfer.status !== "completed" &&
 			transfer.lastError &&
-			transfer.nextRunAt > new Date();
+			transfer.nextRunAt > dbNow();
 		return {
 			id: transfer.id,
 			status: transfer.status as TransferSummary["status"],
@@ -671,7 +679,7 @@ export class LetterboxdTransferService
 					data: {
 						status: "transferring",
 						options,
-						nextRunAt: new Date(),
+						nextRunAt: dbNow(),
 						lastError: null,
 						completedAt: null,
 					},
@@ -729,7 +737,7 @@ export class LetterboxdTransferService
 		if (this.running) return;
 		this.running = true;
 		try {
-			const now = new Date();
+			const now = dbNow();
 			const due = await this.prisma.letterboxdTransfer.findFirst({
 				where: {
 					status: { in: ["matching", "transferring"] },
@@ -739,7 +747,7 @@ export class LetterboxdTransferService
 				orderBy: { nextRunAt: "asc" },
 			});
 			if (!due) return;
-			const leaseUntil = new Date(Date.now() + LEASE_MS);
+			const leaseUntil = dbDateFromNow(LEASE_MS);
 			const claimed = await this.prisma.letterboxdTransfer.updateMany({
 				where: {
 					id: due.id,
@@ -772,7 +780,7 @@ export class LetterboxdTransferService
 				data: {
 					leaseUntil: null,
 					lastError: pause?.message ?? null,
-					nextRunAt: new Date(Date.now() + (pause?.seconds ?? 0) * 1000),
+					nextRunAt: dbDateFromNow((pause?.seconds ?? 0) * 1000),
 				},
 			});
 		} finally {
@@ -783,14 +791,14 @@ export class LetterboxdTransferService
 	private async match(transfer: LetterboxdTransfer, leaseUntil: Date) {
 		// Stops well inside the lease, so a slow TMDB never leaves two workers
 		// on one transfer.
-		const deadline = Date.now() + RUN_MS;
+		const deadline = nowMs() + RUN_MS;
 		const titles = await this.prisma.letterboxdTransferTitle.findMany({
 			where: { transferId: transfer.id, status: "pending" },
 			take: MATCH_BATCH,
 		});
 		let done = 0;
 		let stalled = false;
-		for (; done < titles.length && Date.now() < deadline && !stalled; done += 4)
+		for (; done < titles.length && nowMs() < deadline && !stalled; done += 4)
 			await Promise.all(
 				titles.slice(done, done + 4).map(async (title) => {
 					// TMDB's own timeout ends at the response headers; a body that
@@ -845,7 +853,7 @@ export class LetterboxdTransferService
 	}
 
 	private async transfer(transfer: LetterboxdTransfer, leaseUntil: Date) {
-		const deadline = Date.now() + RUN_MS;
+		const deadline = nowMs() + RUN_MS;
 		const options = this.options(transfer);
 		const user = await this.prisma.user.findUniqueOrThrow({
 			where: { did: transfer.userDid },
@@ -861,7 +869,7 @@ export class LetterboxdTransferService
 		} catch (error) {
 			return this.pause(error) ?? this.rethrow(error);
 		}
-		while (Date.now() < deadline) {
+		while (nowMs() < deadline) {
 			const item = await this.prisma.letterboxdTransferItem.findFirst({
 				where: { transferId: transfer.id, outcome: "pending" },
 				orderBy: { position: "asc" },
@@ -870,7 +878,7 @@ export class LetterboxdTransferService
 			if (!item) {
 				await this.prisma.letterboxdTransfer.updateMany({
 					where: { id: transfer.id, status: "transferring", leaseUntil },
-					data: { status: "completed", completedAt: new Date() },
+					data: { status: "completed", completedAt: dbNow() },
 				});
 				return null;
 			}
@@ -1049,9 +1057,9 @@ export class LetterboxdTransferService
 			// which must stay spoiler-free.
 			// Letterboxd dates its log on New Zealand time, a day ahead of much of
 			// the world, so the date is never allowed to land in the future.
-			const logged = Date.parse(`${data.loggedDate}T00:00:00.000Z`);
-			const createdAt = new Date(
-				Number.isFinite(logged) ? Math.min(logged, Date.now()) : Date.now(),
+			const logged = epochMs(`${data.loggedDate}T00:00:00.000Z`);
+			const createdAt = dbDateFromMs(
+				Number.isFinite(logged) ? Math.min(logged, nowMs()) : nowMs(),
 			).toISOString();
 			const record = reviewSchema.build({
 				mediaType: "movie",
@@ -1090,7 +1098,7 @@ export class LetterboxdTransferService
 					...fields,
 					userDid,
 					rkey,
-					createdAt: new Date(saved.record.createdAt),
+					createdAt: dbDateOf(saved.record.createdAt),
 				},
 				update: fields,
 			});

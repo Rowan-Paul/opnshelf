@@ -1,5 +1,6 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
 import { slugifyName } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
 import StarRating from "#/components/StarRating";
@@ -141,7 +142,7 @@ export function MiniActivityCard({
 				{/* Timestamp */}
 				<div className="mt-1 flex items-center gap-1.5 text-(--foreground-muted) text-xs">
 					<Clock className="size-3" />
-					{new Date(activity.activityAt).toLocaleString("en-US", {
+					{formatInstant(activity.activityAt, "en-US", {
 						month: "short",
 						day: "numeric",
 						hour: "numeric",

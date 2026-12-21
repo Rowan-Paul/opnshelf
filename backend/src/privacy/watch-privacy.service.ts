@@ -30,6 +30,7 @@ import {
 	moveWatchToPublic,
 	type WatchVisibility,
 } from "./watch-record-migration";
+import { dbDateFromNow, dbDateOf, dbNow } from "../common/time";
 
 type Snapshot = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"];
 
@@ -437,7 +438,7 @@ export class WatchPrivacyService {
 				watchPrivacyMigration: { is: null },
 				OR: [
 					{ watchSyncAttemptedAt: null },
-					{ watchSyncAttemptedAt: { lt: new Date(Date.now() - 60_000) } },
+					{ watchSyncAttemptedAt: { lt: dbDateFromNow(-60_000) } },
 				],
 			},
 			orderBy: { watchSyncAttemptedAt: { sort: "asc", nulls: "first" } },
@@ -450,7 +451,7 @@ export class WatchPrivacyService {
 			await this.prisma.user.updateMany({
 				where: { did: owner.did },
 				data: {
-					watchSyncAttemptedAt: new Date(),
+					watchSyncAttemptedAt: dbNow(),
 					...(error instanceof ConflictException ||
 					error instanceof ServiceUnavailableException
 						? {}
@@ -512,7 +513,7 @@ export class WatchPrivacyService {
 					uri: record.uri,
 					cid: record.cid,
 					movieId: value.movieId,
-					watchedDate: value.watchedAt ? new Date(value.watchedAt) : null,
+					watchedDate: value.watchedAt ? dbDateOf(value.watchedAt) : null,
 					status: "watched",
 				};
 				if (
@@ -549,7 +550,7 @@ export class WatchPrivacyService {
 					showId: value.showId,
 					seasonNumber: value.seasonNumber,
 					episodeNumber: value.episodeNumber,
-					watchedDate: value.watchedAt ? new Date(value.watchedAt) : null,
+					watchedDate: value.watchedAt ? dbDateOf(value.watchedAt) : null,
 					status: "watched",
 				};
 				if (
@@ -605,8 +606,8 @@ export class WatchPrivacyService {
 		await tx.user.update({
 			where: { did },
 			data: {
-				watchSyncedAt: new Date(),
-				watchSyncAttemptedAt: new Date(),
+				watchSyncedAt: dbNow(),
+				watchSyncAttemptedAt: dbNow(),
 				watchSyncError: null,
 			},
 		});

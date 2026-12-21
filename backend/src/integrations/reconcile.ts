@@ -1,5 +1,6 @@
 import { contentValue } from "./content-value";
 import { encodeList, listValue, memberKey } from "./list-value";
+import { epochMs } from "../common/time";
 
 /** Pure reconciliation policy. Transport IDs and last successful values survive disconnects. */
 export type Direction = "inbound" | "outbound" | "both";
@@ -70,9 +71,7 @@ export function fingerprint(record: SyncRecord | null): string {
 }
 
 export function minute(value: SyncRecord["value"]): number | null {
-	return typeof value === "string"
-		? Math.floor(Date.parse(value) / 60_000)
-		: null;
+	return typeof value === "string" ? Math.floor(epochMs(value) / 60_000) : null;
 }
 
 // Noon ± 12 hours covers the owner's whole calendar day for a date-only Watch.

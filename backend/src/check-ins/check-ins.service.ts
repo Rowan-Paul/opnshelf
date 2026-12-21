@@ -18,6 +18,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { buildEpisodeWatchRecord } from "../shows/episode-watch-record";
 import { ShowsService } from "../shows/shows.service";
 import type { StartCheckInDto, WatchingCheckInDto } from "./check-ins.dto";
+import { dbDateFromMs, dbDateFromNow, dbNow } from "../common/time";
 
 const selectOwner = { user: { select: { handle: true } } } as const;
 type WithOwner = WatchingCheckIn & { user: { handle: string } };
@@ -33,7 +34,7 @@ function project(row: WithOwner): WatchingCheckInDto {
 		episodeNumber: row.episodeNumber,
 		startedAt: row.startedAt,
 		endsAt: row.endsAt,
-		finishing: !!row.finishingAt || (!!row.endsAt && row.endsAt <= new Date()),
+		finishing: !!row.finishingAt || (!!row.endsAt && row.endsAt <= dbNow()),
 	};
 }
 
@@ -72,7 +73,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 			where: {
 				user: { ...owner, ...publicWatchOwner },
 				finishingAt: null,
-				OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+				OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
 			},
 			include: selectOwner,
 			orderBy: { startedAt: "desc" },
@@ -98,7 +99,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 			const existing = await this.prisma.watchingCheckIn.findUnique({
 				where: { userDid },
 			});
-			const startedAt = new Date();
+			const startedAt = dbNow();
 			if (
 				existing &&
 				(existing.rkey !== dto.replaceId ||
@@ -117,7 +118,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 				startedAt,
 				endsAt:
 					runtime && runtime > 0
-						? new Date(startedAt.getTime() + runtime * 60_000)
+						? dbDateFromMs(startedAt.getTime() + runtime * 60_000)
 						: null,
 				finishingAt: null,
 				retryAfter: null,
@@ -140,7 +141,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 					userDid,
 					rkey,
 					finishingAt: null,
-					OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+					OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
 				},
 			});
 		});
@@ -160,15 +161,12 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 					const row = await this.prisma.watchingCheckIn.findUnique({
 						where: { userDid, rkey },
 					});
-					if (
-						!row ||
-						(!session && row.retryAfter && row.retryAfter > new Date())
-					)
+					if (!row || (!session && row.retryAfter && row.retryAfter > dbNow()))
 						return;
-					const finishingAt = row.finishingAt ?? new Date();
+					const finishingAt = row.finishingAt ?? dbNow();
 					await this.prisma.watchingCheckIn.update({
 						where: { userDid, rkey },
-						data: { finishingAt, retryAfter: new Date(Date.now() + 60_000) },
+						data: { finishingAt, retryAfter: dbDateFromNow(60_000) },
 					});
 					const restored = session ?? (await this.auth.restore(userDid));
 					if (
@@ -241,7 +239,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 		if (this.running) return;
 		this.running = true;
 		try {
-			const now = new Date();
+			const now = dbNow();
 			const rows = await this.prisma.watchingCheckIn.findMany({
 				where: {
 					AND: [
@@ -268,7 +266,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 							rkey,
 							OR: [{ retryAfter: null }, { retryAfter: { lte: now } }],
 						},
-						data: { retryAfter: new Date(Date.now() + 60_000) },
+						data: { retryAfter: dbDateFromNow(60_000) },
 					});
 					this.logger.warn(
 						`Check-in completion will retry (${error instanceof Error ? error.name : "UnknownError"})`,

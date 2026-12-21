@@ -1,4 +1,5 @@
 import type { MediaInListDto } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import type { MediaCardItem } from "@/components/media/MediaCard";
 import { showHref } from "./media-href";
 
@@ -28,11 +29,8 @@ export function getMediaPosterPath(media: Media): string | undefined {
 
 export function getMediaYear(media: Media): string | undefined {
 	const date = str(media.release_date) ?? str(media.first_air_date);
-	if (date) {
-		const year = new Date(date).getFullYear();
-		if (!Number.isNaN(year)) return String(year);
-	}
-	const releaseYear = num(media.releaseYear) ?? num(media.firstAirYear);
+	const releaseYear =
+		yearOf(date) ?? num(media.releaseYear) ?? num(media.firstAirYear);
 	return releaseYear ? String(releaseYear) : undefined;
 }
 

@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
+import { nowMs } from "../common/time";
 
 /**
  * Hand-rolled signup limiters (ADR 0025). Both `/auth/register` and
@@ -46,7 +47,7 @@ export class SignupRateLimiter {
 	}
 
 	enforceRegisterRateLimit(ip: string): void {
-		const now = Date.now();
+		const now = nowMs();
 		const windowStart = now - SignupRateLimiter.REGISTER_WINDOW_MS;
 		this.sweepExpired(now);
 		const recent = (this.registerAttempts.get(ip) || []).filter(
@@ -63,7 +64,7 @@ export class SignupRateLimiter {
 	}
 
 	enforceResendRateLimit(did: string): void {
-		const now = Date.now();
+		const now = nowMs();
 		const windowStart = now - SignupRateLimiter.RESEND_WINDOW_MS;
 		this.sweepExpired(now);
 		const recent = (this.resendAttempts.get(did) || []).filter(

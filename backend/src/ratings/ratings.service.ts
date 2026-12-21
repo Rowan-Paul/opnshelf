@@ -12,6 +12,7 @@ import type {
 	MediaRatingQueryDto,
 	SetRatingDto,
 } from "./dto/rating.dto";
+import { nowIso } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -149,7 +150,7 @@ export class RatingsService {
 
 		// Create new rating
 		const rkey = TID.nextStr();
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: RatingRecord = ratingSchema.build({
 			mediaType: dto.mediaType,

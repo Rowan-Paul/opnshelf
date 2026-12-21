@@ -11,14 +11,13 @@ import {
 	showsControllerDiscoverShowsOptions,
 	showsControllerGetRecommendationsOptions,
 } from "@opnshelf/api";
+import { epochMs, nowMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { formatDate } from "#/lib/date-utils";
 
 // Utility function to format relative time
 function getRelativeTime(dateString: string): string {
-	const date = new Date(dateString);
-	const now = new Date();
-	const diffMs = now.getTime() - date.getTime();
+	const diffMs = nowMs() - epochMs(dateString);
 	const diffSecs = Math.floor(diffMs / 1000);
 	const diffMins = Math.floor(diffSecs / 60);
 	const diffHours = Math.floor(diffMins / 60);

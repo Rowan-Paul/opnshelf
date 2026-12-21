@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Temporal } from "temporal-polyfill";
 import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
 import Logo from "./Logo";
 
@@ -45,7 +46,7 @@ const footerLinks = {
 
 export default function Footer() {
 	const openNotes = useReleaseNotesLink();
-	const year = new Date().getFullYear();
+	const year = Temporal.Now.plainDateISO().year;
 
 	return (
 		<footer className="border-border border-t bg-background">

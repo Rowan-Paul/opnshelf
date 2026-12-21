@@ -7,6 +7,7 @@ import {
 import { AuthService } from "./auth.service";
 import { extractSessionId } from "./session-id";
 import type { AuthenticatedRequest, AuthUser } from "./types";
+import { nowMs } from "../common/time";
 
 /** Read a single request header value, ignoring the repeated-header array form. */
 function header(
@@ -40,7 +41,7 @@ export class AuthGuard implements CanActivate {
 		// elapsed, regardless of whether the cookie/Bearer token itself is
 		// still being presented. This is what stops a captured token from
 		// living forever. Applies to both web (cookie) and mobile (Bearer).
-		if (sessionRecord.expiresAt.getTime() <= Date.now()) {
+		if (sessionRecord.expiresAt.getTime() <= nowMs()) {
 			throw new UnauthorizedException("Session not found or expired");
 		}
 

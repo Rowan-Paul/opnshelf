@@ -23,6 +23,7 @@ import {
 import { ListAddRetryStore } from "./list-add-retry-store";
 import { processDueListAdd } from "./list-add-retry-worker";
 import { type ATSession, ListsService } from "./lists.service";
+import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 const POLL_INTERVAL_MS = 15_000;
 
@@ -96,7 +97,7 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			);
 		const identity =
 			wantsOffer && target
-				? { recordKey: TID.nextStr(), createdAt: new Date() }
+				? { recordKey: TID.nextStr(), createdAt: dbNow() }
 				: undefined;
 		try {
 			const result = await this.lists.addToList(
@@ -201,7 +202,7 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 				userDid: did,
 				type: LIST_ADD_RETRY_JOB,
 				status: { in: ["queued", "running", "unconfirmed"] },
-				createdAt: { gt: new Date(Date.now() - LIST_ADD_RETRY_MAX_AGE_MS) },
+				createdAt: { gt: dbDateFromNow(-LIST_ADD_RETRY_MAX_AGE_MS) },
 			},
 			orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
 			take: 100,
@@ -222,7 +223,7 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 			const status =
 				job.status === "running" &&
 				job.startedAt &&
-				Date.now() - job.startedAt.getTime() > 5 * 60_000
+				nowMs() - job.startedAt.getTime() > 5 * 60_000
 					? "unconfirmed"
 					: job.status;
 			if (
@@ -248,12 +249,14 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 		if (this.busy) return;
 		this.busy = true;
 		try {
-			const now = Date.now();
+			const now = nowMs();
 			if (now - this.lastCleaned >= 3600000) {
 				await this.prisma.backgroundJob.deleteMany({
 					where: {
 						type: LIST_ADD_RETRY_JOB,
-						createdAt: { lte: new Date(now - 2 * LIST_ADD_RETRY_MAX_AGE_MS) },
+						createdAt: {
+							lte: dbDateFromMs(now - 2 * LIST_ADD_RETRY_MAX_AGE_MS),
+						},
 					},
 				});
 				this.lastCleaned = now;
