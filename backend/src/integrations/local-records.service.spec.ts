@@ -151,6 +151,23 @@ describe("Trakt PDS write recovery", () => {
 			}),
 		);
 	});
+	it("corrects a linked Watch already rewritten with the rejected title", async () => {
+		repo.getRecord.mockResolvedValue({
+			data: {
+				cid: "rejected",
+				value: { movieId: "404", watchedAt: record.value },
+			},
+		});
+		await local.write(
+			"fixture",
+			"connection",
+			{ ...record, replacesMediaId: "404" },
+			{ ...record, mediaId: "77", rkey: "original", cid: "before" },
+		);
+		expect(repo.putRecord).toHaveBeenCalledWith(
+			expect.objectContaining({ swapRecord: "rejected" }),
+		);
+	});
 	it.each([
 		{ movieId: "77", watchedAt: record.value },
 		{ movieId: "404", watchedAt: "2021-01-01T00:00:00Z" },

@@ -148,6 +148,17 @@ const coolingDown = (
 			entry.updatedAt.getTime() > Date.now() - FAILED_TRANSFER_RETRY_MS,
 	);
 
+// A matched pull also owns the Watch it may have written under the rejected ID.
+const pendingTitles = (entry: Pick<IntegrationEntry, "pending">) => {
+	const desired = readRecord(
+		(entry.pending as { desired?: unknown } | null)?.desired,
+	);
+	if (!desired) return [];
+	return desired.replacesMediaId
+		? [desired, { ...desired, mediaId: desired.replacesMediaId }]
+		: [desired];
+};
+
 class SyncAccountUnavailable extends IntegrationError {}
 
 const SOURCE_CHANGED =
@@ -227,6 +238,25 @@ const withMatch = (r: SyncRecord, match: SyncRecord | null | undefined) =>
 					: {}),
 			}
 		: r;
+// Name the chosen title in an interrupted pull that still names the rejected one.
+// The intent stays in place, so the Watch it may have left behind keeps its owner.
+const matchPending = (pending: unknown, match: SyncRecord) => {
+	const intent = pending as {
+		direction?: string;
+		desired?: unknown;
+		source?: unknown;
+	} | null;
+	const desired = readRecord(intent?.desired);
+	if (intent?.direction !== "pull" || !desired) return null;
+	const source = readRecord(intent.source);
+	// An earlier match may be what TMDB rejected, so replace whatever ID is there.
+	const { mediaId, replacesMediaId } = match;
+	return {
+		...intent,
+		desired: { ...desired, mediaId, replacesMediaId },
+		...(source ? { source: { ...source, mediaId, replacesMediaId } } : {}),
+	};
+};
 // Reuse a TMDB match the User chose for one remote record on every record of that title.
 const applyMappings = (
 	remote: SyncRecord[],
@@ -235,6 +265,10 @@ const applyMappings = (
 ) => {
 	let saved: Map<string, SyncRecord> | undefined;
 	let replacements: Map<string, SyncRecord> | undefined;
+	// The provider may have had several rejected IDs for one title.
+	const replacementKey = (key: string, rejected: string) =>
+		`${key}|${rejected}`;
+	const own = new Map<string, SyncRecord>();
 	return remote.map((r) => {
 		if (isListRecord(r)) return r;
 		const key = mappingKey(r);
@@ -245,15 +279,25 @@ const applyMappings = (
 			for (const entry of entries) {
 				const record = readRecord(entry.remoteBase);
 				if (!record?.mediaId || isListRecord(record)) continue;
+				if (record.replacesMediaId) own.set(record.key, record);
 				const mappedKey = mappingKey(record);
 				// Preserve the first saved mapping when several records share a title.
 				if (mappedKey === null) continue;
 				if (!saved.has(mappedKey)) saved.set(mappedKey, record);
-				if (record.replacesMediaId && !replacements.has(mappedKey))
-					replacements.set(mappedKey, record);
+				if (!record.replacesMediaId) continue;
+				const replaced = replacementKey(mappedKey, record.replacesMediaId);
+				if (!replacements.has(replaced)) replacements.set(replaced, record);
 			}
 		}
-		return withMatch(r, (r.mediaId ? replacements : saved).get(key));
+		if (!r.mediaId) return withMatch(r, saved.get(key));
+		// A record's own match goes before one made for another record of the title.
+		const chosen = own.get(r.key);
+		return withMatch(
+			r,
+			chosen?.replacesMediaId === r.mediaId
+				? chosen
+				: replacements.get(replacementKey(key, r.mediaId)),
+		);
 	});
 };
 // Compare only the same media; scanning every link for every Watch
@@ -726,12 +770,12 @@ export abstract class IntegrationSyncService<Credential>
 		for (const e of entries) {
 			this.throwIfYieldRequested(c);
 			if (!e.pending) continue;
-			const desired = readRecord((e.pending as { desired?: unknown }).desired);
-			if (!desired) continue;
-			const key = mediaKey(desired);
-			const group = pendingByMedia.get(key);
-			if (group) group.push(e);
-			else pendingByMedia.set(key, [e]);
+			for (const desired of pendingTitles(e)) {
+				const key = mediaKey(desired);
+				const group = pendingByMedia.get(key);
+				if (group) group.push(e);
+				else pendingByMedia.set(key, [e]);
+			}
 		}
 		const localByMedia = groupByMedia(local);
 		const remoteByMedia = groupByMedia(remote);
@@ -941,10 +985,7 @@ export abstract class IntegrationSyncService<Credential>
 						(e) =>
 							e.pending &&
 							(e.pending as { direction?: string }).direction === "pull" &&
-							equivalent(
-								readRecord((e.pending as { desired?: unknown }).desired),
-								l,
-							),
+							pendingTitles(e).some((desired) => equivalent(desired, l)),
 					)
 				)
 					continue;
@@ -1112,9 +1153,7 @@ export abstract class IntegrationSyncService<Credential>
 					// Clients offer title matching when the provider's record has no
 					// TMDB ID. An ID TMDB rejected is just as unusable.
 					remote: display(
-						r && !e.linked && e.issue === TITLE_NOT_FOUND
-							? { ...r, mediaId: null }
-							: r,
+						r && e.issue === TITLE_NOT_FOUND ? { ...r, mediaId: null } : r,
 						this.name,
 					),
 					candidates: matches.flatMap((v) => {
@@ -1255,40 +1294,60 @@ export abstract class IntegrationSyncService<Credential>
 				const r = readRecord(entry.remoteBase);
 				if (!r || !dto.mediaId)
 					throw new BadRequestException("Choose a TMDB title.");
+				// Another screen already replaced the rejected ID this choice was for.
+				if (r.replacesMediaId && entry.issue !== TITLE_NOT_FOUND)
+					throw new BadRequestException(
+						"This title was already matched. Refresh Needs attention.",
+					);
 				await this.local.validateMatch(r, dto.mediaId);
 				const peers = await this.prisma.integrationEntry.findMany({
 					where: { connectionId: c.id },
 				});
-				const raw = records(c.remoteSnapshot).find(
-					(record) => record.key === entry.remoteKey,
+				const providerIds = new Map(
+					records(c.remoteSnapshot).map((record) => [
+						record.key,
+						record.mediaId,
+					]),
 				);
 				// Only a title TMDB rejected may have its provider ID replaced.
 				const replacesMediaId =
 					entry.issue === TITLE_NOT_FOUND
-						? (raw?.replacesMediaId ?? raw?.mediaId ?? undefined)
+						? (providerIds.get(entry.remoteKey ?? "") ?? undefined)
 						: undefined;
 				for (const peer of peers) {
 					const p = readRecord(peer.remoteBase);
-					// A linked record already has its own baseline. The next run compares
-					// it with the corrected title like any other remote change.
-					if (replacesMediaId && peer.linked) continue;
-					if (p && (peer.id === entry.id || this.sameRemoteTitle(r, p)))
+					if (replacesMediaId && peer.id !== entry.id) {
+						// A linked record that synced has its own baseline. The next run
+						// compares it with the corrected title like any other remote change.
+						if (peer.linked && peer.issue !== TITLE_NOT_FOUND) continue;
+						// Ratings keep the provider's ID, and other peers may have a newer one.
+						if (peer.kind !== entry.kind) continue;
+						const providerId = providerIds.get(peer.remoteKey ?? "");
+						if (providerId && providerId !== replacesMediaId) continue;
+					}
+					if (p && (peer.id === entry.id || this.sameRemoteTitle(r, p))) {
+						const remoteBase = {
+							...p,
+							mediaId: dto.mediaId,
+							...(replacesMediaId ? { replacesMediaId } : {}),
+						};
+						const pending = replacesMediaId
+							? matchPending(peer.pending, remoteBase)
+							: null;
 						await this.prisma.integrationEntry.update({
 							select: { id: true },
 							where: { id: peer.id },
 							data: {
-								remoteBase: json({
-									...p,
-									mediaId: dto.mediaId,
-									...(replacesMediaId ? { replacesMediaId } : {}),
-								}),
-								// The interrupted transfer still names the rejected title.
-								...(replacesMediaId ? { pending: Prisma.DbNull } : {}),
+								remoteBase: json(remoteBase),
+								...(pending
+									? { pending: pending as unknown as Prisma.InputJsonValue }
+									: {}),
 								...(peer.eligible || peer.linked
 									? { issue: null, eligible: true }
 									: {}),
 							},
 						});
+					}
 				}
 			} else if (dto.action === "link") {
 				const other = await this.prisma.integrationEntry.findFirst({
@@ -2118,7 +2177,9 @@ export abstract class IntegrationSyncService<Credential>
 							if (entry.remoteKey) linkedRemoteKeys.add(entry.remoteKey);
 						}
 						if (decision === "pull") {
-							local = local.filter((record) => record.key !== l?.key);
+							local = local.filter(
+								(record) => record.key !== l?.key && record.key !== result?.key,
+							);
 							if (l) localByKey.delete(l.key);
 							if (result) {
 								local.push(result);
@@ -2169,9 +2230,7 @@ export abstract class IntegrationSyncService<Credential>
 					throw error;
 				await this.issue(
 					entry.id,
-					decision === "pull" &&
-						!entry.linked &&
-						error instanceof TmdbNotFoundError
+					decision === "pull" && error instanceof TmdbNotFoundError
 						? TITLE_NOT_FOUND
 						: error instanceof Error &&
 								!(error instanceof Prisma.PrismaClientKnownRequestError)

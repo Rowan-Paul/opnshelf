@@ -654,6 +654,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 					},
 					update: {
 						cid: evt.cid ?? "",
+						movieId: movieRecord.movieId,
 						watchedDate: movieRecord.watchedAt
 							? new Date(movieRecord.watchedAt)
 							: null,

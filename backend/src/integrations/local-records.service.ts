@@ -302,7 +302,8 @@ export class LocalSyncRecords {
 			previous?.cid &&
 			existing &&
 			existing.cid !== previous.cid &&
-			!alreadyApplied
+			!alreadyApplied &&
+			!correctsTitle
 		)
 			throw new Error(
 				"This record changed while syncing. Refresh and resolve the conflict.",

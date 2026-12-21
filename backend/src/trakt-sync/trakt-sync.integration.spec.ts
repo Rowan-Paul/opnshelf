@@ -5,7 +5,15 @@ import { WatchAccountLock } from "../privacy/watch-account-lock";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { parseEnvironment } from "../config/env.schema";
 import { PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
@@ -1358,6 +1366,171 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		} finally {
 			localApi.write.mockImplementation(write);
 		}
+	});
+	describe("matching a TMDB ID that does not exist", () => {
+		const dead: SyncRecord = {
+			...watch("watch:1"),
+			mediaId: "404",
+			remoteId: 42,
+			remoteParentId: 42,
+		};
+		const rejected = new Set<string>();
+		let write: ReturnType<typeof localApi.write.getMockImplementation>;
+		beforeEach(() => {
+			rejected.clear();
+			rejected.add("404");
+			write = localApi.write.getMockImplementation();
+			const original = write;
+			if (!original) throw new Error("Missing local write fixture");
+			localApi.write.mockImplementation(async (...args) => {
+				if (rejected.has(args[2]?.mediaId ?? ""))
+					throw new TmdbNotFoundError("Movie not found", 404);
+				return original(...args);
+			});
+		});
+		afterEach(() => {
+			if (write) localApi.write.mockImplementation(write);
+		});
+		const issueFor = async (remoteKey: string) =>
+			db.integrationEntry.findFirstOrThrow({
+				where: { ...ownedEntries(userDid), remoteKey },
+			});
+		const match = async (remoteKey: string, mediaId: string) =>
+			service.resolveIssue(userDid, (await issueFor(remoteKey)).id, {
+				action: "match",
+				mediaId,
+			});
+
+		it.each(["watch:1", "watch:2"])(
+			"keeps each Watch's own match for a shared rejected ID (%s first)",
+			async (first) => {
+				const second = first === "watch:1" ? "watch:2" : "watch:1";
+				remoteRecords = [{ ...dead, key: first }];
+				await configure("all", "inbound");
+				await tick();
+				await match(first, "99");
+				await tick();
+				rejected.add("99");
+				remoteRecords.push({
+					...dead,
+					key: second,
+					value: "2021-01-01T12:00:00.000Z",
+				});
+				await tick();
+				await tick();
+				await match(second, "88");
+				await tick();
+				await tick();
+				expect((await service.status(userDid)).needsAttention).toBe(0);
+				expect(localRecords.map((r) => r.mediaId).sort()).toEqual(["88", "99"]);
+			},
+		);
+		it("reuses the match for the rejected ID a later Watch carries", async () => {
+			rejected.add("405");
+			remoteRecords = [dead];
+			await configure("all", "inbound");
+			await tick();
+			await match("watch:1", "99");
+			await tick();
+			remoteRecords.push({
+				...dead,
+				key: "watch:2",
+				mediaId: "405",
+				value: "2021-01-01T12:00:00.000Z",
+			});
+			await tick();
+			await tick();
+			await match("watch:2", "88");
+			await tick();
+			remoteRecords.push({
+				...dead,
+				key: "watch:3",
+				mediaId: "405",
+				value: "2022-01-01T12:00:00.000Z",
+			});
+			await tick();
+			await tick();
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(localRecords.map((r) => r.mediaId).sort()).toEqual([
+				"88",
+				"88",
+				"99",
+			]);
+		});
+		it("leaves an unlinked Rating of the title on the provider's ID", async () => {
+			remoteRecords = [dead];
+			await configure("all", "inbound");
+			await tick();
+			const rating: SyncRecord = {
+				...dead,
+				key: "rating:1",
+				kind: "rating",
+				value: 8,
+			};
+			const { connectionId } = await issueFor("watch:1");
+			await db.integrationEntry.create({
+				data: {
+					connectionId,
+					kind: "rating",
+					remoteKey: rating.key,
+					remoteBase: rating as never,
+					eligible: true,
+				},
+			});
+			await match("watch:1", "99");
+			expect((await issueFor("rating:1")).remoteBase).toEqual(rating);
+		});
+		it("keeps ownership of a Watch left behind under the rejected ID", async () => {
+			remoteRecords = [dead];
+			await configure("all", "both");
+			await tick();
+			localRecords = [
+				{ ...dead, key: "movie:local-watch:1", rkey: "local-watch:1" },
+			];
+			await match("watch:1", "99");
+			await tick();
+			await tick();
+			expect(localRecords.map((r) => r.mediaId)).toEqual(["99"]);
+			expect(
+				await db.integrationEntry.count({ where: ownedEntries(userDid) }),
+			).toBe(1);
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+		});
+		it("corrects a linked Watch whose Trakt ID changes to a rejected one", async () => {
+			remoteRecords = [{ ...dead, mediaId: "12" }];
+			await configure("all", "both");
+			await tick();
+			expect(localRecords.map((r) => r.mediaId)).toEqual(["12"]);
+			remoteRecords = [dead];
+			await tick();
+			const issues = await service.listIssues(userDid, {});
+			expect(issues.items).toMatchObject([
+				{
+					issue: expect.stringContaining("Find the matching title"),
+					remote: { mediaId: null },
+				},
+			]);
+			await match("watch:1", "99");
+			await tick();
+			await tick();
+			expect(localRecords.map((r) => r.mediaId)).toEqual(["99"]);
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+		});
+		it("rejects a second choice from a screen opened before the first", async () => {
+			remoteRecords = [
+				dead,
+				{ ...dead, key: "watch:2", value: "2021-01-01T12:00:00.000Z" },
+			];
+			await configure("all", "inbound");
+			await tick();
+			await match("watch:1", "99");
+			await expect(match("watch:1", "88")).rejects.toThrow("already matched");
+			await expect(match("watch:2", "88")).rejects.toThrow("already matched");
+			await tick();
+			expect(localRecords.map((r) => r.mediaId)).toEqual(["99", "99"]);
+		});
 	});
 	it("does not remap a movie when a show has the same Trakt parent ID", async () => {
 		remoteRecords = [

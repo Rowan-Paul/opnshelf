@@ -1163,6 +1163,7 @@ describe("MoviesService", () => {
 				update: expect.objectContaining({
 					uri: "at://did:plc:abc123/xyz.opnshelf.movie/movie-123-1234567890",
 					cid: "cid123",
+					movieId: "123",
 					status: "watched",
 				}),
 				include: { movie: true },
