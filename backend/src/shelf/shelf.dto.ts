@@ -36,12 +36,18 @@ export class ShelfItemMovieDto {
 
 	@ApiProperty({ description: "Number of Watches logged for this movie" })
 	watchCount: number;
+	@ApiPropertyOptional()
+	dayCount?: number;
+	@ApiPropertyOptional() dayKey?: string;
 
 	@ApiProperty()
 	createdAt: string;
 }
 
 export class ShelfItemEpisodeDto {
+	@ApiPropertyOptional()
+	groupedEpisodes?: number;
+
 	@ApiProperty()
 	id: string;
 
@@ -86,6 +92,9 @@ export class ShelfItemEpisodeDto {
 
 	@ApiProperty({ description: "Number of Watches logged for this episode" })
 	watchCount: number;
+	@ApiPropertyOptional()
+	dayCount?: number;
+	@ApiPropertyOptional() dayKey?: string;
 
 	@ApiProperty()
 	createdAt: string;
@@ -105,6 +114,8 @@ export const SHELF_ITEM_MOVIE_SCHEMA = {
 		colors: { type: "object" },
 		watchedDate: { type: "string" },
 		watchCount: { type: "number" },
+		dayCount: { type: "number" },
+		dayKey: { type: "string" },
 		createdAt: { type: "string" },
 	},
 	required: ["id", "type", "movieId", "title", "watchCount", "createdAt"],
@@ -116,6 +127,7 @@ export const SHELF_ITEM_EPISODE_SCHEMA = {
 		id: { type: "string" },
 		type: { type: "string", enum: ["episode"] },
 		showId: { type: "string" },
+		groupedEpisodes: { type: "number" },
 		showTitle: { type: "string" },
 		seasonNumber: { type: "number" },
 		episodeNumber: { type: "number" },
@@ -128,6 +140,8 @@ export const SHELF_ITEM_EPISODE_SCHEMA = {
 		colors: { type: "object" },
 		watchedDate: { type: "string" },
 		watchCount: { type: "number" },
+		dayCount: { type: "number" },
+		dayKey: { type: "string" },
 		createdAt: { type: "string" },
 	},
 	required: [
@@ -143,6 +157,28 @@ export const SHELF_ITEM_EPISODE_SCHEMA = {
 };
 
 export class ShelfQueryDto {
+	@ApiPropertyOptional({
+		enum: ["true"],
+		description:
+			"Include filtered day totals across all pages in the Shelf owner's timezone.",
+	})
+	@IsOptional()
+	@IsIn(["true"])
+	includeDayCounts?: "true";
+
+	@ApiPropertyOptional({
+		description:
+			"Return individual Watches from the group containing this episode Shelf item.",
+	})
+	@IsOptional()
+	@IsString()
+	episodeGroupId?: string;
+
+	@ApiPropertyOptional({ enum: ["day", "show"] })
+	@IsOptional()
+	@IsIn(["day", "show"])
+	groupEpisodes?: "day" | "show";
+
 	@ApiPropertyOptional({
 		description: "Page number to return",
 		default: 1,
@@ -190,6 +226,9 @@ export class ShelfQueryDto {
 }
 
 export class ShelfResponseDto {
+	@ApiPropertyOptional()
+	shelfToday?: string;
+
 	@ApiProperty({
 		type: "array",
 		items: {

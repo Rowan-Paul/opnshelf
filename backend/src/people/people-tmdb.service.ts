@@ -150,9 +150,10 @@ export class PeopleTmdbService {
 	async getCombinedFilmography(
 		personId: string,
 	): Promise<PersonFilmographyItemDto[]> {
-		const [movieCredits, tvCredits] = await Promise.all([
+		const [movieCredits, tvCredits, person] = await Promise.all([
 			this.getPersonMovieCredits(personId),
 			this.getPersonTvCredits(personId),
+			this.getPersonDetails(personId),
 		]);
 
 		// Use a Map to deduplicate and merge cast/crew credits
@@ -283,8 +284,18 @@ export class PeopleTmdbService {
 			}
 		}
 
-		// Sort items by release date (newest first), with unknown dates at the end
+		// Rank before pagination so recent appearances cannot bury a director's films.
+		const directedFilms = new Set(
+			person?.known_for_department === "Directing"
+				? movieCredits.crew
+						.filter((credit) => credit.job === "Director")
+						.map((credit) => credit.id)
+				: [],
+		);
+		const directed = (item: PersonFilmographyItemDto) =>
+			item.media_type === "movie" && directedFilms.has(item.id);
 		allItems.sort((a, b) => {
+			if (directed(a) !== directed(b)) return directed(a) ? -1 : 1;
 			const dateA = a.release_date || a.first_air_date || "";
 			const dateB = b.release_date || b.first_air_date || "";
 

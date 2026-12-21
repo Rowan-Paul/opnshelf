@@ -28,10 +28,13 @@ interface MovieData {
 	colors?: unknown;
 	watchedDate: Date | null;
 	watchCount: number;
+	dayCount?: number;
+	dayKey?: string;
 	createdAt: Date;
 }
 
 interface EpisodeData {
+	groupedEpisodes?: number;
 	id: string;
 	showId: string;
 	showTitle: string;
@@ -47,15 +50,20 @@ interface EpisodeData {
 	colors?: unknown;
 	watchedDate: Date | null;
 	watchCount: number;
+	dayCount?: number;
+	dayKey?: string;
 	createdAt: Date;
 }
 
 interface RawShelfRow {
+	groupedEpisodes?: number;
 	trackedId: string;
 	type: "movie" | "episode";
 	watchedDate: Date | null;
 	createdAt: Date;
 	watchCount: bigint;
+	dayCount?: number;
+	dayKey?: string;
 	colors: unknown;
 	movieId: string | null;
 	showId: string | null;
@@ -98,13 +106,47 @@ export class ShelfService {
 		type?: "movie" | "episode",
 		search?: string,
 		sortOrder: "asc" | "desc" = "desc",
-	): Promise<PaginatedResult<ShelfItem>> {
+		groupEpisodes?: "day" | "show",
+		episodeGroupId?: string,
+		includeDayCounts = false,
+	): Promise<PaginatedResult<ShelfItem> & { shelfToday?: string }> {
 		const safePageSize = clampPageSize(pageSize, 50);
 		const requestedPage = clampPage(page);
 		const searchTerm = search?.trim();
 		const sortDirection =
 			sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
+		const preview = !!episodeGroupId && !!groupEpisodes;
+		if (preview) type = "episode";
+		const grouped = !preview && groupEpisodes && type !== "movie";
+		const owner =
+			includeDayCounts || (type !== "movie" && groupEpisodes === "day")
+				? await this.prisma.user.findUnique({
+						where: { did: userDid },
+						select: { timezone: true },
+					})
+				: null;
+		const day =
+			owner && groupEpisodes === "day"
+				? Prisma.sql`, (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				: Prisma.empty;
+		const sameDay =
+			owner && groupEpisodes === "day"
+				? Prisma.sql`AND (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date
+				IS NOT DISTINCT FROM (anchor."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				: Prisma.empty;
+		const episodeFilter = preview
+			? Prisma.sql`AND EXISTS (
+				SELECT 1 FROM "TrackedEpisode" anchor WHERE anchor.id = ${episodeGroupId.replace(/^episode:/, "")}
+				AND anchor."userDid" = te."userDid" AND anchor."showId" = te."showId" ${sameDay}
+				)`
+			: searchTerm
+				? Prisma.sql`AND s.title ILIKE ${`%${searchTerm}%`}`
+				: Prisma.empty;
+		const groups = Prisma.sql`
+			FROM "TrackedEpisode" te JOIN "Show" s ON s."showId" = te."showId"
+			WHERE te."userDid" = ${userDid} ${episodeFilter}
+			GROUP BY te."showId" ${day}`;
 		// Build count queries conditionally based on type filter
 		const countPromises: Promise<number>[] = [];
 		if (!type || type === "movie") {
@@ -126,7 +168,23 @@ export class ShelfService {
 		} else {
 			countPromises.push(Promise.resolve(0));
 		}
-		if (!type || type === "episode") {
+		if (preview) {
+			countPromises.push(
+				this.prisma
+					.$queryRaw<{ total: number }[]>(
+						Prisma.sql`SELECT COUNT(*)::int AS total FROM "TrackedEpisode" te WHERE te."userDid" = ${userDid} ${episodeFilter}`,
+					)
+					.then((rows) => rows[0].total),
+			);
+		} else if (grouped) {
+			countPromises.push(
+				this.prisma
+					.$queryRaw<{ total: number }[]>(
+						Prisma.sql`SELECT COUNT(*)::int AS total FROM (SELECT 1 ${groups}) grouped`,
+					)
+					.then((rows) => rows[0].total),
+			);
+		} else if (!type || type === "episode") {
 			countPromises.push(
 				this.prisma.trackedEpisode.count({
 					where: {
@@ -148,7 +206,15 @@ export class ShelfService {
 
 		const [trackedMovieCount, trackedEpisodeCount] =
 			await Promise.all(countPromises);
-
+		const dividerDay =
+			includeDayCounts && owner
+				? Prisma.sql`(shelf."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				: null;
+		const dayColumns = dividerDay
+			? Prisma.sql`
+                 to_char(${dividerDay}, 'YYYY-MM-DD') AS "dayKey",
+                 COUNT(*) OVER (PARTITION BY ${dividerDay})::int AS "dayCount"`
+			: Prisma.sql`NULL::text AS "dayKey", NULL::int AS "dayCount"`;
 		const total = trackedMovieCount + trackedEpisodeCount;
 		const pagination = getPaginationMeta(total, requestedPage, safePageSize);
 		const currentPage = pagination.page;
@@ -158,15 +224,20 @@ export class ShelfService {
 		const movieSearchCondition = searchTerm
 			? Prisma.sql`AND m.title ILIKE ${`%${searchTerm}%`}`
 			: Prisma.empty;
-		const episodeSearchCondition = searchTerm
-			? Prisma.sql`AND s.title ILIKE ${`%${searchTerm}%`}`
+		const groupJoin = grouped
+			? Prisma.sql`
+			JOIN (
+			SELECT (array_agg(te.id ORDER BY te."watchedDate" DESC NULLS LAST, te."createdAt" DESC, te.id DESC))[1] AS id,
+			COUNT(DISTINCT (te."seasonNumber",te."episodeNumber"))::int AS "groupedEpisodes"
+			${groups}
+			) g ON g.id = te.id`
 			: Prisma.empty;
 
 		// Build the UNION query conditionally based on type filter
 		const movieQuery = Prisma.sql`
 			SELECT
 				'movie:' || tm.id AS "trackedId",
-				'movie' AS "type",
+				'movie' AS "type", NULL::int AS "groupedEpisodes",
 				tm."watchedDate" AS "watchedDate",
 				tm."createdAt" AS "createdAt",
 				m.colors AS "colors",
@@ -195,7 +266,7 @@ export class ShelfService {
 		const episodeQuery = Prisma.sql`
 			SELECT
 				'episode:' || te.id AS "trackedId",
-				'episode' AS "type",
+				 'episode' AS "type", ${grouped ? Prisma.sql`g."groupedEpisodes"` : Prisma.sql`NULL::int`} AS "groupedEpisodes",
 				te."watchedDate" AS "watchedDate",
 				te."createdAt" AS "createdAt",
 				s.colors AS "colors",
@@ -215,13 +286,13 @@ export class ShelfService {
 				s."firstAirYear" AS "firstAirYear",
 				s."firstAirDate" AS "firstAirDate",
 				ep.overview AS "overview"
-			FROM "TrackedEpisode" te
+			FROM "TrackedEpisode" te ${groupJoin}
 			INNER JOIN "Show" s ON s."showId" = te."showId"
 			LEFT JOIN "Episode" ep ON ep."showId" = te."showId"
 				AND ep."seasonNumber" = te."seasonNumber"
 				AND ep."episodeNumber" = te."episodeNumber"
 			WHERE te."userDid" = ${userDid}
-				${episodeSearchCondition}
+				${episodeFilter}
 		`;
 
 		let shelfQuery: Prisma.Sql;
@@ -237,14 +308,14 @@ export class ShelfService {
 			)`;
 		}
 
-		// Materialize the ordered page before counting rewatches. This avoids
-		// windowing every Watch and keeps counts independent of page boundaries.
+		// Materialize the ordered page before counting rewatches. Day totals, when requested,
+		// must see every filtered row before pagination.
 		const rows =
 			total === 0
 				? []
 				: await this.prisma.$queryRaw<RawShelfRow[]>(Prisma.sql`
 					WITH page AS MATERIALIZED (
-						SELECT shelf.* FROM ${shelfQuery} shelf
+						SELECT shelf.*, ${dayColumns} FROM ${shelfQuery} shelf
 						ORDER BY shelf."isUndated" ASC,
 							shelf."sortDate" ${sortDirection} NULLS LAST,
 							shelf."createdAt" ${sortDirection},
@@ -267,7 +338,7 @@ export class ShelfService {
 						GROUP BY te."showId", te."seasonNumber", te."episodeNumber"
 					)
 					SELECT
-						shelf."trackedId",
+						shelf."trackedId", shelf."groupedEpisodes", shelf."dayCount", shelf."dayKey",
 						shelf."type",
 						shelf."watchedDate",
 						shelf."createdAt",
@@ -322,6 +393,8 @@ export class ShelfService {
 						colors,
 						watchedDate: row.watchedDate,
 						watchCount: Number(row.watchCount),
+						dayCount: row.dayCount ?? undefined,
+						dayKey: row.dayKey ?? undefined,
 						createdAt: row.createdAt,
 					},
 				};
@@ -343,6 +416,8 @@ export class ShelfService {
 						id: row.trackedId,
 						showId: row.showId,
 						showTitle: row.title,
+						groupedEpisodes:
+							(row.groupedEpisodes ?? 0) > 1 ? row.groupedEpisodes : undefined,
 						seasonNumber: row.seasonNumber,
 						episodeNumber: row.episodeNumber,
 						episodeTitle: row.episodeName ?? undefined,
@@ -355,6 +430,8 @@ export class ShelfService {
 						colors,
 						watchedDate: row.watchedDate,
 						watchCount: Number(row.watchCount),
+						dayCount: row.dayCount ?? undefined,
+						dayKey: row.dayKey ?? undefined,
 						createdAt: row.createdAt,
 					},
 				};
@@ -363,7 +440,13 @@ export class ShelfService {
 			throw new Error(`Invalid shelf row for user ${userDid}`);
 		});
 
-		return { ...pagination, items };
+		return {
+			...pagination,
+			items,
+			...(includeDayCounts && owner
+				? { shelfToday: buildTrailingDayKeys(owner.timezone, 1)[0] }
+				: {}),
+		};
 	}
 
 	async getUserActivitySummary(userDid: string): Promise<ShelfActivitySummary> {

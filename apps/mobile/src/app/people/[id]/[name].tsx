@@ -1,4 +1,4 @@
-import type { PersonFilmographyItemDto } from "@opnshelf/api";
+import { knownForTitles } from "@opnshelf/api";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
@@ -15,14 +15,6 @@ import { ShowProgressScope } from "@/lib/use-show-progress";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useWideLayout } from "@/lib/use-wide-layout";
 
-function sortByDateDesc(items: PersonFilmographyItemDto[]) {
-	return [...items].sort((a, b) => {
-		const dateA = a.release_date || a.first_air_date || "";
-		const dateB = b.release_date || b.first_air_date || "";
-		return dateB.localeCompare(dateA);
-	});
-}
-
 export default function PersonDetailScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const gridStyle = useTwStyle("px-3 pb-12");
@@ -38,18 +30,13 @@ export default function PersonDetailScreen() {
 		isFetchingNextPage,
 	} = usePersonFilmography(id);
 
-	const filmography = useMemo(() => {
-		const items = filmographyData?.pages.flatMap((page) => page.items) ?? [];
-		return sortByDateDesc(items);
-	}, [filmographyData]);
-
+	const filmography = useMemo(
+		() => filmographyData?.pages.flatMap((page) => page.items) ?? [],
+		[filmographyData],
+	);
 	const knownFor = useMemo(
-		() =>
-			[...filmography]
-				.filter((item) => (item.vote_average ?? 0) > 0)
-				.sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0))
-				.slice(0, 6),
-		[filmography],
+		() => knownForTitles(filmography, person?.known_for_department),
+		[filmography, person?.known_for_department],
 	);
 
 	return (

@@ -57,6 +57,111 @@ describe("ShelfService", () => {
 		vi.useRealTimers();
 	});
 
+	it.each(["day", "show"] as const)(
+		"limits %s previews to the same owner's group",
+		async (mode) => {
+			mockPrismaService.user.findUnique.mockResolvedValue({
+				timezone: "Europe/Amsterdam",
+			});
+			mockPrismaService.$queryRaw
+				.mockResolvedValueOnce([{ total: 6 }])
+				.mockResolvedValueOnce([]);
+			const result = await service.getUserShelf(
+				"did:plc:test",
+				1,
+				5,
+				"episode",
+				undefined,
+				"desc",
+				mode,
+				"episode:anchor",
+			);
+			expect(result.hasNextPage).toBe(true);
+			for (const [query] of mockPrismaService.$queryRaw.mock.calls) {
+				expect(query.values).toContain("anchor");
+				expect(query.sql).toContain('anchor."userDid" = te."userDid"');
+				expect(query.sql).toContain('anchor."showId" = te."showId"');
+				expect(query.sql.includes("IS NOT DISTINCT FROM")).toBe(mode === "day");
+			}
+		},
+	);
+	it.each(["day", "show"] as const)(
+		"keeps a single episode as a normal card when grouped by %s",
+		async (mode) => {
+			mockPrismaService.user.findUnique.mockResolvedValue({
+				timezone: "Europe/Amsterdam",
+			});
+			mockPrismaService.$queryRaw
+				.mockResolvedValueOnce([{ total: 1 }])
+				.mockResolvedValueOnce([
+					{
+						trackedId: "episode:3",
+						type: "episode",
+						showId: "42",
+						seasonNumber: 1,
+						episodeNumber: 3,
+						groupedEpisodes: 1,
+						watchCount: 2n,
+					},
+				]);
+			const result = await service.getUserShelf(
+				"did:plc:test",
+				1,
+				24,
+				"episode",
+				undefined,
+				"desc",
+				mode,
+			);
+			expect(result.items[0].data).toMatchObject({
+				groupedEpisodes: undefined,
+				episodeNumber: 3,
+				watchCount: 2,
+			});
+		},
+	);
+
+	it.each(["day", "show"] as const)(
+		"groups episodes by %s before paging",
+		async (mode) => {
+			mockPrismaService.user.findUnique.mockResolvedValue({
+				timezone: "Europe/Amsterdam",
+			});
+			mockPrismaService.$queryRaw
+				.mockResolvedValueOnce([{ total: 2 }])
+				.mockResolvedValueOnce([
+					{
+						trackedId: "episode:3",
+						type: "episode",
+						showId: "42",
+						seasonNumber: 1,
+						episodeNumber: 3,
+						groupedEpisodes: 3,
+						watchCount: 1n,
+					},
+				]);
+			const result = await service.getUserShelf(
+				"did:plc:test",
+				1,
+				1,
+				"episode",
+				"Haven",
+				"desc",
+				mode,
+			);
+			expect(result.totalPages).toBe(2);
+			expect(result.items[0].data).toMatchObject({ groupedEpisodes: 3 });
+			for (const [query] of mockPrismaService.$queryRaw.mock.calls) {
+				expect(query.values.includes("Europe/Amsterdam")).toBe(mode === "day");
+				expect(query.values).toContain("%Haven%");
+				expect(query.sql).toContain('GROUP BY te."showId"');
+			}
+			expect(mockPrismaService.$queryRaw.mock.calls[1][0].sql).toContain(
+				"COUNT(DISTINCT",
+			);
+		},
+	);
+
 	it("should return mixed shelf items with page metadata", async () => {
 		mockPrismaService.trackedMovie.count.mockResolvedValue(1);
 		mockPrismaService.trackedEpisode.count.mockResolvedValue(1);
@@ -172,6 +277,33 @@ describe("ShelfService", () => {
 		expect(mockPrismaService.$queryRaw).not.toHaveBeenCalled();
 	});
 
+	it("counts all matching Shelf items by owner day before pagination", async () => {
+		mockPrismaService.user.findUnique.mockResolvedValue({
+			timezone: "Europe/Amsterdam",
+		});
+		mockPrismaService.trackedMovie.count.mockResolvedValue(30);
+		mockPrismaService.trackedEpisode.count.mockResolvedValue(2);
+		mockPrismaService.$queryRaw.mockResolvedValue([
+			{ type: "movie", movieId: "1", watchCount: 1n, dayCount: 32 },
+		]);
+		const result = await service.getUserShelf(
+			"did:test",
+			2,
+			24,
+			undefined,
+			"test",
+			"desc",
+			undefined,
+			undefined,
+			true,
+		);
+		expect(result.shelfToday).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		expect(result.items[0].data.dayCount).toBe(32);
+		const sql = mockPrismaService.$queryRaw.mock.calls[0][0];
+		expect(sql.sql).toContain("COUNT(*) OVER (PARTITION BY");
+		expect(sql.values).toContain("Europe/Amsterdam");
+		expect(sql.values).toContain("%test%");
+	});
 	it.each(["asc", "desc"] as const)(
 		"should use deterministic %s ordering and the page window in the raw query",
 		async (sortOrder) => {

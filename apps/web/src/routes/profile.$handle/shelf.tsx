@@ -1,7 +1,17 @@
 import {
+	type EpisodeGrouping,
+	episodeGrouping,
+	episodeGroupingOptions,
+	groupedEpisodeLabel,
+	type ShelfEpisode,
 	type ShelfResponseDto,
 	shelfControllerGetUserShelfOptions,
+	shelfDayLabel,
+	shelfEpisodeTime,
+	shelfEpisodeTitle,
+	shelfItemCount,
 	usersControllerGetPublicProfileOptions,
+	useShelfEpisodes,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -9,13 +19,30 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
-import { ChevronDown, Film, Search, SlidersHorizontal, Tv } from "lucide-react";
-import { useState } from "react";
+import {
+	ChevronDown,
+	ChevronRight,
+	Film,
+	Layers,
+	Search,
+	SlidersHorizontal,
+	Tv,
+} from "lucide-react";
+import { HoverCard } from "radix-ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
 import ActionableMediaCard from "#/components/ActionableMediaCard";
 import { Pagination } from "#/components/Pagination";
 import { PrivateNotice } from "#/components/profile/PrivateNotice";
 import { Button } from "#/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "#/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -31,6 +58,7 @@ import { useAuth } from "#/lib/auth-context";
 import { useWatchActions } from "#/lib/hooks/useWatchActions";
 import { getPageMeta, getSharingImageUrl } from "#/lib/media-meta";
 import { groupShelfItemsByDate } from "#/lib/shelf-sections";
+import { buildEpisodeUrl } from "#/lib/url-utils";
 
 const searchSchema = z.object({
 	page: z._default(z.optional(z.coerce.number().check(z.minimum(1))), 1),
@@ -77,31 +105,6 @@ export const Route = createFileRoute("/profile/$handle/shelf")({
 type FilterType = "all" | "movie" | "episode";
 type SortOrder = "newest" | "oldest";
 
-function sectionLabel(date: string): string {
-	const watched = new Date(date);
-	const now = new Date();
-	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-	const watchedDay = new Date(
-		watched.getFullYear(),
-		watched.getMonth(),
-		watched.getDate(),
-	);
-	const days = Math.round(
-		(today.getTime() - watchedDay.getTime()) / 86_400_000,
-	);
-	const weekday = new Intl.DateTimeFormat(undefined, {
-		weekday: "long",
-	}).format(watched);
-	if (days === 0) return `Today · ${weekday}`;
-	if (days === 1) return `Yesterday · ${weekday}`;
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "long",
-		day: "numeric",
-		month: "long",
-		year: "numeric",
-	}).format(watched);
-}
-
 function ProfileShelfPage() {
 	const { handle } = Route.useParams();
 	const search = useSearch({ from: Route.id });
@@ -120,6 +123,12 @@ function ProfileShelfPage() {
 	const canReadWatches = isOwner || profile?.watchesPublic === true;
 
 	const [searchQuery, setSearchQuery] = useState("");
+	const [grouping, setGrouping] = useState<EpisodeGrouping>("none");
+	useEffect(() => {
+		try {
+			setGrouping(episodeGrouping(localStorage.getItem("shelf-grouping")));
+		} catch {}
+	}, []);
 	const [showDividers, setShowDividers] = useState(true);
 
 	// Server-side pagination with filtering
@@ -129,6 +138,8 @@ function ProfileShelfPage() {
 			query: {
 				page,
 				pageSize: 24,
+				includeDayCounts: "true",
+				...(grouping === "none" ? {} : { groupEpisodes: grouping }),
 				sortOrder: sort === "oldest" ? "asc" : "desc",
 				...(filter !== "all" ? { type: filter } : {}),
 				...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
@@ -184,7 +195,10 @@ function ProfileShelfPage() {
 	};
 
 	const items = data?.items ?? [];
-	const sections = groupShelfItemsByDate(items, sectionLabel);
+	const sections = groupShelfItemsByDate(
+		items,
+		shelfDayLabel(data?.shelfToday),
+	);
 
 	if (profile && !canReadWatches)
 		return <PrivateNotice message="Watches are private." />;
@@ -253,9 +267,28 @@ function ProfileShelfPage() {
 								checked={showDividers}
 								onCheckedChange={(checked) => setShowDividers(checked === true)}
 							>
-								Group by date
+								Show date dividers
 							</DropdownMenuCheckboxItem>
 						</DropdownMenuGroup>
+						<DropdownMenuSeparator />
+						<DropdownMenuLabel>Group episodes</DropdownMenuLabel>
+						<DropdownMenuRadioGroup
+							value={grouping}
+							onValueChange={(value) => {
+								const next = episodeGrouping(value);
+								setGrouping(next);
+								if (page !== 1) navigateToPage(1);
+								try {
+									localStorage.setItem("shelf-grouping", next);
+								} catch {}
+							}}
+						>
+							{episodeGroupingOptions.map((option) => (
+								<DropdownMenuRadioItem key={option.key} value={option.key}>
+									{option.label}
+								</DropdownMenuRadioItem>
+							))}
+						</DropdownMenuRadioGroup>
 						<DropdownMenuSeparator />
 						<DropdownMenuLabel>Sort</DropdownMenuLabel>
 						<DropdownMenuGroup>
@@ -294,22 +327,38 @@ function ProfileShelfPage() {
 			) : showDividers ? (
 				<div className="space-y-6">
 					{sections.map((section) => (
-						<section key={section.label} className="space-y-3">
-							<h2 className="border-(--border) border-b pb-2 text-display-3">
-								{section.label}
-							</h2>
+						<ShelfDay
+							key={JSON.stringify([
+								userDid,
+								section.items[0]?.dayKey ?? section.label,
+							])}
+							label={section.label}
+							count={shelfItemCount(section.items)}
+						>
 							<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
 								{section.items.map((item) => (
-									<ShelfWatchCard key={item.id} item={item} isOwner={isOwner} />
+									<ShelfWatchCard
+										key={item.id}
+										item={item}
+										isOwner={isOwner}
+										userDid={userDid}
+										grouping={grouping}
+									/>
 								))}
 							</div>
-						</section>
+						</ShelfDay>
 					))}
 				</div>
 			) : (
 				<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
 					{items.map((item) => (
-						<ShelfWatchCard key={item.id} item={item} isOwner={isOwner} />
+						<ShelfWatchCard
+							key={item.id}
+							item={item}
+							isOwner={isOwner}
+							userDid={userDid}
+							grouping={grouping}
+						/>
 					))}
 				</div>
 			)}
@@ -328,11 +377,51 @@ function ProfileShelfPage() {
 	);
 }
 
+function ShelfDay({
+	label,
+	count,
+	children,
+}: {
+	label: string;
+	count: string;
+	children: ReactNode;
+}) {
+	const [expanded, setExpanded] = useState(true);
+	const Chevron = expanded ? ChevronDown : ChevronRight;
+	return (
+		<section className="space-y-3">
+			<h2 className="text-display-3">
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded((value) => !value)}
+					className="flex min-h-11 w-full cursor-pointer items-center gap-3 border-(--border) border-b py-2 text-left"
+				>
+					<span className="flex-1">{label}</span>
+					<span className="shrink-0 font-normal text-(--foreground-muted) text-sm tabular-nums">
+						{count}
+					</span>
+					<Chevron
+						aria-hidden="true"
+						size={18}
+						className="shrink-0 text-(--foreground-muted)"
+					/>
+				</button>
+			</h2>
+			{expanded && children}
+		</section>
+	);
+}
+
 function ShelfWatchCard({
+	userDid,
+	grouping,
 	item,
 	isOwner,
 }: {
 	item: ShelfResponseDto["items"][number];
+	userDid: string;
+	grouping: EpisodeGrouping;
 	isOwner: boolean;
 }) {
 	const isMovie = item.type === "movie";
@@ -341,23 +430,24 @@ function ShelfWatchCard({
 			? { mediaType: "movie", movieId: item.movieId }
 			: { mediaType: "show", showId: item.showId },
 	);
+	const grouped = !isMovie && item.groupedEpisodes;
 	const watchId = item.id.replace(/^(movie|episode):/, "");
 	const remove = () => {
 		if (isMovie) actions.deleteMovieWatchHistoryEntry(watchId);
 		else actions.deleteEpisodeWatchHistoryEntry(watchId);
 	};
 
-	return (
+	const card = (
 		<ActionableMediaCard
 			fill
 			id={isMovie ? item.movieId : item.showId}
 			title={isMovie ? item.title : item.showTitle}
 			posterUrl={`https://image.tmdb.org/t/p/w500${item.posterPath}`}
 			type={isMovie ? "movie" : "show"}
-			seasonNumber={isMovie ? undefined : item.seasonNumber}
-			episodeNumber={isMovie ? undefined : item.episodeNumber}
+			seasonNumber={isMovie || grouped ? undefined : item.seasonNumber}
+			episodeNumber={isMovie || grouped ? undefined : item.episodeNumber}
 			episodeInfo={
-				isMovie
+				grouped || isMovie
 					? undefined
 					: `S${item.seasonNumber}E${item.episodeNumber}${item.episodeTitle ? ` — ${item.episodeTitle}` : ""}`
 			}
@@ -365,8 +455,172 @@ function ShelfWatchCard({
 			undatedWatch={!item.watchedDate}
 			interactive={false}
 			isWatched
-			watchCount={item.watchCount}
-			onRemove={isOwner ? remove : undefined}
+			watchCount={grouped ? undefined : item.watchCount}
+			onRemove={isOwner && !grouped ? remove : undefined}
 		/>
+	);
+	return grouped && !isMovie ? (
+		<EpisodeDialog
+			item={item}
+			grouping={grouping}
+			userDid={userDid}
+			remove={isOwner ? actions.deleteEpisodeWatchHistoryEntry : undefined}
+			pending={actions.isDeleteEpisodeHistoryPending}
+		>
+			{card}
+		</EpisodeDialog>
+	) : (
+		card
+	);
+}
+
+type EpisodeDialogProps = {
+	item: ShelfEpisode;
+	grouping: EpisodeGrouping;
+	userDid: string;
+	remove?: (id: string) => void;
+	pending: boolean;
+};
+
+function EpisodeDialog({
+	children,
+	...props
+}: EpisodeDialogProps & { children: ReactNode }) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	const [open, setOpen] = useState(false);
+	const [hovering, setHovering] = useState(false);
+	function changeDialog(next: boolean) {
+		setHovering(false);
+		setOpen(next);
+	}
+	return (
+		<Dialog open={open} onOpenChange={changeDialog}>
+			<HoverCard.Root
+				openDelay={300}
+				closeDelay={200}
+				open={!open && hovering}
+				onOpenChange={(next) => setHovering(!open && next)}
+			>
+				<HoverCard.Trigger asChild onFocus={(event) => event.preventDefault()}>
+					<div className="relative">
+						{children}
+						<DialogTrigger asChild>
+							<button
+								type="button"
+								aria-label={`View all ${groupedEpisodeLabel(props.item.groupedEpisodes ?? 0)} of ${props.item.showTitle}`}
+								className="absolute top-2 left-2 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-2.5 font-semibold text-sm text-white tabular-nums backdrop-blur-sm transition-colors hover:bg-black/85 sm:h-7"
+							>
+								<Layers aria-hidden="true" size={15} />
+								{props.item.groupedEpisodes}
+							</button>
+						</DialogTrigger>
+					</div>
+				</HoverCard.Trigger>
+				<HoverCard.Portal>
+					<HoverCard.Content
+						side="right"
+						sideOffset={6}
+						collisionPadding={12}
+						className="z-50 w-80 max-w-[90vw] rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg"
+					>
+						<h3 className="font-semibold">
+							{props.item.showTitle} ·{" "}
+							{groupedEpisodeLabel(props.item.groupedEpisodes ?? 0)}
+						</h3>
+						<div className="max-h-[50dvh] overflow-y-auto">
+							<EpisodeRows {...props} preview />
+						</div>
+						<Button
+							variant="link"
+							className="mt-2 w-full"
+							onClick={() => changeDialog(true)}
+						>
+							View all episodes
+						</Button>
+					</HoverCard.Content>
+				</HoverCard.Portal>
+			</HoverCard.Root>
+			<DialogContent
+				onOpenAutoFocus={(event) => {
+					event.preventDefault();
+					heading.current?.focus();
+				}}
+				className="flex max-h-[85dvh] flex-col overflow-hidden"
+			>
+				<DialogHeader className="pr-6 text-left">
+					<DialogTitle ref={heading} tabIndex={-1} className="break-words">
+						{props.item.showTitle}
+					</DialogTitle>
+					<DialogDescription>
+						{groupedEpisodeLabel(props.item.groupedEpisodes ?? 0)} · Most recent
+						first
+					</DialogDescription>
+				</DialogHeader>
+				<div className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1">
+					<EpisodeRows {...props} />
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function EpisodeRows({
+	item,
+	userDid,
+	grouping,
+	remove,
+	pending,
+	preview = false,
+}: EpisodeDialogProps & { preview?: boolean }) {
+	const list = useShelfEpisodes(userDid, item.id, grouping);
+	const entries = preview ? list.episodes.slice(0, 5) : list.episodes;
+	return (
+		<>
+			{list.loading && <output>Loading episodes…</output>}
+			{entries.map((entry) => (
+				<div
+					key={entry.id}
+					className="flex items-center gap-2 border-(--border) border-b py-2"
+				>
+					<a
+						className="min-w-0 flex-1 text-sm hover:underline"
+						href={buildEpisodeUrl(
+							entry.showId,
+							entry.showTitle,
+							entry.seasonNumber,
+							entry.episodeNumber,
+						)}
+					>
+						{shelfEpisodeTitle(entry)}
+						<span className="block text-(--foreground-muted) text-xs">
+							{shelfEpisodeTime(entry)}
+						</span>
+					</a>
+					{remove && (
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={pending}
+							aria-label={`Remove ${shelfEpisodeTitle(entry)} · ${shelfEpisodeTime(entry)}`}
+							onClick={() => {
+								if (
+									window.confirm(
+										`Remove ${shelfEpisodeTitle(entry)} from your Shelf?\n${shelfEpisodeTime(entry)}`,
+									)
+								)
+									remove(entry.id.replace(/^episode:/, ""));
+							}}
+						>
+							Remove
+						</Button>
+					)}
+				</div>
+			))}
+			{((!preview && list.more) || list.error) && (
+				<Button variant="link" disabled={list.busy} onClick={list.load}>
+					{list.error ? "Retry" : list.more}
+				</Button>
+			)}
+		</>
 	);
 }

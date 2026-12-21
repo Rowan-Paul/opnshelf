@@ -42,6 +42,9 @@ export class ShelfController {
 			query.type,
 			query.search,
 			query.sortOrder,
+			query.groupEpisodes,
+			query.episodeGroupId,
+			query.includeDayCounts === "true",
 		);
 
 		// Transform items to DTO format
@@ -58,6 +61,8 @@ export class ShelfController {
 					colors?: unknown;
 					watchedDate: Date | null;
 					watchCount: number;
+					dayCount?: number;
+					dayKey?: string;
 					createdAt: Date;
 				};
 				return {
@@ -79,10 +84,13 @@ export class ShelfController {
 						| undefined,
 					watchedDate: movieData.watchedDate?.toISOString(),
 					watchCount: movieData.watchCount,
+					dayCount: movieData.dayCount,
+					dayKey: movieData.dayKey,
 					createdAt: movieData.createdAt.toISOString(),
 				};
 			}
 			const episodeData = item.data as {
+				groupedEpisodes?: number;
 				id: string;
 				showId: string;
 				showTitle: string;
@@ -97,10 +105,13 @@ export class ShelfController {
 				colors?: unknown;
 				watchedDate: Date | null;
 				watchCount: number;
+				dayCount?: number;
+				dayKey?: string;
 				createdAt: Date;
 			};
 			return {
 				id: episodeData.id,
+				groupedEpisodes: episodeData.groupedEpisodes,
 				type: "episode" as const,
 				showId: episodeData.showId,
 				showTitle: episodeData.showTitle,
@@ -122,6 +133,8 @@ export class ShelfController {
 					| undefined,
 				watchedDate: episodeData.watchedDate?.toISOString(),
 				watchCount: episodeData.watchCount,
+				dayCount: episodeData.dayCount,
+				dayKey: episodeData.dayKey,
 				createdAt: episodeData.createdAt.toISOString(),
 			};
 		});
@@ -129,6 +142,7 @@ export class ShelfController {
 		return {
 			items,
 			total: result.total,
+			shelfToday: result.shelfToday,
 			page: result.page,
 			pageSize: result.pageSize,
 			totalPages: result.totalPages,

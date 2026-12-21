@@ -1,0 +1,15 @@
+export const episodeGroupingOptions = [
+	{ key: "none", label: "None" },
+	{ key: "day", label: "By day" },
+	{ key: "show", label: "By show" },
+] as const;
+
+export type EpisodeGrouping = (typeof episodeGroupingOptions)[number]["key"];
+
+export function episodeGrouping(value: unknown): EpisodeGrouping {
+	return value === "day" || value === "show" ? value : "none";
+}
+
+export function groupedEpisodeLabel(count: number) {
+	return count === 1 ? "1 episode" : `${count} episodes`;
+}
