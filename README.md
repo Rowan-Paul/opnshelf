@@ -304,8 +304,9 @@ pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
 
-In CI, each test job links a browsable HTML report from the run's annotations.
-Reports are kept for 7 days and need a signed-in GitHub account.
+In CI, each test job publishes a browsable HTML report. Find it in the pull
+request's Artifacts tab (a GitHub preview feature, enabled per account), or for
+7 days through the run's annotations. Both need a signed-in GitHub account.
 
 Drop `run` from the `vitest` invocation for watch mode. Backend changes also
 need `pnpm --filter backend run build`; API contract changes need
