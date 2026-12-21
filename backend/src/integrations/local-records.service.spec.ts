@@ -13,6 +13,7 @@ import type { PrismaService } from "../prisma/prisma.service";
 import type { MoviesService } from "../movies/movies.service";
 import type { ShowsService } from "../shows/shows.service";
 import type { RatingsService } from "../ratings/ratings.service";
+import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import type { AuthService } from "../auth/auth.service";
 
 const repo = vi.hoisted(() => ({
@@ -26,10 +27,12 @@ vi.mock("@atproto/api", () => ({
 	},
 }));
 const index = vi.fn();
+const details = vi.fn();
 const local = new LocalSyncRecords(
 	{ trackedMovie: { deleteMany: vi.fn() } } as unknown as PrismaService,
 	{
 		indexTrackedMovie: index,
+		getMovieDetails: details,
 		buildMovieWatchRecord: vi.fn(() => ({
 			record: { movieId: "12", createdAt: "2000-01-01T00:00:00Z" },
 		})),
@@ -58,6 +61,7 @@ const record: SyncRecord = {
 describe("Trakt PDS write recovery", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		details.mockImplementation(async (id: string) => ({ id: Number(id) }));
 		repo.putRecord.mockResolvedValue({
 			data: { uri: "at://fixture/xyz.opnshelf.movie/original", cid: "new-cid" },
 		});
@@ -117,6 +121,51 @@ describe("Trakt PDS write recovery", () => {
 		expect(repo.putRecord).toHaveBeenCalledWith(
 			expect.objectContaining({ rkey: "original", swapRecord: null }),
 		);
+	});
+	it("does not write a Watch whose title TMDB does not have", async () => {
+		repo.getRecord.mockRejectedValue({ error: "RecordNotFound" });
+		details.mockRejectedValue(new TmdbNotFoundError("Movie not found", 404));
+		await expect(
+			local.write("fixture", "connection", record, null, "original"),
+		).rejects.toThrow(TmdbNotFoundError);
+		expect(repo.putRecord).not.toHaveBeenCalled();
+	});
+	it("corrects a Watch left behind with the title a match replaces", async () => {
+		repo.getRecord.mockResolvedValue({
+			data: {
+				cid: "rejected",
+				value: { movieId: "404", watchedAt: record.value },
+			},
+		});
+		await local.write(
+			"fixture",
+			"connection",
+			{ ...record, replacesMediaId: "404" },
+			null,
+			"original",
+		);
+		expect(repo.putRecord).toHaveBeenCalledWith(
+			expect.objectContaining({
+				swapRecord: "rejected",
+				record: { movieId: "12", watchedAt: record.value },
+			}),
+		);
+	});
+	it.each([
+		{ movieId: "77", watchedAt: record.value },
+		{ movieId: "404", watchedAt: "2021-01-01T00:00:00Z" },
+	])("keeps an unrelated Watch when applying a match (%o)", async (value) => {
+		repo.getRecord.mockResolvedValue({ data: { cid: "other", value } });
+		await expect(
+			local.write(
+				"fixture",
+				"connection",
+				{ ...record, replacesMediaId: "404" },
+				null,
+				"original",
+			),
+		).rejects.toThrow("changed during recovery");
+		expect(repo.putRecord).not.toHaveBeenCalled();
 	});
 	it("never treats a PDS timeout as proof of deletion", async () => {
 		repo.getRecord.mockRejectedValue(new Error("timeout"));

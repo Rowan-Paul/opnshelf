@@ -9,6 +9,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseEnvironment } from "../config/env.schema";
 import { PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
+import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import type { LocalSyncRecords } from "../integrations/local-records.service";
 import {
 	encodeList,
@@ -1292,6 +1293,71 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			refreshToken: null,
 			expiresAt: null,
 		});
+	});
+	it("lets the User match a title whose Trakt TMDB ID does not exist", async () => {
+		const dead = {
+			...watch("watch:1"),
+			mediaId: "404",
+			remoteId: 42,
+			remoteParentId: 42,
+		};
+		remoteRecords = [
+			dead,
+			{ ...dead, key: "watch:2", value: "2021-01-01T12:00:00.000Z" },
+			{ ...watch("watch:healthy"), remoteId: 7, remoteParentId: 7 },
+		];
+		const write = localApi.write.getMockImplementation();
+		if (!write) throw new Error("Missing local write fixture");
+		localApi.write.mockImplementation(async (...args) => {
+			if (args[2]?.mediaId === "404")
+				throw new TmdbNotFoundError("Movie not found", 404);
+			return write(...args);
+		});
+		try {
+			await configure("all", "inbound");
+			await tick();
+			const issues = await service.listIssues(userDid, {});
+			expect(issues.total).toBe(2);
+			// Clients offer "Find the matching title" for a null ID.
+			for (const item of issues.items)
+				expect(item).toMatchObject({
+					issue: expect.stringContaining("Find the matching title"),
+					recovery: "retry",
+					remote: { mediaId: null },
+				});
+			await service.resolveIssue(userDid, issues.items[0].id, {
+				action: "match",
+				mediaId: "99",
+			});
+			await tick();
+			await tick();
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(localRecords.map((r) => r.mediaId).sort()).toEqual([
+				"12",
+				"99",
+				"99",
+			]);
+			// Trakt keeps returning the rejected ID; the match must hold, also for
+			// a later Watch of the same title.
+			remoteRecords.push({
+				...dead,
+				key: "watch:3",
+				value: "2022-01-01T12:00:00.000Z",
+			});
+			await tick();
+			await tick();
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(localRecords.filter((r) => r.mediaId === "99")).toHaveLength(3);
+			// An ID Trakt corrects itself is newer than the match.
+			remoteRecords = remoteRecords.map((r) =>
+				r.mediaId === "404" ? { ...r, mediaId: "55" } : r,
+			);
+			await tick();
+			expect(localRecords.filter((r) => r.mediaId === "55")).toHaveLength(3);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+		} finally {
+			localApi.write.mockImplementation(write);
+		}
 	});
 	it("does not remap a movie when a show has the same Trakt parent ID", async () => {
 		remoteRecords = [

@@ -35,6 +35,7 @@ import {
 	type WithAccountWrite,
 } from "../privacy/watch-account-lock";
 import { watchOperation } from "../privacy/watch-operation";
+import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import {
 	SYNC_RECORD_TYPES,
 	type IntegrationCapabilities,
@@ -115,6 +116,8 @@ const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
 // Every run holds the connection lease, which User actions also need.
 const BUSY_RUN_MS = 5_000;
 const IDLE_RUN_MS = 2 * 60_000;
+const TITLE_NOT_FOUND =
+	"TMDB doesn’t have the title linked to this item. Find the matching title.";
 const CONFIRM_SAME_WATCH =
 	"Confirm whether these Watches are the same viewing.";
 // A failed transfer keeps its pending intent so Sync can finish it later.
@@ -212,30 +215,45 @@ const display = (r: SyncRecord | null, name: string) =>
 								: String(r.value),
 			}
 		: undefined;
+// A saved match fills a missing TMDB ID, or replaces the exact ID TMDB rejected.
+// Any other ID from the provider is newer than the match and wins.
+const withMatch = (r: SyncRecord, match: SyncRecord | null | undefined) =>
+	match?.mediaId && (!r.mediaId || r.mediaId === match.replacesMediaId)
+		? {
+				...r,
+				mediaId: match.mediaId,
+				...(match.replacesMediaId
+					? { replacesMediaId: match.replacesMediaId }
+					: {}),
+			}
+		: r;
 // Reuse a TMDB match the User chose for one remote record on every record of that title.
 const applyMappings = (
 	remote: SyncRecord[],
 	entries: Pick<IntegrationEntry, "remoteBase">[],
 	mappingKey: (record: SyncRecord) => string | null,
 ) => {
-	let saved: Map<string, string> | undefined;
+	let saved: Map<string, SyncRecord> | undefined;
+	let replacements: Map<string, SyncRecord> | undefined;
 	return remote.map((r) => {
-		if (isListRecord(r) || r.mediaId) return r;
+		if (isListRecord(r)) return r;
 		const key = mappingKey(r);
 		if (key === null) return r;
-		if (!saved) {
+		if (!saved || !replacements) {
 			saved = new Map();
+			replacements = new Map();
 			for (const entry of entries) {
 				const record = readRecord(entry.remoteBase);
 				if (!record?.mediaId || isListRecord(record)) continue;
 				const mappedKey = mappingKey(record);
 				// Preserve the first saved mapping when several records share a title.
-				if (mappedKey !== null && !saved.has(mappedKey))
-					saved.set(mappedKey, record.mediaId);
+				if (mappedKey === null) continue;
+				if (!saved.has(mappedKey)) saved.set(mappedKey, record);
+				if (record.replacesMediaId && !replacements.has(mappedKey))
+					replacements.set(mappedKey, record);
 			}
 		}
-		const mediaId = saved.get(key);
-		return mediaId ? { ...r, mediaId } : r;
+		return withMatch(r, (r.mediaId ? replacements : saved).get(key));
 	});
 };
 // Compare only the same media; scanning every link for every Watch
@@ -1091,7 +1109,14 @@ export abstract class IntegrationSyncService<Credential>
 					issue: e.issue ?? "",
 					ignored: e.ignored,
 					opnshelf: display(l, this.name),
-					remote: display(r, this.name),
+					// Clients offer title matching when the provider's record has no
+					// TMDB ID. An ID TMDB rejected is just as unusable.
+					remote: display(
+						r && !e.linked && e.issue === TITLE_NOT_FOUND
+							? { ...r, mediaId: null }
+							: r,
+						this.name,
+					),
 					candidates: matches.flatMap((v) => {
 						const owner = (l ? availableRemote : availableLocal).get(v.key);
 						if (!owner || owner === e.id) return [];
@@ -1234,14 +1259,31 @@ export abstract class IntegrationSyncService<Credential>
 				const peers = await this.prisma.integrationEntry.findMany({
 					where: { connectionId: c.id },
 				});
+				const raw = records(c.remoteSnapshot).find(
+					(record) => record.key === entry.remoteKey,
+				);
+				// Only a title TMDB rejected may have its provider ID replaced.
+				const replacesMediaId =
+					entry.issue === TITLE_NOT_FOUND
+						? (raw?.replacesMediaId ?? raw?.mediaId ?? undefined)
+						: undefined;
 				for (const peer of peers) {
 					const p = readRecord(peer.remoteBase);
-					if (p && this.sameRemoteTitle(r, p))
+					// A linked record already has its own baseline. The next run compares
+					// it with the corrected title like any other remote change.
+					if (replacesMediaId && peer.linked) continue;
+					if (p && (peer.id === entry.id || this.sameRemoteTitle(r, p)))
 						await this.prisma.integrationEntry.update({
 							select: { id: true },
 							where: { id: peer.id },
 							data: {
-								remoteBase: json({ ...p, mediaId: dto.mediaId }),
+								remoteBase: json({
+									...p,
+									mediaId: dto.mediaId,
+									...(replacesMediaId ? { replacesMediaId } : {}),
+								}),
+								// The interrupted transfer still names the rejected title.
+								...(replacesMediaId ? { pending: Prisma.DbNull } : {}),
 								...(peer.eligible || peer.linked
 									? { issue: null, eligible: true }
 									: {}),
@@ -1855,9 +1897,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (coolingDown(entry)) continue;
 			const l = localByKey.get(entry.localKey ?? "") ?? null;
 			let r = remoteByKey.get(entry.remoteKey ?? "") ?? null;
-			const mapped = readRecord(entry.remoteBase);
-			if (r && !r.mediaId && mapped?.mediaId)
-				r = { ...r, mediaId: mapped.mediaId };
+			if (r && !isListRecord(r)) r = withMatch(r, readRecord(entry.remoteBase));
 			let resolution = entry.resolution;
 			if (resolution === "bulk-remote" || resolution === "bulk-opnshelf") {
 				if (!entry.pending && (!l || !r || c.historyScope === "future")) {
@@ -2129,10 +2169,14 @@ export abstract class IntegrationSyncService<Credential>
 					throw error;
 				await this.issue(
 					entry.id,
-					error instanceof Error &&
-						!(error instanceof Prisma.PrismaClientKnownRequestError)
-						? error.message
-						: "This item could not sync. Retry when ready.",
+					decision === "pull" &&
+						!entry.linked &&
+						error instanceof TmdbNotFoundError
+						? TITLE_NOT_FOUND
+						: error instanceof Error &&
+								!(error instanceof Prisma.PrismaClientKnownRequestError)
+							? error.message
+							: "This item could not sync. Retry when ready.",
 				);
 				// A failed outbound write may have changed the remote without confirmation.
 				if (decision === "push") stopped = true;
