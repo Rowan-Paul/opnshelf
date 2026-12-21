@@ -22,19 +22,21 @@ import { useUpNext } from "@/lib/use-up-next";
  *
  * Reads from the shared `showsControllerGetUserUpNext` procedure (via
  * `useUpNext`); rendered inside the dashboard ScrollView, so it shows a fixed
- * preview slice rather than owning its own scrolling list.
+ * preview slice rather than owning its own scrolling list. Two columns show one
+ * tile more than a phone, so the second row is full.
  */
 const PREVIEW_COUNT = 3;
+const WIDE_PREVIEW_COUNT = 4;
 const TILE_GAP = 12;
 
 export function UpNextPreview({ handle }: { handle: string | undefined }) {
-	const { items, isLoading, isError } = useUpNext(PREVIEW_COUNT);
+	const { items, isLoading, isError } = useUpNext(WIDE_PREVIEW_COUNT);
 	const { fontScale } = useWindowDimensions();
 	const [listWidth, setListWidth] = useState(0);
-	const preview = items.slice(0, PREVIEW_COUNT);
-	const twoColumns =
-		listWidth / Math.max(1, fontScale) >= 600 &&
-		(isLoading || preview.length > 1);
+	const wide = listWidth / Math.max(1, fontScale) >= 600;
+	const previewCount = wide ? WIDE_PREVIEW_COUNT : PREVIEW_COUNT;
+	const preview = items.slice(0, previewCount);
+	const twoColumns = wide && (isLoading || preview.length > 1);
 	const tileWidth = twoColumns ? (listWidth - TILE_GAP) / 2 : listWidth;
 	const tileStyle: ViewStyle = {
 		width: twoColumns ? tileWidth : "100%",
@@ -85,13 +87,15 @@ export function UpNextPreview({ handle }: { handle: string | undefined }) {
 					onLayout={({ nativeEvent }) => setListWidth(nativeEvent.layout.width)}
 				>
 					{isLoading
-						? [0, 1, 2].map((i) => (
-								<View
-									key={i}
-									style={tileStyle}
-									className="animate-pulse rounded-xl border border-border bg-background-subtle"
-								/>
-							))
+						? [0, 1, 2, 3]
+								.slice(0, previewCount)
+								.map((i) => (
+									<View
+										key={i}
+										style={tileStyle}
+										className="animate-pulse rounded-xl border border-border bg-background-subtle"
+									/>
+								))
 						: preview.map((item) => (
 								<UpNextTile
 									key={`${item.showId}-${item.nextEpisode.seasonNumber}-${item.nextEpisode.episodeNumber}`}
