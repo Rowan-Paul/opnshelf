@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	Dialog,
@@ -9,6 +9,7 @@ import {
 	DialogTitle,
 } from "#/components/ui/dialog";
 import { useDialogOpening } from "#/lib/hooks/useDialogOpening";
+import { SubmitHotkey } from "#/lib/keyboard-shortcuts";
 
 interface FeedbackDialogProps {
 	open: boolean;
@@ -41,6 +42,7 @@ export function FeedbackDialog({
 		}
 	}
 
+	const formRef = useRef<HTMLFormElement>(null);
 	const startSend = useDialogOpening(open);
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -100,7 +102,16 @@ export function FeedbackDialog({
 						</p>
 					</div>
 				) : (
-					<form onSubmit={handleSubmit} className="flex flex-col gap-4 py-2">
+					<form
+						ref={formRef}
+						onSubmit={handleSubmit}
+						className="flex flex-col gap-4 py-2"
+					>
+						<SubmitHotkey
+							target={formRef}
+							enabled={open && !isSubmitting}
+							onSubmit={() => formRef.current?.requestSubmit()}
+						/>
 						<div>
 							<label
 								htmlFor="feedback-category"

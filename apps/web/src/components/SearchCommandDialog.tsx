@@ -19,6 +19,7 @@ import {
 	Clock,
 	Film,
 	Home,
+	Keyboard,
 	List,
 	Loader2,
 	LogOut,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FeedbackDialog } from "#/components/FeedbackDialog";
+import { useOpenKeyboardShortcuts } from "#/components/KeyboardShortcuts";
 import {
 	CommandDialog,
 	CommandGroup,
@@ -136,6 +138,8 @@ export default function SearchCommandDialog({
 	};
 
 	const ThemeIcon = themeIcons[themeMode];
+
+	const openKeyboardShortcuts = useOpenKeyboardShortcuts();
 
 	// Feedback dialog state
 	const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -336,6 +340,16 @@ export default function SearchCommandDialog({
 			keywords: "theme appearance dark light system mode",
 			Icon: ThemeIcon,
 			run: cycleTheme,
+		},
+		{
+			key: "keyboard-shortcuts",
+			label: "Keyboard shortcuts",
+			keywords: "hotkeys keys help",
+			Icon: Keyboard,
+			run: () => {
+				handleOpenChange(false);
+				openKeyboardShortcuts();
+			},
 		},
 		{
 			key: "feedback",
@@ -766,6 +780,16 @@ export default function SearchCommandDialog({
 								>
 									<ThemeIcon className="h-4 w-4" />
 									<span>{themeLabels[themeMode]}</span>
+								</CommandItem>
+								<CommandItem
+									value="keyboard shortcuts"
+									onSelect={() => {
+										handleOpenChange(false);
+										openKeyboardShortcuts();
+									}}
+								>
+									<Keyboard />
+									<span>Keyboard shortcuts</span>
 								</CommandItem>
 								<CommandItem
 									value="feedback"

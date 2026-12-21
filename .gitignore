@@ -39,6 +39,7 @@ yarn-error.log*
 
 # Testing
 coverage/
+.vitest/
 
 # Misc
 .turbo

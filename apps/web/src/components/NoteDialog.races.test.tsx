@@ -123,3 +123,23 @@ it("blocks a newer save while the earlier one is in flight, so its failure is ne
 	expect(isOpen()).toBe(true);
 	await waitFor(() => expect(saveButton().disabled).toBe(false));
 });
+
+it("saves once with Ctrl+Enter, and not again while closing or closed", async () => {
+	const submit = () =>
+		step(() => {
+			const target = document.activeElement ?? document.body;
+			fireEvent.keyDown(target, { key: "Enter", ctrlKey: true });
+			fireEvent.keyUp(target, { key: "Enter", ctrlKey: true });
+		});
+	await submit();
+	expect(mocks.upsert.calls).toHaveLength(0);
+	await openDialog();
+	await type("Edited");
+	await submit();
+	await submit();
+	expect(mocks.upsert.calls).toHaveLength(1);
+	await step(() => mocks.upsert.calls[0].resolve({}));
+	expect(isOpen()).toBe(false);
+	await submit();
+	expect(mocks.upsert.calls).toHaveLength(1);
+});

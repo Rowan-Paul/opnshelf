@@ -18,6 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
 		}),
 	}),
 	Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+	useNavigate: () => vi.fn(),
 }));
 vi.mock("#/lib/auth-context", () => ({
 	useAuth: () => ({ isAuthenticated: false }),

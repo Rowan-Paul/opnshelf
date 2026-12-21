@@ -46,7 +46,8 @@ every author would have to know which one a value needs.
 - Node.js 26 is the minimum for Backend and for running any workspace's tests.
 - When every supported client has Temporal, removing the polyfill is an import
   change.
-- Vitest 4's fake timers do not control native Temporal, so every workspace loads
+- Vitest's fake timers control the global Temporal, but `temporal-polyfill` keeps
+  the native object it found at import. Web and Mobile tests therefore load
   `scripts/vitest-temporal-clock.mjs`, which reads the clock from `Date`.
 - Temporal rejects loose input that `Date` guessed at, such as `Dec 1, 2026`.
   ISO strings without an offset mean UTC in the time modules.

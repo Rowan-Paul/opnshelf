@@ -34,6 +34,7 @@ import {
 	transformReleasesToDateMap,
 	WEEKDAY_LABELS,
 } from "#/lib/calendar-grid";
+import { usePrevNextHotkeys } from "#/lib/keyboard-shortcuts";
 
 export const Route = createFileRoute("/calendar")({
 	head: () => ({
@@ -121,24 +122,33 @@ function CalendarPage() {
 	const selectedWeekReleases = getWeekReleases(selectedWeekStart, releases);
 
 	// Mobile week navigation functions
-	const goToPrevWeek = () => {
-		if (!selectedWeekStart) return;
-		const newWeekStart = selectedWeekStart.subtract({ weeks: 1 });
+	const goToWeek = (offset: -1 | 1) => {
+		// Paging by month clears the week. Start from the month on screen then.
+		const newWeekStart = selectedWeekStart
+			? selectedWeekStart.add({ weeks: offset })
+			: getWeekStart(currentDate);
 		setSelectedWeekStart(newWeekStart);
 		setCurrentDate(newWeekStart);
 	};
 
-	const goToNextWeek = () => {
-		if (!selectedWeekStart) return;
-		const newWeekStart = selectedWeekStart.add({ weeks: 1 });
-		setSelectedWeekStart(newWeekStart);
-		setCurrentDate(newWeekStart);
-	};
+	const goToPrevWeek = () => goToWeek(-1);
+
+	const goToNextWeek = () => goToWeek(1);
 
 	// Group releases by day for mobile list view
 	const mobileWeekDays = useMemo(
 		() => getWeekDays(selectedWeekStart, releases),
 		[selectedWeekStart, releases],
+	);
+
+	// The keys follow whichever navigation is on screen: months from `lg` up,
+	// weeks below it.
+	const step = (byMonth: () => void, byWeek: () => void) => () =>
+		window.matchMedia("(min-width: 64rem)").matches ? byMonth() : byWeek();
+	const hasCalendar = !isLoading && !(isError && !calendarData);
+	usePrevNextHotkeys(
+		hasCalendar ? step(prevMonth, goToPrevWeek) : undefined,
+		hasCalendar ? step(nextMonth, goToNextWeek) : undefined,
 	);
 
 	if (isLoading) {
