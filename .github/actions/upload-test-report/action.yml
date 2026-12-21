@@ -1,12 +1,12 @@
 name: Upload test report
-description: Upload a workspace's single-file Vitest HTML report and link it from the run.
+description: Upload a workspace's Vitest HTML report, link it from the run, and prepare its section of the pull request report.
 
 inputs:
   workspace:
     description: Short name used in the artifact's file name.
     required: true
   directory:
-    description: Workspace directory that holds `.vitest/index.html`.
+    description: Workspace directory that holds `.vitest/`.
     required: true
 
 runs:
@@ -39,3 +39,25 @@ runs:
       run: |
         echo "::notice title=Test report ($WORKSPACE)::$REPORT_URL"
         echo "[Open the $WORKSPACE test report]($REPORT_URL)" >> "$GITHUB_STEP_SUMMARY"
+
+    # Runs here because the publishing job holds a write token and must not run
+    # code from the pull request.
+    - name: Write the pull request section
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+        DIRECTORY: ${{ inputs.directory }}
+        REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: |
+        node scripts/test-report-markdown.mjs "$WORKSPACE" \
+          "$DIRECTORY/.vitest/json/output.json" "$REPORT_URL" \
+          > "$RUNNER_TEMP/$WORKSPACE-test-section.md"
+
+    - name: Upload the pull request section
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: ${{ runner.temp }}/${{ inputs.workspace }}-test-section.md
+        archive: false
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 1

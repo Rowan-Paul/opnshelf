@@ -366,7 +366,7 @@ jobs:
           pnpm check:api-comments
           node --test scripts/check-api-comments.test.mjs
 
-  # Shows the reports in the pull request's Artifacts tab. This is a separate
+  # Shows the results in the pull request's Artifacts tab. This is a separate
   # job because the test jobs run pull request code and must not hold a write
   # token. Fork pull requests only get a read token, so they are skipped.
   test-reports:
@@ -377,11 +377,11 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: Download reports
+      - name: Download sections
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "*-test-report.html"
-          path: reports
+          pattern: "*-test-section.md"
+          path: sections
           merge-multiple: true
 
       - name: Publish to the pull request
@@ -391,15 +391,16 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           shopt -s nullglob
-          for report in reports/*-test-report.html; do
-            name=$(basename "$report" .html)
-            jq -n --rawfile body "$report" --arg commit "$HEAD_SHA" \
-              '{type: "embedded_html", body: $body, commit_oid: $commit}' |
-              gh api --method PUT --input - --silent \
-                -H "X-GitHub-Api-Version: 2026-03-10" \
-                "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/artifacts/$name"
-            echo "Published $name"
-          done
+          sections=(sections/*-test-section.md)
+          if [ ${#sections[@]} -eq 0 ]; then
+            echo "No tests ran."
+            exit 0
+          fi
+          cat "${sections[@]}" |
+            jq -Rs --arg commit "$HEAD_SHA" '{type: "generic", body: ., commit_oid: $commit}' |
+            gh api --method PUT --input - --silent \
+              -H "X-GitHub-Api-Version: 2026-03-10" \
+              "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/artifacts/test-report"
 
   ci:
     name: CI result
