@@ -244,6 +244,9 @@ export class TmdbHttpClient {
 				// Network error or timeout abort — retryable.
 				lastError = error;
 				if (attempt < TMDB_MAX_RETRIES) {
+					this.logger.warn(
+						`TMDB request to ${redactUrl(url)} failed (${error instanceof Error ? error.name : "unknown"}); retrying (attempt ${attempt + 1}/${TMDB_MAX_RETRIES}).`,
+					);
 					await sleep(computeBackoffMs(attempt, null));
 					continue;
 				}
