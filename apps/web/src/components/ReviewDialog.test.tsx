@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { type Ref, useImperativeHandle, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewDialog } from "./ReviewDialog";
 
 const mocks = vi.hoisted(() => ({
 	create: vi.fn(),
 	update: vi.fn(),
+	unreportedText: undefined as string | undefined,
 }));
 
 const idleMutation = {
@@ -36,13 +37,18 @@ vi.mock("#/lib/hooks/useRatings", () => ({
 
 vi.mock("./MarkdownEditor", () => ({
 	default: ({
+		ref,
 		value,
 		onChange,
 	}: {
+		ref?: Ref<{ getMarkdown: () => string | undefined }>;
 		value: string;
 		onChange: (value: string) => void;
 	}) => {
 		const [text, setText] = useState(value);
+		useImperativeHandle(ref, () => ({
+			getMarkdown: () => mocks.unreportedText ?? text,
+		}));
 		return (
 			<textarea
 				aria-label="Review body"
@@ -102,6 +108,36 @@ describe("ReviewDialog required fields", () => {
 			"Write your review before publishing.",
 		);
 		expect(mocks.create).not.toHaveBeenCalled();
+	});
+});
+
+describe("ReviewDialog keyboard save", () => {
+	afterEach(() => {
+		cleanup();
+		mocks.unreportedText = undefined;
+	});
+
+	it("publishes with Ctrl+Enter, including words the editor has not reported", async () => {
+		render(
+			<ReviewDialog
+				open
+				onOpenChange={vi.fn()}
+				mediaType="movie"
+				mediaId="123"
+			/>,
+		);
+		const body = await screen.findByLabelText("Review body");
+		fireEvent.change(screen.getByPlaceholderText("Give your review a title"), {
+			target: { value: "A title" },
+		});
+		fireEvent.change(body, { target: { value: "First words" } });
+		mocks.unreportedText = "First words and the last";
+		body.focus();
+		fireEvent.keyDown(body, { key: "Enter", ctrlKey: true });
+		expect(mocks.create).toHaveBeenCalledOnce();
+		expect(mocks.create.mock.calls[0][0].body.markdown).toBe(
+			"First words and the last",
+		);
 	});
 });
 

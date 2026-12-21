@@ -33,6 +33,7 @@ import {
 	transformReleasesToDateMap,
 	WEEKDAY_LABELS,
 } from "#/lib/calendar-grid";
+import { usePrevNextHotkeys } from "#/lib/keyboard-shortcuts";
 
 export const Route = createFileRoute("/calendar")({
 	head: () => ({
@@ -140,6 +141,16 @@ function CalendarPage() {
 	const mobileWeekDays = useMemo(
 		() => getWeekDays(selectedWeekStart, releases),
 		[selectedWeekStart, releases],
+	);
+
+	// The keys follow whichever navigation is on screen: months from `lg` up,
+	// weeks below it.
+	const step = (byMonth: () => void, byWeek: () => void) => () =>
+		window.matchMedia("(min-width: 64rem)").matches ? byMonth() : byWeek();
+	const hasCalendar = !isLoading && !(isError && !calendarData);
+	usePrevNextHotkeys(
+		hasCalendar ? step(prevMonth, goToPrevWeek) : undefined,
+		hasCalendar ? step(nextMonth, goToNextWeek) : undefined,
 	);
 
 	if (isLoading) {

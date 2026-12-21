@@ -12,6 +12,7 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import boldFont from "#/assets/fonts/TimelessSans-Bold.woff2?url";
 import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
+import { KeyboardShortcutsProvider } from "#/components/KeyboardShortcuts";
 import { MobileAppBanner } from "#/components/MobileAppBanner";
 import { ReleaseNotesProvider } from "#/components/release-notes/ReleaseNotesDialog";
 import { WelcomeTour } from "#/components/tour/WelcomeTour";
@@ -154,27 +155,29 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<PostHogPageviewTracker />
 				<AuthProvider>
 					<SearchDialogProvider>
-						<ReleaseNotesProvider>
-							{isEmbed ? (
-								children
-							) : (
-								<div className="flex min-h-screen flex-col">
-									<Header />
-									<IntegrationSyncBanner />
-									<MobileAppBanner />
-									<main tabIndex={-1} className="flex-1">
-										{children}
-									</main>
-									<Footer />
-									<WatchingDock />
-								</div>
-							)}
-							<AccountDeletionGate />
-							{/* Above the router: the tour walks the user across routes
+						<KeyboardShortcutsProvider enabled={!isEmbed}>
+							<ReleaseNotesProvider>
+								{isEmbed ? (
+									children
+								) : (
+									<div className="flex min-h-screen flex-col">
+										<Header />
+										<IntegrationSyncBanner />
+										<MobileAppBanner />
+										<main tabIndex={-1} className="flex-1">
+											{children}
+										</main>
+										<Footer />
+										<WatchingDock />
+									</div>
+								)}
+								<AccountDeletionGate />
+								{/* Above the router: the tour walks the user across routes
 						    and has to survive each change (ADR 0024). */}
-							{!isEmbed && <WelcomeTour />}
-							<Toaster />
-						</ReleaseNotesProvider>
+								{!isEmbed && <WelcomeTour />}
+								<Toaster />
+							</ReleaseNotesProvider>
+						</KeyboardShortcutsProvider>
 					</SearchDialogProvider>
 				</AuthProvider>
 				<TanStackDevtools
