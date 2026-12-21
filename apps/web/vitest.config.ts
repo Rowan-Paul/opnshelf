@@ -13,6 +13,17 @@ export default defineConfig({
 		dedupe: ["react", "react-dom"],
 	},
 	test: {
+		// CI uploads the HTML file and builds the pull request report from the
+		// JSON file. Setting reporters drops Vitest's
+		// automatic github-actions reporter (job summary), so list it here too.
+		...(process.env.GITHUB_ACTIONS === "true" && {
+			reporters: [
+				"default",
+				"github-actions",
+				["html", { singleFile: true }],
+				"json",
+			],
+		}),
 		environment: "jsdom",
 		globals: true,
 	},

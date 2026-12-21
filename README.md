@@ -304,6 +304,11 @@ pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
 
+In CI, the pull request's Artifacts tab (a GitHub preview feature, enabled per
+account) shows the results and any failures. It links to a browsable HTML report
+per workspace, kept for 7 days and also linked from the run's annotations. Both
+need a signed-in GitHub account.
+
 Drop `run` from the `vitest` invocation for watch mode. Backend changes also
 need `pnpm --filter backend run build`; API contract changes need
 `pnpm generate:api` and a review of the generated diff.
