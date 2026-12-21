@@ -6,6 +6,7 @@ import {
 	TMDB_DETAIL_CACHE_TTL_MS,
 	TMDB_LIST_CACHE_TTL_MS,
 	TmdbHttpClient,
+	TmdbServiceError,
 	tmdbErrorForResponse,
 } from "../tmdb/tmdb-http";
 import type { PersonFilmographyItemDto } from "./dto/person.dto";
@@ -150,9 +151,17 @@ export class PeopleTmdbService {
 	async getCombinedFilmography(
 		personId: string,
 	): Promise<PersonFilmographyItemDto[]> {
-		const [movieCredits, tvCredits] = await Promise.all([
+		const [movieCredits, tvCredits, person] = await Promise.all([
 			this.getPersonMovieCredits(personId),
 			this.getPersonTvCredits(personId),
+			// The department only ranks credits, so a TMDB outage here must not hide them.
+			this.getPersonDetails(personId).catch((error: unknown) => {
+				if (!(error instanceof TmdbServiceError)) throw error;
+				this.logger.warn(
+					`Failed to fetch department for person ${personId}; keeping date order`,
+				);
+				return null;
+			}),
 		]);
 
 		// Use a Map to deduplicate and merge cast/crew credits
@@ -283,8 +292,18 @@ export class PeopleTmdbService {
 			}
 		}
 
-		// Sort items by release date (newest first), with unknown dates at the end
+		// Rank before pagination so recent appearances cannot bury a director's films.
+		const directedFilms = new Set(
+			person?.known_for_department === "Directing"
+				? movieCredits.crew
+						.filter((credit) => credit.job === "Director")
+						.map((credit) => credit.id)
+				: [],
+		);
+		const directed = (item: PersonFilmographyItemDto) =>
+			item.media_type === "movie" && directedFilms.has(item.id);
 		allItems.sort((a, b) => {
+			if (directed(a) !== directed(b)) return directed(a) ? -1 : 1;
 			const dateA = a.release_date || a.first_air_date || "";
 			const dateB = b.release_date || b.first_air_date || "";
 
