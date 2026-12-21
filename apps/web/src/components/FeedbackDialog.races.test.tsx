@@ -122,3 +122,19 @@ it("still thanks the user when a send finishes in the same opening", async () =>
 	await step(() => mocks.send.calls[0].resolve({}));
 	expect(thanked()).toBe(true);
 });
+
+it("sends once with Ctrl+Enter, and not without a message", async () => {
+	const submit = () =>
+		step(() => {
+			fireEvent.keyDown(message(), { key: "Enter", ctrlKey: true });
+			fireEvent.keyUp(message(), { key: "Enter", ctrlKey: true });
+		});
+	await openDialog();
+	message().focus();
+	await submit();
+	expect(mocks.send.calls).toHaveLength(0);
+	await type("An idea");
+	await submit();
+	await submit();
+	expect(mocks.send.calls).toHaveLength(1);
+});

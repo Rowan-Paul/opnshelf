@@ -25,7 +25,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 // ProseMirror's required base styles (white-space, ligatures, node selection).
 // Scoped to `.ProseMirror`, so the read-only review renderer is untouched.
 import "@milkdown/kit/prose/view/style/prosemirror.css";
-import { callCommand } from "@milkdown/kit/utils";
+import { callCommand, getMarkdown } from "@milkdown/kit/utils";
 import {
 	Milkdown,
 	MilkdownProvider,
@@ -54,6 +54,8 @@ import {
 
 export interface MarkdownEditorHandle {
 	focus: () => void;
+	/** The text as it is now; `onChange` lags behind typing. Undefined until ready. */
+	getMarkdown: () => string | undefined;
 }
 
 interface MarkdownEditorProps {
@@ -229,8 +231,10 @@ function MilkdownEditorInner({
 				if (viewRef.current) viewRef.current.focus();
 				else pendingFocus.current = true;
 			},
+			getMarkdown: () =>
+				viewRef.current ? getEditor()?.action(getMarkdown()) : undefined,
 		}),
-		[],
+		[getEditor],
 	);
 
 	// Keep callbacks current without re-creating the editor (deps: []).

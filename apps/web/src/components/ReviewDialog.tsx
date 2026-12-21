@@ -1,7 +1,7 @@
 import { usersControllerGetMySettingsOptions } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Pencil, Save, StarOff, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
 	Dialog,
 	DialogContent,
@@ -17,11 +17,15 @@ import {
 	useSetRating,
 } from "#/lib/hooks/useRatings";
 import { useCreateReview, useUpdateReview } from "#/lib/hooks/useReviews";
+import { SubmitHotkey } from "#/lib/keyboard-shortcuts";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import StarRating from "./StarRating";
 
 // The WYSIWYG editor (Milkdown/ProseMirror) is DOM-only and heavy, so it is
 // lazy-loaded and rendered client-side only (see the `mounted` gate below).
 const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
+
+const MAX_BODY_LENGTH = 20000;
 
 export interface EditableReview {
 	id: string;
@@ -108,6 +112,8 @@ export function ReviewDialog({
 
 	const [title, setTitle] = useState("");
 	const [markdown, setMarkdown] = useState("");
+	const dialogRef = useRef<HTMLDivElement>(null);
+	const editorRef = useRef<MarkdownEditorHandle>(null);
 	const [mirrorToBlog, setMirrorToBlog] = useState(true);
 	const [spoiler, setSpoiler] = useState(false);
 	const [postToBluesky, setPostToBluesky] = useState(false);
@@ -135,22 +141,23 @@ export function ReviewDialog({
 		setMounted(true);
 	}, []);
 
+	// Fill the form when the dialog opens or moves to another review, not when a
+	// refetch updates the same one. The editor keeps its text then, so refilling
+	// the other fields would mix two versions in one save.
+	const reviewRef = useRef(review);
+	reviewRef.current = review;
+	const reviewId = review?.id;
 	useEffect(() => {
-		if (open) {
-			setTitle(review?.title ?? "");
-			setMarkdown(review?.markdown ?? "");
-			setMirrorToBlog(review?.mirrorToBlog ?? true);
-			setSpoiler(review?.spoiler ?? false);
-			setPostToBluesky(false);
-			setError(null);
-		}
-	}, [
-		open,
-		review?.title,
-		review?.markdown,
-		review?.mirrorToBlog,
-		review?.spoiler,
-	]);
+		if (!open) return;
+		const current =
+			reviewRef.current?.id === reviewId ? reviewRef.current : undefined;
+		setTitle(current?.title ?? "");
+		setMarkdown(current?.markdown ?? "");
+		setMirrorToBlog(current?.mirrorToBlog ?? true);
+		setSpoiler(current?.spoiler ?? false);
+		setPostToBluesky(false);
+		setError(null);
+	}, [open, reviewId]);
 
 	const resolvedMediaType =
 		episodeNumber != null
@@ -179,12 +186,15 @@ export function ReviewDialog({
 	};
 
 	const trimmedTitle = title.trim();
-	const trimmedBody = markdown.trim();
 	// The WYSIWYG editor has no hard maxLength, so enforce the cap (counted on
 	// the serialized markdown — what actually gets stored) here on save.
-	const overLimit = markdown.length > 20000;
+	const overLimit = markdown.length > MAX_BODY_LENGTH;
 
 	const handleSave = () => {
+		// The editor reports changes with a delay. Read it directly, so saving
+		// right after typing keeps the last words.
+		const body = editorRef.current?.getMarkdown() ?? markdown;
+		const trimmedBody = body.trim();
 		if (!trimmedTitle) {
 			setError("Give your review a title before publishing.");
 			return;
@@ -193,7 +203,7 @@ export function ReviewDialog({
 			setError("Write your review before publishing.");
 			return;
 		}
-		if (overLimit) {
+		if (body.length > MAX_BODY_LENGTH) {
 			setError("Your review is over the 20,000 character limit.");
 			return;
 		}
@@ -264,7 +274,15 @@ export function ReviewDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+			<DialogContent
+				ref={dialogRef}
+				className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"
+			>
+				<SubmitHotkey
+					target={dialogRef}
+					enabled={open && !isPending}
+					onSubmit={handleSave}
+				/>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<Pencil className="size-4 text-(--accent)" />
@@ -347,6 +365,7 @@ export function ReviewDialog({
 						}
 					>
 						<MarkdownEditor
+							ref={editorRef}
 							key={review?.id ?? "new"}
 							value={review?.markdown ?? ""}
 							onChange={(md) => {

@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { usePrevNextHotkeys } from "#/lib/keyboard-shortcuts";
 
 export interface PrevNextTarget {
 	/** "Previous season", "Next episode". */
@@ -10,7 +11,8 @@ export interface PrevNextTarget {
 }
 
 /**
- * Previous/next paging between sibling seasons or episodes, sized for the
+ * Previous/next paging between sibling seasons or episodes, by link or with the
+ * ← and → keys, sized for the
  * breadcrumb row of `MediaHero`. Each side shows its target's code beside the
  * chevron; a side with no neighbour is left out rather than disabled. Mirrors
  * the Mobile App's `PrevNextNav`.
@@ -22,6 +24,12 @@ export function PrevNextNav({
 	previous?: PrevNextTarget;
 	next?: PrevNextTarget;
 }) {
+	const navigate = useNavigate();
+	usePrevNextHotkeys(
+		previous && (() => navigate({ to: previous.href })),
+		next && (() => navigate({ to: next.href })),
+	);
+
 	if (!previous && !next) return null;
 
 	return (
