@@ -10,6 +10,7 @@ import {
 	shelfEpisodeTime,
 	shelfEpisodeTitle,
 	shelfItemCount,
+	shelfItemKey,
 	usersControllerGetPublicProfileOptions,
 	useShelfEpisodes,
 } from "@opnshelf/api";
@@ -55,6 +56,7 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { useAuth } from "#/lib/auth-context";
+import { formatDateTime } from "#/lib/date-utils";
 import { useWatchActions } from "#/lib/hooks/useWatchActions";
 import { getPageMeta, getSharingImageUrl } from "#/lib/media-meta";
 import { groupShelfItemsByDate } from "#/lib/shelf-sections";
@@ -338,7 +340,7 @@ function ProfileShelfPage() {
 							<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
 								{section.items.map((item) => (
 									<ShelfWatchCard
-										key={item.id}
+										key={shelfItemKey(item, grouping)}
 										item={item}
 										isOwner={isOwner}
 										userDid={userDid}
@@ -353,7 +355,7 @@ function ProfileShelfPage() {
 				<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
 					{items.map((item) => (
 						<ShelfWatchCard
-							key={item.id}
+							key={shelfItemKey(item, grouping)}
 							item={item}
 							isOwner={isOwner}
 							userDid={userDid}
@@ -573,6 +575,11 @@ function EpisodeRows({
 	preview = false,
 }: EpisodeDialogProps & { preview?: boolean }) {
 	const list = useShelfEpisodes(userDid, item.id, grouping);
+	const { userSettings } = useAuth();
+	const time = (entry: ShelfEpisode) =>
+		shelfEpisodeTime(entry, (date) =>
+			formatDateTime(date, userSettings?.timezone, userSettings?.timeFormat),
+		);
 	const entries = preview ? list.episodes.slice(0, 5) : list.episodes;
 	return (
 		<>
@@ -593,7 +600,7 @@ function EpisodeRows({
 					>
 						{shelfEpisodeTitle(entry)}
 						<span className="block text-(--foreground-muted) text-xs">
-							{shelfEpisodeTime(entry)}
+							{time(entry)}
 						</span>
 					</a>
 					{remove && (
@@ -601,11 +608,11 @@ function EpisodeRows({
 							variant="ghost"
 							size="sm"
 							disabled={pending}
-							aria-label={`Remove ${shelfEpisodeTitle(entry)} · ${shelfEpisodeTime(entry)}`}
+							aria-label={`Remove ${shelfEpisodeTitle(entry)} · ${time(entry)}`}
 							onClick={() => {
 								if (
 									window.confirm(
-										`Remove ${shelfEpisodeTitle(entry)} from your Shelf?\n${shelfEpisodeTime(entry)}`,
+										`Remove ${shelfEpisodeTitle(entry)} from your Shelf?\n${time(entry)}`,
 									)
 								)
 									remove(entry.id.replace(/^episode:/, ""));

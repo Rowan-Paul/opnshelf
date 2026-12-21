@@ -5758,7 +5758,7 @@
             "name": "episodeGroupId",
             "required": false,
             "in": "query",
-            "description": "Return individual Watches from the group containing this episode Shelf item.",
+            "description": "Return individual Watches from the group containing this episode Shelf item. Only applies together with groupEpisodes.",
             "schema": {
               "type": "string"
             }

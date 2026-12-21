@@ -101,6 +101,7 @@ describe("ShelfService", () => {
 						seasonNumber: 1,
 						episodeNumber: 3,
 						groupedEpisodes: 1,
+						groupedWatches: 1,
 						watchCount: 2n,
 					},
 				]);
@@ -121,6 +122,58 @@ describe("ShelfService", () => {
 		},
 	);
 
+	it("keeps the Watch list for a rewatched single episode", async () => {
+		mockPrismaService.$queryRaw
+			.mockResolvedValueOnce([{ total: 1 }])
+			.mockResolvedValueOnce([
+				{
+					trackedId: "episode:3",
+					type: "episode",
+					showId: "42",
+					seasonNumber: 1,
+					episodeNumber: 3,
+					groupedEpisodes: 1,
+					groupedWatches: 2,
+					watchCount: 2n,
+				},
+			]);
+		const result = await service.getUserShelf(
+			"did:plc:test",
+			1,
+			24,
+			"episode",
+			undefined,
+			"desc",
+			"show",
+		);
+		expect(result.items[0].data).toMatchObject({ groupedEpisodes: 1 });
+	});
+
+	it("reads the Shelf in UTC when the saved timezone is invalid", async () => {
+		mockPrismaService.user.findUnique.mockResolvedValue({
+			timezone: "Not/AZone",
+		});
+		mockPrismaService.$queryRaw
+			.mockResolvedValueOnce([{ total: 1 }])
+			.mockResolvedValueOnce([]);
+		const result = await service.getUserShelf(
+			"did:plc:test",
+			1,
+			24,
+			"episode",
+			undefined,
+			"desc",
+			"day",
+			undefined,
+			true,
+		);
+		expect(result.shelfToday).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		for (const [query] of mockPrismaService.$queryRaw.mock.calls) {
+			expect(query.values).toContain("UTC");
+			expect(query.values).not.toContain("Not/AZone");
+		}
+	});
+
 	it.each(["day", "show"] as const)(
 		"groups episodes by %s before paging",
 		async (mode) => {
@@ -137,6 +190,7 @@ describe("ShelfService", () => {
 						seasonNumber: 1,
 						episodeNumber: 3,
 						groupedEpisodes: 3,
+						groupedWatches: 3,
 						watchCount: 1n,
 					},
 				]);

@@ -126,6 +126,6 @@ export { getCheckInSuggestion } from "./check-in-suggestion";
 export { readListAddRetryOffer } from "./list-add-retry";
 export { useListAddRetry } from "./use-list-add-retry";
 export { knownForTitles } from "./known-for";
-export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel } from "./shelf-grouping";
+export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel, shelfItemKey } from "./shelf-grouping";
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";

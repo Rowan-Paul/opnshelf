@@ -57,6 +57,7 @@ interface EpisodeData {
 
 interface RawShelfRow {
 	groupedEpisodes?: number;
+	groupedWatches?: number;
 	trackedId: string;
 	type: "movie" | "episode";
 	watchedDate: Date | null;
@@ -126,14 +127,15 @@ export class ShelfService {
 						select: { timezone: true },
 					})
 				: null;
+		const timezone = shelfTimezone(owner?.timezone);
 		const day =
 			owner && groupEpisodes === "day"
-				? Prisma.sql`, (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				? Prisma.sql`, (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
 				: Prisma.empty;
 		const sameDay =
 			owner && groupEpisodes === "day"
-				? Prisma.sql`AND (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date
-				IS NOT DISTINCT FROM (anchor."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				? Prisma.sql`AND (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date
+				IS NOT DISTINCT FROM (anchor."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
 				: Prisma.empty;
 		const episodeFilter = preview
 			? Prisma.sql`AND EXISTS (
@@ -208,7 +210,7 @@ export class ShelfService {
 			await Promise.all(countPromises);
 		const dividerDay =
 			includeDayCounts && owner
-				? Prisma.sql`(shelf."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${owner.timezone})::date`
+				? Prisma.sql`(shelf."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
 				: null;
 		const dayColumns = dividerDay
 			? Prisma.sql`
@@ -228,7 +230,8 @@ export class ShelfService {
 			? Prisma.sql`
 			JOIN (
 			SELECT (array_agg(te.id ORDER BY te."watchedDate" DESC NULLS LAST, te."createdAt" DESC, te.id DESC))[1] AS id,
-			COUNT(DISTINCT (te."seasonNumber",te."episodeNumber"))::int AS "groupedEpisodes"
+			COUNT(DISTINCT (te."seasonNumber",te."episodeNumber"))::int AS "groupedEpisodes",
+			COUNT(*)::int AS "groupedWatches"
 			${groups}
 			) g ON g.id = te.id`
 			: Prisma.empty;
@@ -237,7 +240,7 @@ export class ShelfService {
 		const movieQuery = Prisma.sql`
 			SELECT
 				'movie:' || tm.id AS "trackedId",
-				'movie' AS "type", NULL::int AS "groupedEpisodes",
+				'movie' AS "type", NULL::int AS "groupedEpisodes", NULL::int AS "groupedWatches",
 				tm."watchedDate" AS "watchedDate",
 				tm."createdAt" AS "createdAt",
 				m.colors AS "colors",
@@ -267,6 +270,7 @@ export class ShelfService {
 			SELECT
 				'episode:' || te.id AS "trackedId",
 				 'episode' AS "type", ${grouped ? Prisma.sql`g."groupedEpisodes"` : Prisma.sql`NULL::int`} AS "groupedEpisodes",
+				${grouped ? Prisma.sql`g."groupedWatches"` : Prisma.sql`NULL::int`} AS "groupedWatches",
 				te."watchedDate" AS "watchedDate",
 				te."createdAt" AS "createdAt",
 				s.colors AS "colors",
@@ -338,7 +342,7 @@ export class ShelfService {
 						GROUP BY te."showId", te."seasonNumber", te."episodeNumber"
 					)
 					SELECT
-						shelf."trackedId", shelf."groupedEpisodes", shelf."dayCount", shelf."dayKey",
+						shelf."trackedId", shelf."groupedEpisodes", shelf."groupedWatches", shelf."dayCount", shelf."dayKey",
 						shelf."type",
 						shelf."watchedDate",
 						shelf."createdAt",
@@ -416,8 +420,9 @@ export class ShelfService {
 						id: row.trackedId,
 						showId: row.showId,
 						showTitle: row.title,
+						// Rewatches of one episode also collapse, so they still need the list.
 						groupedEpisodes:
-							(row.groupedEpisodes ?? 0) > 1 ? row.groupedEpisodes : undefined,
+							(row.groupedWatches ?? 0) > 1 ? row.groupedEpisodes : undefined,
 						seasonNumber: row.seasonNumber,
 						episodeNumber: row.episodeNumber,
 						episodeTitle: row.episodeName ?? undefined,
@@ -444,7 +449,7 @@ export class ShelfService {
 			...pagination,
 			items,
 			...(includeDayCounts && owner
-				? { shelfToday: buildTrailingDayKeys(owner.timezone, 1)[0] }
+				? { shelfToday: buildTrailingDayKeys(timezone, 1)[0] }
 				: {}),
 		};
 	}
@@ -572,6 +577,17 @@ export class ShelfService {
 			backfillStartedAt,
 			lastIngestAt,
 		};
+	}
+}
+
+/** Settings accept any string, and an invalid zone must not fail the Shelf read. */
+function shelfTimezone(timezone?: string): string {
+	if (!timezone) return "UTC";
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+		return timezone;
+	} catch {
+		return "UTC";
 	}
 }
 

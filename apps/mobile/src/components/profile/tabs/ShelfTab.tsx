@@ -9,6 +9,7 @@ import {
 	shelfEpisodeTime,
 	shelfEpisodeTitle,
 	shelfItemCount,
+	shelfItemKey,
 	useShelfEpisodes,
 } from "@opnshelf/api";
 import { router } from "expo-router";
@@ -231,7 +232,7 @@ export function ShelfTab({
 							<View className="flex-row flex-wrap">
 								{section.items.map((item) => (
 									<ShelfWatchCard
-										key={item.id}
+										key={shelfItemKey(item, grouping)}
 										item={item}
 										isOwner={isOwner}
 										userDid={userDid}
@@ -247,7 +248,7 @@ export function ShelfTab({
 				<View className="flex-row flex-wrap">
 					{items.map((item) => (
 						<ShelfWatchCard
-							key={item.id}
+							key={shelfItemKey(item, grouping)}
 							item={item}
 							isOwner={isOwner}
 							userDid={userDid}
@@ -558,7 +559,12 @@ function EpisodeSheet({
 							{item.showTitle} ·{" "}
 							{groupedEpisodeLabel(item.groupedEpisodes ?? 0)}
 						</Text>
-						<Pressable accessibilityLabel="Close" hitSlop={10} onPress={close}>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Close"
+							hitSlop={10}
+							onPress={close}
+						>
 							<X size={22} color={colors.mutedForeground} />
 						</Pressable>
 					</View>
@@ -615,6 +621,7 @@ function EpisodeSheet({
 						))}
 						{(list.more || list.error) && (
 							<Pressable
+								accessibilityRole="button"
 								disabled={list.busy}
 								onPress={list.load}
 								className="py-4"

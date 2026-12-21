@@ -6528,7 +6528,7 @@ export type ShelfControllerGetUserShelfData = {
          */
         includeDayCounts?: 'true';
         /**
-         * Return individual Watches from the group containing this episode Shelf item.
+         * Return individual Watches from the group containing this episode Shelf item. Only applies together with groupEpisodes.
          */
         episodeGroupId?: string;
         groupEpisodes?: 'day' | 'show';

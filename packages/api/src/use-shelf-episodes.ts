@@ -38,6 +38,8 @@ export function shelfEpisodeTitle(item: ShelfEpisode) {
 	return `S${item.seasonNumber}E${item.episodeNumber}${item.episodeTitle ? ` · ${item.episodeTitle}` : ""}`;
 }
 
-export function shelfEpisodeTime(item: ShelfEpisode) {
-	return item.watchedDate ? new Date(item.watchedDate).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "No date";
+const deviceDateTime = (date: string) => new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+export function shelfEpisodeTime(item: ShelfEpisode, format = deviceDateTime) {
+	return item.watchedDate ? format(item.watchedDate) : "No date";
 }

@@ -1,4 +1,5 @@
 import { mockEnvironment } from "../../test/env";
+import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import { PeopleTmdbService } from "./people-tmdb.service";
 import { PeopleService } from "./people.service";
 
@@ -33,4 +34,35 @@ it.each([
 		department === "Directing" ? "movie" : "tv",
 	);
 	expect(items.find((item) => item.title === "Film")?.roles).toHaveLength(2);
+});
+
+describe("when person details fail", () => {
+	function filmographyWith(error: Error) {
+		const tmdb = new PeopleTmdbService(mockEnvironment());
+		vi.spyOn(tmdb, "getPersonDetails").mockRejectedValue(error);
+		vi.spyOn(tmdb, "getPersonMovieCredits").mockResolvedValue({
+			cast: [{ id: 3, title: "Documentary", release_date: "2020-01-01" }],
+			crew: [
+				{ id: 1, title: "Film", release_date: "1999-01-01", job: "Director" },
+			],
+		});
+		vi.spyOn(tmdb, "getPersonTvCredits").mockResolvedValue({
+			cast: [],
+			crew: [],
+		});
+		return tmdb.getCombinedFilmography("5");
+	}
+
+	it("keeps date order during a TMDB outage", async () => {
+		const items = await filmographyWith(
+			new TmdbServiceError("Person not found", 503),
+		);
+		expect(items.map((item) => item.id)).toEqual([3, 1]);
+	});
+
+	it("still reports a missing person", async () => {
+		await expect(
+			filmographyWith(new TmdbNotFoundError("Person not found", 404)),
+		).rejects.toBeInstanceOf(TmdbNotFoundError);
+	});
 });

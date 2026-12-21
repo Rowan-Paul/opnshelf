@@ -6,6 +6,7 @@ import {
 	TMDB_DETAIL_CACHE_TTL_MS,
 	TMDB_LIST_CACHE_TTL_MS,
 	TmdbHttpClient,
+	TmdbServiceError,
 	tmdbErrorForResponse,
 } from "../tmdb/tmdb-http";
 import type { PersonFilmographyItemDto } from "./dto/person.dto";
@@ -153,7 +154,14 @@ export class PeopleTmdbService {
 		const [movieCredits, tvCredits, person] = await Promise.all([
 			this.getPersonMovieCredits(personId),
 			this.getPersonTvCredits(personId),
-			this.getPersonDetails(personId),
+			// The department only ranks credits, so a TMDB outage here must not hide them.
+			this.getPersonDetails(personId).catch((error: unknown) => {
+				if (!(error instanceof TmdbServiceError)) throw error;
+				this.logger.warn(
+					`Failed to fetch department for person ${personId}; keeping date order`,
+				);
+				return null;
+			}),
 		]);
 
 		// Use a Map to deduplicate and merge cast/crew credits
