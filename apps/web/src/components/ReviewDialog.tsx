@@ -141,22 +141,23 @@ export function ReviewDialog({
 		setMounted(true);
 	}, []);
 
+	// Fill the form when the dialog opens or moves to another review, not when a
+	// refetch updates the same one. The editor keeps its text then, so refilling
+	// the other fields would mix two versions in one save.
+	const reviewRef = useRef(review);
+	reviewRef.current = review;
+	const reviewId = review?.id;
 	useEffect(() => {
-		if (open) {
-			setTitle(review?.title ?? "");
-			setMarkdown(review?.markdown ?? "");
-			setMirrorToBlog(review?.mirrorToBlog ?? true);
-			setSpoiler(review?.spoiler ?? false);
-			setPostToBluesky(false);
-			setError(null);
-		}
-	}, [
-		open,
-		review?.title,
-		review?.markdown,
-		review?.mirrorToBlog,
-		review?.spoiler,
-	]);
+		if (!open) return;
+		const current =
+			reviewRef.current?.id === reviewId ? reviewRef.current : undefined;
+		setTitle(current?.title ?? "");
+		setMarkdown(current?.markdown ?? "");
+		setMirrorToBlog(current?.mirrorToBlog ?? true);
+		setSpoiler(current?.spoiler ?? false);
+		setPostToBluesky(false);
+		setError(null);
+	}, [open, reviewId]);
 
 	const resolvedMediaType =
 		episodeNumber != null

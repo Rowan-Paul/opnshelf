@@ -144,6 +144,27 @@ describe("ReviewDialog keyboard save", () => {
 describe("ReviewDialog editing and new review", () => {
 	afterEach(cleanup);
 	beforeEach(() => vi.clearAllMocks());
+
+	it("saves one version when a refetch updates the review while editing", async () => {
+		const dialog = (title: string, markdown: string) => (
+			<ReviewDialog
+				open
+				onOpenChange={vi.fn()}
+				mediaType="movie"
+				mediaId="123"
+				review={{ id: "same", title, markdown }}
+			/>
+		);
+		const { rerender } = render(dialog("Old title", "Old body"));
+		await screen.findByLabelText("Review body");
+		rerender(dialog("New title", "New body"));
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		expect(mocks.update.mock.calls[0][0].body).toMatchObject({
+			title: "Old title",
+			markdown: "Old body",
+		});
+	});
+
 	function Editor() {
 		const [review, setReview] = useState<
 			{ id: string; title: string; markdown: string } | undefined

@@ -9,6 +9,7 @@ import {
 	type ReactNode,
 	useContext,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import {
@@ -47,6 +48,11 @@ export function KeyboardShortcutsProvider({
 	children: ReactNode;
 }) {
 	const [open, setOpen] = useState(false);
+	const openerRef = useRef<Element | null>(null);
+	const openOverview = () => {
+		openerRef.current = document.activeElement;
+		setOpen(true);
+	};
 	const [suspended, setSuspended] = useSuspendCharacterKeys();
 
 	useEffect(() => {
@@ -57,7 +63,7 @@ export function KeyboardShortcutsProvider({
 		}
 	}, [setSuspended]);
 
-	useHotkey("?", () => setOpen(true), {
+	useHotkey("?", openOverview, {
 		enabled: () => enabled && !isOverlayOpen(),
 	});
 
@@ -71,10 +77,25 @@ export function KeyboardShortcutsProvider({
 	};
 
 	return (
-		<OpenShortcuts.Provider value={() => setOpen(true)}>
+		<OpenShortcuts.Provider value={openOverview}>
 			{children}
 			<Dialog open={open} onOpenChange={setOpen}>
-				<DialogContent className="sm:max-w-md">
+				<DialogContent
+					className="sm:max-w-md"
+					onCloseAutoFocus={(event) => {
+						// There is no trigger for Radix to return focus to. Opened from
+						// search, the opener is gone by now.
+						event.preventDefault();
+						const opener = openerRef.current;
+						const target =
+							opener instanceof HTMLElement &&
+							opener.isConnected &&
+							opener !== document.body
+								? opener
+								: document.querySelector("main");
+						target?.focus({ preventScroll: true });
+					}}
+				>
 					<DialogHeader>
 						<DialogTitle>Keyboard shortcuts</DialogTitle>
 						<DialogDescription className="sr-only">

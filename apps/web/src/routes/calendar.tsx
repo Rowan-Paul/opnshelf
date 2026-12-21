@@ -123,19 +123,18 @@ function CalendarPage() {
 	const selectedWeekReleases = getWeekReleases(selectedWeekStart, releases);
 
 	// Mobile week navigation functions
-	const goToPrevWeek = () => {
-		if (!selectedWeekStart) return;
-		const newWeekStart = shiftWeek(selectedWeekStart, -1);
+	const goToWeek = (offset: -1 | 1) => {
+		// Paging by month clears the week. Start from the month on screen then.
+		const newWeekStart = selectedWeekStart
+			? shiftWeek(selectedWeekStart, offset)
+			: getWeekStart(currentDate);
 		setSelectedWeekStart(newWeekStart);
 		setCurrentDate(newWeekStart);
 	};
 
-	const goToNextWeek = () => {
-		if (!selectedWeekStart) return;
-		const newWeekStart = shiftWeek(selectedWeekStart, 1);
-		setSelectedWeekStart(newWeekStart);
-		setCurrentDate(newWeekStart);
-	};
+	const goToPrevWeek = () => goToWeek(-1);
+
+	const goToNextWeek = () => goToWeek(1);
 
 	// Group releases by day for mobile list view
 	const mobileWeekDays = useMemo(

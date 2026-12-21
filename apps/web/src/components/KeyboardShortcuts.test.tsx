@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import {
 	KeyboardShortcutsProvider,
@@ -73,4 +79,31 @@ it("can turn ? off, remembers it, and still opens another way", () => {
 	expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(
 		false,
 	);
+});
+
+it("returns focus to the opener, or to the page when the opener is gone", async () => {
+	const { rerender } = render(
+		<KeyboardShortcutsProvider enabled>
+			<main tabIndex={-1} />
+			<OpenButton />
+		</KeyboardShortcutsProvider>,
+	);
+	const close = () =>
+		fireEvent.keyDown(document.activeElement ?? document.body, {
+			key: "Escape",
+		});
+	const opener = screen.getByText("Open overview");
+	opener.focus();
+	fireEvent.click(opener);
+	close();
+	await waitFor(() => expect(document.activeElement).toBe(opener));
+
+	fireEvent.click(opener);
+	rerender(
+		<KeyboardShortcutsProvider enabled>
+			<main tabIndex={-1} />
+		</KeyboardShortcutsProvider>,
+	);
+	close();
+	await waitFor(() => expect(document.activeElement?.localName).toBe("main"));
 });
