@@ -10,14 +10,18 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Switch, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
-import { requestAndRegisterPush } from "@/lib/push-notifications";
+import {
+	isCurrentPushRegistered,
+	requestAndRegisterPush,
+	subscribeToPushRegistration,
+} from "@/lib/push-notifications";
 
 const CATEGORIES = [
 	{
@@ -59,6 +63,10 @@ export function NotificationPreferences({
 	const [code, setCode] = useState("");
 	const [awaitingCode, setAwaitingCode] = useState(false);
 	const [pushGranted, setPushGranted] = useState(false);
+	const pushRegistered = useSyncExternalStore(
+		subscribeToPushRegistration,
+		isCurrentPushRegistered,
+	);
 	const [pushPending, setPushPending] = useState(false);
 	const [pushError, setPushError] = useState<string | null>(null);
 	const pushInFlight = useRef(false);
@@ -218,6 +226,8 @@ export function NotificationPreferences({
 		);
 	}
 
+	const pushConnected =
+		pushGranted && pushRegistered && settings.pushDeviceCount > 0;
 	return (
 		<View className="gap-5">
 			<View className="gap-2">
@@ -225,11 +235,13 @@ export function NotificationPreferences({
 					Mobile notifications
 				</Text>
 				<Text className="text-muted-foreground text-sm">
-					{pushGranted
-						? "Allowed on this device"
-						: "Enable alerts on this device to receive mobile notifications."}
+					{pushConnected
+						? "Connected on this device"
+						: pushGranted
+							? "Allowed on this device"
+							: "Enable alerts on this device to receive mobile notifications."}
 				</Text>
-				{
+				{!pushConnected && (
 					<Button
 						label={
 							pushGranted
@@ -242,13 +254,13 @@ export function NotificationPreferences({
 						onPress={() => void enablePush()}
 						disabled={!Device.isDevice}
 					/>
-				}
+				)}
 				{pushError && (
 					<Text accessibilityRole="alert" className="text-destructive text-sm">
 						{pushError}
 					</Text>
 				)}
-				{pushGranted && settings.pushDeviceCount > 0 && (
+				{pushConnected && (
 					<Button
 						label="Send test mobile notification"
 						size="sm"

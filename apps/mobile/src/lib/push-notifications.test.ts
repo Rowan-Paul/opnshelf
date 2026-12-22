@@ -40,9 +40,11 @@ vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 
 import {
+	isCurrentPushRegistered,
 	removeCurrentPushDevice,
 	requestAndRegisterPush,
 	setPushUser,
+	subscribeToPushRegistration,
 	syncAuthorizedPush,
 } from "./push-notifications";
 
@@ -68,6 +70,30 @@ describe("push registration", () => {
 		await expect(requestAndRegisterPush(permissionChanged)).rejects.toThrow();
 		expect(permissionChanged).toHaveBeenCalledWith(true);
 		expect(mocks.register).not.toHaveBeenCalled();
+		expect(isCurrentPushRegistered()).toBe(false);
+	});
+
+	it("reports current registration only after successful backend registration, and clears on account change", async () => {
+		setPushUser("did:plc:alice");
+		const listener = vi.fn();
+		const unsubscribe = subscribeToPushRegistration(listener);
+		expect(isCurrentPushRegistered()).toBe(false);
+		await syncAuthorizedPush();
+		expect(isCurrentPushRegistered()).toBe(true);
+		expect(listener).toHaveBeenCalledOnce();
+		setPushUser("did:plc:bob");
+		expect(isCurrentPushRegistered()).toBe(false);
+		expect(listener).toHaveBeenCalledTimes(2);
+		unsubscribe();
+	});
+
+	it("clears current registration when the backend rejects token refresh", async () => {
+		setPushUser("did:plc:alice");
+		await syncAuthorizedPush();
+		expect(isCurrentPushRegistered()).toBe(true);
+		mocks.register.mockRejectedValueOnce(new Error("network error"));
+		await expect(syncAuthorizedPush()).rejects.toThrow("network error");
+		expect(isCurrentPushRegistered()).toBe(false);
 	});
 
 	it("shares concurrent token fetches from enabling and the token listener", async () => {

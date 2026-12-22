@@ -26,12 +26,30 @@ let tokenRegistration: {
 	promise: Promise<boolean>;
 } | null = null;
 const registrations = new Map<AbortController, Promise<void>>();
+let registered = false;
+const registrationListeners = new Set<() => void>();
+
+export function isCurrentPushRegistered(): boolean {
+	return registered;
+}
+
+export function subscribeToPushRegistration(listener: () => void): () => void {
+	registrationListeners.add(listener);
+	return () => registrationListeners.delete(listener);
+}
+
+function setRegistered(value: boolean): void {
+	if (registered === value) return;
+	registered = value;
+	for (const listener of registrationListeners) listener();
+}
 
 /** Invalidate token work started for a previous account. */
 export function setPushUser(did: string | null): void {
 	if (activeUserDid === did) return;
 	activeUserDid = did;
 	generation++;
+	setRegistered(false);
 	for (const controller of registrations.keys()) controller.abort();
 }
 
@@ -104,10 +122,21 @@ function registerAuthorizedToken(
 	if (tokenRegistration?.generation === expectedGeneration)
 		return tokenRegistration.promise;
 	const promise = (async () => {
-		const token = await expoToken(devicePushToken);
-		if (!token || generation !== expectedGeneration) return false;
-		await registerToken(token, expectedGeneration);
-		return generation === expectedGeneration;
+		try {
+			const token = await expoToken(devicePushToken);
+			if (generation !== expectedGeneration) return false;
+			if (!token) {
+				setRegistered(false);
+				return false;
+			}
+			await registerToken(token, expectedGeneration);
+			if (generation !== expectedGeneration) return false;
+			setRegistered(true);
+			return true;
+		} catch (error) {
+			if (generation === expectedGeneration) setRegistered(false);
+			throw error;
+		}
 	})();
 	tokenRegistration = { generation: expectedGeneration, promise };
 	void promise
@@ -129,7 +158,10 @@ export async function requestAndRegisterPush(
 	const granted = hasPermission(permission);
 	posthog?.capture("notification_permission_responded", { granted });
 	onPermission?.(granted);
-	if (!granted) return false;
+	if (!granted) {
+		setRegistered(false);
+		return false;
+	}
 	return registerAuthorizedToken(expectedGeneration);
 }
 
@@ -138,8 +170,12 @@ export async function syncAuthorizedPush(
 ): Promise<void> {
 	if (!Device.isDevice || !activeUserDid) return;
 	const expectedGeneration = generation;
-	if (!hasPermission(await Notifications.getPermissionsAsync())) return;
+	const permission = await Notifications.getPermissionsAsync();
 	if (generation !== expectedGeneration) return;
+	if (!hasPermission(permission)) {
+		setRegistered(false);
+		return;
+	}
 	await registerAuthorizedToken(expectedGeneration, devicePushToken);
 }
 
