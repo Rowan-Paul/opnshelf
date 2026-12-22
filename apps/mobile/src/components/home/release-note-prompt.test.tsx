@@ -45,10 +45,7 @@ function note(slug: string, publishedAt: string): ReleaseNote {
 }
 
 // This is the announcement shipped with this bundle, not the newest server note.
-const installed = note(
-	"faster-browsing-for-long-watch-histories",
-	"2026-12-14T18:30:45.714Z",
-);
+const installed = note("a-tidier-shelf", "2026-12-14T18:30:45.714Z");
 let renderer: ReactTestRenderer;
 afterEach(async () => {
 	await act(async () => renderer?.unmount());
