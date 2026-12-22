@@ -7,6 +7,7 @@ import type {
 	WatchPickerItemDto,
 	WatchPickerQueryDto,
 } from "./watch-picker.dto";
+import { utcToday } from "../common/time";
 
 type EpisodePosition = { seasonNumber: number; episodeNumber: number };
 type Candidate = { mediaType: "movie" | "show"; mediaId: string };
@@ -66,7 +67,7 @@ export class WatchPickerService {
 			country: user.watchCountry ?? "US",
 			serviceIds: query.services?.split(",").map(Number) ?? [],
 			budget: watchingBudget(query.minutes),
-			today: new Date().toISOString().slice(0, 10),
+			today: utcToday(),
 			watchedShows: new Set(watches.map((w) => w.showId)),
 			watchedEpisodes: new Set(
 				watches.map((w) =>

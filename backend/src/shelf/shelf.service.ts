@@ -7,6 +7,7 @@ import {
 	getPaginationMeta,
 	type PaginatedResult,
 } from "../common/pagination";
+import { dbNow, instantOf, isTimeZone, nowMs } from "../common/time";
 
 interface ShelfItem {
 	id: string;
@@ -561,7 +562,7 @@ export class ShelfService {
 
 		let isSyncing = false;
 		if (backfillStartedAt) {
-			const now = Date.now();
+			const now = nowMs();
 			const sinceStart = now - backfillStartedAt.getTime();
 			if (sinceStart < MAX_WINDOW_MS) {
 				isSyncing = lastIngestAt
@@ -582,49 +583,17 @@ export class ShelfService {
 
 /** Settings accept any string, and an invalid zone must not fail the Shelf read. */
 function shelfTimezone(timezone?: string): string {
-	if (!timezone) return "UTC";
-	try {
-		new Intl.DateTimeFormat("en-US", { timeZone: timezone });
-		return timezone;
-	} catch {
-		return "UTC";
-	}
+	return timezone && isTimeZone(timezone) ? timezone : "UTC";
 }
 
 function buildTrailingDayKeys(
 	timeZone: string,
 	dayCount: number,
-	now: Date = new Date(),
+	now: Date = dbNow(),
 ) {
-	const { year, month, day } = getDatePartsInTimeZone(now, timeZone);
-	const today = new Date(Date.UTC(year, month - 1, day, 12, 0, 0, 0));
+	const today = instantOf(now).toZonedDateTimeISO(timeZone).toPlainDate();
 
-	return Array.from({ length: dayCount }, (_, index) => {
-		const date = new Date(today);
-		date.setUTCDate(today.getUTCDate() - (dayCount - 1 - index));
-		return formatUtcDateKey(date);
-	});
-}
-
-function getDatePartsInTimeZone(date: Date, timeZone: string) {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(date);
-
-	return {
-		year: Number(parts.find((part) => part.type === "year")?.value),
-		month: Number(parts.find((part) => part.type === "month")?.value),
-		day: Number(parts.find((part) => part.type === "day")?.value),
-	};
-}
-
-function formatUtcDateKey(date: Date) {
-	return [
-		String(date.getUTCFullYear()),
-		String(date.getUTCMonth() + 1).padStart(2, "0"),
-		String(date.getUTCDate()).padStart(2, "0"),
-	].join("-");
+	return Array.from({ length: dayCount }, (_, index) =>
+		today.subtract({ days: dayCount - 1 - index }).toString(),
+	);
 }

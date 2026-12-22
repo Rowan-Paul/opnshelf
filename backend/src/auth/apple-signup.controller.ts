@@ -56,6 +56,7 @@ import {
 	mapCreateAccountError,
 	ssoErrorMessage,
 } from "./signup-support";
+import { nowMs } from "../common/time";
 
 /** Holds the PDS pending-registration token between Apple and the handle picker. */
 const APPLE_PENDING_COOKIE_NAME = "apple_pending";
@@ -317,7 +318,7 @@ export class AppleSignupController {
 		res.setHeader("Cache-Control", "no-store");
 		const token = this.readPendingToken(req);
 		const pending = token ? this.pendingAppleEmails.get(token) : undefined;
-		if (!pending || pending.expiresAt <= Date.now()) {
+		if (!pending || pending.expiresAt <= nowMs()) {
 			if (token) this.pendingAppleEmails.delete(token);
 			throw new UnauthorizedException("Apple signup is not pending");
 		}
@@ -433,11 +434,11 @@ export class AppleSignupController {
 	 */
 	private rememberPendingEmail(token: string, email: string): void {
 		for (const [key, entry] of this.pendingAppleEmails) {
-			if (entry.expiresAt <= Date.now()) this.pendingAppleEmails.delete(key);
+			if (entry.expiresAt <= nowMs()) this.pendingAppleEmails.delete(key);
 		}
 		this.pendingAppleEmails.set(token, {
 			email,
-			expiresAt: Date.now() + APPLE_COOKIE_MAX_AGE_MS,
+			expiresAt: nowMs() + APPLE_COOKIE_MAX_AGE_MS,
 		});
 		const expiry = setTimeout(
 			() => this.pendingAppleEmails.delete(token),

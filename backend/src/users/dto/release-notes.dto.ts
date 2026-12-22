@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsDateString } from "class-validator";
+import { IsTimestamp } from "../../common/is-timestamp";
 
 export class ReleaseNotesReadStateDto {
 	@ApiProperty({
@@ -13,6 +13,6 @@ export class MarkReleaseNotesReadDto {
 		description: "Publication timestamp of the newest entry actually displayed",
 		format: "date-time",
 	})
-	@IsDateString({ strict: true })
+	@IsTimestamp()
 	readThrough!: string;
 }

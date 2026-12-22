@@ -4,6 +4,7 @@ import {
 	TMDB_CACHE_MAX_ENTRIES,
 	type TmdbCacheStore,
 } from "./tmdb-cache.store";
+import { epochMs, httpDateMs, nowMs } from "../common/time";
 
 /**
  * Shared HTTP plumbing for the TMDB v3 REST API.
@@ -141,7 +142,7 @@ class RequestPacer {
 
 	/** Waits for a slot. False when the queue is too long to join. */
 	async acquire(): Promise<boolean> {
-		const now = Date.now();
+		const now = nowMs();
 		const waitMs = this.nextDueAt - RequestPacer.burstMs - now;
 		if (waitMs > TMDB_MAX_QUEUE_MS) return false;
 		this.nextDueAt = Math.max(this.nextDueAt, now) + RequestPacer.intervalMs;
@@ -153,7 +154,7 @@ class RequestPacer {
 	pause(ms: number): void {
 		this.nextDueAt = Math.max(
 			this.nextDueAt,
-			Date.now() + ms + RequestPacer.burstMs,
+			nowMs() + ms + RequestPacer.burstMs,
 		);
 	}
 }
@@ -197,9 +198,9 @@ function computeBackoffMs(
 		if (Number.isFinite(asSeconds) && asSeconds >= 0) {
 			return Math.max(backoffMs, Math.min(asSeconds * 1000, 30_000));
 		}
-		const asDate = Date.parse(retryAfterHeader);
+		const asDate = httpDateMs(retryAfterHeader);
 		if (!Number.isNaN(asDate)) {
-			return Math.max(backoffMs, Math.min(asDate - Date.now(), 30_000));
+			return Math.max(backoffMs, Math.min(asDate - nowMs(), 30_000));
 		}
 	}
 	return backoffMs;

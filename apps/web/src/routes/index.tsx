@@ -1,3 +1,4 @@
+import { nowMs } from "@opnshelf/api/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -151,7 +152,7 @@ function LandingPage() {
 	// Rotates daily rather than per render: SSR and hydration must pick the
 	// same image, or the browser fetches the hero twice.
 	const backdropUrl =
-		HERO_BACKDROPS[Math.floor(Date.now() / 86_400_000) % HERO_BACKDROPS.length];
+		HERO_BACKDROPS[Math.floor(nowMs() / 86_400_000) % HERO_BACKDROPS.length];
 
 	return (
 		<div className="min-h-screen">

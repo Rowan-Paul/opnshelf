@@ -2,6 +2,7 @@ import { Logger } from "@nestjs/common";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { RequestHandler } from "express";
+import { nowMs } from "./time";
 
 export const requestContext = new AsyncLocalStorage<{
 	requestId: string;
@@ -39,7 +40,7 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 	const clientRequestId =
 		incoming && uuid.test(incoming) ? incoming : undefined;
 	if (showDelete) {
-		const started = Date.now();
+		const started = nowMs();
 		response.once("close", () => {
 			if (!response.writableFinished) {
 				logger.warn(
@@ -47,14 +48,14 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 						event: "watch_delete.client_disconnected",
 						requestId,
 						clientRequestId,
-						elapsedMs: Date.now() - started,
+						elapsedMs: nowMs() - started,
 					}),
 				);
 			}
 		});
 	}
 	if (wholeShowWatch && clientRequestId) {
-		const started = Date.now();
+		const started = nowMs();
 		response.once("close", () => {
 			logger.log(
 				JSON.stringify({
@@ -63,7 +64,7 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 					clientRequestId,
 					responseFinished: response.writableFinished,
 					httpStatus: response.headersSent ? response.statusCode : null,
-					elapsedMs: Date.now() - started,
+					elapsedMs: nowMs() - started,
 				}),
 			);
 		});

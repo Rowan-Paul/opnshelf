@@ -50,6 +50,13 @@ import {
 	parseAccountDeletionData,
 	type AccountDeletionJobData,
 } from "./background-job-data";
+import {
+	MAX_EPOCH_MS,
+	dbDateFromMs,
+	dbDateFromNow,
+	dbNow,
+	nowMs,
+} from "../common/time";
 
 interface ATSession {
 	did: string;
@@ -204,7 +211,7 @@ export class UserDeletionService {
 						where: { id: options.job.id },
 						data: {
 							status: "completed",
-							completedAt: new Date(),
+							completedAt: dbNow(),
 							data: { ...options.job.data, currentStep: "completed" },
 						},
 					});
@@ -305,7 +312,7 @@ export class UserDeletionService {
 	 * "running" forever.
 	 */
 	async reapStaleRunningJobs(): Promise<void> {
-		const threshold = new Date(Date.now() - STALE_RUNNING_MS);
+		const threshold = dbDateFromNow(-STALE_RUNNING_MS);
 		const result = await this.prisma.backgroundJob.updateMany({
 			where: {
 				type: ACCOUNT_DELETION_JOB_TYPE,
@@ -314,7 +321,7 @@ export class UserDeletionService {
 			},
 			data: {
 				status: "waiting_retry",
-				nextRunAt: new Date(),
+				nextRunAt: dbNow(),
 				lastError: "Recovered after the worker was interrupted. Resuming.",
 			},
 		});
@@ -330,7 +337,7 @@ export class UserDeletionService {
 			where: {
 				type: ACCOUNT_DELETION_JOB_TYPE,
 				status: { in: ACTIVE_DELETION_STATUSES },
-				nextRunAt: { lte: new Date() },
+				nextRunAt: { lte: dbNow() },
 			},
 			orderBy: [{ nextRunAt: "asc" }, { createdAt: "asc" }],
 		});
@@ -356,7 +363,7 @@ export class UserDeletionService {
 			where: { id: job.id },
 			data: {
 				status: "running",
-				startedAt: job.startedAt ?? new Date(),
+				startedAt: job.startedAt ?? dbNow(),
 				lastError: null,
 			},
 		});
@@ -392,7 +399,7 @@ export class UserDeletionService {
 						where: { id: job.id },
 						data: {
 							status: "waiting_retry",
-							nextRunAt: new Date(),
+							nextRunAt: dbNow(),
 							data: { ...jobData },
 						},
 					});
@@ -417,7 +424,7 @@ export class UserDeletionService {
 				data: {
 					status: "failed",
 					lastError: message,
-					completedAt: new Date(),
+					completedAt: dbNow(),
 				},
 			});
 		}
@@ -431,16 +438,17 @@ export class UserDeletionService {
 		const retries = jobData.rateLimitRetries ?? 0;
 		// Back off across repeated rejections even if the PDS omitted a reset time.
 		const waitSeconds = Math.max(60 * 2 ** retries, retrySeconds);
-		const nextRunAt = new Date(Date.now() + waitSeconds * 1000);
+		const nextRunMs = nowMs() + waitSeconds * 1000;
 		if (
 			retries >= MAX_CONSECUTIVE_RATE_LIMIT_RETRIES ||
-			!Number.isFinite(nextRunAt.getTime())
+			!(nextRunMs <= MAX_EPOCH_MS)
 		) {
 			throw new Error(
 				"Your data store kept rate limiting account deletion. Please try again later from Settings.",
 			);
 		}
 
+		const nextRunAt = dbDateFromMs(nextRunMs);
 		// Re-list remaining PDS records and keep the cursor for local blog mirrors.
 		// Include writes that succeeded before the rejection, even if not yet flushed.
 		jobData.stepBaseline = jobData.deletedRecords;

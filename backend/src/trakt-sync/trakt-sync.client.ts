@@ -29,6 +29,7 @@ import {
 } from "../integrations/integration-fetch";
 import { snapshotContent, writeContent } from "./remote-content";
 import { snapshotLists, writeList } from "./remote-lists";
+import { epochMs, isoOf } from "../common/time";
 
 const ids = z.object({
 	trakt: z.number().int().positive(),
@@ -121,9 +122,9 @@ export function normalizeRemote(
 			throw new TraktSyncError("Trakt returned an invalid Rating.");
 		value = row.rating;
 	} else if (row.watched_at && row.watched_at !== "unknown") {
-		if (!Number.isFinite(Date.parse(row.watched_at)))
+		if (!Number.isFinite(epochMs(row.watched_at)))
 			throw new TraktSyncError("Trakt returned an invalid watch date.");
-		value = new Date(row.watched_at).toISOString();
+		value = isoOf(row.watched_at);
 	}
 	return {
 		key:

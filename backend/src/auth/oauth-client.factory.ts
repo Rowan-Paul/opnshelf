@@ -11,6 +11,7 @@ import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
 import { declaredOAuthScope } from "./oauth-scopes";
+import { dbDateFromNow, dbNow } from "../common/time";
 
 interface OAuthClientConfig {
 	redirectUri: string;
@@ -64,7 +65,7 @@ export class OAuthClientFactory implements OnModuleInit {
 	private buildStateStore(): NodeSavedStateStore {
 		return {
 			set: async (key: string, state: NodeSavedState) => {
-				const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour TTL
+				const expiresAt = dbDateFromNow(60 * 60 * 1000); // 1 hour TTL
 				await this.prisma.authState.upsert({
 					where: { key },
 					update: { stateData: JSON.stringify(state), expiresAt },
@@ -76,7 +77,7 @@ export class OAuthClientFactory implements OnModuleInit {
 					where: { key },
 				});
 				if (!record) return undefined;
-				if (record.expiresAt < new Date()) {
+				if (record.expiresAt < dbNow()) {
 					await this.prisma.authState.delete({ where: { key } });
 					return undefined;
 				}
@@ -152,7 +153,7 @@ export class OAuthClientFactory implements OnModuleInit {
 	async cleanupExpiredStates() {
 		const result = await this.prisma.authState.deleteMany({
 			where: {
-				expiresAt: { lt: new Date() },
+				expiresAt: { lt: dbNow() },
 			},
 		});
 		void result;

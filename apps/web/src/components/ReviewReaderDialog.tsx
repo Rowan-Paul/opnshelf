@@ -2,6 +2,7 @@ import {
 	reviewsControllerGetCanonicalReviewOptions,
 	slugifyName,
 } from "@opnshelf/api";
+import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, ExternalLink, Loader2 } from "lucide-react";
@@ -130,7 +131,7 @@ export function ReviewReaderDialog({
 								</Link>
 								<span className="flex shrink-0 items-center gap-1.5 text-(--foreground-muted) text-xs">
 									<CalendarDays className="size-3.5" />
-									{new Date(review.createdAt).toLocaleDateString()}
+									{formatInstant(review.createdAt, undefined, NUMERIC_DATE)}
 								</span>
 							</div>
 

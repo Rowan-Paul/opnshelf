@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { computeCodeChallenge } from "./oauth-app-state";
+import { dbDateFromNow, nowMs } from "../common/time";
 
 export interface MobileHandoffChallenge {
 	codeVerifier: string;
@@ -47,8 +48,8 @@ export class MobileHandoffService {
 		return {
 			codeVerifier,
 			codeChallenge: computeCodeChallenge(codeVerifier),
-			expiresAt: new Date(
-				Date.now() + MobileHandoffService.MOBILE_HANDOFF_CHALLENGE_TTL_MS,
+			expiresAt: dbDateFromNow(
+				MobileHandoffService.MOBILE_HANDOFF_CHALLENGE_TTL_MS,
 			),
 		};
 	}
@@ -63,7 +64,7 @@ export class MobileHandoffService {
 		this.pendingMobileHandoffs.set(code, {
 			sessionId,
 			codeChallenge,
-			expiresAt: Date.now() + MobileHandoffService.MOBILE_HANDOFF_CODE_TTL_MS,
+			expiresAt: nowMs() + MobileHandoffService.MOBILE_HANDOFF_CODE_TTL_MS,
 		});
 		return code;
 	}
@@ -81,7 +82,7 @@ export class MobileHandoffService {
 		this.pruneMobileHandoffs();
 		const pending = this.pendingMobileHandoffs.get(code);
 		this.pendingMobileHandoffs.delete(code);
-		if (!pending || pending.expiresAt <= Date.now()) return null;
+		if (!pending || pending.expiresAt <= nowMs()) return null;
 		const expected = Buffer.from(pending.codeChallenge, "ascii");
 		const actual = Buffer.from(computeCodeChallenge(codeVerifier), "ascii");
 		if (
@@ -94,7 +95,7 @@ export class MobileHandoffService {
 	}
 
 	private pruneMobileHandoffs(): void {
-		const now = Date.now();
+		const now = nowMs();
 		for (const [code, pending] of this.pendingMobileHandoffs) {
 			if (pending.expiresAt <= now) this.pendingMobileHandoffs.delete(code);
 		}

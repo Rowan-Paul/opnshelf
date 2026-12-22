@@ -11,6 +11,7 @@ import {
 	listAddRetryJobId,
 	safeListRetryAt,
 } from "./list-add-retry-policy";
+import { dbDateFromMs, dbNow } from "../common/time";
 
 function blockingStatus(job: BackgroundJob | null, now: Date) {
 	return job &&
@@ -34,7 +35,7 @@ export class ListAddRetryStore {
 	async blocksForegroundAdd(
 		userDid: string,
 		target: RetryTarget,
-		now = new Date(),
+		now = dbNow(),
 	) {
 		const id = listAddRetryJobId(userDid, target.listRkey, target);
 		const job = await this.prisma.backgroundJob.findUnique({ where: { id } });
@@ -46,7 +47,7 @@ export class ListAddRetryStore {
 		target: RetryTarget,
 		recordKey: string,
 		error: unknown,
-		now = new Date(),
+		now = dbNow(),
 	): Promise<ListAddRetryOffer | null> {
 		const nextRunAt = safeListRetryAt(error, now, now, 0);
 		if (!nextRunAt) return null;
@@ -63,7 +64,7 @@ export class ListAddRetryStore {
 					type: LIST_ADD_RETRY_JOB,
 					status: { in: ["offered", "queued", "running", "unconfirmed"] },
 					createdAt: {
-						gt: new Date(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS),
+						gt: dbDateFromMs(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS),
 					},
 				},
 			})) >= 20
@@ -96,7 +97,7 @@ export class ListAddRetryStore {
 		userDid: string,
 		target: RetryTarget,
 		token: string,
-		now = new Date(),
+		now = dbNow(),
 	) {
 		const id = listAddRetryJobId(userDid, target.listRkey, target);
 		const job = await this.prisma.backgroundJob.findUnique({ where: { id } });
@@ -174,19 +175,21 @@ export class ListAddRetryStore {
 		});
 	}
 
-	async due(now = new Date()) {
+	async due(now = dbNow()) {
 		return this.prisma.backgroundJob.findFirst({
 			where: {
 				type: LIST_ADD_RETRY_JOB,
 				status: "queued",
 				nextRunAt: { lte: now },
-				createdAt: { gt: new Date(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS) },
+				createdAt: {
+					gt: dbDateFromMs(now.getTime() - LIST_ADD_RETRY_MAX_AGE_MS),
+				},
 			},
 			orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
 		});
 	}
 
-	async postpone(job: BackgroundJob, now = new Date()) {
+	async postpone(job: BackgroundJob, now = dbNow()) {
 		await this.prisma.backgroundJob.updateMany({
 			where: {
 				id: job.id,
@@ -196,11 +199,11 @@ export class ListAddRetryStore {
 				updatedAt: job.updatedAt,
 				nextRunAt: { lte: now },
 			},
-			data: { nextRunAt: new Date(now.getTime() + 60000) },
+			data: { nextRunAt: dbDateFromMs(now.getTime() + 60000) },
 		});
 	}
 
-	async claim(job: BackgroundJob, now = new Date()) {
+	async claim(job: BackgroundJob, now = dbNow()) {
 		const data = listAddRetryData.safeParse(job.data);
 		if (!data.success || listAddRetryExpired(job.createdAt, now)) {
 			await this.prisma.backgroundJob.deleteMany({
@@ -234,7 +237,7 @@ export class ListAddRetryStore {
 			| { kind: "saved" }
 			| { kind: "cancelled" }
 			| { kind: "failed"; error: unknown },
-		now = new Date(),
+		now = dbNow(),
 	) {
 		const where = {
 			id: job.id,

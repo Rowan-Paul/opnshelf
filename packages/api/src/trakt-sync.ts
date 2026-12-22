@@ -4,6 +4,7 @@ import type {
 	SyncStatusDto,
 } from "./generated/types.gen";
 import { integrationElapsedTime } from "./integrations";
+import { formatInstant, nowMs } from "./time";
 
 export const TRAKT_SYNC_DIRECTIONS: {
 	value: SyncSettingsDto["direction"];
@@ -104,7 +105,7 @@ export function traktSyncStateMessage(status: SyncStatusDto): string | null {
 		return "Your sync is queued. You can leave this page.";
 	if (status.syncState === "waiting")
 		return status.nextCheckAt
-			? `Sync will retry automatically at ${new Date(status.nextCheckAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
+			? `Sync will retry automatically at ${formatInstant(status.nextCheckAt, [], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
 			: "Sync will retry automatically.";
 	return null;
 }
@@ -124,7 +125,7 @@ export function traktRecordTitle(
 
 export function traktHistoryProgress(
 	status: SyncStatusDto,
-	checkedAt = Date.now(),
+	checkedAt = nowMs(),
 ): {
 	heading: string;
 	detail: string;

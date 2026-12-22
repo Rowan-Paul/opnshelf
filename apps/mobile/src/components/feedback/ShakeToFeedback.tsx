@@ -1,3 +1,4 @@
+import { nowMs } from "@opnshelf/api/time";
 import { Accelerometer } from "expo-sensors";
 import { useEffect } from "react";
 import { useFeedback } from "@/lib/feedback";
@@ -23,7 +24,7 @@ export function ShakeToFeedback() {
 		let last = 0;
 		const sub = Accelerometer.addListener(({ x, y, z }) => {
 			const g = Math.sqrt(x * x + y * y + z * z);
-			const now = Date.now();
+			const now = nowMs();
 			if (g > SHAKE_THRESHOLD && now - last > SHAKE_COOLDOWN_MS) {
 				last = now;
 				open();

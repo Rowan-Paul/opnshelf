@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import type { BackendEnv } from "../config/env.schema";
+import { dbNow } from "../common/time";
 
 const logger = new Logger("ProductAnalytics");
 let pending = 0;
@@ -24,7 +25,7 @@ export function captureProductEvent(
 	event: string,
 	properties: Properties = {},
 	identity?: string,
-	occurredAt: Date = new Date(),
+	occurredAt: Date = dbNow(),
 ): void {
 	if (!isProductAnalyticsEnabled(env) || pending >= MAX_PENDING) return;
 	pending++;

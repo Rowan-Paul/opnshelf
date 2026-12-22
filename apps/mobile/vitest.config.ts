@@ -17,6 +17,9 @@ export default defineConfig({
 		}),
 		environment: "node",
 		globals: true,
-		setupFiles: ["./src/test/setup.ts"],
+		setupFiles: [
+			"../../scripts/vitest-temporal-clock.mjs",
+			"./src/test/setup.ts",
+		],
 	},
 });

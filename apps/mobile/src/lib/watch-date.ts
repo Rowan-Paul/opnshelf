@@ -1,3 +1,5 @@
+import { formatInstant, parseInstant } from "@opnshelf/api/time";
+
 type WatchDateFormatOptions = {
 	locale?: string;
 	timeZone?: string;
@@ -64,17 +66,16 @@ export function formatWatchDateTime(
 	options: WatchDateFormatOptions = {},
 ): string | undefined {
 	if (!iso) return undefined;
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return undefined;
+	if (!parseInstant(iso)) return undefined;
 
 	const { locale, timeZone, hour12 } = options;
-	const datePart = date.toLocaleDateString(locale, {
+	const datePart = formatInstant(iso, locale, {
 		day: "numeric",
 		month: "short",
 		year: "numeric",
 		timeZone,
 	});
-	const timePart = date.toLocaleTimeString(locale, {
+	const timePart = formatInstant(iso, locale, {
 		hour: "numeric",
 		minute: "2-digit",
 		timeZone,

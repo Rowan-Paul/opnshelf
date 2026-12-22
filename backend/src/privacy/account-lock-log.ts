@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Logger } from "@nestjs/common";
 import { requestContext } from "../common/request-id";
+import { nowIso, nowMs } from "../common/time";
 
 /** Correlates session and transaction lock holders without recording account DIDs. */
 export function createAccountLockLog(
@@ -17,7 +18,7 @@ export function createAccountLockLog(
 		scope: string;
 	},
 ) {
-	const startedAt = Date.now();
+	const startedAt = nowMs();
 	const context = {
 		lockId: randomUUID(),
 		accountHash: createHash("sha256").update(ownerDid).digest("hex"),
@@ -35,12 +36,12 @@ export function createAccountLockLog(
 		logger.log(
 			JSON.stringify({
 				event: `account_lock.${event}`,
-				timestamp: new Date().toISOString(),
+				timestamp: nowIso(),
 				...context,
 				namespace,
 				shared: sharedLock,
 				failure,
-				elapsedMs: Date.now() - startedAt,
+				elapsedMs: nowMs() - startedAt,
 			}),
 		);
 	};

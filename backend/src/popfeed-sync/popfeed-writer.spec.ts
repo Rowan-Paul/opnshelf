@@ -49,7 +49,7 @@ const writer = new PopfeedWriter(
 	repo,
 	lookup,
 	"Europe/Amsterdam",
-	() => new Date("2026-10-30T12:00:00.000Z"),
+	() => "2026-10-30T12:00:00.000Z",
 );
 const base = {
 	mediaId: "120",

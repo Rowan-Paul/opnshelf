@@ -1,6 +1,6 @@
 # Development sessions and verification scenarios
 
-Use Node 24 and the repository's pnpm version. Before using a server or device,
+Use Node 26 and the repository's pnpm version. Before using a server or device,
 run `pnpm dev:status`: it reports owner, worktree, ports and runner liveness.
 Codex sessions use `CODEX_THREAD_ID` automatically. Other runtimes should set
 `OPNSHELF_DEV_OWNER` to their thread ID; outside an agent it defaults to the

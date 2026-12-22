@@ -41,7 +41,7 @@ opnshelf/
 
 ### Prerequisites
 
-- Node.js 24+
+- Node.js 26
 - pnpm 11.1.2+
 - Docker (for local Tab)
 
@@ -190,7 +190,7 @@ may be disabled, but real local API usage still needs a database, TMDB and a PDS
 Validation runs before Nest boots and reports only missing/invalid variable
 names. The backend uses plain Zod so conditional production requirements, value-free
 aggregate errors and generated documentation share one schema. A typed global
-Nest provider replaces ConfigModule loading; no T3 wrapper is needed. Node 24 loads `backend/.env` when commands run in the backend workspace;
+Nest provider replaces ConfigModule loading; no T3 wrapper is needed. Node loads `backend/.env` when commands run in the backend workspace;
 already-set deployment variables take precedence.
 
 On each Railway Server service, `TAB_URL` and `TAB_ADMIN_PASSWORD` reference that

@@ -1,16 +1,12 @@
 import { Link } from "expo-router";
 import { CalendarDays, Clock } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { Temporal } from "temporal-polyfill";
 import { ReleaseRow } from "@/components/calendar/ReleaseRow";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { Text } from "@/components/ui/text";
 import { useReleaseCalendar } from "@/lib/use-release-calendar";
 import { useThemeColors } from "@/theme/colors";
-
-/** Format a Date as a UTC `YYYY-MM-DD` calendar day for the calendar range. */
-function toIsoDay(date: Date): string {
-	return date.toISOString().slice(0, 10);
-}
 
 /**
  * "Upcoming" releases for the next ~two weeks across the user's tracked
@@ -21,21 +17,16 @@ function toIsoDay(date: Date): string {
  */
 export function UpcomingReleases() {
 	const colors = useThemeColors();
-	const today = new Date();
-	const twoWeeks = new Date(today);
-	twoWeeks.setDate(today.getDate() + 14);
+	const today = Temporal.Now.plainDateISO();
 
 	const { data, isLoading, isError } = useReleaseCalendar(
-		toIsoDay(today),
-		toIsoDay(twoWeeks),
+		today.toString(),
+		today.add({ days: 14 }).toString(),
 	);
 
 	const releases = (data?.items ?? [])
 		.slice()
-		.sort(
-			(a, b) =>
-				new Date(a.releaseDate).getTime() - new Date(b.releaseDate).getTime(),
-		)
+		.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate))
 		.slice(0, 10);
 
 	return (

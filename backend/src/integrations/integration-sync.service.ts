@@ -76,6 +76,7 @@ import {
 	type Direction,
 	type SyncRecord,
 } from "./reconcile";
+import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 export type IntegrationSettings = SyncRecordTypes & {
 	direction: Direction;
@@ -132,8 +133,8 @@ export const failingSince = (
 	c: Pick<IntegrationConnection, "status" | "lastError" | "failingSince">,
 ) =>
 	c.lastError || c.status === "reconnect"
-		? (c.failingSince ?? new Date())
-		: new Date();
+		? (c.failingSince ?? dbNow())
+		: dbNow();
 
 const coolingDown = (
 	entry: Pick<
@@ -145,7 +146,7 @@ const coolingDown = (
 		entry.issue &&
 			!entry.resolution &&
 			entry.pending &&
-			entry.updatedAt.getTime() > Date.now() - FAILED_TRANSFER_RETRY_MS,
+			entry.updatedAt.getTime() > nowMs() - FAILED_TRANSFER_RETRY_MS,
 	);
 
 // A matched pull also owns the Watch it may have written under the rejected ID.
@@ -438,13 +439,13 @@ export abstract class IntegrationSyncService<Credential>
 		return {
 			configured: this.configured,
 			syncState:
-				c?.leaseUntil && c.leaseUntil > new Date()
+				c?.leaseUntil && c.leaseUntil > dbNow()
 					? "running"
 					: c?.status !== "active"
 						? "idle"
-						: c.lastError && c.nextRunAt > new Date()
+						: c.lastError && c.nextRunAt > dbNow()
 							? "waiting"
-							: c.nextRunAt <= new Date()
+							: c.nextRunAt <= dbNow()
 								? "queued"
 								: "idle",
 			nextCheckAt: c?.nextRunAt.toISOString(),
@@ -503,9 +504,9 @@ export abstract class IntegrationSyncService<Credential>
 		const claim = await this.prisma.integrationConnection.updateMany({
 			where: {
 				id: c.id,
-				OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+				OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 			},
-			data: { leaseId, leaseUntil: new Date(Date.now() + 120_000) },
+			data: { leaseId, leaseUntil: dbDateFromNow(120_000) },
 		});
 		if (!claim.count) {
 			if (this.activeRun?.id === c.id) this.activeRun.yieldRequested = true;
@@ -515,7 +516,7 @@ export abstract class IntegrationSyncService<Credential>
 		const lease = async () => {
 			const updated = await this.prisma.integrationConnection.updateMany({
 				where: { id: c.id, leaseId },
-				data: { leaseUntil: new Date(Date.now() + 120_000) },
+				data: { leaseUntil: dbDateFromNow(120_000) },
 			});
 			if (!updated.count) lost = true;
 			if (lost)
@@ -619,7 +620,7 @@ export abstract class IntegrationSyncService<Credential>
 					status: "active",
 					initialised: false,
 					remoteReadAt: null,
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					lastError: null,
 				},
 			});
@@ -650,7 +651,7 @@ export abstract class IntegrationSyncService<Credential>
 		let c = await this.requireConnection(userDid);
 		if (action !== "disconnect") this.assertConnected(c);
 		if (action === "sync") {
-			if (c.lastError && c.nextRunAt > new Date()) return this.status(userDid);
+			if (c.lastError && c.nextRunAt > dbNow()) return this.status(userDid);
 			if (!this.credentialed(c) || c.status === "reconnect")
 				throw new BadRequestException(`Reconnect ${this.name} first.`);
 			if (!c.initialised && !c.publicationConsent && c.direction !== "outbound")
@@ -663,11 +664,11 @@ export abstract class IntegrationSyncService<Credential>
 				where: {
 					id: c.id,
 					status: c.status,
-					OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+					OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 				},
 				data: {
 					status: "active",
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					remoteReadAt: null,
 					lastError: null,
 				},
@@ -723,7 +724,7 @@ export abstract class IntegrationSyncService<Credential>
 					where: { id: c.id },
 					data: {
 						status: action === "pause" ? "paused" : "active",
-						nextRunAt: new Date(),
+						nextRunAt: dbNow(),
 					},
 				});
 			}
@@ -738,7 +739,7 @@ export abstract class IntegrationSyncService<Credential>
 	 * still busy, the SYNC_BUSY conflict lets the client retry.
 	 */
 	async disconnectForDeletion(userDid: string) {
-		const deadline = Date.now() + this.deletionLeaseWaitMs;
+		const deadline = nowMs() + this.deletionLeaseWaitMs;
 		for (;;) {
 			const current = await this.current(userDid);
 			if (!current || current.status === "disconnected") return;
@@ -746,7 +747,7 @@ export abstract class IntegrationSyncService<Credential>
 				await this.action(userDid, "disconnect");
 				return;
 			} catch (error) {
-				if (!isSyncBusy(error) || Date.now() >= deadline) throw error;
+				if (!isSyncBusy(error) || nowMs() >= deadline) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 		}
@@ -1239,7 +1240,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (resolvingUnconfirmed) {
 				// Recheck before discarding the original intent: it may have completed
 				// since the User checked the remote or opened the confirmation.
-				if (c.lastError && c.nextRunAt > new Date())
+				if (c.lastError && c.nextRunAt > dbNow())
 					throw new BadRequestException(
 						`Wait for the scheduled ${this.name} retry before resolving this transfer.`,
 					);
@@ -1454,7 +1455,7 @@ export abstract class IntegrationSyncService<Credential>
 			await this.prisma.integrationConnection.update({
 				select: { id: true },
 				where: { id: c.id },
-				data: { nextRunAt: new Date(), remoteReadAt: null },
+				data: { nextRunAt: dbNow(), remoteReadAt: null },
 			});
 		});
 		return this.status(userDid);
@@ -1500,8 +1501,8 @@ export abstract class IntegrationSyncService<Credential>
 				where: {
 					provider: this.provider,
 					status: "active",
-					nextRunAt: { lte: new Date() },
-					OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+					nextRunAt: { lte: dbNow() },
+					OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 					...(skip.size ? { id: { notIn: [...skip] } } : {}),
 				},
 				orderBy: { nextRunAt: "asc" },
@@ -1512,7 +1513,7 @@ export abstract class IntegrationSyncService<Credential>
 				const owned = { id: candidate.id, leaseId };
 				// Claiming a lease does not make the pre-claim snapshot current.
 				const c = await this.prisma.integrationConnection.findUnique({
-					where: { ...owned, status: "active", nextRunAt: { lte: new Date() } },
+					where: { ...owned, status: "active", nextRunAt: { lte: dbNow() } },
 				});
 				if (!c) return;
 				this.activeRun = { id: c.id, yieldRequested: false };
@@ -1522,7 +1523,7 @@ export abstract class IntegrationSyncService<Credential>
 					if (caught instanceof SyncRunYield) {
 						await this.prisma.integrationConnection.updateMany({
 							where: owned,
-							data: { nextRunAt: new Date(Date.now() + BUSY_RUN_MS) },
+							data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
 						});
 						return;
 					}
@@ -1530,7 +1531,7 @@ export abstract class IntegrationSyncService<Credential>
 					if (error instanceof WatchAccountBusyError) {
 						await this.prisma.integrationConnection.updateMany({
 							where: owned,
-							data: { nextRunAt: new Date(Date.now() + 5000) },
+							data: { nextRunAt: dbDateFromNow(5000) },
 						});
 						return;
 					}
@@ -1580,10 +1581,9 @@ export abstract class IntegrationSyncService<Credential>
 						// Every recovery path clears lastError, so a failure after a
 						// healthy state starts a new episode for sync warnings.
 						failingSince: failingSince(failing),
-						nextRunAt: new Date(
-							Date.now() +
-								(error instanceof IntegrationError ? error.retrySeconds : 60) *
-									1000,
+						nextRunAt: dbDateFromNow(
+							(error instanceof IntegrationError ? error.retrySeconds : 60) *
+								1000,
 						),
 						remoteReadAt: null,
 					};
@@ -1781,7 +1781,7 @@ export abstract class IntegrationSyncService<Credential>
 		lease: () => Promise<void>,
 		leaseId?: string,
 	) {
-		const startedAtRun = Date.now();
+		const startedAtRun = nowMs();
 		let remote = records(c.remoteSnapshot);
 		// Account reads and transfers share the privacy barrier, but slow
 		// repository pagination must not prevent someone from adding a Watch to
@@ -1823,7 +1823,7 @@ export abstract class IntegrationSyncService<Credential>
 		if (
 			mayPush ||
 			!c.remoteReadAt ||
-			c.remoteReadAt.getTime() < Date.now() - 15 * 60_000
+			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
 		) {
 			remote = await this.remote.snapshot(token, c, leaseId, () =>
 				this.throwIfYieldRequested(c),
@@ -1856,7 +1856,7 @@ export abstract class IntegrationSyncService<Credential>
 				where: { id: c.id },
 				data: {
 					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
-					remoteReadAt: new Date(),
+					remoteReadAt: dbNow(),
 				},
 			});
 		}
@@ -1903,7 +1903,7 @@ export abstract class IntegrationSyncService<Credential>
 				where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 				data: {
 					initialised: true,
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					remaining: 0,
 					remainingTotal: 0,
 					catchUpStartedAt: null,
@@ -1913,7 +1913,7 @@ export abstract class IntegrationSyncService<Credential>
 			captureProductEvent(this.config, c.userDid, "integration_sync_prepared", {
 				provider: this.provider,
 				direction: c.direction,
-				duration_ms: Date.now() - startedAtRun,
+				duration_ms: nowMs() - startedAtRun,
 			});
 			return;
 		}
@@ -1945,7 +1945,7 @@ export abstract class IntegrationSyncService<Credential>
 			return unlinkedMedia.has(mediaKey(watch));
 		};
 		let writes = 0;
-		const startedAt = Date.now();
+		const startedAt = nowMs();
 		// Once this run yields, the rest of the loop only counts what is left,
 		// so clients can show how far a large catch-up has come.
 		let stopped = false;
@@ -2246,24 +2246,24 @@ export abstract class IntegrationSyncService<Credential>
 				(decision === "push" &&
 					(isListRecord(entry) || isContentRecord(entry))) ||
 				writes >= 10 ||
-				Date.now() - startedAt >= 30_000
+				nowMs() - startedAt >= 30_000
 			)
 				stopped = true;
 		}
 		const published = await this.prisma.integrationConnection.updateMany({
 			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 			data: {
-				lastSuccessAt: new Date(),
+				lastSuccessAt: dbNow(),
 				lastError: null,
-				nextRunAt: new Date(
-					Date.now() + (writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS),
+				nextRunAt: dbDateFromNow(
+					writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS,
 				),
 				remaining,
 				// Do not invent a start time for a backlog already present at rollout.
 				catchUpStartedAt: remaining
 					? c.remaining > 0
 						? c.catchUpStartedAt
-						: new Date(startedAtRun)
+						: dbDateFromMs(startedAtRun)
 					: null,
 				// The largest backlog since sync last caught up, so progress
 				// only moves forward while new changes trickle in.
@@ -2300,7 +2300,7 @@ export abstract class IntegrationSyncService<Credential>
 				{
 					provider: this.provider,
 					direction: c.direction,
-					duration_ms: Date.now() - startedAtRun,
+					duration_ms: nowMs() - startedAtRun,
 					transferred_count: writes,
 					remaining_count: remaining,
 					needs_attention_count: needsAttention,

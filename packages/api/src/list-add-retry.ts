@@ -1,4 +1,5 @@
 import { getHttpStatus } from "./http-errors";
+import { epochMs } from "./time";
 
 export interface ListAddRetryOffer {
 	token: string;
@@ -24,7 +25,7 @@ export function readListAddRetryOffer(
 		typeof token !== "string" ||
 		!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(token) ||
 		typeof notBefore !== "string" ||
-		!Number.isFinite(Date.parse(notBefore))
+		!Number.isFinite(epochMs(notBefore))
 	)
 		return null;
 	return { token, notBefore };

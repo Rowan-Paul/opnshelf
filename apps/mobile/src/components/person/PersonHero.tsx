@@ -1,16 +1,12 @@
 import { formatCatalogueDate, type TmdbPersonDetailDto } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { Calendar, Clapperboard, MapPin, User } from "lucide-react-native";
 import { View } from "react-native";
+import { Temporal } from "temporal-polyfill";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Text } from "@/components/ui/text";
 import { profileUrl } from "@/lib/tmdb";
 import { useThemeColors } from "@/theme/colors";
-
-function yearOf(date?: string): number | null {
-	if (!date) return null;
-	const year = new Date(date).getUTCFullYear();
-	return Number.isNaN(year) ? null : year;
-}
 
 /**
  * Header for the person detail screen: portrait photo beside the name, a
@@ -24,7 +20,7 @@ export function PersonHero({ person }: { person: TmdbPersonDetailDto }) {
 	const birthYear = yearOf(person.birthday);
 	const deathYear = yearOf(person.deathday);
 	const age = birthYear
-		? (deathYear ?? new Date().getUTCFullYear()) - birthYear
+		? (deathYear ?? Temporal.Now.plainDateISO("UTC").year) - birthYear
 		: null;
 
 	return (

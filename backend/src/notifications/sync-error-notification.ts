@@ -1,5 +1,6 @@
 import type { IntegrationConnection, Prisma } from "../generated/client";
 import { INTEGRATION_PROVIDERS } from "../integrations/providers";
+import { dbNow } from "../common/time";
 
 /** A failed run retries within minutes; only warn once the failure persists. */
 export const SYNC_ERROR_GRACE_MS = 15 * 60_000;
@@ -29,7 +30,7 @@ export function isSyncRateLimitError(message?: string | null): boolean {
 
 export function syncErrorNotification(
 	connection: Pick<IntegrationConnection, keyof typeof syncErrorSelect>,
-	now = new Date(),
+	now = dbNow(),
 ) {
 	const name = PROVIDERS[connection.provider as keyof typeof PROVIDERS];
 	const reconnect = connection.status === "reconnect";

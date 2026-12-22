@@ -24,6 +24,7 @@ import {
 	type TMDBTrailer,
 	type TMDBVideo,
 } from "../tmdb/tmdb-trailer.util";
+import { utcToday } from "../common/time";
 
 export interface TMDBMovie {
 	belongs_to_collection?: { id: number; name?: string } | null;
@@ -252,7 +253,7 @@ export class MoviesTmdbService {
 		movieId: string,
 	): Promise<MovieWatchSuggestionResponseDto> {
 		const current = await this.getMovieDetails(movieId);
-		const today = new Date().toISOString().slice(0, 10);
+		const today = utcToday();
 		const eligible = (movie: TMDBMovie) =>
 			movie.id !== current.id &&
 			!!movie.title &&

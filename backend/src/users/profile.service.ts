@@ -21,6 +21,7 @@ import {
 import type { Main as ProfileRecord } from "../lexicons/xyz/opnshelf/profile.defs";
 import { SafeFetchError, safeFetch } from "../common/safe-fetch";
 import { PrismaService } from "../prisma/prisma.service";
+import { dbDateOf, nowIso } from "../common/time";
 export interface ATSession {
 	did: string;
 }
@@ -335,7 +336,7 @@ export class ProfileService {
 					profileDisplayName: normalizedDisplayName,
 					profileAvatarCid: avatarCid,
 					profileAvatarMimeType: avatarMimeType,
-					profileUpdatedAt: new Date(record.updatedAt),
+					profileUpdatedAt: dbDateOf(record.updatedAt),
 					displayName: normalizedDisplayName,
 					avatar: avatarCid ? buildAvatarUrl(userDid, avatarCid) : null,
 				},
@@ -404,9 +405,8 @@ export class ProfileService {
 		displayName?: string | null;
 		avatar?: ProfileRecord["avatar"] | null;
 	}): ProfileRecord {
-		const createdAt =
-			input.existingRecord?.createdAt ?? new Date().toISOString();
-		const updatedAt = new Date().toISOString();
+		const createdAt = input.existingRecord?.createdAt ?? nowIso();
+		const updatedAt = nowIso();
 		const nextDisplayName =
 			input.displayName !== undefined
 				? input.displayName

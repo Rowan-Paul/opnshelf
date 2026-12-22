@@ -13,6 +13,7 @@ import {
 	fingerprint,
 	type SyncRecord,
 } from "../integrations/reconcile";
+import { nowIso } from "../common/time";
 
 type Api = Pick<TraktSyncClient, "request">;
 const object = z.record(z.string(), z.unknown());
@@ -322,7 +323,7 @@ export async function writeContent(
 			[`${desired.mediaType}s`]: [
 				{
 					...item,
-					collected_at: desired.createdAt ?? new Date().toISOString(),
+					collected_at: desired.createdAt ?? nowIso(),
 					media_type: value.format === "bluray4k" ? "bluray" : value.format,
 					...(value.format === "bluray4k" ? { resolution: "uhd_4k" } : {}),
 				},

@@ -78,6 +78,7 @@ jobs:
             backend:
               - 'backend/**'
               - 'scripts/check-identity-tls.mjs'
+              - 'scripts/check-temporal.mjs'
               - 'pnpm-lock.yaml'
               - 'package.json'
               - 'pnpm-workspace.yaml'
@@ -114,7 +115,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
       - name: Check workflow syntax and expressions
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
@@ -135,7 +136,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
       # Uses only Node built-ins, so it needs no install.
       - name: Check design tokens and retired class patterns
         run: node scripts/check-design-system.mjs
@@ -152,7 +153,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm prisma:generate
@@ -175,7 +176,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
           cache: "pnpm"
 
       - name: Install dependencies
@@ -183,6 +184,9 @@ jobs:
 
       - name: Lint
         run: pnpm --filter "./apps/web" run check
+
+      - name: Check that Date stays at its boundaries
+        run: node scripts/check-temporal.mjs
 
       - name: Typecheck
         run: pnpm --filter "./apps/web" exec tsc --noEmit
@@ -251,7 +255,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
           cache: "pnpm"
 
       - name: Install dependencies
@@ -265,6 +269,9 @@ jobs:
 
       - name: Lint and Format Check
         run: pnpm --filter backend run check
+
+      - name: Check that Date stays at its boundaries
+        run: node scripts/check-temporal.mjs
 
       - name: Typecheck
         run: pnpm --filter backend exec tsc --noEmit
@@ -303,7 +310,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
           cache: "pnpm"
 
       - name: Install dependencies
@@ -311,6 +318,9 @@ jobs:
 
       - name: Lint
         run: pnpm --filter mobile run check
+
+      - name: Check that Date stays at its boundaries
+        run: node scripts/check-temporal.mjs
 
       - name: Typecheck
         run: pnpm --filter mobile exec tsc --noEmit
@@ -343,7 +353,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.1"
+          node-version: "26.15.1"
           cache: "pnpm"
 
       - name: Install dependencies

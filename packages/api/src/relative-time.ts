@@ -1,3 +1,5 @@
+import { epochMs, nowMs } from "./time";
+
 const RELATIVE_UNITS: [label: string, ms: number][] = [
 	["year", 365 * 24 * 60 * 60 * 1000],
 	["month", 30 * 24 * 60 * 60 * 1000],
@@ -17,9 +19,9 @@ const RELATIVE_UNITS: [label: string, ms: number][] = [
  */
 export function formatRelativeTime(isoString: string): string {
 	if (!isoString) return "";
-	const time = new Date(isoString).getTime();
+	const time = epochMs(isoString);
 	if (Number.isNaN(time)) return "";
-	const elapsed = Date.now() - time;
+	const elapsed = nowMs() - time;
 	// A device whose clock runs ahead reports a future lastUsedAt; "just now"
 	// beats "in -2 minutes".
 	if (elapsed < 60_000) return "just now";

@@ -5,6 +5,7 @@ import type {
 	TmdbSeasonDetailDto,
 	TmdbShowDetailDto,
 } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { env } from "#/env";
 
 export type PageMeta = {
@@ -13,11 +14,7 @@ export type PageMeta = {
 	imageUrl?: string;
 };
 
-function getYear(date?: string) {
-	if (!date) return undefined;
-	const year = new Date(date).getFullYear();
-	return Number.isNaN(year) ? undefined : String(year);
-}
+const getYear = (date?: string) => yearOf(date)?.toString();
 
 function getDescription(
 	overview: string | undefined,

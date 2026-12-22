@@ -33,14 +33,14 @@ import { EmailService } from "../email/email.service";
 import { MoviesTmdbService } from "../movies/movies-tmdb.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShowsTmdbService } from "../shows/shows-tmdb.service";
-
-function formatMonth(date: string) {
-	return new Date(`${date}T12:00:00Z`).toLocaleDateString("en", {
-		month: "long",
-		year: "numeric",
-		timeZone: "UTC",
-	});
-}
+import {
+	dbDate,
+	dbDateFromMs,
+	dbDateFromNow,
+	dbDateOf,
+	dbNow,
+	instantOf,
+} from "../common/time";
 
 const HOUR_MS = 3_600_000;
 const MAX_ATTEMPTS = 5;
@@ -60,73 +60,30 @@ type Event = {
 };
 type Category = "NewReleases" | "WatchlistReleases" | "NewSeasons" | "Stats";
 
-function localParts(now: Date, timezone: string) {
+/** Settings accept any string; an unknown zone falls back to UTC. */
+function localNow(now: Date, timezone: string): Temporal.ZonedDateTime {
+	const instant = instantOf(now);
 	try {
-		const parts = new Intl.DateTimeFormat("en-CA", {
-			timeZone: timezone,
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-			hour: "2-digit",
-			hourCycle: "h23",
-			weekday: "short",
-		}).formatToParts(now);
-		const value = (type: string) =>
-			parts.find((part) => part.type === type)?.value ?? "";
-		return {
-			date: `${value("year")}-${value("month")}-${value("day")}`,
-			hour: Number(value("hour")),
-			weekday: value("weekday"),
-			day: Number(value("day")),
-			month: Number(value("month")),
-		};
+		return instant.toZonedDateTimeISO(timezone);
 	} catch {
-		return localParts(now, "UTC");
+		return instant.toZonedDateTimeISO("UTC");
 	}
 }
 
-function addDays(date: string, days: number): string {
-	const value = new Date(`${date}T00:00:00.000Z`);
-	value.setUTCDate(value.getUTCDate() + days);
-	return value.toISOString().slice(0, 10);
+/** Prisma takes a `Date`; this is where a local wall-clock time becomes one. */
+function toDate(
+	day: Temporal.PlainDate,
+	timeZone: string,
+	hour?: number,
+): Date {
+	// Without a time this is the start of the day, which DST can move off 00:00.
+	const plainTime =
+		hour === undefined ? undefined : Temporal.PlainTime.from({ hour });
+	return dbDate(day.toZonedDateTime({ timeZone, plainTime }));
 }
 
-function localMidnightUtc(date: string, timezone: string): Date {
-	return localTimeUtc(date, timezone, 0);
-}
-
-function localTimeUtc(date: string, timezone: string, hour: number): Date {
-	try {
-		new Intl.DateTimeFormat("en", { timeZone: timezone });
-	} catch {
-		timezone = "UTC";
-	}
-	const [year, month, day] = date.split("-").map(Number);
-	const target = Date.UTC(year, month - 1, day, hour);
-	let instant = target;
-	for (let attempt = 0; attempt < 2; attempt++) {
-		const parts = new Intl.DateTimeFormat("en-GB", {
-			timeZone: timezone,
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23",
-		}).formatToParts(instant);
-		const part = (type: string) =>
-			Number(parts.find((item) => item.type === type)?.value ?? 0);
-		const seen = Date.UTC(
-			part("year"),
-			part("month") - 1,
-			part("day"),
-			part("hour"),
-			part("minute"),
-		);
-		instant += target - seen;
-	}
-	return new Date(instant);
-}
+const MONDAY = 1;
+const FRIDAY = 5;
 
 @Injectable()
 export class NotificationWorkerService
@@ -163,7 +120,7 @@ export class NotificationWorkerService
 				// deployment can introduce an earlier slot (e.g. Friday evening).
 				// Recheck future schedules once on startup; existing event keys
 				// preserve deliveries already queued or sent. Failed resets retry.
-				const now = new Date();
+				const now = dbNow();
 				await this.prisma.notificationSettings.updateMany({
 					where: { nextQueueAt: { gt: now } },
 					data: { nextQueueAt: now },
@@ -175,7 +132,7 @@ export class NotificationWorkerService
 			await this.queueSyncErrors();
 			await this.deliverPending();
 			await this.refreshRelevantCatalog();
-			await this.queueDueEvents(new Date());
+			await this.queueDueEvents(dbNow());
 			await this.deliverPending();
 		} catch (error) {
 			this.logger.error(
@@ -310,7 +267,7 @@ export class NotificationWorkerService
 
 	/** Refresh watchlist dates and followed-show season summaries from TMDB. */
 	private async refreshRelevantCatalog(): Promise<void> {
-		const stale = new Date(Date.now() - 24 * HOUR_MS);
+		const stale = dbDateFromNow(-(24 * HOUR_MS));
 		const [movies, shows] = await Promise.all([
 			this.prisma.movie.findMany({
 				where: {
@@ -340,7 +297,7 @@ export class NotificationWorkerService
 					data: {
 						title: detail.title,
 						releaseDate: detail.release_date
-							? new Date(detail.release_date)
+							? dbDateOf(detail.release_date)
 							: null,
 						releaseYear: detail.release_date
 							? Number(detail.release_date.slice(0, 4))
@@ -353,7 +310,7 @@ export class NotificationWorkerService
 				);
 				await this.prisma.movie.update({
 					where: { movieId: movie.movieId },
-					data: { updatedAt: new Date() },
+					data: { updatedAt: dbNow() },
 				});
 			}
 		}
@@ -368,7 +325,7 @@ export class NotificationWorkerService
 					data: {
 						title: detail.name,
 						firstAirDate: detail.first_air_date
-							? new Date(detail.first_air_date)
+							? dbDateOf(detail.first_air_date)
 							: null,
 						firstAirYear: detail.first_air_date
 							? Number(detail.first_air_date.slice(0, 4))
@@ -389,13 +346,13 @@ export class NotificationWorkerService
 							tmdbId: season.id,
 							seasonNumber: season.season_number,
 							name: season.name,
-							airDate: season.air_date ? new Date(season.air_date) : null,
+							airDate: season.air_date ? dbDateOf(season.air_date) : null,
 							episodeCount: season.episode_count ?? null,
 							posterPath: season.poster_path ?? null,
 						},
 						update: {
 							name: season.name,
-							airDate: season.air_date ? new Date(season.air_date) : null,
+							airDate: season.air_date ? dbDateOf(season.air_date) : null,
 							episodeCount: season.episode_count ?? null,
 							posterPath: season.poster_path ?? null,
 						},
@@ -407,7 +364,7 @@ export class NotificationWorkerService
 				);
 				await this.prisma.show.update({
 					where: { showId: show.showId },
-					data: { updatedAt: new Date() },
+					data: { updatedAt: dbNow() },
 				});
 			}
 		}
@@ -432,18 +389,18 @@ export class NotificationWorkerService
 			for (const row of rows) {
 				try {
 					await this.queueUserEvents(row, now, globalReleases);
-					const day = localParts(now, row.user.timezone);
+					const local = localNow(now, row.user.timezone);
+					const today = local.toPlainDate();
+					const isFriday = local.dayOfWeek === FRIDAY;
 					await this.prisma.notificationSettings.updateMany({
 						where: { userDid: row.userDid, nextQueueAt: row.nextQueueAt },
 						data: {
-							nextQueueAt: localTimeUtc(
-								day.hour < 9 || (day.weekday === "Fri" && day.hour < 18)
-									? day.date
-									: addDays(day.date, 1),
-								row.user.timezone,
-								day.weekday === "Fri" && day.hour >= 9 && day.hour < 18
-									? 18
-									: 9,
+							nextQueueAt: toDate(
+								local.hour < 9 || (isFriday && local.hour < 18)
+									? today
+									: today.add({ days: 1 }),
+								local.timeZoneId,
+								isFriday && local.hour >= 9 && local.hour < 18 ? 18 : 9,
 							),
 						},
 					});
@@ -466,27 +423,29 @@ export class NotificationWorkerService
 		now: Date,
 		globalReleases: Map<string, Event | null>,
 	): Promise<void> {
-		const day = localParts(now, row.user.timezone);
-		if (day.hour < 9) return;
+		const local = localNow(now, row.user.timezone);
+		if (local.hour < 9) return;
+		const today = local.toPlainDate();
+		const date = today.toString();
 		const devices = await this.prisma.pushDevice.findMany({
 			where: { userDid: row.userDid },
 		});
 		if ((!row.email || !row.emailVerifiedAt) && devices.length === 0) return;
 		const events: Array<[Category, Event | null]> = [];
 		if (
-			day.weekday === "Fri" &&
-			day.hour >= 18 &&
+			local.dayOfWeek === FRIDAY &&
+			local.hour >= 18 &&
 			(row.emailNewReleases || (devices.length && row.pushNewReleases))
 		) {
 			// Friday recommendations cover this week, including the coming weekend.
-			const start = addDays(day.date, -4);
+			const start = today.subtract({ days: 4 }).toString();
 			const cacheKey = `${start}:${row.user.watchCountry}`;
 			if (!globalReleases.has(cacheKey)) {
 				globalReleases.set(
 					cacheKey,
 					await this.globalReleases(
 						start,
-						addDays(day.date, 2),
+						today.add({ days: 2 }).toString(),
 						row.user.watchCountry,
 					),
 				);
@@ -499,15 +458,15 @@ export class NotificationWorkerService
 		) {
 			events.push([
 				"WatchlistReleases",
-				await this.watchlistReleases(row.userDid, day.date),
+				await this.watchlistReleases(row.userDid, date),
 			]);
 		}
 		if (row.emailNewSeasons || (devices.length && row.pushNewSeasons)) {
-			events.push(["NewSeasons", await this.newSeasons(row.userDid, day.date)]);
+			events.push(["NewSeasons", await this.newSeasons(row.userDid, date)]);
 		}
 		if (row.emailStats || (devices.length && row.pushStats)) {
 			events.push(
-				...(await this.statsEvents(row.userDid, day, row.user.timezone)),
+				...(await this.statsEvents(row.userDid, today, local.timeZoneId)),
 			);
 		}
 		for (const [category, candidate] of events) {
@@ -628,8 +587,8 @@ export class NotificationWorkerService
 		did: string,
 		date: string,
 	): Promise<Event | null> {
-		const start = new Date(`${date}T00:00:00.000Z`);
-		const end = new Date(start.getTime() + 24 * HOUR_MS);
+		const start = dbDateOf(`${date}T00:00:00.000Z`);
+		const end = dbDateFromMs(start.getTime() + 24 * HOUR_MS);
 		const items = await this.prisma.listItem.findMany({
 			where: {
 				userDid: did,
@@ -713,12 +672,15 @@ export class NotificationWorkerService
 			),
 		];
 		if (!showIds.length) return null;
-		const start = new Date(`${date}T00:00:00.000Z`);
+		const start = dbDateOf(`${date}T00:00:00.000Z`);
 		const seasons = await this.prisma.season.findMany({
 			where: {
 				showId: { in: showIds },
 				seasonNumber: { gt: 1 },
-				airDate: { gte: start, lt: new Date(start.getTime() + 24 * HOUR_MS) },
+				airDate: {
+					gte: start,
+					lt: dbDateFromMs(start.getTime() + 24 * HOUR_MS),
+				},
 			},
 			include: { show: true },
 			take: 20,
@@ -754,38 +716,35 @@ export class NotificationWorkerService
 
 	private async statsEvents(
 		did: string,
-		day: ReturnType<typeof localParts>,
+		today: Temporal.PlainDate,
 		timezone: string,
 	): Promise<Array<[Category, Event]>> {
 		const events: Array<[Category, Event]> = [];
-		const today = new Date(`${day.date}T00:00:00.000Z`);
-		const periods: Array<{ name: string; due: boolean; start: string }> = [
+		const periods: Array<{
+			name: string;
+			due: boolean;
+			start: Temporal.PlainDate;
+		}> = [
 			{
 				name: "weekly",
-				due: day.weekday === "Mon",
-				start: addDays(day.date, -7),
+				due: today.dayOfWeek === MONDAY,
+				start: today.subtract({ weeks: 1 }),
 			},
 			{
 				name: "monthly",
-				due: day.day === 1,
-				start: new Date(
-					Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1),
-				)
-					.toISOString()
-					.slice(0, 10),
+				due: today.day === 1,
+				start: today.subtract({ months: 1 }),
 			},
 			{
 				name: "yearly",
-				due: day.day === 1 && day.month === 1,
-				start: new Date(Date.UTC(today.getUTCFullYear() - 1, 0, 1))
-					.toISOString()
-					.slice(0, 10),
+				due: today.dayOfYear === 1,
+				start: today.subtract({ years: 1 }),
 			},
 		];
 		for (const period of periods) {
 			if (!period.due) continue;
-			const start = localMidnightUtc(period.start, timezone);
-			const end = localMidnightUtc(day.date, timezone);
+			const start = toDate(period.start, timezone);
+			const end = toDate(today, timezone);
 			const [movies, episodes] = await Promise.all([
 				this.prisma.trackedMovie.findMany({
 					where: {
@@ -833,9 +792,12 @@ export class NotificationWorkerService
 			);
 			const periodLabel =
 				period.name === "monthly"
-					? formatMonth(period.start)
+					? period.start.toLocaleString("en", {
+							month: "long",
+							year: "numeric",
+						})
 					: period.name === "yearly"
-						? period.start.slice(0, 4)
+						? String(period.start.year)
 						: "week";
 			const heading = `Your ${periodLabel} in review`;
 			const body =
@@ -845,13 +807,13 @@ export class NotificationWorkerService
 			events.push([
 				"Stats",
 				{
-					key: `stats:${period.name}:${day.date}`,
+					key: `stats:${period.name}:${today.toString()}`,
 					title: heading,
 					body,
 					collection: {
 						heading,
-						periodStart: period.start,
-						periodEnd: addDays(day.date, -1),
+						periodStart: period.start.toString(),
+						periodEnd: today.subtract({ days: 1 }).toString(),
 						items,
 						recap,
 					},
@@ -890,7 +852,7 @@ export class NotificationWorkerService
 	}
 
 	async deliverPending(): Promise<void> {
-		const now = new Date();
+		const now = dbNow();
 		const jobs = await this.prisma.notificationDelivery.findMany({
 			where: {
 				status: {
@@ -909,7 +871,7 @@ export class NotificationWorkerService
 			const rateLimited =
 				job.status === RATE_LIMIT_PENDING || job.status === RATE_LIMIT_SENDING;
 			const sending = rateLimited ? RATE_LIMIT_SENDING : "sending";
-			const nextAttemptAt = new Date(Date.now() + 15 * 60_000);
+			const nextAttemptAt = dbDateFromNow(15 * 60_000);
 			const claim = { id: job.id, status: sending, nextAttemptAt };
 			const claimed = await this.prisma.notificationDelivery.updateMany({
 				where: {
@@ -983,7 +945,7 @@ export class NotificationWorkerService
 				}
 				await this.prisma.notificationDelivery.updateMany({
 					where: claim,
-					data: { status: "sent", sentAt: new Date() },
+					data: { status: "sent", sentAt: dbNow() },
 				});
 				captureProductEvent(
 					this.config,
@@ -1007,9 +969,7 @@ export class NotificationWorkerService
 								: rateLimited
 									? RATE_LIMIT_PENDING
 									: "pending",
-						nextAttemptAt: new Date(
-							Date.now() + Math.min(2 ** attempts, 24) * HOUR_MS,
-						),
+						nextAttemptAt: dbDateFromNow(Math.min(2 ** attempts, 24) * HOUR_MS),
 					},
 				});
 				if (attempts >= MAX_ATTEMPTS)

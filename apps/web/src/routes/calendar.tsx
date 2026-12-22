@@ -1,4 +1,8 @@
-import { showsControllerGetUserReleaseCalendarOptions } from "@opnshelf/api";
+import {
+	formatRelativeReleaseDay,
+	formatReleaseDay,
+	showsControllerGetUserReleaseCalendarOptions,
+} from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -10,13 +14,11 @@ import {
 	Tv,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Temporal } from "temporal-polyfill";
 import ErrorState from "#/components/ErrorState";
 import { CalendarSkeleton } from "#/components/skeletons";
 import { useAuth } from "#/lib/auth-context";
 import {
-	formatMonthDateKey,
-	formatRelativeReleaseDate,
-	formatReleaseDate,
 	formatWeekDayLabel,
 	formatWeekRange,
 	getCalendarDateRange,
@@ -29,7 +31,6 @@ import {
 	getWeekStart,
 	isDateInWeek,
 	MONTH_NAMES,
-	shiftWeek,
 	transformReleasesToDateMap,
 	WEEKDAY_LABELS,
 } from "#/lib/calendar-grid";
@@ -53,14 +54,17 @@ function CalendarPage() {
 		}
 	}, [authLoading, isAuthenticated, navigate]);
 
-	const [currentDate, setCurrentDate] = useState(new Date());
-	const [selectedWeekStart, setSelectedWeekStart] = useState<Date | null>(null);
+	const [currentDate, setCurrentDate] = useState(() =>
+		Temporal.Now.plainDateISO(),
+	);
+	const [selectedWeekStart, setSelectedWeekStart] =
+		useState<Temporal.PlainDate | null>(null);
 
 	// Initialize selected week to current week on mount
 	useEffect(() => {
 		setSelectedWeekStart((current) => {
 			if (!current) {
-				return getWeekStart(new Date());
+				return getWeekStart(Temporal.Now.plainDateISO());
 			}
 			return current;
 		});
@@ -98,27 +102,22 @@ function CalendarPage() {
 		getMonthGrid(currentDate);
 
 	const prevMonth = () => {
-		setCurrentDate(
-			new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1),
-		);
+		setCurrentDate(currentDate.with({ day: 1 }).subtract({ months: 1 }));
 		setSelectedWeekStart(null);
 	};
 
 	const nextMonth = () => {
-		setCurrentDate(
-			new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1),
-		);
+		setCurrentDate(currentDate.with({ day: 1 }).add({ months: 1 }));
 		setSelectedWeekStart(null);
 	};
 
 	const goToToday = () => {
-		const today = new Date();
-		setCurrentDate(today);
-		setSelectedWeekStart(getWeekStart(today));
+		const now = Temporal.Now.plainDateISO();
+		setCurrentDate(now);
+		setSelectedWeekStart(getWeekStart(now));
 	};
 
-	const dateInCurrentMonth = (day: number) =>
-		new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
+	const today = Temporal.Now.plainDateISO();
 
 	const selectedWeekReleases = getWeekReleases(selectedWeekStart, releases);
 
@@ -126,7 +125,7 @@ function CalendarPage() {
 	const goToWeek = (offset: -1 | 1) => {
 		// Paging by month clears the week. Start from the month on screen then.
 		const newWeekStart = selectedWeekStart
-			? shiftWeek(selectedWeekStart, offset)
+			? selectedWeekStart.add({ weeks: offset })
 			: getWeekStart(currentDate);
 		setSelectedWeekStart(newWeekStart);
 		setCurrentDate(newWeekStart);
@@ -190,7 +189,7 @@ function CalendarPage() {
 
 				<div className="flex flex-col items-center">
 					<h2 className="text-display-3">
-						{MONTH_NAMES[currentDate.getMonth()]} {currentDate.getFullYear()}
+						{MONTH_NAMES[currentDate.month - 1]} {currentDate.year}
 					</h2>
 					<button
 						type="button"
@@ -319,10 +318,10 @@ function CalendarPage() {
 												) : (
 													<Tv className="size-4 shrink-0" aria-label="TV" />
 												)}
-												<span>{formatReleaseDate(day.dateKey)}</span>
-												{formatRelativeReleaseDate(day.dateKey) && (
+												<span>{formatReleaseDay(day.dateKey, "en-US")}</span>
+												{formatRelativeReleaseDay(day.dateKey) && (
 													<span className="font-medium text-(--accent-text)">
-														• {formatRelativeReleaseDate(day.dateKey)}
+														• {formatRelativeReleaseDay(day.dateKey)}
 													</span>
 												)}
 											</div>
@@ -372,19 +371,10 @@ function CalendarPage() {
 						{/* Days of the month */}
 						{Array.from({ length: daysInMonth }).map((_, index) => {
 							const day = index + 1;
-							const dateKey = formatMonthDateKey(
-								currentDate.getFullYear(),
-								currentDate.getMonth(),
-								day,
-							);
-							const dayReleases = releases[dateKey] || [];
-							const isToday =
-								new Date().toDateString() ===
-								dateInCurrentMonth(day).toDateString();
-							const inSelectedWeek = isDateInWeek(
-								dateInCurrentMonth(day),
-								selectedWeekStart,
-							);
+							const date = currentDate.with({ day });
+							const dayReleases = releases[date.toString()] || [];
+							const isToday = date.equals(today);
+							const inSelectedWeek = isDateInWeek(date, selectedWeekStart);
 							const isDimmed = selectedWeekStart && !inSelectedWeek;
 
 							return (
@@ -392,7 +382,7 @@ function CalendarPage() {
 									key={day}
 									type="button"
 									onClick={() => {
-										setSelectedWeekStart(getWeekStart(dateInCurrentMonth(day)));
+										setSelectedWeekStart(getWeekStart(date));
 									}}
 									className={`relative flex h-24 flex-col items-start rounded-lg border p-1.5 text-left transition-all ${
 										inSelectedWeek
@@ -520,7 +510,7 @@ function CalendarPage() {
 													) : (
 														<Tv className="size-3" />
 													)}
-													{formatReleaseDate(release.date)}
+													{formatReleaseDay(release.date, "en-US")}
 												</span>
 											</div>
 										</div>

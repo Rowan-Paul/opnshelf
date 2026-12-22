@@ -1,3 +1,4 @@
+import { nowMs } from "@opnshelf/api/time";
 import { usePathname } from "expo-router";
 import * as Updates from "expo-updates";
 import { RefreshCw } from "lucide-react-native";
@@ -49,7 +50,7 @@ export function UpdateBanner({ children }: { children: ReactNode }) {
 		if (!Updates.isEnabled) {
 			return;
 		}
-		const now = Date.now();
+		const now = nowMs();
 		if (now - lastCheckAtRef.current < CHECK_COOLDOWN_MS) {
 			return;
 		}

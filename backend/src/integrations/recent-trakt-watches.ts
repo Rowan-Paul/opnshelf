@@ -1,4 +1,5 @@
 import type { SyncRecord } from "./reconcile";
+import { epochMs } from "../common/time";
 
 type Entry = {
 	kind: string;
@@ -40,7 +41,7 @@ export function prioritizeRecentTraktWatches<T extends Entry>(
 			continue;
 
 		const time =
-			typeof remote.value === "string" ? Date.parse(remote.value) : Number.NaN;
+			typeof remote.value === "string" ? epochMs(remote.value) : Number.NaN;
 		imports.push({
 			index,
 			entry,

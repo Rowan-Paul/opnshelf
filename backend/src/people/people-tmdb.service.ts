@@ -9,6 +9,7 @@ import {
 	tmdbErrorForResponse,
 } from "../tmdb/tmdb-http";
 import type { PersonFilmographyItemDto } from "./dto/person.dto";
+import { epochMs } from "../common/time";
 
 export interface TMDBPerson {
 	id: number;
@@ -283,7 +284,7 @@ export class PeopleTmdbService {
 			if (!dateA) return 1; // Unknown dates go to the end
 			if (!dateB) return -1;
 
-			return new Date(dateB).getTime() - new Date(dateA).getTime();
+			return epochMs(dateB) - epochMs(dateA);
 		});
 
 		return allItems;

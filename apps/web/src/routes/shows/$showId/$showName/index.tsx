@@ -3,6 +3,7 @@ import {
 	getHttpStatus,
 	showsControllerGetShowDetailsOptions,
 } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { Play, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -262,9 +263,7 @@ function ShowDetailPage() {
 				id: s.id,
 				title: s.name,
 				type: "show" as const,
-				year: s.first_air_date
-					? new Date(s.first_air_date).getUTCFullYear()
-					: undefined,
+				year: yearOf(s.first_air_date),
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
 					: "",

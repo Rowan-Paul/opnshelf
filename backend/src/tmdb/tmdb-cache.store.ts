@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { nowMs } from "../common/time";
 
 /**
  * Where `TmdbHttpClient.fetchCached` keeps parsed TMDB JSON.
@@ -37,7 +38,7 @@ export class MemoryTmdbCacheStore implements TmdbCacheStore {
 	async get(key: string): Promise<unknown | undefined> {
 		const entry = this.entries.get(key);
 		if (!entry) return undefined;
-		if (entry.expiresAt <= Date.now()) {
+		if (entry.expiresAt <= nowMs()) {
 			this.entries.delete(key);
 			return undefined;
 		}
@@ -58,7 +59,7 @@ export class MemoryTmdbCacheStore implements TmdbCacheStore {
 		this.entries.delete(key);
 		this.entries.set(key, {
 			value: structuredClone(value),
-			expiresAt: Date.now() + ttlMs,
+			expiresAt: nowMs() + ttlMs,
 		});
 	}
 
