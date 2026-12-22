@@ -178,11 +178,13 @@ async function main() {
 						record: updated,
 						validate: false,
 					});
-					assert(put.data.uri.startsWith(`${pds.space}/`));
+					const uri = `${pds.space}/${did}/${ref.collection}/${ref.rkey}`;
+					assert.equal(put.data.uri, uri);
 					const read = await agent.com.atproto.repo.getRecord({
 						repo: did,
 						...ref,
 					});
+					assert.equal(read.data.uri, uri);
 					assert.deepEqual(read.data.value, updated);
 					await agent.com.atproto.repo.applyWrites({
 						repo: did,
