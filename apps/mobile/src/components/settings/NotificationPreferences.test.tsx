@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 	isDevice: false,
 	granted: false,
 	registered: false,
+	listeners: new Set<() => void>(),
+	invalidateQueries: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@opnshelf/api", () => ({
 	integrationNames: () => "Trakt, Popfeed, and Bingers",
@@ -27,7 +29,7 @@ vi.mock("@opnshelf/api", () => ({
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: mocks.settings, isLoading: false, isError: false }),
 	useMutation: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
 }));
 beforeEach(() => {
 	mocks.settings = {
@@ -39,6 +41,8 @@ beforeEach(() => {
 	mocks.isDevice = false;
 	mocks.granted = false;
 	mocks.registered = false;
+	mocks.listeners.clear();
+	mocks.mutateAsync.mockReset();
 	vi.clearAllMocks();
 });
 
@@ -54,7 +58,14 @@ vi.mock("expo-notifications", () => ({
 vi.mock("@/lib/push-notifications", () => ({
 	requestAndRegisterPush: vi.fn(),
 	isCurrentPushRegistered: () => mocks.registered,
-	subscribeToPushRegistration: () => () => {},
+	subscribeToPushRegistration: (listener: () => void) => {
+		mocks.listeners.add(listener);
+		return () => mocks.listeners.delete(listener);
+	},
+	invalidatePushRegistration: () => {
+		mocks.registered = false;
+		for (const listener of mocks.listeners) listener();
+	},
 }));
 vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({ success: vi.fn(), error: vi.fn() }),
@@ -169,7 +180,28 @@ describe("mobile notification connection status", () => {
 			renderer = create(<NotificationPreferences />);
 		});
 		expect(buttons(renderer, "Reconnect mobile notifications")).toHaveLength(0);
+		expect(buttons(renderer, "Refresh mobile registration")).toHaveLength(1);
 		expect(buttons(renderer, "Send test mobile notification")).toHaveLength(1);
+	});
+
+	it("restores reconnect following a failed push test even with another account device", async () => {
+		mocks.isDevice = true;
+		mocks.granted = true;
+		mocks.registered = true;
+		mocks.settings.pushDeviceCount = 2;
+		mocks.mutateAsync.mockRejectedValueOnce(new Error("test failed"));
+		let renderer!: ReactTestRenderer;
+		await act(async () => {
+			renderer = create(<NotificationPreferences />);
+		});
+		await act(async () =>
+			buttons(renderer, "Send test mobile notification")[0].props.onPress(),
+		);
+		expect(buttons(renderer, "Reconnect mobile notifications")).toHaveLength(1);
+		expect(buttons(renderer, "Refresh mobile registration")).toHaveLength(0);
+		expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+			queryKey: ["notifications"],
+		});
 	});
 
 	it("keeps reconnect available when only another device is registered", async () => {

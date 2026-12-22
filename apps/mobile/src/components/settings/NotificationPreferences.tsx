@@ -18,6 +18,7 @@ import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import {
+	invalidatePushRegistration,
 	isCurrentPushRegistered,
 	requestAndRegisterPush,
 	subscribeToPushRegistration,
@@ -91,6 +92,10 @@ export function NotificationPreferences({
 					(channel === "push" ? "device." : "inbox."),
 			);
 		} catch {
+			if (channel === "push") {
+				invalidatePushRegistration();
+				void refresh().catch(() => {});
+			}
 			toast.error(
 				"Could not send the test. Check notification setup and try again.",
 			);
@@ -236,18 +241,21 @@ export function NotificationPreferences({
 				</Text>
 				<Text className="text-muted-foreground text-sm">
 					{pushConnected
-						? "Connected on this device"
+						? "Registered on this device"
 						: pushGranted
 							? "Allowed on this device"
 							: "Enable alerts on this device to receive mobile notifications."}
 				</Text>
-				{!pushConnected && (
+				{(!pushConnected || !onboarding) && (
 					<Button
 						label={
-							pushGranted
-								? "Reconnect mobile notifications"
-								: "Enable mobile notifications"
+							pushConnected
+								? "Refresh mobile registration"
+								: pushGranted
+									? "Reconnect mobile notifications"
+									: "Enable mobile notifications"
 						}
+						variant={pushConnected ? "secondary" : undefined}
 						loading={pushPending}
 						loadingLabel="Connecting mobile alerts…"
 						size="sm"

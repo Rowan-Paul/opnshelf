@@ -114,6 +114,33 @@ describe("push registration", () => {
 		expect(mocks.register).toHaveBeenCalledOnce();
 	});
 
+	it.each([
+		"sync",
+		"request",
+	])("does not resurrect registration after %s observes permission denial", async (source) => {
+		setPushUser("did:plc:alice");
+		let finishRegistration!: () => void;
+		mocks.register.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finishRegistration = resolve;
+				}),
+		);
+		const pending = requestAndRegisterPush();
+		await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledOnce());
+		mocks.getPermissions.mockResolvedValue({ granted: false });
+		mocks.requestPermissions.mockResolvedValue({ granted: false });
+		if (source === "sync") await syncAuthorizedPush();
+		else expect(await requestAndRegisterPush()).toBe(false);
+		expect(isCurrentPushRegistered()).toBe(false);
+		mocks.requestPermissions.mockResolvedValue({ granted: true });
+		expect(await requestAndRegisterPush()).toBe(true);
+		expect(mocks.register).toHaveBeenCalledTimes(2);
+		finishRegistration();
+		expect(await pending).toBe(false);
+		expect(isCurrentPushRegistered()).toBe(true);
+	});
+
 	it("uses a rotated native token without asking the native service for it again", async () => {
 		setPushUser("did:plc:alice");
 		const devicePushToken = { type: "android", data: "rotated" } as const;
