@@ -71,7 +71,12 @@ describe("AccountDeletionGate", () => {
 		const modal = view.root.find((node) => String(node.type) === "modal");
 		expect(modal.props.visible).toBe(true);
 		expect(modal.props.animationType).toBe("none");
-		expect(modal.props.onRequestClose()).toBeUndefined();
+		act(() => {
+			modal.props.onRequestClose();
+		});
+		expect(
+			view.root.find((node) => String(node.type) === "modal").props.visible,
+		).toBe(true);
 		expect(
 			view.root.find((node) => String(node.type) === "spinner").props,
 		).toMatchObject({ size: "large", accessibilityLabel: "Loading" });
@@ -82,7 +87,7 @@ describe("AccountDeletionGate", () => {
 		expect(view.toJSON()).toBeNull();
 	});
 
-	it("keeps the gate visible and offers a retry when the initial check fails", () => {
+	it("shows a retry button that requests a new status after an initial error", () => {
 		const view = render({ job: null, checking: true, initialError: true });
 		expect(JSON.stringify(view.toJSON())).toContain(
 			"Couldn’t check your account status",
