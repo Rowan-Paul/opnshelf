@@ -11,6 +11,7 @@ import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { OAuthClientFactory } from "./oauth-client.factory";
 import { pdsRequestError } from "../common/pds-request-error";
+import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 /**
  * Absolute session lifetime, aligned with the 14-day session cookie maxAge set
@@ -115,7 +116,7 @@ export class DeviceSessionsService {
 	private buildSessionStore(slot: string): NodeSavedSessionStore {
 		return {
 			set: async (sub: string, session: NodeSavedSession) => {
-				const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+				const expiresAt = dbDateFromNow(SESSION_TTL_MS);
 				await this.prisma.authSession.upsert({
 					where: { id: slot },
 					update: {
@@ -123,7 +124,7 @@ export class DeviceSessionsService {
 						// Writing the session (login or token rotation) is fresh
 						// activity, so slide the absolute lifetime forward.
 						expiresAt,
-						lastUsedAt: new Date(),
+						lastUsedAt: dbNow(),
 					},
 					create: {
 						id: slot,
@@ -198,7 +199,7 @@ export class DeviceSessionsService {
 		// Background work (deletion, imports) acts on the repo, not a specific
 		// device — restore the freshest live session for this DID.
 		const record = await this.prisma.authSession.findFirst({
-			where: { userDid: did, expiresAt: { gt: new Date() } },
+			where: { userDid: did, expiresAt: { gt: dbNow() } },
 			orderBy: { lastUsedAt: "desc" },
 		});
 		if (!record) return undefined;
@@ -376,7 +377,7 @@ export class DeviceSessionsService {
 			active: session.active ?? true,
 			pdsUrl,
 		});
-		const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+		const expiresAt = dbDateFromNow(SESSION_TTL_MS);
 		await this.prisma.authSession.upsert({
 			where: { id: slot },
 			update: {
@@ -385,7 +386,7 @@ export class DeviceSessionsService {
 				// Persisting credential tokens (signup or refresh) is fresh
 				// activity, so slide the absolute lifetime forward.
 				expiresAt,
-				lastUsedAt: new Date(),
+				lastUsedAt: dbNow(),
 			},
 			create: {
 				id: slot,
@@ -418,7 +419,7 @@ export class DeviceSessionsService {
 	 * transient DB hiccup never fails an otherwise-valid request.
 	 */
 	async touchSession(sessionId: string, lastUsedAt: Date): Promise<void> {
-		const now = Date.now();
+		const now = nowMs();
 		if (now - lastUsedAt.getTime() < SESSION_SLIDE_MS) {
 			return;
 		}
@@ -426,8 +427,8 @@ export class DeviceSessionsService {
 			await this.prisma.authSession.update({
 				where: { id: sessionId },
 				data: {
-					lastUsedAt: new Date(now),
-					expiresAt: new Date(now + SESSION_TTL_MS),
+					lastUsedAt: dbDateFromMs(now),
+					expiresAt: dbDateFromMs(now + SESSION_TTL_MS),
 				},
 			});
 		} catch {
@@ -530,7 +531,7 @@ export class DeviceSessionsService {
 		currentSessionId: string,
 	): Promise<DeviceSummary[]> {
 		const rows = await this.prisma.authSession.findMany({
-			where: { userDid, expiresAt: { gt: new Date() } },
+			where: { userDid, expiresAt: { gt: dbNow() } },
 			select: {
 				id: true,
 				deviceId: true,
@@ -630,7 +631,7 @@ export class DeviceSessionsService {
 	async cleanupExpiredSessions() {
 		const result = await this.prisma.authSession.deleteMany({
 			where: {
-				expiresAt: { lt: new Date() },
+				expiresAt: { lt: dbNow() },
 			},
 		});
 		void result;

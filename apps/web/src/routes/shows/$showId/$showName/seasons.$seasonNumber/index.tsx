@@ -3,6 +3,7 @@ import {
 	showsControllerGetSeasonDetailsOptions,
 	showsControllerGetShowDetailsOptions,
 } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Play, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -326,9 +327,7 @@ function SeasonDetailPage() {
 				id: s.id,
 				title: s.name,
 				type: "show" as const,
-				year: s.first_air_date
-					? new Date(s.first_air_date).getUTCFullYear()
-					: undefined,
+				year: yearOf(s.first_air_date),
 				posterUrl: s.poster_path
 					? `https://image.tmdb.org/t/p/w300${s.poster_path}`
 					: "",

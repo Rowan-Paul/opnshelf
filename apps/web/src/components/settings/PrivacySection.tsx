@@ -8,9 +8,9 @@ import {
 	usePrivacy,
 	usePrivacyProgress,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { Check, ChevronDown, CircleAlert, Globe, Lock } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import { PermissionRequestDialog } from "#/components/settings/PermissionRequestDialog";
 import { Button } from "#/components/ui/button";
 import {
@@ -68,7 +68,7 @@ export function PrivacySection({
 		});
 		sessionStorage.setItem(
 			PENDING,
-			JSON.stringify({ did: user?.did, action, at: Date.now(), onboarding }),
+			JSON.stringify({ did: user?.did, action, at: nowMs(), onboarding }),
 		);
 		window.location.assign(result.data.authorizationUrl);
 		return false;
@@ -124,7 +124,7 @@ export function PrivacySection({
 			if (
 				saved.did === user.did &&
 				saved.at &&
-				Date.now() - saved.at < 15 * 60 * 1000 &&
+				nowMs() - saved.at < 15 * 60 * 1000 &&
 				saved.action &&
 				query.data.authorized
 			) {

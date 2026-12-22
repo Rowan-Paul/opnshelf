@@ -1,6 +1,7 @@
 import { createPrivateKey, sign as cryptoSign } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
+import { nowMs } from "../common/time";
 
 const APPLE_AUTH_URL = "https://appleid.apple.com/auth/authorize";
 const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
@@ -111,7 +112,7 @@ export class AppleOAuthService {
 	 * the result is valid for months.
 	 */
 	private clientSecret(): string {
-		const now = Math.floor(Date.now() / 1000);
+		const now = Math.floor(nowMs() / 1000);
 		if (
 			this.cachedSecret &&
 			this.cachedSecret.expiresAt - now > CLIENT_SECRET_REFRESH_MARGIN_SECONDS

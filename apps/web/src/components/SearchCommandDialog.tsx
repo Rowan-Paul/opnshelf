@@ -10,6 +10,7 @@ import {
 	type UnifiedSearchResultDto,
 } from "@opnshelf/api";
 import { useSearchAnalytics } from "@opnshelf/api/analytics-react";
+import { yearOf } from "@opnshelf/api/time";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -18,6 +19,7 @@ import {
 	Clock,
 	Film,
 	Home,
+	Keyboard,
 	List,
 	Loader2,
 	LogOut,
@@ -34,6 +36,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FeedbackDialog } from "#/components/FeedbackDialog";
+import { useOpenKeyboardShortcuts } from "#/components/KeyboardShortcuts";
 import {
 	CommandDialog,
 	CommandGroup,
@@ -135,6 +138,8 @@ export default function SearchCommandDialog({
 	};
 
 	const ThemeIcon = themeIcons[themeMode];
+
+	const openKeyboardShortcuts = useOpenKeyboardShortcuts();
 
 	// Feedback dialog state
 	const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -244,11 +249,7 @@ export default function SearchCommandDialog({
 	};
 
 	const getYear = (item: UnifiedSearchResultDto): string => {
-		const date = item.release_date || item.first_air_date;
-		if (date) {
-			return new Date(date).getFullYear().toString();
-		}
-		return "";
+		return yearOf(item.release_date || item.first_air_date)?.toString() ?? "";
 	};
 
 	const goTo = (to: string, params?: Record<string, string>) => {
@@ -339,6 +340,16 @@ export default function SearchCommandDialog({
 			keywords: "theme appearance dark light system mode",
 			Icon: ThemeIcon,
 			run: cycleTheme,
+		},
+		{
+			key: "keyboard-shortcuts",
+			label: "Keyboard shortcuts",
+			keywords: "hotkeys keys help",
+			Icon: Keyboard,
+			run: () => {
+				handleOpenChange(false);
+				openKeyboardShortcuts();
+			},
 		},
 		{
 			key: "feedback",
@@ -769,6 +780,16 @@ export default function SearchCommandDialog({
 								>
 									<ThemeIcon className="h-4 w-4" />
 									<span>{themeLabels[themeMode]}</span>
+								</CommandItem>
+								<CommandItem
+									value="keyboard shortcuts"
+									onSelect={() => {
+										handleOpenChange(false);
+										openKeyboardShortcuts();
+									}}
+								>
+									<Keyboard />
+									<span>Keyboard shortcuts</span>
 								</CommandItem>
 								<CommandItem
 									value="feedback"

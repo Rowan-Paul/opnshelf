@@ -113,26 +113,35 @@ it.each([
 		reason: "tmdb_not_found",
 		error: new TmdbNotFoundError("upstream private", 404),
 		upstreamStatus: 404,
+		status: 400,
 	},
 	{
 		reason: "tmdb_service_error",
 		error: new TmdbServiceError("upstream private", 429),
 		upstreamStatus: 429,
+		status: 503,
 	},
 	{
 		reason: "tmdb_service_error",
 		error: new TmdbServiceError("upstream private"),
 		upstreamStatus: undefined,
+		status: 503,
 	},
 	{
 		reason: "unexpected_lookup_error",
 		error: new Error("upstream private"),
 		upstreamStatus: undefined,
+		status: 503,
 	},
-	{ reason: "missing_movie_id", error: undefined, upstreamStatus: undefined },
+	{
+		reason: "missing_movie_id",
+		error: undefined,
+		upstreamStatus: undefined,
+		status: 400,
+	},
 ])(
 	"logs safe manual match diagnostics: $reason ($upstreamStatus)",
-	async ({ reason, error, upstreamStatus }) => {
+	async ({ reason, error, upstreamStatus, status }) => {
 		const warn = vi
 			.spyOn(Logger.prototype, "warn")
 			.mockImplementation(() => {});
@@ -156,7 +165,10 @@ it.each([
 		const service = new LetterboxdTransferService(
 			prisma as unknown as PrismaService,
 			{} as BackendEnv,
-			{ getMovieDetails: lookup } as unknown as MoviesService,
+			{
+				getMovieByTMDBId: vi.fn().mockResolvedValue(null),
+				getMovieDetails: lookup,
+			} as unknown as MoviesService,
 			{} as RatingsService,
 			{} as ListsService,
 			{} as WatchPrivacyCoordinator,
@@ -168,8 +180,11 @@ it.each([
 				service.resolveTitle("private-user", "private-title", "42"),
 			);
 			await expect(result).rejects.toMatchObject({
-				message: "This title was not found.",
-				status: 400,
+				message:
+					status === 400
+						? "This title was not found."
+						: "This film could not be looked up right now. Try again in a moment.",
+				status,
 			});
 			expect(transaction).not.toHaveBeenCalled();
 			expect(warn).toHaveBeenCalledOnce();
@@ -177,7 +192,7 @@ it.each([
 				event: "letterboxd.match_lookup_failed",
 				requestId: "request",
 				route: "PUT /letterboxd-transfer/titles/:titleId",
-				httpStatus: 400,
+				httpStatus: status,
 				reason,
 				...(upstreamStatus === undefined ? {} : { upstreamStatus }),
 			});
@@ -186,3 +201,45 @@ it.each([
 		}
 	},
 );
+
+it("matches a movie Opnshelf already has while TMDB is rate limited", async () => {
+	const update = vi.fn().mockResolvedValue({});
+	const tx = {
+		letterboxdTransfer: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+		letterboxdTransferTitle: { update },
+	};
+	const prisma = {
+		letterboxdTransfer: {
+			findFirst: vi.fn().mockResolvedValue({ id: "transfer", status: "ready" }),
+		},
+		letterboxdTransferTitle: {
+			findFirst: vi
+				.fn()
+				.mockResolvedValue({ id: "title", transferId: "transfer" }),
+		},
+		$transaction: (run: (client: typeof tx) => Promise<void>) => run(tx),
+	};
+	const lookup = vi.fn().mockRejectedValue(new TmdbServiceError("busy", 429));
+	const service = new LetterboxdTransferService(
+		prisma as unknown as PrismaService,
+		{} as BackendEnv,
+		{
+			getMovieByTMDBId: vi.fn().mockResolvedValue({ movieId: "42" }),
+			getMovieDetails: lookup,
+		} as unknown as MoviesService,
+		{} as RatingsService,
+		{} as ListsService,
+		{} as WatchPrivacyCoordinator,
+		{} as ContentPrivacyCoordinator,
+		{ restore: vi.fn() },
+	);
+	vi.spyOn(service, "summary").mockResolvedValue({} as never);
+
+	await service.resolveTitle("user", "title", "42");
+
+	expect(lookup).not.toHaveBeenCalled();
+	expect(update).toHaveBeenCalledWith({
+		where: { id: "title" },
+		data: { status: "matched", movieId: "42" },
+	});
+});

@@ -8,6 +8,7 @@ import {
 } from "../integrations/list-value";
 import { IntegrationUnavailable } from "../integrations/integration-error";
 import type { MediaType, SyncRecord } from "../integrations/reconcile";
+import { dbDateFromMs, epochMs, isoOf, toIso } from "../common/time";
 
 /**
  * Popfeed publishes no lexicons. These schemas follow records observed in real
@@ -80,58 +81,25 @@ export type PopfeedRepository = {
 
 const MIDNIGHT_UTC = /T00:00:00(\.0+)?Z$/;
 
-/** Minutes the timezone is ahead of UTC at instant. */
-function offsetMinutes(
-	instant: number,
-	formatter: Intl.DateTimeFormat,
-): number {
-	const parts = Object.fromEntries(
-		formatter
-			.formatToParts(new Date(instant))
-			.map((p) => [p.type, Number(p.value)]),
-	);
-	const local = Date.UTC(
-		parts.year,
-		parts.month - 1,
-		parts.day,
-		parts.hour,
-		parts.minute,
-		parts.second,
-	);
-	return Math.round((local - instant) / 60_000);
-}
-
 /**
  * Popfeed stores backdated logs as midnight UTC, which is a date, not a time.
  * Converting that instant would move it to the previous day west of UTC, so
  * keep the calendar date and use noon in the owner's timezone.
  */
 export function createWatchDateParser(timeZone: string) {
-	let formatter: Intl.DateTimeFormat | undefined;
 	return (addedAt: string): { value: string; dateOnly: boolean } | null => {
-		const instant = Date.parse(addedAt);
+		const instant = epochMs(addedAt);
 		if (!Number.isFinite(instant)) return null;
 		if (!MIDNIGHT_UTC.test(addedAt))
-			return { value: new Date(instant).toISOString(), dateOnly: false };
-		const day = new Date(instant);
-		const noonUtc = Date.UTC(
-			day.getUTCFullYear(),
-			day.getUTCMonth(),
-			day.getUTCDate(),
-			12,
-		);
-		formatter ??= new Intl.DateTimeFormat("en-US", {
-			timeZone,
-			hourCycle: "h23",
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-			hour: "2-digit",
-			minute: "2-digit",
-			second: "2-digit",
-		});
-		const noon = noonUtc - offsetMinutes(noonUtc, formatter) * 60_000;
-		return { value: new Date(noon).toISOString(), dateOnly: true };
+			return { value: isoOf(addedAt), dateOnly: false };
+		const noon = Temporal.Instant.fromEpochMilliseconds(instant)
+			.toZonedDateTimeISO("UTC")
+			.toPlainDate()
+			.toZonedDateTime({ timeZone, plainTime: "12:00" });
+		return {
+			value: toIso(noon.toInstant()),
+			dateOnly: true,
+		};
 	};
 }
 
@@ -353,7 +321,7 @@ export function popfeedRecords(
 			episode,
 			title: review.title ?? "",
 		};
-		const createdAt = Date.parse(review.createdAt);
+		const createdAt = epochMs(review.createdAt);
 		// Popfeed requires a rating; 0 has no Opnshelf meaning and creates none.
 		if (types.ratings && review.rating) {
 			// Unmatched titles keep their own key, so each reaches Needs attention.

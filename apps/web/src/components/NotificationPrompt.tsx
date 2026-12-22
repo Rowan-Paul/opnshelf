@@ -1,4 +1,5 @@
 import { notificationsControllerSettingsOptions } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
@@ -19,7 +20,7 @@ export function NotificationPrompt() {
 	const key = `opnshelf.notifications-prompt.${user?.did}`;
 	if (hydrated) {
 		try {
-			snoozed = Number(localStorage.getItem(key)) > Date.now();
+			snoozed = Number(localStorage.getItem(key)) > nowMs();
 		} catch {}
 	}
 	if (
@@ -42,7 +43,7 @@ export function NotificationPrompt() {
 						className="btn btn-ghost"
 						onClick={() => {
 							try {
-								localStorage.setItem(key, String(Date.now() + 7 * 86400000));
+								localStorage.setItem(key, String(nowMs() + 7 * 86400000));
 							} catch {}
 							startPromptCooldown();
 							setDismissed(true);

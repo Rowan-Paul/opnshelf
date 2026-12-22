@@ -21,6 +21,7 @@ import type {
 	LibraryOwnershipDto,
 } from "./dto/library.dto";
 import { mapLibraryItemToDto } from "./library-mappers";
+import { dbDateOf, nowIso } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -110,7 +111,7 @@ export class LibraryService {
 		}
 
 		const rkey = TID.nextStr();
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: LibraryItemRecord = libraryItemSchema.build({
 			mediaType: dto.mediaType,
@@ -256,7 +257,7 @@ export class LibraryService {
 					showId: mediaType === "movie" ? null : mediaId,
 					boxSet: record.boxSet,
 					notes: record.notes,
-					createdAt: new Date(record.createdAt),
+					createdAt: dbDateOf(record.createdAt),
 				},
 				update: {
 					cid,

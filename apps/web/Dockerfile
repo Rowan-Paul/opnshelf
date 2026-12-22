@@ -2,11 +2,12 @@
 # Frontend (TanStack Start + Nitro node-server) for the opnshelf pnpm monorepo.
 # Build context is the REPO ROOT — on Railway set RAILWAY_DOCKERFILE_PATH=apps/web/Dockerfile.
 
-FROM node:24.22.1-slim AS base
+FROM node:26.15.1-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 ENV PNPM_HOME="/pnpm" PATH="/pnpm:$PATH"
-RUN corepack enable && corepack prepare pnpm@11.1.2 --activate
+# Node.js 25 and later no longer bundle Corepack.
+RUN npm install --global pnpm@11.1.2
 WORKDIR /app
 
 # ---- deps: install only the web app's workspace closure ----
@@ -55,7 +56,7 @@ RUN pnpm --filter @opnshelf/web build
 # ---- runtime: self-contained Nitro node-server ----
 # The node-server preset traces its own node_modules into .output, so the runtime
 # image needs Node, the build output, and the image renderer's font.
-FROM node:24.22.1-slim AS runtime
+FROM node:26.15.1-slim AS runtime
 # Font used by the server-rendered Open Graph PNGs.
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*

@@ -1,5 +1,6 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
 import { formatRelativeTime, slugifyName } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
 import { useState } from "react";
@@ -110,7 +111,7 @@ export function ActivityCard({
 						{bundled
 							? `Latest · ${formatRelativeTime(activity.activityAt)} · `
 							: ""}
-						{new Date(activity.activityAt).toLocaleString("en-US", {
+						{formatInstant(activity.activityAt, "en-US", {
 							month: "short",
 							day: "numeric",
 							hour: "numeric",
@@ -247,7 +248,7 @@ export function ActivityCard({
 								{episode.episodeName ? ` · ${episode.episodeName}` : ""}
 							</span>
 							<span className="mt-1 block text-(--foreground-muted) text-xs">
-								{new Date(episode.activityAt).toLocaleString("en-US", {
+								{formatInstant(episode.activityAt, "en-US", {
 									timeZone: userTimezone,
 									hour12: userTimeFormat === "12h",
 								})}

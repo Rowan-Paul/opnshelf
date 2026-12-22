@@ -7,6 +7,7 @@ import {
 	showsControllerGetShowWatchHistoryOptions,
 } from "./generated/@tanstack/react-query.gen";
 import type { WatchingCheckInDto } from "./generated/types.gen";
+import { epochMs, nowMs } from "./time";
 
 export async function getCheckInSuggestion(
 	client: QueryClient,
@@ -75,8 +76,8 @@ export async function getCheckInSuggestion(
 			},
 		}),
 	);
-	const airDate = Date.parse(episode.air_date ?? "");
-	if (!Number.isFinite(airDate) || airDate > Date.now()) return null;
+	const airDate = epochMs(episode.air_date ?? "");
+	if (!Number.isFinite(airDate) || airDate > nowMs()) return null;
 
 	const show = await client
 		.fetchQuery(showsControllerGetShowDetailsOptions({ path: { showId } }))

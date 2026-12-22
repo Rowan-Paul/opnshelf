@@ -4,6 +4,7 @@ import {
 	TMDB_CACHE_MAX_ENTRIES,
 	type TmdbCacheStore,
 } from "./tmdb-cache.store";
+import { epochMs, httpDateMs, nowMs } from "../common/time";
 
 /**
  * Shared HTTP plumbing for the TMDB v3 REST API.
@@ -13,6 +14,7 @@ import {
  *  - Apply a per-request timeout via AbortSignal.
  *  - Retry transient failures (network errors, 5xx) and 429 rate limits with
  *    bounded exponential backoff, honouring the Retry-After header when present.
+ *  - Pace every attempt, retries included, below TMDB's rate limit (ADR 0057).
  *  - Never retry other 4xx responses (e.g. 404 "not found"), so callers keep
  *    their existing not-found semantics.
  *  - Optionally cache idempotent GETs in a {@link TmdbCacheStore}: per-process
@@ -29,6 +31,14 @@ export const TMDB_TIMEOUT_MS = 10_000;
 export const TMDB_MAX_RETRIES = 3;
 /** Base backoff in ms; doubled each attempt (200, 400, 800...). */
 export const TMDB_BACKOFF_BASE_MS = 200;
+/**
+ * TMDB allows "somewhere in the 40 requests per second range". The steady rate
+ * plus the burst stays at 40 in any one second.
+ */
+export const TMDB_REQUESTS_PER_SECOND = 30;
+export const TMDB_REQUEST_BURST = 10;
+/** A request that would queue longer than this fails as rate limited instead. */
+export const TMDB_MAX_QUEUE_MS = 5_000;
 /**
  * TTL for reads that change slowly: movie, show, season, episode and person
  * details, credits, videos and watch providers. A day of staleness is the
@@ -122,49 +132,78 @@ export interface TmdbResponse {
 /** Parsed JSON we may cache for a successful GET. */
 type TMDBCachedResult = unknown;
 
-/**
- * Misses already on their way to TMDB, per store. Keyed by the store rather
- * than held per client so every service sharing the app's store also shares
- * one request per key; a client with its own store keeps its own map.
- */
-const inFlightByStore = new WeakMap<
-	TmdbCacheStore,
-	Map<string, Promise<TMDBCachedResult | null>>
->();
+/** Spaces requests to TMDB: a short burst, then a steady rate. */
+class RequestPacer {
+	private static readonly intervalMs = 1000 / TMDB_REQUESTS_PER_SECOND;
+	private static readonly burstMs =
+		(TMDB_REQUEST_BURST - 1) * RequestPacer.intervalMs;
+	/** When the next request is due at the steady rate, ignoring the burst. */
+	private nextDueAt = 0;
 
-function inFlightFor(
-	store: TmdbCacheStore,
-): Map<string, Promise<TMDBCachedResult | null>> {
-	let inFlight = inFlightByStore.get(store);
-	if (!inFlight) {
-		inFlight = new Map();
-		inFlightByStore.set(store, inFlight);
+	/** Waits for a slot. False when the queue is too long to join. */
+	async acquire(): Promise<boolean> {
+		const now = nowMs();
+		const waitMs = this.nextDueAt - RequestPacer.burstMs - now;
+		if (waitMs > TMDB_MAX_QUEUE_MS) return false;
+		this.nextDueAt = Math.max(this.nextDueAt, now) + RequestPacer.intervalMs;
+		if (waitMs > 0) await sleep(waitMs);
+		return true;
 	}
-	return inFlight;
+
+	/** Holds back requests that have no slot yet, after TMDB answers 429. */
+	pause(ms: number): void {
+		this.nextDueAt = Math.max(
+			this.nextDueAt,
+			nowMs() + ms + RequestPacer.burstMs,
+		);
+	}
+}
+
+/**
+ * State shared by every client on one store: misses already on their way to
+ * TMDB, and the pacer. Keyed by the store rather than held per client so the
+ * app's services share one request per key and one rate limit; a client with
+ * its own store keeps its own.
+ */
+interface SharedState {
+	inFlight: Map<string, Promise<TmdbResponse>>;
+	pacer: RequestPacer;
+}
+const sharedByStore = new WeakMap<TmdbCacheStore, SharedState>();
+
+function sharedStateFor(store: TmdbCacheStore): SharedState {
+	let shared = sharedByStore.get(store);
+	if (!shared) {
+		shared = { inFlight: new Map(), pacer: new RequestPacer() };
+		sharedByStore.set(store, shared);
+	}
+	return shared;
 }
 
 const sleep = (ms: number): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Decide how long to wait before a retry. Prefers the server's Retry-After
- * header (seconds, or an HTTP date) and falls back to exponential backoff.
+ * Decide how long to wait before a retry: exponential backoff, or the server's
+ * Retry-After header (seconds, or an HTTP date) when that asks for longer. A
+ * `Retry-After: 0` must not turn the retries into an immediate second burst.
  */
 function computeBackoffMs(
 	attempt: number,
 	retryAfterHeader: string | null | undefined,
 ): number {
+	const backoffMs = TMDB_BACKOFF_BASE_MS * 2 ** attempt;
 	if (retryAfterHeader) {
 		const asSeconds = Number(retryAfterHeader);
 		if (Number.isFinite(asSeconds) && asSeconds >= 0) {
-			return Math.min(asSeconds * 1000, 30_000);
+			return Math.max(backoffMs, Math.min(asSeconds * 1000, 30_000));
 		}
-		const asDate = Date.parse(retryAfterHeader);
+		const asDate = httpDateMs(retryAfterHeader);
 		if (!Number.isNaN(asDate)) {
-			return Math.max(0, Math.min(asDate - Date.now(), 30_000));
+			return Math.max(backoffMs, Math.min(asDate - nowMs(), 30_000));
 		}
 	}
-	return TMDB_BACKOFF_BASE_MS * 2 ** attempt;
+	return backoffMs;
 }
 
 function getHeader(response: TmdbResponse, name: string): string | null {
@@ -185,8 +224,7 @@ function getHeader(response: TmdbResponse, name: string): string | null {
 export class TmdbHttpClient {
 	private readonly logger: Logger;
 	private readonly store: TmdbCacheStore;
-	/** Concurrent misses for one key share a request, across clients on this store. */
-	private readonly inFlight: Map<string, Promise<TMDBCachedResult | null>>;
+	private readonly shared: SharedState;
 
 	constructor(
 		private readonly apiKey: string,
@@ -195,7 +233,7 @@ export class TmdbHttpClient {
 	) {
 		this.logger = new Logger(loggerContext);
 		this.store = store ?? new MemoryTmdbCacheStore();
-		this.inFlight = inFlightFor(this.store);
+		this.shared = sharedStateFor(this.store);
 	}
 
 	/** Clears the cache store. Exposed for tests / explicit invalidation. */
@@ -237,6 +275,16 @@ export class TmdbHttpClient {
 
 		let lastError: unknown;
 		for (let attempt = 0; attempt <= TMDB_MAX_RETRIES; attempt++) {
+			if (!(await this.shared.pacer.acquire())) {
+				this.logger.warn(
+					`TMDB request to ${redactUrl(url)} not sent: the request queue is full.`,
+				);
+				return {
+					ok: false,
+					status: 429,
+					json: () => Promise.reject(new Error("TMDB request was not sent")),
+				};
+			}
 			let response: TmdbResponse | undefined;
 			try {
 				response = await this.fetchOnce(url);
@@ -244,6 +292,9 @@ export class TmdbHttpClient {
 				// Network error or timeout abort — retryable.
 				lastError = error;
 				if (attempt < TMDB_MAX_RETRIES) {
+					this.logger.warn(
+						`TMDB request to ${redactUrl(url)} failed (${error instanceof Error ? error.name : "unknown"}); retrying (attempt ${attempt + 1}/${TMDB_MAX_RETRIES}).`,
+					);
 					await sleep(computeBackoffMs(attempt, null));
 					continue;
 				}
@@ -270,7 +321,10 @@ export class TmdbHttpClient {
 					this.logger.warn(
 						`TMDB request to ${redactUrl(url)} returned ${status}; retrying (attempt ${attempt + 1}/${TMDB_MAX_RETRIES}).`,
 					);
-					await sleep(computeBackoffMs(attempt, retryAfter));
+					const backoffMs = computeBackoffMs(attempt, retryAfter);
+					// On 429 the pacer makes everyone wait, this retry included.
+					if (status === 429) this.shared.pacer.pause(backoffMs);
+					else await sleep(backoffMs);
 					continue;
 				}
 			}
@@ -293,6 +347,8 @@ export class TmdbHttpClient {
 	 * returns a synthetic ok response wrapping the cached JSON. Non-ok responses
 	 * are not cached unless the caller supplies a JSON value for a 404. That
 	 * value is cached and returned as a successful response for the same TTL.
+	 * Concurrent misses on one key share one request and its outcome, failures
+	 * included: separate retries would multiply the load that caused them.
 	 *
 	 * `fresh` skips the cache read but still writes the result back. Use it
 	 * where the result is persisted elsewhere, such as the Postgres catalogue:
@@ -314,40 +370,39 @@ export class TmdbHttpClient {
 			}
 		}
 
-		const shared = this.inFlight.get(cacheKey);
-		if (shared) {
-			const data = await shared;
-			if (data !== null) return makeCachedResponse(data);
-			// The shared request failed; make our own so this caller gets the
-			// real error response rather than a borrowed one.
-			return this.fetch(url);
-		}
+		const { inFlight } = this.shared;
+		const pending = inFlight.get(cacheKey);
+		if (pending) return pending;
 
-		let settle!: (data: TMDBCachedResult | null) => void;
-		this.inFlight.set(
+		const request = this.fetchAndStore(
+			url,
 			cacheKey,
-			new Promise((resolve) => {
-				settle = resolve;
-			}),
+			ttlMs,
+			options?.notFoundValue,
 		);
+		inFlight.set(cacheKey, request);
 		try {
-			const response = await this.fetch(url);
-			if (response.ok || (response.status === 404 && options?.notFoundValue)) {
-				const data = response.ok
-					? await response.json<TMDBCachedResult>()
-					: options?.notFoundValue;
-				await this.store.set(cacheKey, data, ttlMs);
-				settle(data);
-				return makeCachedResponse(data);
-			}
-			settle(null);
-			return response;
-		} catch (error) {
-			settle(null);
-			throw error;
+			return await request;
 		} finally {
-			this.inFlight.delete(cacheKey);
+			inFlight.delete(cacheKey);
 		}
+	}
+
+	private async fetchAndStore(
+		url: string,
+		cacheKey: string,
+		ttlMs: number,
+		notFoundValue?: Record<string, unknown>,
+	): Promise<TmdbResponse> {
+		const response = await this.fetch(url);
+		const data = response.ok
+			? await response.json<TMDBCachedResult>()
+			: response.status === 404
+				? notFoundValue
+				: undefined;
+		if (data === undefined) return response;
+		await this.store.set(cacheKey, data, ttlMs);
+		return makeCachedResponse(data);
 	}
 }
 

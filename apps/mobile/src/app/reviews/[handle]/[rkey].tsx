@@ -6,6 +6,7 @@ import {
 	reviewsControllerLikeReviewMutation,
 	reviewsControllerUnlikeReviewMutation,
 } from "@opnshelf/api";
+import { epochMs } from "@opnshelf/api/time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { type Href, Link, Stack, useLocalSearchParams } from "expo-router";
@@ -297,9 +298,7 @@ export default function ReviewDetailScreen() {
 							<Text selectable className="shrink text-muted-foreground text-xs">
 								{formatLongDate(review.createdAt)}
 								{/* Same "(updated …)" note as the Web App, after a minute's grace. */}
-								{new Date(review.updatedAt).getTime() -
-									new Date(review.createdAt).getTime() >
-								60_000
+								{epochMs(review.updatedAt) - epochMs(review.createdAt) > 60_000
 									? ` (updated ${formatLongDate(review.updatedAt)})`
 									: ""}
 							</Text>

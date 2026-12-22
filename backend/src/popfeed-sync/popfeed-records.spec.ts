@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { contentValue } from "../integrations/content-value";
 import { listValue } from "../integrations/list-value";
 import {
@@ -75,35 +75,24 @@ describe("Popfeed watch dates", () => {
 });
 
 describe("Popfeed record mapping", () => {
-	it("reuses one formatter across winter and summer backdated Watches", () => {
-		const Original = Intl.DateTimeFormat;
-		const formatter = vi
-			.spyOn(Intl, "DateTimeFormat")
-			.mockImplementation(function dateTimeFormat(locales, options) {
-				return new Original(locales, options);
-			});
-		try {
-			const listItems = ["01", "07"].map((month) =>
-				movieItem(month, {
-					listType: "watched_movies",
-					listUri: `${repo}/social.popfeed.feed.list/w`,
-					addedAt: `2026-${month}-18T00:00:00.000Z`,
-				}),
-			);
-			const records = popfeedRecords(
-				{ ...empty, listItems },
-				all,
-				"Europe/Amsterdam",
-			);
-			expect(
-				records
-					.filter((record) => record.kind === "watch")
-					.map((record) => record.value),
-			).toEqual(["2026-01-18T11:00:00.000Z", "2026-07-18T10:00:00.000Z"]);
-			expect(formatter).toHaveBeenCalledTimes(1);
-		} finally {
-			formatter.mockRestore();
-		}
+	it("uses the owner's winter and summer offset for backdated Watches", () => {
+		const listItems = ["01", "07"].map((month) =>
+			movieItem(month, {
+				listType: "watched_movies",
+				listUri: `${repo}/social.popfeed.feed.list/w`,
+				addedAt: `2026-${month}-18T00:00:00.000Z`,
+			}),
+		);
+		const records = popfeedRecords(
+			{ ...empty, listItems },
+			all,
+			"Europe/Amsterdam",
+		);
+		expect(
+			records
+				.filter((record) => record.kind === "watch")
+				.map((record) => record.value),
+		).toEqual(["2026-01-18T11:00:00.000Z", "2026-07-18T10:00:00.000Z"]);
 	});
 
 	it("maps watched movies, including backdated logs", () => {

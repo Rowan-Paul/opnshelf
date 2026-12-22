@@ -2,6 +2,7 @@ import {
 	socialControllerGetFeedOptions,
 	usersControllerGetMySettingsOptions,
 } from "@opnshelf/api";
+import { epochMs, nowMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, Users } from "lucide-react-native";
 import { View } from "react-native";
@@ -63,9 +64,9 @@ export function FriendsActivity() {
 
 	const watching = useFollowingWatchingActivity({});
 
-	const cutoff = Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+	const cutoff = nowMs() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 	const recentItems = (data?.items ?? [])
-		.filter((item) => new Date(item.activityAt).getTime() >= cutoff)
+		.filter((item) => epochMs(item.activityAt) >= cutoff)
 		.slice(0, PREVIEW_COUNT);
 
 	return (

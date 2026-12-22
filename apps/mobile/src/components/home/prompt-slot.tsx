@@ -1,3 +1,4 @@
+import { nowMs } from "@opnshelf/api/time";
 import * as SecureStore from "expo-secure-store";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -56,7 +57,7 @@ export function PromptSlot({ children }: { children: ReactNode }) {
 	const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
 	// Home stays mounted behind the tab bar for days, so "now" is re-read when
 	// the app returns to the foreground and when the cooldown runs out.
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => nowMs());
 	useEffect(() => {
 		let active = true;
 		void SecureStore.getItemAsync(COOLDOWN_KEY)
@@ -72,7 +73,7 @@ export function PromptSlot({ children }: { children: ReactNode }) {
 	}, []);
 	useEffect(() => {
 		const subscription = AppState.addEventListener("change", (state) => {
-			if (state === "active") setNow(Date.now());
+			if (state === "active") setNow(nowMs());
 		});
 		return () => subscription.remove();
 	}, []);
@@ -80,8 +81,8 @@ export function PromptSlot({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (!coolingDown || cooldownUntil === null) return;
 		const timer = setTimeout(
-			() => setNow(Date.now()),
-			Math.max(0, cooldownUntil - Date.now()),
+			() => setNow(nowMs()),
+			Math.max(0, cooldownUntil - nowMs()),
 		);
 		return () => clearTimeout(timer);
 	}, [coolingDown, cooldownUntil]);
@@ -95,8 +96,8 @@ export function PromptSlot({ children }: { children: ReactNode }) {
 			});
 	}, []);
 	const startCooldown = useCallback(() => {
-		const until = Date.now() + COOLDOWN_MS;
-		setNow(Date.now());
+		const until = nowMs() + COOLDOWN_MS;
+		setNow(nowMs());
 		setCooldownUntil(until);
 		void SecureStore.setItemAsync(COOLDOWN_KEY, String(until)).catch(() => {});
 	}, []);

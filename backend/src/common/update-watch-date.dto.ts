@@ -1,5 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsDateString, ValidateIf } from "class-validator";
+import { ValidateIf } from "class-validator";
+import { IsTimestamp } from "./is-timestamp";
 
 export class UpdateWatchDateDto {
 	@ApiProperty({
@@ -10,6 +11,6 @@ export class UpdateWatchDateDto {
 			"Watch date and time, or null for No date. Must not be in the future.",
 	})
 	@ValidateIf((_object, value) => value !== null)
-	@IsDateString({ strict: true })
+	@IsTimestamp()
 	watchedAt!: string | null;
 }

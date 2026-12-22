@@ -5,6 +5,7 @@ import {
 	type UserNoteDto,
 	usersControllerGetPublicProfileOptions,
 } from "@opnshelf/api";
+import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import {
 	useInfiniteQuery,
 	useQuery,
@@ -147,7 +148,7 @@ function NoteCard({
 				to={link.to}
 				params={link.params}
 				title={note.mediaLabel || "Unknown title"}
-				meta={new Date(note.updatedAt).toLocaleDateString()}
+				meta={formatInstant(note.updatedAt, undefined, NUMERIC_DATE)}
 				headerRight={
 					isOwner ? (
 						<div className="flex gap-1">

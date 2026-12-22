@@ -22,6 +22,7 @@ import {
 	MAX_SOCIAL_PAGE_SIZE,
 } from "../common/pagination";
 import { SocialUsersService } from "./social-users.service";
+import { dbDateOf, dbNow } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -268,7 +269,7 @@ export class FollowsService {
 			rkey,
 			cid,
 			uri: uri ?? `at://${followerDid}/${FOLLOW_COLLECTION}/${rkey}`,
-			createdAt: new Date(record.createdAt),
+			createdAt: dbDateOf(record.createdAt),
 		};
 
 		if (existingFollow) {
@@ -311,7 +312,7 @@ export class FollowsService {
 
 	private async createFollowRecord(session: ATSession, targetDid: string) {
 		const rkey = TID.nextStr();
-		const createdAt = new Date();
+		const createdAt = dbNow();
 		const record: FollowRecord = followSchema.build({
 			subjectDid: targetDid,
 			createdAt: createdAt.toISOString(),

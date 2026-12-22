@@ -1,5 +1,5 @@
 import { Loader2, Save, StickyNote, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	Dialog,
 	DialogContent,
@@ -10,6 +10,7 @@ import {
 import { useAuth } from "#/lib/auth-context";
 import { useDialogOpening } from "#/lib/hooks/useDialogOpening";
 import { useDeleteNote, useNote, useUpsertNote } from "#/lib/hooks/useNotes";
+import { SubmitHotkey } from "#/lib/keyboard-shortcuts";
 
 interface NoteDialogProps {
 	open: boolean;
@@ -57,6 +58,7 @@ export function NoteDialog({
 	});
 
 	const [content, setContent] = useState("");
+	const dialogRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
 		if (open) setContent(note?.content ?? "");
@@ -117,7 +119,12 @@ export function NoteDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent ref={dialogRef} className="sm:max-w-lg">
+				<SubmitHotkey
+					target={dialogRef}
+					enabled={open && !isPending}
+					onSubmit={handleSave}
+				/>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<StickyNote className="size-4 text-(--accent)" />

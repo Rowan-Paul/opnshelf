@@ -26,6 +26,13 @@ Returned titles without a TMDB match also appear in Needs attention; they are
 never silently dropped from a List. The Web and Mobile site-wide Banners show
 errors and unresolved-item notices ahead of comparison/catch-up progress.
 
+A title can also carry a TMDB ID that TMDB answers with 404. The transfer stops before
+the Watch reaches the PDS and the item offers **Find the matching title**. The chosen
+match replaces only that rejected ID, for every Watch of the title that needs attention
+and for later ones. A linked Watch whose Trakt ID changes to a rejected one is corrected in
+place. Ratings keep the ID Trakt sent. When Trakt corrects the ID itself, Trakt’s new ID
+wins.
+
 On 2026-10-19 a production read found one custom List reporting 13 items in both
 metadata and pagination headers, but returning 12 unique items, with rank 6
 absent. Filtered and extended reads and Trakt's own Web page exposed the same

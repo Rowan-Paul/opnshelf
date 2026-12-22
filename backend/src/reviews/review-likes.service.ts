@@ -11,6 +11,7 @@ import type { Main as ReviewLikeRecord } from "../lexicons/xyz/opnshelf/review/l
 import { PrismaService } from "../prisma/prisma.service";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import type { ATSession } from "./reviews.service";
+import { nowIso } from "../common/time";
 
 /**
  * Review Likes: the xyz.opnshelf.review.like record in the liker's repo plus
@@ -54,7 +55,7 @@ export class ReviewLikesService {
 		const record: ReviewLikeRecord = {
 			$type: REVIEW_LIKE_COLLECTION,
 			reviewUri: review.uri as unknown as ReviewLikeRecord["reviewUri"],
-			createdAt: new Date().toISOString(),
+			createdAt: nowIso(),
 		};
 
 		const response = await agent.com.atproto.repo.putRecord({

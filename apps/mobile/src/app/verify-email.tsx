@@ -4,6 +4,7 @@ import {
 	authControllerVerifyEmail,
 	type UserDto,
 } from "@opnshelf/api";
+import { nowIso } from "@opnshelf/api/time";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Redirect } from "expo-router";
 import { MailCheck } from "lucide-react-native";
@@ -72,7 +73,7 @@ export default function VerifyEmailScreen() {
 				old
 					? {
 							...old,
-							emailVerifiedAt: old.emailVerifiedAt ?? new Date().toISOString(),
+							emailVerifiedAt: old.emailVerifiedAt ?? nowIso(),
 							needsEmailVerification: false,
 						}
 					: old,

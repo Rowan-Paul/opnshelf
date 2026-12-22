@@ -5,12 +5,12 @@
 # RAILWAY_DOCKERFILE_PATH=services/mail-relay/Dockerfile so this is used instead
 # of Railpack. The service is NOT part of the pnpm workspace.
 
-FROM node:24-slim AS deps
+FROM node:26-slim AS deps
 WORKDIR /app
 COPY services/mail-relay/package.json services/mail-relay/package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:24-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules

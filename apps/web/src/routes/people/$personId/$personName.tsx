@@ -4,6 +4,7 @@ import {
 	type PersonFilmographyItemDto,
 	peopleControllerGetPersonDetailsOptions,
 } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	Calendar,
@@ -13,6 +14,7 @@ import {
 	UserRound,
 } from "lucide-react";
 import { useMemo } from "react";
+import { Temporal } from "temporal-polyfill";
 import { env } from "#/env";
 import { useAuth } from "#/lib/auth-context";
 import { publicMediaPageHeaders } from "#/lib/cache-control";
@@ -48,10 +50,7 @@ function getRoleText(item: PersonFilmographyItemDto): string | undefined {
 }
 
 function getYear(item: PersonFilmographyItemDto): string | undefined {
-	const date = item.release_date || item.first_air_date;
-	if (!date) return undefined;
-	const year = new Date(date).getUTCFullYear();
-	return Number.isNaN(year) ? undefined : String(year);
+	return yearOf(item.release_date || item.first_air_date)?.toString();
 }
 
 export const Route = createFileRoute("/people/$personId/$personName")({
@@ -182,18 +181,11 @@ function PersonDetailPage() {
 
 	const birthday = formatCatalogueDate(person.birthday, "en-US") ?? "Unknown";
 	const deathday = formatCatalogueDate(person.deathday, "en-US") ?? "Unknown";
-	const birthYear = person.birthday
-		? new Date(person.birthday).getUTCFullYear()
+	const birthYear = yearOf(person.birthday);
+	const age = birthYear
+		? (yearOf(person.deathday) ?? Temporal.Now.plainDateISO("UTC").year) -
+			birthYear
 		: null;
-	const deathYear = person.deathday
-		? new Date(person.deathday).getUTCFullYear()
-		: null;
-	const age =
-		birthYear && !Number.isNaN(birthYear)
-			? deathYear && !Number.isNaN(deathYear)
-				? deathYear - birthYear
-				: new Date().getUTCFullYear() - birthYear
-			: null;
 
 	return (
 		<div className="min-h-screen pb-8">

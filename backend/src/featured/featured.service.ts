@@ -15,6 +15,7 @@ import type {
 	FeaturedQueryDto,
 	PublishFeaturedDto,
 } from "./featured.dto";
+import { dbDateFromMs, dbDateOf, dbNow, epochMs, nowMs } from "../common/time";
 
 const activeWhere = (now: Date) => ({
 	published: true,
@@ -42,7 +43,7 @@ export class FeaturedService {
 			sourceUrl: item.sourceUrl,
 			sourceLabel: item.sourceLabel,
 			expiresAt: item.expiresAt.toISOString(),
-			active: item.published && item.expiresAt.getTime() > Date.now(),
+			active: item.published && item.expiresAt.getTime() > nowMs(),
 		};
 	}
 	private async publicEntry(
@@ -67,7 +68,7 @@ export class FeaturedService {
 	}
 	async selection() {
 		const entries = await this.prisma.featuredContent.findMany({
-			where: activeWhere(new Date()),
+			where: activeWhere(dbNow()),
 			orderBy,
 			take: 5,
 		});
@@ -80,7 +81,7 @@ export class FeaturedService {
 	}
 
 	async list(query: FeaturedQueryDto) {
-		const now = new Date();
+		const now = dbNow();
 		const where =
 			query.status === "inactive"
 				? { OR: [{ published: false }, { expiresAt: { lte: now } }] }
@@ -114,15 +115,16 @@ export class FeaturedService {
 			throw new BadRequestException("Only seasons require a season number");
 		if (!!input.sourceUrl !== !!input.sourceLabel)
 			throw new BadRequestException("Choose a label and HTTPS URL together");
-		const expiresAt = new Date(input.expiresAt);
+		const expiresAtMs = epochMs(input.expiresAt);
 		if (
-			!Number.isFinite(expiresAt.getTime()) ||
+			!Number.isFinite(expiresAtMs) ||
 			!/[zZ]|[+-]\d{2}:\d{2}$/.test(input.expiresAt) ||
-			(input.published !== false && expiresAt.getTime() <= Date.now())
+			(input.published !== false && expiresAtMs <= nowMs())
 		)
 			throw new BadRequestException(
 				"Expiry must be a future date and time with a timezone",
 			);
+		const expiresAt = dbDateFromMs(expiresAtMs);
 		let metadata: { title: string; posterPath: string | null };
 		try {
 			metadata = await this.catalogue.resolve(input);
@@ -138,7 +140,7 @@ export class FeaturedService {
 				: null;
 			if (id && !existing)
 				throw new NotFoundException("Featured entry not found");
-			const now = new Date();
+			const now = dbNow();
 			// Catalogue verification and lock acquisition may outlive the initial expiry check.
 			if (input.published !== false && expiresAt <= now)
 				throw new BadRequestException("Expiry must be in the future");
@@ -195,7 +197,7 @@ export class FeaturedService {
 	async reorder(ids: string[]) {
 		return this.edit(async (tx) => {
 			const active = await tx.featuredContent.findMany({
-				where: activeWhere(new Date()),
+				where: activeWhere(dbNow()),
 				orderBy,
 			});
 			if (

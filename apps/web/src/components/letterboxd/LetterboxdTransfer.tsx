@@ -25,6 +25,7 @@ import {
 	letterboxdTransferProgress,
 	letterboxdWaitingCopy,
 } from "@opnshelf/api";
+import { formatInstant } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
 	useMutation,
@@ -514,7 +515,7 @@ function Result({
 				<h2 className="font-semibold text-lg">Transfer finished</h2>
 				{transfer.completedAt && (
 					<p className="mt-1 text-(--foreground-muted) text-sm">
-						{new Date(transfer.completedAt).toLocaleString([], {
+						{formatInstant(transfer.completedAt, [], {
 							dateStyle: "medium",
 							timeStyle: "short",
 						})}

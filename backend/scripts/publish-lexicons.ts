@@ -46,7 +46,7 @@ function loadEnv() {
 function findLexicons(dir: string): string[] {
 	return readdirSync(dir, { recursive: true, withFileTypes: true })
 		.filter((e) => e.isFile() && e.name.endsWith(".json"))
-		.map((e) => join(e.parentPath ?? (e as { path: string }).path, e.name));
+		.map((e) => join(e.parentPath, e.name));
 }
 
 async function main() {

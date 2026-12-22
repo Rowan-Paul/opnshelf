@@ -1,3 +1,4 @@
+import { Temporal } from "temporal-polyfill";
 import {
 	integrationApiControllerAction,
 	integrationApiControllerConfigure,
@@ -17,6 +18,7 @@ import type {
 	SyncStatusDto,
 } from "./generated/types.gen";
 import { getHttpStatus } from "./http-errors";
+import { epochMs, formatInstant, nowMs } from "./time";
 
 export type IntegrationId = "trakt" | "popfeed" | "bingers";
 export type IntegrationRecordType =
@@ -349,11 +351,15 @@ const TRAKT_IMPORT_BANNER_THRESHOLD = 500;
 
 function integrationRetryTime(status: SyncStatusDto | undefined, now: number) {
 	if (status?.syncState !== "waiting" || !status.nextCheckAt) return null;
-	const next = Date.parse(status.nextCheckAt);
+	const next = epochMs(status.nextCheckAt);
 	if (!Number.isFinite(next) || next <= now) return null;
-	const date = new Date(next);
-	const today = date.toDateString() === new Date(now).toDateString();
-	return date.toLocaleString([], {
+	const zone = Temporal.Now.timeZoneId();
+	const dayOf = (milliseconds: number) =>
+		Temporal.Instant.fromEpochMilliseconds(milliseconds)
+			.toZonedDateTimeISO(zone)
+			.toPlainDate();
+	const today = dayOf(next).equals(dayOf(now));
+	return formatInstant(next, [], {
 		...(!today && { month: "short", day: "numeric" }),
 		hour: "numeric",
 		minute: "2-digit",
@@ -362,7 +368,7 @@ function integrationRetryTime(status: SyncStatusDto | undefined, now: number) {
 
 export function integrationElapsedTime(start: string | undefined, now: number) {
 	if (!start) return null;
-	const minutes = Math.floor((now - Date.parse(start)) / 60_000);
+	const minutes = Math.floor((now - epochMs(start)) / 60_000);
 	if (!Number.isFinite(minutes) || minutes < 0) return null;
 	if (!minutes) return "<1 min elapsed";
 	const hours = Math.floor(minutes / 60);
@@ -379,7 +385,7 @@ export function integrationElapsedTime(start: string | undefined, now: number) {
  */
 export function integrationBanner(
 	statuses: readonly (SyncStatusDto | undefined)[],
-	checkedAt = Date.now(),
+	checkedAt = nowMs(),
 	wallNow = checkedAt,
 ): {
 	integration: IntegrationDefinition;
@@ -478,7 +484,7 @@ export function integrationStateMessage(
 		return "Your sync is queued. You can leave this page.";
 	if (status.syncState === "waiting")
 		return status.nextCheckAt
-			? `Sync will retry automatically at ${new Date(status.nextCheckAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
+			? `Sync will retry automatically at ${formatInstant(status.nextCheckAt, [], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
 			: "Sync will retry automatically.";
 	return null;
 }

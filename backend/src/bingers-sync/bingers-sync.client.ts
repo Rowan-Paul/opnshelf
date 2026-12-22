@@ -18,6 +18,7 @@ import {
 	isOutageStatus,
 } from "../integrations/integration-fetch";
 import { type SyncRecord } from "../integrations/reconcile";
+import { epochMs, isoOf } from "../common/time";
 
 const origin = "https://api.bingers.app";
 const resource = `${origin}/v1`;
@@ -107,14 +108,12 @@ export function bingersRecords(payload: unknown): {
 				row.plays === 1 &&
 				row.first_watched_at !== null &&
 				row.last_watched_at !== null &&
-				Date.parse(row.first_watched_at) === Date.parse(row.last_watched_at);
+				epochMs(row.first_watched_at) === epochMs(row.last_watched_at);
 			items.push({
 				...base,
 				key: `watch:${entity}`,
 				kind: "watch",
-				value: row.last_watched_at
-					? new Date(row.last_watched_at).toISOString()
-					: null,
+				value: row.last_watched_at ? isoOf(row.last_watched_at) : null,
 				...(!exact
 					? {
 							problem:

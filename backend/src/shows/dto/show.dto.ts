@@ -23,6 +23,7 @@ import {
 	TMDBNetworkDto,
 	TMDBTrailerDto,
 } from "../../movies/dto/movie.dto";
+import { IsTimestamp } from "../../common/is-timestamp";
 
 export class ShowDto {
 	@ApiProperty()
@@ -423,7 +424,7 @@ export class MarkEpisodeWatchedDto {
 		nullable: true,
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	watchedAt?: string | null;
 }
 
@@ -599,7 +600,7 @@ export class ReleaseCalendarQueryDto {
 		example: "2026-01-01",
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	startDate?: string;
 
 	@ApiPropertyOptional({
@@ -607,7 +608,7 @@ export class ReleaseCalendarQueryDto {
 		example: "2026-03-31",
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	endDate?: string;
 }
 
@@ -629,7 +630,7 @@ export class MarkSeasonWatchedDto {
 		nullable: true,
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	watchedAt?: string | null;
 }
 
@@ -646,7 +647,7 @@ export class MarkShowWatchedDto {
 		nullable: true,
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	watchedAt?: string | null;
 }
 

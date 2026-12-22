@@ -24,6 +24,7 @@ import {
 	type TMDBTrailer,
 	type TMDBVideo,
 } from "../tmdb/tmdb-trailer.util";
+import { utcToday } from "../common/time";
 
 export interface TMDBMovie {
 	belongs_to_collection?: { id: number; name?: string } | null;
@@ -112,6 +113,11 @@ export interface TMDBCredits {
 
 type TMDBVideosResponse = {
 	results?: TMDBVideo[];
+};
+
+type TMDBMovieWithAppends = TMDBMovie & {
+	videos?: TMDBVideosResponse;
+	credits?: TMDBCredits;
 };
 
 /** Crew jobs hoisted to the front of a movie's crew list. */
@@ -247,7 +253,7 @@ export class MoviesTmdbService {
 		movieId: string,
 	): Promise<MovieWatchSuggestionResponseDto> {
 		const current = await this.getMovieDetails(movieId);
-		const today = new Date().toISOString().slice(0, 10);
+		const today = utcToday();
 		const eligible = (movie: TMDBMovie) =>
 			movie.id !== current.id &&
 			!!movie.title &&
@@ -347,51 +353,47 @@ export class MoviesTmdbService {
 		};
 	}
 
-	async getMovieDetails(movieId: string): Promise<TMDBMovie> {
-		const [detailResponse, videosResponse] = await Promise.all([
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/movie/${movieId}?api_key=${this.tmdbApiKey}`,
-				`movie:detail:${movieId}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-			),
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/movie/${movieId}/videos?api_key=${this.tmdbApiKey}`,
-				`movie:videos:${movieId}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-			),
-		]);
+	/** Details, videos and credits in one TMDB request: every movie page needs all three. */
+	private fetchMovie(movieId: string) {
+		return this.http.fetchCached(
+			`${this.tmdbBaseUrl}/movie/${movieId}?api_key=${this.tmdbApiKey}&append_to_response=videos,credits`,
+			`movie:full:${movieId}`,
+			TMDB_DETAIL_CACHE_TTL_MS,
+		);
+	}
 
-		if (!detailResponse.ok) {
-			throw tmdbErrorForResponse(detailResponse, "Movie not found");
+	async getMovieDetails(movieId: string): Promise<TMDBMovie> {
+		const response = await this.fetchMovie(movieId);
+		if (!response.ok) {
+			throw tmdbErrorForResponse(response, "Movie not found");
 		}
 
-		const movie = await detailResponse.json<TMDBMovie>();
-		const videosData = videosResponse.ok
-			? await videosResponse.json<TMDBVideosResponse>()
-			: undefined;
-
+		const {
+			videos,
+			credits: _credits,
+			...movie
+		} = await response.json<TMDBMovieWithAppends>();
 		return {
 			...movie,
-			trailer: selectBestTMDBTrailer(videosData?.results, "movie"),
+			trailer: selectBestTMDBTrailer(videos?.results, "movie"),
 		};
 	}
 
 	private async fetchCredits(movieId: string): Promise<TMDBCredits | null> {
-		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/movie/${movieId}/credits?api_key=${this.tmdbApiKey}`,
-			`movie:credits:${movieId}`,
-			TMDB_DETAIL_CACHE_TTL_MS,
-		);
-
-		if (!response.ok) {
+		const response = await this.fetchMovie(movieId);
+		const credits = response.ok
+			? (await response.json<TMDBMovieWithAppends>()).credits
+			: undefined;
+		if (!credits) {
 			this.logger.warn(`Failed to fetch credits for movie ${movieId}`);
 			return null;
 		}
 
-		const data = await response.json<TMDBCredits>();
 		return {
-			cast: trimCast(data.cast).sort((a, b) => (a.order || 0) - (b.order || 0)),
-			crew: sortCrewByJob(trimCrew(data.crew), KEY_CREW_JOBS),
+			cast: trimCast(credits.cast).sort(
+				(a, b) => (a.order || 0) - (b.order || 0),
+			),
+			crew: sortCrewByJob(trimCrew(credits.crew), KEY_CREW_JOBS),
 		};
 	}
 

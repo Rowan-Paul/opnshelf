@@ -19,6 +19,7 @@ import {
 	rankMovieMatchCandidates,
 	rankShowMatchCandidates,
 } from "./match-candidates";
+import { isoOf, nowIso, nowMs } from "../common/time";
 
 export function collection(record: SyncRecord) {
 	return record.kind === "rating"
@@ -282,7 +283,19 @@ export class LocalSyncRecords {
 			(desired.kind === "rating"
 				? existing.value.rating === desired.value
 				: (existing.value.watchedAt ?? null) === desired.value);
-		if (!previous && existing && !alreadyApplied)
+		// A Watch written before TMDB rejected its title keeps this rkey. Once the
+		// User has matched that title, correct the Watch instead of reporting a conflict.
+		const correctsTitle =
+			existing !== undefined &&
+			desired?.kind === "watch" &&
+			desired.replacesMediaId !== undefined &&
+			(desired.mediaType === "movie"
+				? existing.value.movieId === desired.replacesMediaId
+				: existing.value.showId === desired.replacesMediaId &&
+					existing.value.seasonNumber === desired.season &&
+					existing.value.episodeNumber === desired.episode) &&
+			(existing.value.watchedAt ?? null) === desired.value;
+		if (!previous && existing && !alreadyApplied && !correctsTitle)
 			throw new Error(
 				"This record changed during recovery. Choose which version to keep.",
 			);
@@ -290,7 +303,8 @@ export class LocalSyncRecords {
 			previous?.cid &&
 			existing &&
 			existing.cid !== previous.cid &&
-			!alreadyApplied
+			!alreadyApplied &&
+			!correctsTitle
 		)
 			throw new Error(
 				"This record changed while syncing. Refresh and resolve the conflict.",
@@ -317,6 +331,9 @@ export class LocalSyncRecords {
 				});
 			return null;
 		}
+		// Reject a title TMDB does not have before it reaches the User's repository.
+		if (desired.kind === "watch")
+			await this.validateMatch(desired, source.mediaId);
 		let record: Record<string, unknown>;
 		if (desired.kind === "rating")
 			record = ratingSchema.build({
@@ -325,11 +342,10 @@ export class LocalSyncRecords {
 				seasonNumber: desired.season || undefined,
 				episodeNumber: desired.episode || undefined,
 				rating: Number(desired.value),
-				createdAt: new Date(
+				createdAt:
 					typeof existing?.value.createdAt === "string"
-						? existing.value.createdAt
-						: Date.now(),
-				).toISOString(),
+						? isoOf(existing.value.createdAt)
+						: nowIso(),
 			});
 		else {
 			record =

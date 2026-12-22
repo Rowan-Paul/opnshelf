@@ -47,7 +47,7 @@ describe("daily Activity Feed bundles", () => {
 				episode("movie", older.activityAt, { type: "movie", movieId: "1" }),
 			],
 			"Europe/Amsterdam",
-			new Date(latest.activityAt),
+			Date.parse(latest.activityAt),
 		);
 		expect(groups).toHaveLength(5);
 		expect(groups[0].items.map((item) => item.id)).toEqual(["latest", "old"]);
@@ -59,10 +59,10 @@ describe("daily Activity Feed bundles", () => {
 	});
 
 	it("uses viewer calendar days across midnight and DST, including Yesterday", () => {
-		const now = new Date("2026-03-09T05:00:00.000Z");
+		const now = Date.parse("2026-03-09T05:00:00.000Z");
 		const groups = groupActivities(
 			[
-				episode("today", now.toISOString()),
+				episode("today", new Date(now).toISOString()),
 				episode("yesterday", "2026-03-08T05:30:00.000Z"),
 				episode("earlier", "2026-03-08T04:30:00.000Z"),
 			],
@@ -84,7 +84,7 @@ describe("daily Activity Feed bundles", () => {
 					episode(id, "2026-01-01T23:30:00Z", { showId: id }),
 				),
 				"Europe/Amsterdam",
-				new Date("2026-01-10T12:00:00Z"),
+				Date.parse("2026-01-10T12:00:00Z"),
 			);
 			expect(groups.map((group) => group.label)).toEqual([
 				"January 2, 2026",

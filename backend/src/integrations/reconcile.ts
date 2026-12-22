@@ -1,5 +1,6 @@
 import { contentValue } from "./content-value";
 import { encodeList, listValue, memberKey } from "./list-value";
+import { epochMs } from "../common/time";
 
 /** Pure reconciliation policy. Transport IDs and last successful values survive disconnects. */
 export type Direction = "inbound" | "outbound" | "both";
@@ -24,6 +25,8 @@ export type SyncRecord = {
 	// The provider's own record and parent-title identifiers, when it has them.
 	remoteId?: number;
 	remoteParentId?: number;
+	// The provider's TMDB ID that the User's own match replaces, because TMDB has no such title.
+	replacesMediaId?: string;
 	// A Watch whose source has a date but no time, stored as noon in the owner's timezone.
 	dateOnly?: boolean;
 	// An unsupported episode whose provider has not supplied its coordinates.
@@ -70,9 +73,7 @@ export function fingerprint(record: SyncRecord | null): string {
 }
 
 export function minute(value: SyncRecord["value"]): number | null {
-	return typeof value === "string"
-		? Math.floor(Date.parse(value) / 60_000)
-		: null;
+	return typeof value === "string" ? Math.floor(epochMs(value) / 60_000) : null;
 }
 
 // Noon ± 12 hours covers the owner's whole calendar day for a date-only Watch.

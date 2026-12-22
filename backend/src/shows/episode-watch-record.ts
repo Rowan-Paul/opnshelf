@@ -5,6 +5,7 @@ import {
 } from "../lexicons/xyz/opnshelf/episode";
 import type { Main as EpisodeRecord } from "../lexicons/xyz/opnshelf/episode.defs";
 import type { TMDBSeason } from "./shows-tmdb.service";
+import { epochMs, isoOf, nowIso, nowMs } from "../common/time";
 
 /**
  * Pure helpers that shape an episode Watch before it reaches the PDS.
@@ -15,18 +16,18 @@ import type { TMDBSeason } from "./shows-tmdb.service";
  */
 export function resolveWatchedAt(customWatchedAt: string | null | undefined) {
 	return customWatchedAt === undefined
-		? new Date().toISOString()
+		? nowIso()
 		: customWatchedAt === null
 			? undefined
-			: new Date(customWatchedAt).toISOString();
+			: isoOf(customWatchedAt);
 }
 
 /** Episodes of a Season that have already aired, so they can be Watched. */
 export function eligibleEpisodes(season: TMDBSeason) {
 	return (season.episodes ?? []).filter((episode) => {
 		if (!episode.air_date) return false;
-		const airedAt = new Date(episode.air_date).getTime();
-		return Number.isFinite(airedAt) && airedAt <= Date.now();
+		const airedAt = epochMs(episode.air_date);
+		return Number.isFinite(airedAt) && airedAt <= nowMs();
 	});
 }
 
@@ -46,7 +47,7 @@ export function buildEpisodeWatchRecord(
 	deterministicRkey?: string,
 ) {
 	const rkey = deterministicRkey ?? TID.nextStr();
-	const now = new Date().toISOString();
+	const now = nowIso();
 	const watchedAt = resolveWatchedAt(customWatchedAt);
 	const record: EpisodeRecord = episodeSchema.build({
 		showId,

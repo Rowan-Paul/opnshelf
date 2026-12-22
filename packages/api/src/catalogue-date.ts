@@ -1,13 +1,13 @@
+import { formatInstant, plainDate } from "./time";
 export function formatCatalogueDate(
 	date: string | null | undefined,
 	locale?: string,
 	month: "long" | "short" = "long",
 ): string | undefined {
-	if (!date) return undefined;
-	const parsed = new Date(date);
-	if (Number.isNaN(parsed.getTime())) return undefined;
+	const day = date ? plainDate(date) : undefined;
+	if (!day) return undefined;
 
-	return parsed.toLocaleDateString(locale, {
+	return formatInstant(day.toString(), locale, {
 		day: "numeric",
 		month,
 		year: "numeric",

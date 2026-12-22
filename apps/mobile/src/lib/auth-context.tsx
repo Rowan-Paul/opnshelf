@@ -9,6 +9,7 @@ import {
 	setOnUnauthorized,
 	type UserDto,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -291,8 +292,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		const pending = pendingRedemption();
 		if (pending) await pending.catch(() => undefined);
 
-		const deadline = Date.now() + SETTLE_TIMEOUT_MS;
-		while (Date.now() < deadline) {
+		const deadline = nowMs() + SETTLE_TIMEOUT_MS;
+		while (nowMs() < deadline) {
 			// A *different* token, not merely any token: a stale one survives a
 			// failed `me` fetch, and treating that as success turns a cancelled
 			// sign-in into a silent bounce back to the signed-out home screen.

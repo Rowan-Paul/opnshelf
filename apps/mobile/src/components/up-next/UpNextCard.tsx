@@ -1,4 +1,4 @@
-import type { UpNextShowDto } from "@opnshelf/api";
+import { formatCatalogueDate, type UpNextShowDto } from "@opnshelf/api";
 import { Link } from "expo-router";
 import { Calendar, Plus } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -14,17 +14,6 @@ import {
 } from "@/lib/use-show-progress";
 import { useMarkUpNextEpisode } from "@/lib/use-up-next";
 import { useThemeColors } from "@/theme/colors";
-
-function formatAirDate(iso?: string): string | undefined {
-	if (!iso) return undefined;
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return undefined;
-	return d.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
-}
 
 /**
  * A single Up Next entry: a tracked show's next unwatched episode, with watch
@@ -63,7 +52,7 @@ export function UpNextCard({
 		: viewerProgress?.state !== "unavailable"
 			? viewerProgress
 			: undefined;
-	const airDate = formatAirDate(ep.airDate);
+	const airDate = formatCatalogueDate(ep.airDate, undefined, "short");
 
 	return (
 		<Link

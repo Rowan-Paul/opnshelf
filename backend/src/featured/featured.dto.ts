@@ -5,7 +5,6 @@ import {
 	ArrayUnique,
 	IsArray,
 	IsBoolean,
-	IsDateString,
 	IsIn,
 	IsInt,
 	IsOptional,
@@ -19,6 +18,7 @@ import {
 	ValidateBy,
 } from "class-validator";
 import { PageQueryDto, PaginationMetaDto } from "../common/pagination";
+import { IsTimestamp } from "../common/is-timestamp";
 
 export class PublishFeaturedDto {
 	@ApiPropertyOptional({ default: true })
@@ -66,7 +66,7 @@ export class PublishFeaturedDto {
 	@IsIn(["Watch trailer", "Read announcement"])
 	sourceLabel?: "Watch trailer" | "Read announcement" | null;
 	@ApiProperty({ format: "date-time" })
-	@IsDateString({ strict: true })
+	@IsTimestamp()
 	expiresAt: string;
 }
 export class FeaturedDto {

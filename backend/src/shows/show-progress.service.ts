@@ -5,6 +5,7 @@ import { ShowCatalogueService } from "./show-catalogue.service";
 import { clampPage, clampPageSize, paginateItems } from "../common/pagination";
 import { watchDateOrderBy } from "../common/watch-ordering";
 import { ShowsTmdbService } from "./shows-tmdb.service";
+import { dbDateOf, dbNow, epochMs } from "../common/time";
 
 type TrackedEpisodeWithShow = {
 	id: string;
@@ -71,18 +72,6 @@ type ReleaseCalendarItem = {
 	episodeNumber?: number;
 	colors?: ReleaseCalendarColors;
 };
-
-function parseReleaseDate(value: string | Date) {
-	if (value instanceof Date) {
-		return value;
-	}
-
-	if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-		return new Date(`${value}T12:00:00Z`);
-	}
-
-	return new Date(value);
-}
 
 /**
  * Read models over a user's episode Watches: which Shows they follow, what is
@@ -153,9 +142,7 @@ export class ShowProgressService {
 					// the list runs, so this comparison sits outside `dir`.
 					if (a.isUndated !== b.isUndated) return a.isUndated ? 1 : -1;
 					return (
-						dir *
-						(new Date(a.latestWatchedDate).getTime() -
-							new Date(b.latestWatchedDate).getTime())
+						dir * (epochMs(a.latestWatchedDate) - epochMs(b.latestWatchedDate))
 					);
 			}
 		});
@@ -224,7 +211,7 @@ export class ShowProgressService {
 		if (anchors.length === 0) return [];
 
 		const showIds = anchors.map((a) => a.showId);
-		const now = new Date();
+		const now = dbNow();
 
 		// Parameterised VALUES rows for the raw SQL query. Explicit casts keep
 		// the column types inferable for the join and comparisons below.
@@ -424,11 +411,11 @@ export class ShowProgressService {
 	) {
 		// Parse date range or default to all upcoming dates
 		const startDate = query?.startDate
-			? new Date(query.startDate)
-			: new Date("1970-01-01");
+			? dbDateOf(query.startDate)
+			: dbDateOf("1970-01-01");
 		const endDate = query?.endDate
-			? new Date(query.endDate)
-			: new Date("2099-12-31");
+			? dbDateOf(query.endDate)
+			: dbDateOf("2099-12-31");
 
 		// Get shows the user is watching (has tracked episodes for)
 		const trackedEpisodes = await this.prisma.trackedEpisode.findMany({
@@ -602,8 +589,7 @@ export class ShowProgressService {
 			)
 			.sort((left, right) => {
 				const releaseDateCompare =
-					parseReleaseDate(left.releaseDate).getTime() -
-					parseReleaseDate(right.releaseDate).getTime();
+					epochMs(left.releaseDate) - epochMs(right.releaseDate);
 				if (releaseDateCompare !== 0) {
 					return releaseDateCompare;
 				}
@@ -626,7 +612,7 @@ export class ShowProgressService {
 
 	async getShowProgress(userDid: string, showIds: string[]) {
 		const ids = [...new Set(showIds)];
-		const now = new Date();
+		const now = dbNow();
 		const watches = await this.prisma.trackedEpisode.findMany({
 			where: { userDid, showId: { in: ids } },
 			select: { showId: true, seasonNumber: true, episodeNumber: true },

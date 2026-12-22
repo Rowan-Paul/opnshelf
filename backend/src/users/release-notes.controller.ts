@@ -15,6 +15,7 @@ import {
 	MarkReleaseNotesReadDto,
 	ReleaseNotesReadStateDto,
 } from "./dto/release-notes.dto";
+import { dbDateFromMs, dbDateOf, epochMs, nowMs } from "../common/time";
 
 @ApiTags("users")
 @Controller("users/me/release-notes")
@@ -33,7 +34,7 @@ export class ReleaseNotesController {
 			select: { createdAt: true, releaseNotesReadAt: true },
 		});
 		return {
-			readThrough: new Date(
+			readThrough: dbDateFromMs(
 				Math.max(
 					user.createdAt.getTime(),
 					user.releaseNotesReadAt?.getTime() ?? 0,
@@ -51,13 +52,10 @@ export class ReleaseNotesController {
 		@Req() req: AuthenticatedRequest,
 		@Body() body: MarkReleaseNotesReadDto,
 	): Promise<ReleaseNotesReadStateDto> {
-		const readThrough = new Date(body.readThrough);
-		if (
-			!Number.isFinite(readThrough.getTime()) ||
-			readThrough.getTime() > Date.now()
-		) {
+		if (!(epochMs(body.readThrough) <= nowMs())) {
 			throw new BadRequestException("Read timestamp must not be in the future");
 		}
+		const readThrough = dbDateOf(body.readThrough);
 		// Atomic compare-and-set: an older tab or device must never move state backwards.
 		await this.prisma.user.updateMany({
 			where: {

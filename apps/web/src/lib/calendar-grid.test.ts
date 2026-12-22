@@ -1,10 +1,7 @@
 import type { ReleaseCalendarItemDto } from "@opnshelf/api";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Temporal } from "temporal-polyfill";
+import { describe, expect, it } from "vitest";
 import {
-	formatLocalDateKey,
-	formatMonthDateKey,
-	formatRelativeReleaseDate,
-	formatReleaseDate,
 	formatWeekDayLabel,
 	formatWeekRange,
 	getCalendarDateRange,
@@ -16,27 +13,12 @@ import {
 	getWeekReleases,
 	getWeekStart,
 	isDateInWeek,
-	isSameDay,
 	MONTH_NAMES,
-	shiftWeek,
 	transformReleasesToDateMap,
 	WEEKDAY_LABELS,
 } from "./calendar-grid";
 
-// Node re-reads TZ on assignment, so each block below pins the browser zone the
-// grid maths runs in. Amsterdam has DST transitions (2026-03-29, 2026-10-25);
-// the assertions that mention them only hold in that zone.
-const originalTZ = process.env.TZ;
-
-function inZone(tz: string) {
-	beforeEach(() => {
-		process.env.TZ = tz;
-	});
-	afterEach(() => {
-		if (originalTZ === undefined) delete process.env.TZ;
-		else process.env.TZ = originalTZ;
-	});
-}
+const day = (iso: string) => Temporal.PlainDate.from(iso);
 
 function release(
 	overrides: Partial<ReleaseCalendarItemDto> & { releaseDate: string },
@@ -74,86 +56,24 @@ describe("transformReleasesToDateMap", () => {
 });
 
 describe("getWeekStart", () => {
-	inZone("Europe/Amsterdam");
-
-	it("keeps a Monday and zeroes the time", () => {
-		const monday = new Date(2026, 8, 7, 15, 30, 12, 500);
-		expect(getWeekStart(monday)).toEqual(new Date(2026, 8, 7));
+	it("keeps a Monday", () => {
+		expect(getWeekStart(day("2026-09-07")).toString()).toBe("2026-09-07");
 	});
 
 	it("moves a Sunday back to the previous Monday, not forward", () => {
-		expect(getWeekStart(new Date(2026, 8, 13, 9))).toEqual(
-			new Date(2026, 8, 7),
-		);
+		expect(getWeekStart(day("2026-09-13")).toString()).toBe("2026-09-07");
 	});
 
-	it("crosses a month boundary", () => {
-		// Wed 2026-09-02 belongs to the week starting Mon 2026-08-31
-		expect(getWeekStart(new Date(2026, 8, 2))).toEqual(new Date(2026, 7, 31));
-	});
-
-	it("crosses a year boundary", () => {
-		// Fri 2027-01-01 belongs to the week starting Mon 2026-12-28
-		expect(getWeekStart(new Date(2027, 0, 1))).toEqual(new Date(2026, 11, 28));
-	});
-
-	it("stays at local midnight across the spring-forward transition", () => {
-		// Sun 2026-03-29 is the DST start day; its Monday is 03-23 at 00:00 CET
-		const weekStart = getWeekStart(new Date(2026, 2, 29, 12));
-		expect(formatLocalDateKey(weekStart)).toBe("2026-03-23");
-		expect(weekStart.getHours()).toBe(0);
-	});
-
-	it("does not mutate its input", () => {
-		const input = new Date(2026, 8, 13);
-		const snapshot = input.getTime();
-		getWeekStart(input);
-		expect(input.getTime()).toBe(snapshot);
-	});
-});
-
-describe("shiftWeek", () => {
-	inZone("Europe/Amsterdam");
-
-	it("moves forward and back by whole weeks at local midnight", () => {
-		const monday = new Date(2026, 2, 23);
-		expect(formatLocalDateKey(shiftWeek(monday, 1))).toBe("2026-03-30");
-		expect(shiftWeek(monday, 1).getHours()).toBe(0);
-		expect(formatLocalDateKey(shiftWeek(monday, -1))).toBe("2026-03-16");
-	});
-
-	it("crosses the DST end into winter time without drifting a day", () => {
-		// Week of Mon 2026-10-19 contains the fall-back Sunday 10-25
-		const next = shiftWeek(new Date(2026, 9, 19), 1);
-		expect(formatLocalDateKey(next)).toBe("2026-10-26");
-		expect(next.getHours()).toBe(0);
-	});
-});
-
-describe("date keys", () => {
-	it("zero-pads month and day", () => {
-		expect(formatMonthDateKey(2026, 0, 5)).toBe("2026-01-05");
-		expect(formatMonthDateKey(2026, 11, 31)).toBe("2026-12-31");
-	});
-
-	it("formats a Date from its local components", () => {
-		expect(formatLocalDateKey(new Date(2026, 8, 7, 23, 59))).toBe("2026-09-07");
-	});
-
-	it("isSameDay ignores the time of day", () => {
-		expect(isSameDay(new Date(2026, 8, 7, 1), new Date(2026, 8, 7, 23))).toBe(
-			true,
-		);
-		expect(isSameDay(new Date(2026, 8, 7), new Date(2026, 8, 8))).toBe(false);
+	it("crosses month and year boundaries", () => {
+		expect(getWeekStart(day("2026-09-02")).toString()).toBe("2026-08-31");
+		expect(getWeekStart(day("2027-01-01")).toString()).toBe("2026-12-28");
 	});
 });
 
 describe("getMonthGrid", () => {
-	inZone("UTC");
-
 	it("pads a month that starts on a Sunday with six leading cells", () => {
 		// February 2026 starts on a Sunday and has 28 days
-		expect(getMonthGrid(new Date(2026, 1, 15))).toEqual({
+		expect(getMonthGrid(day("2026-02-15"))).toEqual({
 			daysInMonth: 28,
 			leadingEmptyCells: 6,
 			trailingEmptyCells: 1,
@@ -162,7 +82,7 @@ describe("getMonthGrid", () => {
 
 	it("needs no padding for a 28-day month that starts on a Monday", () => {
 		// February 2027 is exactly four Monday-first weeks
-		expect(getMonthGrid(new Date(2027, 1, 1))).toEqual({
+		expect(getMonthGrid(day("2027-02-01"))).toEqual({
 			daysInMonth: 28,
 			leadingEmptyCells: 0,
 			trailingEmptyCells: 0,
@@ -171,7 +91,7 @@ describe("getMonthGrid", () => {
 
 	it("fills the last row to seven cells", () => {
 		// June 2026 starts on a Monday, 30 days -> 2 in the last row
-		expect(getMonthGrid(new Date(2026, 5, 10))).toEqual({
+		expect(getMonthGrid(day("2026-06-10"))).toEqual({
 			daysInMonth: 30,
 			leadingEmptyCells: 0,
 			trailingEmptyCells: 5,
@@ -179,12 +99,12 @@ describe("getMonthGrid", () => {
 	});
 
 	it("handles a leap-year February", () => {
-		expect(getMonthGrid(new Date(2028, 1, 1)).daysInMonth).toBe(29);
+		expect(getMonthGrid(day("2028-02-01")).daysInMonth).toBe(29);
 	});
 
 	it("always yields a whole number of rows", () => {
-		for (let month = 0; month < 12; month++) {
-			const grid = getMonthGrid(new Date(2026, month, 1));
+		for (let month = 1; month <= 12; month++) {
+			const grid = getMonthGrid(new Temporal.PlainDate(2026, month, 1));
 			const cells =
 				grid.leadingEmptyCells + grid.daysInMonth + grid.trailingEmptyCells;
 			expect(cells % 7).toBe(0);
@@ -193,21 +113,19 @@ describe("getMonthGrid", () => {
 });
 
 describe("getCalendarDateRange", () => {
-	inZone("America/New_York");
-
 	it("spans the first of the previous month to the last of the next", () => {
-		expect(getCalendarDateRange(new Date(2026, 2, 15))).toEqual({
+		expect(getCalendarDateRange(day("2026-03-15"))).toEqual({
 			startDate: "2026-02-01",
 			endDate: "2026-04-30",
 		});
 	});
 
 	it("wraps across the year in both directions", () => {
-		expect(getCalendarDateRange(new Date(2026, 0, 20))).toEqual({
+		expect(getCalendarDateRange(day("2026-01-20"))).toEqual({
 			startDate: "2025-12-01",
 			endDate: "2026-02-28",
 		});
-		expect(getCalendarDateRange(new Date(2026, 11, 1))).toEqual({
+		expect(getCalendarDateRange(day("2026-12-01"))).toEqual({
 			startDate: "2026-11-01",
 			endDate: "2027-01-31",
 		});
@@ -215,18 +133,16 @@ describe("getCalendarDateRange", () => {
 });
 
 describe("isDateInWeek", () => {
-	inZone("Europe/Amsterdam");
-
 	it("is false without a selected week", () => {
-		expect(isDateInWeek(new Date(2026, 8, 7), null)).toBe(false);
+		expect(isDateInWeek(day("2026-09-07"), null)).toBe(false);
 	});
 
 	it("includes Monday through Sunday and nothing outside", () => {
-		const weekStart = new Date(2026, 8, 7);
-		expect(isDateInWeek(new Date(2026, 8, 7), weekStart)).toBe(true);
-		expect(isDateInWeek(new Date(2026, 8, 13, 22), weekStart)).toBe(true);
-		expect(isDateInWeek(new Date(2026, 8, 6), weekStart)).toBe(false);
-		expect(isDateInWeek(new Date(2026, 8, 14), weekStart)).toBe(false);
+		const weekStart = day("2026-09-07");
+		expect(isDateInWeek(day("2026-09-07"), weekStart)).toBe(true);
+		expect(isDateInWeek(day("2026-09-13"), weekStart)).toBe(true);
+		expect(isDateInWeek(day("2026-09-06"), weekStart)).toBe(false);
+		expect(isDateInWeek(day("2026-09-14"), weekStart)).toBe(false);
 	});
 });
 
@@ -348,8 +264,6 @@ describe("getDisplayTitle / getReleaseUrl", () => {
 });
 
 describe("getWeekReleases", () => {
-	inZone("Europe/Amsterdam");
-
 	it("returns nothing without a selected week", () => {
 		expect(
 			getWeekReleases(null, {
@@ -370,7 +284,7 @@ describe("getWeekReleases", () => {
 			sundayB,
 		]);
 
-		expect(getWeekReleases(new Date(2026, 8, 7), releases)).toEqual([
+		expect(getWeekReleases(day("2026-09-07"), releases)).toEqual([
 			{ ...monday, date: "2026-09-07" },
 			{ ...sundayA, date: "2026-09-13" },
 			{ ...sundayB, date: "2026-09-13" },
@@ -389,7 +303,7 @@ describe("getWeekReleases", () => {
 			fridayB,
 		]);
 
-		expect(getWeekReleases(new Date(2026, 11, 28), releases)).toEqual([
+		expect(getWeekReleases(day("2026-12-28"), releases)).toEqual([
 			{ ...monday, date: "2026-12-28" },
 			{ ...fridayA, date: "2027-01-01" },
 			{ ...fridayB, date: "2027-01-01" },
@@ -405,7 +319,7 @@ describe("getWeekReleases", () => {
 			),
 		);
 		expect(
-			getWeekReleases(new Date(2026, 2, 23), releases).map((r) => r.date),
+			getWeekReleases(day("2026-03-23"), releases).map((r) => r.date),
 		).toEqual([
 			"2026-03-23",
 			"2026-03-24",
@@ -422,14 +336,12 @@ describe("getWeekReleases", () => {
 			release({ releaseDate: "2026-09-06" }),
 		]);
 		expect(
-			getWeekReleases(new Date(2026, 7, 31), spill).map((r) => r.date),
+			getWeekReleases(day("2026-08-31"), spill).map((r) => r.date),
 		).toEqual(["2026-08-31", "2026-09-06"]);
 	});
 });
 
 describe("getWeekDays", () => {
-	inZone("Europe/Amsterdam");
-
 	it("returns nothing without a selected week", () => {
 		expect(getWeekDays(null, {})).toEqual([]);
 	});
@@ -437,9 +349,9 @@ describe("getWeekDays", () => {
 	it("lists seven consecutive local days with their releases and today flag", () => {
 		const item = release({ releaseDate: "2026-10-22" });
 		const days = getWeekDays(
-			new Date(2026, 9, 19),
+			day("2026-10-19"),
 			{ "2026-10-22": [item] },
-			new Date(2026, 9, 25, 18),
+			day("2026-10-25"),
 		);
 
 		expect(days.map((d) => d.dateKey)).toEqual([
@@ -469,22 +381,18 @@ describe("getWeekDays", () => {
 			false,
 			true,
 		]);
-		// Every day keeps local midnight even across the fall-back Sunday.
-		expect(days.every((d) => d.date.getHours() === 0)).toBe(true);
 	});
 
 	it("marks no day when today is outside the week", () => {
-		const days = getWeekDays(new Date(2026, 8, 7), {}, new Date(2026, 8, 20));
+		const days = getWeekDays(day("2026-09-07"), {}, day("2026-09-20"));
 		expect(days.some((d) => d.isToday)).toBe(false);
 	});
 });
 
 describe("formatting", () => {
-	inZone("Europe/Amsterdam");
-
 	it("formats the week range from Monday to Sunday", () => {
-		expect(formatWeekRange(new Date(2026, 8, 7))).toBe("Sep 7 - Sep 13");
-		expect(formatWeekRange(new Date(2026, 7, 31))).toBe("Aug 31 - Sep 6");
+		expect(formatWeekRange(day("2026-09-07"))).toBe("Sep 7 - Sep 13");
+		expect(formatWeekRange(day("2026-08-31"))).toBe("Aug 31 - Sep 6");
 	});
 
 	it("formats an empty range without a selected week", () => {
@@ -492,24 +400,9 @@ describe("formatting", () => {
 	});
 
 	it("labels today and other days", () => {
-		const today = new Date(2026, 8, 7, 12);
-		expect(formatWeekDayLabel(new Date(2026, 8, 7), today)).toBe("Today");
-		expect(formatWeekDayLabel(new Date(2026, 8, 8), today)).toBe("Tue, Sep 8");
-	});
-
-	it("formats a day key as a short date", () => {
-		expect(formatReleaseDate("2026-09-07")).toBe("Sep 7");
-	});
-
-	it("labels a release day relative to today and omits past days", () => {
-		const today = new Date(2026, 9, 24, 18);
-		expect(formatRelativeReleaseDate("2026-10-23", today)).toBeUndefined();
-		expect(formatRelativeReleaseDate("2026-10-24", today)).toBe("Today");
-		expect(formatRelativeReleaseDate("2026-10-25", today)).toBe("Tomorrow");
-		// Spans the 2026-10-25 DST transition.
-		expect(formatRelativeReleaseDate("2026-10-27", today)).toBe("in 3 days");
-		expect(formatRelativeReleaseDate("2026-10-31", today)).toBe("in 1 week");
-		expect(formatRelativeReleaseDate("2026-11-10", today)).toBe("in 3 weeks");
+		const today = day("2026-09-07");
+		expect(formatWeekDayLabel(day("2026-09-07"), today)).toBe("Today");
+		expect(formatWeekDayLabel(day("2026-09-08"), today)).toBe("Tue, Sep 8");
 	});
 
 	it("labels episode, season and premiere releases", () => {
@@ -536,6 +429,6 @@ describe("formatting", () => {
 		expect(WEEKDAY_LABELS[0]).toBe("Mon");
 		expect(WEEKDAY_LABELS[6]).toBe("Sun");
 		expect(MONTH_NAMES).toHaveLength(12);
-		expect(MONTH_NAMES[new Date(2026, 8, 1).getMonth()]).toBe("September");
+		expect(MONTH_NAMES[day("2026-09-01").month - 1]).toBe("September");
 	});
 });

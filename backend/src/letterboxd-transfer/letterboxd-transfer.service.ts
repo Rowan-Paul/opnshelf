@@ -9,6 +9,7 @@ import {
 	NotFoundException,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	ServiceUnavailableException,
 } from "@nestjs/common";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
@@ -62,6 +63,14 @@ import {
 	type TransferOptions,
 	transferRkey,
 } from "./transfer-plan";
+import {
+	dbDateFromMs,
+	dbDateFromNow,
+	dbDateOf,
+	dbNow,
+	epochMs,
+	nowMs,
+} from "../common/time";
 
 type RecordType = (typeof RECORD_TYPES)[TransferKind];
 type Counts = Record<Outcome, number>;
@@ -412,7 +421,7 @@ export class LetterboxdTransferService
 			transfer.status !== "ready" &&
 			transfer.status !== "completed" &&
 			transfer.lastError &&
-			transfer.nextRunAt > new Date();
+			transfer.nextRunAt > dbNow();
 		return {
 			id: transfer.id,
 			status: transfer.status as TransferSummary["status"],
@@ -546,6 +555,31 @@ export class LetterboxdTransferService
 
 	async resolveTitle(userDid: string, titleId: string, movieId: string) {
 		const title = await this.title(userDid, titleId);
+		const matchedId = await this.existingMovieId(movieId);
+		// The lookup above takes a while. A transfer confirmed on another device
+		// meanwhile keeps the films it was confirmed with.
+		// Taking the transfer's row first puts this edit in line with a
+		// confirmation: it lands wholly before one, or not at all.
+		await this.prisma.$transaction(async (tx) => {
+			const editable = await tx.letterboxdTransfer.updateMany({
+				where: { id: title.transferId, status: { in: ["ready", "completed"] } },
+				data: { lastError: null },
+			});
+			if (!editable.count)
+				throw new ConflictException(
+					"The transfer is running. Wait until it finishes.",
+				);
+			await tx.letterboxdTransferTitle.update({
+				where: { id: title.id },
+				data: { status: "matched", movieId: matchedId },
+			});
+		});
+		return this.summary(userDid);
+	}
+
+	/** Confirms the chosen movie exists, asking TMDB only when Opnshelf can't. */
+	private async existingMovieId(movieId: string): Promise<string> {
+		if (await this.movies.getMovieByTMDBId(movieId)) return movieId;
 		const movie = await this.movies
 			.getMovieDetails(movieId)
 			.catch((error: unknown) => {
@@ -562,25 +596,7 @@ export class LetterboxdTransferService
 				);
 			});
 		if (!movie?.id) throw this.matchLookupFailure("missing_movie_id");
-		// The lookup above takes a while. A transfer confirmed on another device
-		// meanwhile keeps the films it was confirmed with.
-		// Taking the transfer's row first puts this edit in line with a
-		// confirmation: it lands wholly before one, or not at all.
-		await this.prisma.$transaction(async (tx) => {
-			const editable = await tx.letterboxdTransfer.updateMany({
-				where: { id: title.transferId, status: { in: ["ready", "completed"] } },
-				data: { lastError: null },
-			});
-			if (!editable.count)
-				throw new ConflictException(
-					"The transfer is running. Wait until it finishes.",
-				);
-			await tx.letterboxdTransferTitle.update({
-				where: { id: title.id },
-				data: { status: "matched", movieId: String(movie.id) },
-			});
-		});
-		return this.summary(userDid);
+		return String(movie.id);
 	}
 
 	private matchLookupFailure(
@@ -591,17 +607,25 @@ export class LetterboxdTransferService
 			| "missing_movie_id",
 		upstreamStatus?: number,
 	) {
+		// Only TMDB answering without a movie means the title is missing. A rate
+		// limit or outage says nothing about it, so the User can try again.
+		const failure =
+			reason === "tmdb_not_found" || reason === "missing_movie_id"
+				? new BadRequestException("This title was not found.")
+				: new ServiceUnavailableException(
+						"This film could not be looked up right now. Try again in a moment.",
+					);
 		this.logger.warn(
 			JSON.stringify({
 				event: "letterboxd.match_lookup_failed",
 				requestId: requestContext.getStore()?.requestId,
 				route: "PUT /letterboxd-transfer/titles/:titleId",
-				httpStatus: 400,
+				httpStatus: failure.getStatus(),
 				reason,
 				upstreamStatus,
 			}),
 		);
-		return new BadRequestException("This title was not found.");
+		return failure;
 	}
 
 	/** Keep the Opnshelf Rating (the default) or replace it, for one or all. */
@@ -671,7 +695,7 @@ export class LetterboxdTransferService
 					data: {
 						status: "transferring",
 						options,
-						nextRunAt: new Date(),
+						nextRunAt: dbNow(),
 						lastError: null,
 						completedAt: null,
 					},
@@ -729,7 +753,7 @@ export class LetterboxdTransferService
 		if (this.running) return;
 		this.running = true;
 		try {
-			const now = new Date();
+			const now = dbNow();
 			const due = await this.prisma.letterboxdTransfer.findFirst({
 				where: {
 					status: { in: ["matching", "transferring"] },
@@ -739,7 +763,7 @@ export class LetterboxdTransferService
 				orderBy: { nextRunAt: "asc" },
 			});
 			if (!due) return;
-			const leaseUntil = new Date(Date.now() + LEASE_MS);
+			const leaseUntil = dbDateFromNow(LEASE_MS);
 			const claimed = await this.prisma.letterboxdTransfer.updateMany({
 				where: {
 					id: due.id,
@@ -772,7 +796,7 @@ export class LetterboxdTransferService
 				data: {
 					leaseUntil: null,
 					lastError: pause?.message ?? null,
-					nextRunAt: new Date(Date.now() + (pause?.seconds ?? 0) * 1000),
+					nextRunAt: dbDateFromNow((pause?.seconds ?? 0) * 1000),
 				},
 			});
 		} finally {
@@ -783,14 +807,14 @@ export class LetterboxdTransferService
 	private async match(transfer: LetterboxdTransfer, leaseUntil: Date) {
 		// Stops well inside the lease, so a slow TMDB never leaves two workers
 		// on one transfer.
-		const deadline = Date.now() + RUN_MS;
+		const deadline = nowMs() + RUN_MS;
 		const titles = await this.prisma.letterboxdTransferTitle.findMany({
 			where: { transferId: transfer.id, status: "pending" },
 			take: MATCH_BATCH,
 		});
 		let done = 0;
 		let stalled = false;
-		for (; done < titles.length && Date.now() < deadline && !stalled; done += 4)
+		for (; done < titles.length && nowMs() < deadline && !stalled; done += 4)
 			await Promise.all(
 				titles.slice(done, done + 4).map(async (title) => {
 					// TMDB's own timeout ends at the response headers; a body that
@@ -845,7 +869,7 @@ export class LetterboxdTransferService
 	}
 
 	private async transfer(transfer: LetterboxdTransfer, leaseUntil: Date) {
-		const deadline = Date.now() + RUN_MS;
+		const deadline = nowMs() + RUN_MS;
 		const options = this.options(transfer);
 		const user = await this.prisma.user.findUniqueOrThrow({
 			where: { did: transfer.userDid },
@@ -861,7 +885,7 @@ export class LetterboxdTransferService
 		} catch (error) {
 			return this.pause(error) ?? this.rethrow(error);
 		}
-		while (Date.now() < deadline) {
+		while (nowMs() < deadline) {
 			const item = await this.prisma.letterboxdTransferItem.findFirst({
 				where: { transferId: transfer.id, outcome: "pending" },
 				orderBy: { position: "asc" },
@@ -870,7 +894,7 @@ export class LetterboxdTransferService
 			if (!item) {
 				await this.prisma.letterboxdTransfer.updateMany({
 					where: { id: transfer.id, status: "transferring", leaseUntil },
-					data: { status: "completed", completedAt: new Date() },
+					data: { status: "completed", completedAt: dbNow() },
 				});
 				return null;
 			}
@@ -1049,9 +1073,9 @@ export class LetterboxdTransferService
 			// which must stay spoiler-free.
 			// Letterboxd dates its log on New Zealand time, a day ahead of much of
 			// the world, so the date is never allowed to land in the future.
-			const logged = Date.parse(`${data.loggedDate}T00:00:00.000Z`);
-			const createdAt = new Date(
-				Number.isFinite(logged) ? Math.min(logged, Date.now()) : Date.now(),
+			const logged = epochMs(`${data.loggedDate}T00:00:00.000Z`);
+			const createdAt = dbDateFromMs(
+				Number.isFinite(logged) ? Math.min(logged, nowMs()) : nowMs(),
 			).toISOString();
 			const record = reviewSchema.build({
 				mediaType: "movie",
@@ -1090,7 +1114,7 @@ export class LetterboxdTransferService
 					...fields,
 					userDid,
 					rkey,
-					createdAt: new Date(saved.record.createdAt),
+					createdAt: dbDateOf(saved.record.createdAt),
 				},
 				update: fields,
 			});
