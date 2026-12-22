@@ -2,6 +2,7 @@ import {
 	reviewsControllerGetCanonicalReviewOptions,
 	slugifyName,
 } from "@opnshelf/api";
+import { epochMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays } from "lucide-react";
@@ -134,9 +135,8 @@ function CanonicalReviewPage() {
 	const posterUrl = review.posterPath
 		? `https://image.tmdb.org/t/p/w300${review.posterPath}`
 		: null;
-	const created = new Date(review.createdAt);
-	const updated = new Date(review.updatedAt);
-	const wasUpdated = updated.getTime() - created.getTime() > 60_000;
+	const wasUpdated =
+		epochMs(review.updatedAt) - epochMs(review.createdAt) > 60_000;
 	// The server's timezone is not the reader's, so SSR and the hydrating
 	// render both format in UTC; the reader's own timezone takes over after
 	// mount. Otherwise a review posted near midnight hydrates with a

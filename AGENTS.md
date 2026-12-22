@@ -15,7 +15,7 @@ This file is the root guide for automated coding work in Opnshelf. Keep changes 
 - `docs/`: `adr/` for decisions, `prd/` for product briefs, `runbooks/` for operational procedures.
 - `plans/`: numbered implementation plans with a status table in `plans/README.md`. When the task names a plan, read it in full, honor its STOP conditions, and update its status row when you finish that plan.
 
-Use Node.js 24 and run workspace commands with the repository's pnpm version from the root.
+Use Node.js 26 and run workspace commands with the repository's pnpm version from the root.
 
 ## Source-of-truth documents
 
@@ -51,6 +51,7 @@ Run commands from the repository root. `pnpm typecheck` and `pnpm check` cover W
 | API client | `pnpm generate:api`<br>Review the intended changes in `backend/openapi.json` and `packages/api/src/generated`<br>`pnpm --filter @opnshelf/api exec tsc --noEmit`<br>`pnpm check:api-comments` |
 | Mail relay | `npm --prefix services/mail-relay ci`<br>`node --check services/mail-relay/index.js`<br>For deploy-image changes: `docker build --file services/mail-relay/Dockerfile .` |
 | Design tokens, shared UI primitives, or `design/system/**` | `pnpm check:design-system` (also part of `pnpm check`)<br>`pnpm design:build` when `apps/web/design-system/**` or a bundled component changed |
+| Any date or time code | `pnpm check:temporal` (also part of `pnpm check`). Use Temporal, `backend/src/common/time.ts` or `@opnshelf/api/time`, never `Date` (ADR 0058) |
 | Docs only | No code gate unless the document changes executable examples or generated artifacts |
 
 The pre-commit hook runs `pnpm typecheck` and `pnpm check` and writes nothing, so a commit fails on type, lint, or formatting errors. Formatting stays a separate manual step: run `pnpm check:write`, review the diff, then stage.

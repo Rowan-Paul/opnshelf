@@ -1,3 +1,4 @@
+import { isTimeZone } from "../common/time";
 import { mediaPath } from "./notification-media-path";
 import type {
 	NotificationCollectionItemDto,
@@ -21,11 +22,7 @@ export function buildWatchRecap(
 	recap: WatchRecapDto;
 	items: NotificationCollectionItemDto[];
 } {
-	try {
-		new Intl.DateTimeFormat("en", { timeZone: timezone });
-	} catch {
-		timezone = "UTC";
-	}
+	if (!isTimeZone(timezone)) timezone = "UTC";
 	const dated = watches.filter(
 		(watch): watch is Watch & { watchedDate: Date } =>
 			watch.watchedDate !== null,

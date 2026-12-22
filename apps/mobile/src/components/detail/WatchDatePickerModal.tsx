@@ -1,3 +1,4 @@
+import { epochMs, formatInstant, isoFromMs, nowMs } from "@opnshelf/api/time";
 import DateTimePicker, {
 	type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ToastHost } from "@/components/ui/toast-host";
 import { useDetailLayoutLock } from "@/lib/detail-layout-lock";
+import { toNativeDate } from "@/lib/native-date";
 import { useThemeColors } from "@/theme/colors";
 
 interface WatchDatePickerModalProps {
@@ -48,7 +50,7 @@ export function WatchDatePickerModal({
 	const themeVariant = useColorScheme() === "dark" ? "dark" : "light";
 	const isEditing = initialWatchedAt !== undefined;
 	const [noDate, setNoDate] = useState(initialWatchedAt === null);
-	const [date, setDate] = useState(() => new Date());
+	const [pickedMs, setPickedMs] = useState(nowMs);
 
 	// On Android the picker is a one-shot dialog, so we drive it in two phases.
 	const [androidMode, setAndroidMode] = useState<"date" | "time" | null>(null);
@@ -57,7 +59,7 @@ export function WatchDatePickerModal({
 	// screen, so without this a second open still offers the first pick.
 	useEffect(() => {
 		if (visible) {
-			setDate(initialWatchedAt ? new Date(initialWatchedAt) : new Date());
+			setPickedMs(initialWatchedAt ? epochMs(initialWatchedAt) : nowMs());
 			setNoDate(initialWatchedAt === null);
 			setAndroidMode(null);
 		}
@@ -72,18 +74,18 @@ export function WatchDatePickerModal({
 			if (selected) {
 				// Native returns an instant in timeZoneName; device-local setters
 				// would shift the selected day/hour when those zones differ.
-				setDate(selected);
+				setPickedMs(selected.getTime());
 				setAndroidMode(androidMode === "date" ? "time" : null);
 			}
 			return;
 		}
 		// iOS: the inline picker reports the full datetime directly.
-		if (selected) setDate(selected);
+		if (selected) setPickedMs(selected.getTime());
 	};
 
 	const handleConfirm = () => {
-		if (isLoading || (!noDate && date.getTime() > Date.now())) return;
-		onConfirm(noDate ? null : date.toISOString());
+		if (isLoading || (!noDate && pickedMs > nowMs())) return;
+		onConfirm(noDate ? null : isoFromMs(pickedMs));
 	};
 
 	return (
@@ -130,7 +132,7 @@ export function WatchDatePickerModal({
 						<Text className="py-4 text-foreground">No date selected</Text>
 					) : Platform.OS === "ios" ? (
 						<DateTimePicker
-							value={date}
+							value={toNativeDate(pickedMs)}
 							timeZoneName={timeZone}
 							disabled={isLoading}
 							mode="datetime"
@@ -138,7 +140,7 @@ export function WatchDatePickerModal({
 							// Without this the calendar keeps system blue beside the brand
 							// yellow button.
 							accentColor={colors.accent}
-							maximumDate={new Date()}
+							maximumDate={toNativeDate(nowMs())}
 							onChange={handleChange}
 							themeVariant={themeVariant}
 						/>
@@ -151,7 +153,7 @@ export function WatchDatePickerModal({
 							>
 								<Calendar color={colors.mutedForeground} size={20} />
 								<Text className="font-medium text-foreground">
-									{date.toLocaleDateString(undefined, {
+									{formatInstant(pickedMs, undefined, {
 										timeZone,
 										day: "numeric",
 										month: "short",
@@ -166,7 +168,7 @@ export function WatchDatePickerModal({
 							>
 								<Clock color={colors.mutedForeground} size={20} />
 								<Text className="font-medium text-foreground">
-									{date.toLocaleTimeString(undefined, {
+									{formatInstant(pickedMs, undefined, {
 										timeZone,
 										hour: "2-digit",
 										minute: "2-digit",
@@ -175,12 +177,12 @@ export function WatchDatePickerModal({
 							</Pressable>
 							{androidMode ? (
 								<DateTimePicker
-									value={date}
+									value={toNativeDate(pickedMs)}
 									timeZoneName={timeZone}
 									disabled={isLoading}
 									mode={androidMode}
 									display="default"
-									maximumDate={new Date()}
+									maximumDate={toNativeDate(nowMs())}
 									onChange={handleChange}
 									themeVariant={themeVariant}
 								/>
@@ -198,7 +200,7 @@ export function WatchDatePickerModal({
 						/>
 						<Button
 							label={isEditing ? "Save" : "Add watch"}
-							disabled={!noDate && date.getTime() > Date.now()}
+							disabled={!noDate && pickedMs > nowMs()}
 							loadingLabel="Saving…"
 							loading={isLoading}
 							className="flex-1"

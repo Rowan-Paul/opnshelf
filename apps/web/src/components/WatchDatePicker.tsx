@@ -6,8 +6,8 @@ import {
 } from "#/components/ui/popover";
 import { useAuth } from "#/lib/auth-context";
 import {
-	dateAsDatetimeLocal,
 	datetimeLocalToISO,
+	isoAsDatetimeLocal,
 	nowAsDatetimeLocal,
 } from "#/lib/date-utils";
 
@@ -71,7 +71,7 @@ export function WatchDateFields({
 	const [noDate, setNoDate] = useState(original === null);
 	const [watchedAt, setWatchedAt] = useState(() =>
 		original
-			? dateAsDatetimeLocal(new Date(original), userTimezone)
+			? isoAsDatetimeLocal(original, userTimezone)
 			: nowAsDatetimeLocal(userTimezone),
 	);
 
@@ -95,8 +95,7 @@ export function WatchDateFields({
 		if (isPending || (!noDate && (!watchedAt || isFuture))) return;
 		if (noDate) return submit(null);
 		const unchanged =
-			original &&
-			watchedAt === dateAsDatetimeLocal(new Date(original), userTimezone);
+			original && watchedAt === isoAsDatetimeLocal(original, userTimezone);
 		submit(unchanged ? original : datetimeLocalToISO(watchedAt, userTimezone));
 	};
 	const handleNoDate = () => {

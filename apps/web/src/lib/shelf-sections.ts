@@ -1,6 +1,8 @@
 export const NO_DATE_SECTION_LABEL = "No date";
 
-export function groupShelfItemsByDate<T extends { watchedDate?: string }>(
+export function groupShelfItemsByDate<
+	T extends { watchedDate?: string; dayKey?: string },
+>(
 	items: T[],
 	getDateLabel: (date: string) => string,
 ): Array<{ label: string; items: T[] }> {
@@ -13,7 +15,7 @@ export function groupShelfItemsByDate<T extends { watchedDate?: string }>(
 			continue;
 		}
 
-		const label = getDateLabel(item.watchedDate);
+		const label = getDateLabel(item.dayKey ?? item.watchedDate);
 		const existing = datedSections.get(label);
 		if (existing) {
 			existing.items.push(item);

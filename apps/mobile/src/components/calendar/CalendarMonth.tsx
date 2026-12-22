@@ -1,8 +1,7 @@
 import type { ReleaseCalendarItemDto } from "@opnshelf/api";
 import { Pressable, View } from "react-native";
+import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
-
-import { calendarDateKey } from "@/lib/calendar-date";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -89,31 +88,28 @@ export function CalendarMonth({
 	onSelectDay,
 }: {
 	/** Any date within the month to render. */
-	monthDate: Date;
+	monthDate: Temporal.PlainDate;
 	/** Releases keyed by local YYYY-MM-DD. */
 	byDate: Map<string, ReleaseCalendarItemDto[]>;
 	/** Currently selected day key, or null. */
 	selectedKey: string | null;
 	onSelectDay: (key: string) => void;
 }) {
-	const year = monthDate.getFullYear();
-	const month = monthDate.getMonth();
-	const todayKey = calendarDateKey(new Date());
-
-	const daysInMonth = new Date(year, month + 1, 0).getDate();
+	const today = Temporal.Now.plainDateISO();
+	const { daysInMonth } = monthDate;
 	// Shift so Monday = 0 … Sunday = 6.
-	const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+	const firstWeekday = monthDate.with({ day: 1 }).dayOfWeek - 1;
 
 	const cells: DayCell[] = [];
 	for (let i = 0; i < firstWeekday; i++) cells.push(null);
 	for (let day = 1; day <= daysInMonth; day++) {
-		const date = new Date(year, month, day);
-		const key = calendarDateKey(date);
+		const date = monthDate.with({ day });
+		const key = date.toString();
 		cells.push({
 			day,
 			key,
 			releases: byDate.get(key) ?? [],
-			isToday: key === todayKey,
+			isToday: date.equals(today),
 		});
 	}
 	while (cells.length % 7 !== 0) cells.push(null);

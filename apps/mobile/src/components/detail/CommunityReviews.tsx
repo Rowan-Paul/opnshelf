@@ -6,6 +6,7 @@ import {
 	reviewsControllerLikeReviewMutation,
 	reviewsControllerUnlikeReviewMutation,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { type Href, Link } from "expo-router";
@@ -399,13 +400,13 @@ export function CommunityReviews({
 		focusReviewId != null && ordered.some((r) => r.id === focusReviewId);
 
 	useEffect(() => {
-		if (focusReviewId) pinUntil.current = Date.now() + 2500;
+		if (focusReviewId) pinUntil.current = nowMs() + 2500;
 	}, [focusReviewId]);
 
 	const sectionRef = useRef<ViewInstance>(null);
 	const handleSectionLayout = (e: LayoutChangeEvent) => {
 		sectionY.current = e.nativeEvent.layout.y;
-		if (hasFocusReview && Date.now() < pinUntil.current) {
+		if (hasFocusReview && nowMs() < pinUntil.current) {
 			if (onFocusReview && sectionRef.current) {
 				onFocusReview(sectionRef.current);
 				return;

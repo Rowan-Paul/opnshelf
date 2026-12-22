@@ -1,9 +1,11 @@
+import { epochMs, httpDateMs, nowMs } from "./time";
+
 export function retryAfterSeconds(value: string | null, fallback: number) {
 	if (!value?.trim()) return fallback;
 	const seconds = Number(value);
 	const delay = Number.isFinite(seconds)
 		? seconds
-		: (Date.parse(value) - Date.now()) / 1000;
+		: (httpDateMs(value) - nowMs()) / 1000;
 	return Number.isFinite(delay) && delay >= 0
 		? Math.max(1, Math.ceil(delay))
 		: fallback;
@@ -22,12 +24,12 @@ export function rateLimitRetrySeconds(
 		Number.isFinite(reset) && reset >= 0
 			? Math.max(
 					1,
-					Math.ceil(reset >= 1_000_000_000 ? reset - Date.now() / 1000 : reset),
+					Math.ceil(reset >= 1_000_000_000 ? reset - nowMs() / 1000 : reset),
 				)
 			: 0;
 	const metadata = rateLimitMetadata(values);
 	const metadataDelay = metadata?.until
-		? Math.max(1, Math.ceil((Date.parse(metadata.until) - Date.now()) / 1000))
+		? Math.max(1, Math.ceil((epochMs(metadata.until) - nowMs()) / 1000))
 		: 0;
 	return (
 		Math.max(

@@ -2,6 +2,7 @@ import type {
 	FollowedActivityItemDto,
 	WatchingCheckInDto,
 } from "@opnshelf/api";
+import { epochMs, nowMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Users } from "lucide-react";
 import { WatchingActivity } from "#/components/WatchingActivity";
@@ -25,9 +26,9 @@ export function FriendsActivitySection({
 	userTimezone,
 	userTimeFormat,
 }: FriendsActivitySectionProps) {
-	const cutoff = new Date(Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
+	const cutoff = nowMs() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 	const recentItems = items.filter(
-		(item) => new Date(item.activityAt) >= cutoff,
+		(item) => epochMs(item.activityAt) >= cutoff,
 	);
 
 	return (

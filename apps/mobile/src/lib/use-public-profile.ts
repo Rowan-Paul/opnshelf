@@ -50,6 +50,7 @@ export function useRelationship(targetDid: string, enabled: boolean) {
 }
 
 export type ProfileShelfFilters = {
+	groupEpisodes?: "day" | "show";
 	type?: "movie" | "episode";
 	search?: string;
 	sortOrder?: "asc" | "desc";
@@ -58,7 +59,7 @@ export type ProfileShelfFilters = {
 const SHELF_PAGE_SIZE = 24;
 
 function shelfQuery(
-	{ type, search, sortOrder = "desc" }: ProfileShelfFilters,
+	{ type, search, groupEpisodes, sortOrder = "desc" }: ProfileShelfFilters,
 	page?: number,
 	pageSize = SHELF_PAGE_SIZE,
 ) {
@@ -66,6 +67,7 @@ function shelfQuery(
 		...(page ? { page } : {}),
 		pageSize,
 		sortOrder,
+		...(groupEpisodes ? { groupEpisodes } : {}),
 		...(type ? { type } : {}),
 		...(search?.trim() ? { search: search.trim() } : {}),
 	};
@@ -98,7 +100,7 @@ export function useInfiniteProfileShelf(
 	return useInfiniteQuery({
 		...shelfControllerGetUserShelfInfiniteOptions({
 			path: { userDid },
-			query: shelfQuery(filters),
+			query: { ...shelfQuery(filters), includeDayCounts: "true" },
 		}),
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) =>

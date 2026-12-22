@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { TMDB_CACHE_STORE } from "../tmdb/tmdb-cache.module";
 import type { TmdbCacheStore } from "../tmdb/tmdb-cache.store";
@@ -9,6 +9,7 @@ import {
 	tmdbErrorForResponse,
 } from "../tmdb/tmdb-http";
 import type { PersonFilmographyItemDto } from "./dto/person.dto";
+import { epochMs } from "../common/time";
 
 export interface TMDBPerson {
 	id: number;
@@ -65,9 +66,13 @@ export interface TMDBTvCreditsResponse {
 	crew: TMDBTvCredit[];
 }
 
+type TMDBPersonWithCredits = TMDBPerson & {
+	movie_credits?: TMDBMovieCreditsResponse;
+	tv_credits?: TMDBTvCreditsResponse;
+};
+
 @Injectable()
 export class PeopleTmdbService {
-	private readonly logger = new Logger(PeopleTmdbService.name);
 	private readonly tmdbApiKey: string;
 	private readonly tmdbBaseUrl = "https://api.themoviedb.org/3";
 	private readonly http: TmdbHttpClient;
@@ -101,10 +106,11 @@ export class PeopleTmdbService {
 		return response.json<TMDBPersonSearchResponse>();
 	}
 
-	async getPersonDetails(personId: string): Promise<TMDBPerson> {
+	/** The person and their credits in one TMDB request: every person page needs both. */
+	private async fetchPerson(personId: string): Promise<TMDBPersonWithCredits> {
 		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/person/${personId}?api_key=${this.tmdbApiKey}`,
-			`person:detail:${personId}`,
+			`${this.tmdbBaseUrl}/person/${personId}?api_key=${this.tmdbApiKey}&append_to_response=movie_credits,tv_credits`,
+			`person:full:${personId}`,
 			TMDB_DETAIL_CACHE_TTL_MS,
 		);
 
@@ -112,48 +118,24 @@ export class PeopleTmdbService {
 			throw tmdbErrorForResponse(response, "Person not found");
 		}
 
-		return response.json<TMDBPerson>();
+		return response.json<TMDBPersonWithCredits>();
 	}
 
-	async getPersonMovieCredits(
-		personId: string,
-	): Promise<TMDBMovieCreditsResponse> {
-		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/person/${personId}/movie_credits?api_key=${this.tmdbApiKey}`,
-			`person:movieCredits:${personId}`,
-			TMDB_DETAIL_CACHE_TTL_MS,
-		);
-
-		if (!response.ok) {
-			this.logger.warn(`Failed to fetch movie credits for person ${personId}`);
-			return { cast: [], crew: [] };
-		}
-
-		return response.json<TMDBMovieCreditsResponse>();
-	}
-
-	async getPersonTvCredits(personId: string): Promise<TMDBTvCreditsResponse> {
-		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/person/${personId}/tv_credits?api_key=${this.tmdbApiKey}`,
-			`person:tvCredits:${personId}`,
-			TMDB_DETAIL_CACHE_TTL_MS,
-		);
-
-		if (!response.ok) {
-			this.logger.warn(`Failed to fetch TV credits for person ${personId}`);
-			return { cast: [], crew: [] };
-		}
-
-		return response.json<TMDBTvCreditsResponse>();
+	async getPersonDetails(personId: string): Promise<TMDBPerson> {
+		const {
+			movie_credits: _movieCredits,
+			tv_credits: _tvCredits,
+			...person
+		} = await this.fetchPerson(personId);
+		return person;
 	}
 
 	async getCombinedFilmography(
 		personId: string,
 	): Promise<PersonFilmographyItemDto[]> {
-		const [movieCredits, tvCredits] = await Promise.all([
-			this.getPersonMovieCredits(personId),
-			this.getPersonTvCredits(personId),
-		]);
+		const person = await this.fetchPerson(personId);
+		const movieCredits = person.movie_credits ?? { cast: [], crew: [] };
+		const tvCredits = person.tv_credits ?? { cast: [], crew: [] };
 
 		// Use a Map to deduplicate and merge cast/crew credits
 		const itemsMap = new Map<string, PersonFilmographyItemDto>();
@@ -283,8 +265,18 @@ export class PeopleTmdbService {
 			}
 		}
 
-		// Sort items by release date (newest first), with unknown dates at the end
+		// Rank before pagination so recent appearances cannot bury a director's films.
+		const directedFilms = new Set(
+			person.known_for_department === "Directing"
+				? movieCredits.crew
+						.filter((credit) => credit.job === "Director")
+						.map((credit) => credit.id)
+				: [],
+		);
+		const directed = (item: PersonFilmographyItemDto) =>
+			item.media_type === "movie" && directedFilms.has(item.id);
 		allItems.sort((a, b) => {
+			if (directed(a) !== directed(b)) return directed(a) ? -1 : 1;
 			const dateA = a.release_date || a.first_air_date || "";
 			const dateB = b.release_date || b.first_air_date || "";
 
@@ -292,7 +284,7 @@ export class PeopleTmdbService {
 			if (!dateA) return 1; // Unknown dates go to the end
 			if (!dateB) return -1;
 
-			return new Date(dateB).getTime() - new Date(dateA).getTime();
+			return epochMs(dateB) - epochMs(dateA);
 		});
 
 		return allItems;

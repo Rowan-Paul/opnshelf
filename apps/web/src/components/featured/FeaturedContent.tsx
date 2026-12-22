@@ -6,6 +6,7 @@ import {
 	featuredTitle,
 	scheduleFeaturedExpiry,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Film } from "lucide-react";
@@ -80,7 +81,7 @@ export function FeaturedContent() {
 		staleTime: 0,
 		refetchInterval: 30_000,
 	});
-	const [now, setNow] = useState(Date.now);
+	const [now, setNow] = useState(nowMs);
 	useEffect(() => {
 		if (selection.data?.items)
 			return scheduleFeaturedExpiry(selection.data.items, setNow);

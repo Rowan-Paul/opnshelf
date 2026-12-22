@@ -5743,6 +5743,39 @@
             }
           },
           {
+            "name": "includeDayCounts",
+            "required": false,
+            "in": "query",
+            "description": "Include filtered day totals across all pages in the Shelf owner's timezone.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          },
+          {
+            "name": "episodeGroupId",
+            "required": false,
+            "in": "query",
+            "description": "Return individual Watches from the group containing this episode Shelf item. Only applies together with groupEpisodes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupEpisodes",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "show"
+              ]
+            }
+          },
+          {
             "name": "page",
             "required": false,
             "in": "query",
@@ -12766,6 +12799,9 @@
       "ShelfResponseDto": {
         "type": "object",
         "properties": {
+          "shelfToday": {
+            "type": "string"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -12809,6 +12845,12 @@
                     "watchCount": {
                       "type": "number"
                     },
+                    "dayCount": {
+                      "type": "number"
+                    },
+                    "dayKey": {
+                      "type": "string"
+                    },
                     "createdAt": {
                       "type": "string"
                     }
@@ -12836,6 +12878,9 @@
                     },
                     "showId": {
                       "type": "string"
+                    },
+                    "groupedEpisodes": {
+                      "type": "number"
                     },
                     "showTitle": {
                       "type": "string"
@@ -12872,6 +12917,12 @@
                     },
                     "watchCount": {
                       "type": "number"
+                    },
+                    "dayCount": {
+                      "type": "number"
+                    },
+                    "dayKey": {
+                      "type": "string"
                     },
                     "createdAt": {
                       "type": "string"

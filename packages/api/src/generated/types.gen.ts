@@ -2277,6 +2277,7 @@ export type ReviewLikesResponseDto = {
 };
 
 export type ShelfResponseDto = {
+    shelfToday?: string;
     items: Array<{
         id: string;
         type: 'movie';
@@ -2291,11 +2292,14 @@ export type ShelfResponseDto = {
         };
         watchedDate?: string;
         watchCount: number;
+        dayCount?: number;
+        dayKey?: string;
         createdAt: string;
     } | {
         id: string;
         type: 'episode';
         showId: string;
+        groupedEpisodes?: number;
         showTitle: string;
         seasonNumber: number;
         episodeNumber: number;
@@ -2310,6 +2314,8 @@ export type ShelfResponseDto = {
         };
         watchedDate?: string;
         watchCount: number;
+        dayCount?: number;
+        dayKey?: string;
         createdAt: string;
     }>;
     /**
@@ -6529,6 +6535,15 @@ export type ShelfControllerGetUserShelfData = {
         userDid: string;
     };
     query?: {
+        /**
+         * Include filtered day totals across all pages in the Shelf owner's timezone.
+         */
+        includeDayCounts?: 'true';
+        /**
+         * Return individual Watches from the group containing this episode Shelf item. Only applies together with groupEpisodes.
+         */
+        episodeGroupId?: string;
+        groupEpisodes?: 'day' | 'show';
         /**
          * Page number to return
          */

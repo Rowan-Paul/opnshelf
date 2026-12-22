@@ -1,6 +1,7 @@
 import {
 	getHttpStatus,
 	isListItemNoteTooLong,
+	isPrivateRecordUri,
 	listsControllerDeleteListMutation,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListQueryKey,
@@ -578,9 +579,7 @@ export function ProfileListsPage({
 									<PrivacySection listRkey={listDetails.rkey} />
 								) : (
 									<span className="text-(--foreground-muted) text-xs">
-										{listDetails.uri?.includes("/space/")
-											? "Private"
-											: "Public"}
+										{isPrivateRecordUri(listDetails.uri) ? "Private" : "Public"}
 									</span>
 								)}
 

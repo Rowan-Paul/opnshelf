@@ -5,6 +5,7 @@ import {
 	type UserReviewDto,
 	usersControllerGetPublicProfileOptions,
 } from "@opnshelf/api";
+import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, Pencil, Star, Trash2 } from "lucide-react";
@@ -207,7 +208,7 @@ function ReviewCard({
 				to={href}
 				hash={`review-${review.id}`}
 				title={review.mediaLabel || "Unknown"}
-				meta={new Date(review.createdAt).toLocaleDateString()}
+				meta={formatInstant(review.createdAt, undefined, NUMERIC_DATE)}
 				headerRight={
 					isOwner ? (
 						<div className="flex gap-1">

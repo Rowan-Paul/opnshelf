@@ -26,6 +26,7 @@ import {
 	type OAuthIntegration,
 	type OAuthScopePreferences,
 } from "./oauth-scopes";
+import { dbNow, nowMs } from "../common/time";
 
 const BLUESKY_PUBLIC_API = "https://public.api.bsky.app/xrpc";
 
@@ -518,14 +519,14 @@ export class AuthService {
 				create: {
 					userDid: session.did,
 					email,
-					emailVerifiedAt: new Date(),
+					emailVerifiedAt: dbNow(),
 				},
 				update: {},
 			});
 			// Preserve an address the user separately confirmed in settings.
 			await this.prisma.notificationSettings.updateMany({
 				where: { userDid: session.did, emailIsCustom: false },
-				data: { email, emailVerifiedAt: new Date() },
+				data: { email, emailVerifiedAt: dbNow() },
 			});
 		} catch (error) {
 			this.logger.warn(
@@ -567,7 +568,7 @@ export class AuthService {
 		// External-PDS accounts (OAuth login) are already verified upstream, so we
 		// mark them verified on creation and never gate them. Native accounts we
 		// create on our own PDS start unverified (null) until they confirm.
-		const createdEmailVerifiedAt = opts?.emailVerified ? new Date() : null;
+		const createdEmailVerifiedAt = opts?.emailVerified ? dbNow() : null;
 		const isNativePds = opts?.isNativePds ?? false;
 
 		// Heal-on-relogin: legacy external rows predate the verified-on-creation
@@ -580,7 +581,7 @@ export class AuthService {
 			existingUser &&
 			existingUser.emailVerifiedAt == null &&
 			!existingUser.isNativePds
-				? new Date()
+				? dbNow()
 				: undefined;
 
 		// Heal-on-relogin: older rows never persisted the avatar, so they're stuck
@@ -749,7 +750,7 @@ export class AuthService {
 
 	private buildLegacyHandle(did: string): string {
 		const didSlug = did.toLowerCase().replace(/[^a-z0-9]/g, "-");
-		return `legacy-${didSlug}-${Date.now()}`;
+		return `legacy-${didSlug}-${nowMs()}`;
 	}
 
 	/**

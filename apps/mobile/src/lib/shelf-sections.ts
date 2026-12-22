@@ -4,10 +4,9 @@ export type ShelfSection<T> = {
 };
 
 /** Group dated Watches in response order and put all undated Watches last. */
-export function groupShelfSections<T extends { watchedDate?: string }>(
-	items: T[],
-	labelForDate: (date: string) => string,
-): ShelfSection<T>[] {
+export function groupShelfSections<
+	T extends { watchedDate?: string; dayKey?: string },
+>(items: T[], labelForDate: (date: string) => string): ShelfSection<T>[] {
 	const sections: ShelfSection<T>[] = [];
 	const undated: T[] = [];
 
@@ -17,7 +16,7 @@ export function groupShelfSections<T extends { watchedDate?: string }>(
 			continue;
 		}
 
-		const label = labelForDate(item.watchedDate);
+		const label = labelForDate(item.dayKey ?? item.watchedDate);
 		const section = sections.at(-1);
 		if (section?.label === label) section.items.push(item);
 		else sections.push({ label, items: [item] });

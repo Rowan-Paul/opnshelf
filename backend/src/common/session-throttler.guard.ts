@@ -5,6 +5,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import { AuthService } from "../auth/auth.service";
 import { extractSessionId } from "../auth/session-id";
+import { nowMs } from "./time";
 
 /**
  * Rate-limit bucket keyed on the caller's session instead of the peer IP.
@@ -55,7 +56,7 @@ function verifiedSsrIp(req: Record<string, unknown>): string | undefined {
 		!isIP(ip) ||
 		typeof timestamp !== "string" ||
 		!/^\d{13}$/.test(timestamp) ||
-		Math.abs(Date.now() - Number(timestamp)) > 60_000 ||
+		Math.abs(nowMs() - Number(timestamp)) > 60_000 ||
 		typeof signature !== "string" ||
 		!/^[a-f0-9]{64}$/.test(signature)
 	)

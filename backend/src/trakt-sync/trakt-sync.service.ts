@@ -14,6 +14,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
 import { TraktSyncClient, type TraktToken } from "./trakt-sync.client";
 import { validateOutboundContent } from "./remote-content";
+import { dbDateFromMs } from "../common/time";
 
 // The readback endpoints cover a Watch title, a Rating category, or an entire
 // List/content kind. Use the same scope for pre-write checks and cache updates.
@@ -90,7 +91,7 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 		return this.api;
 	}
 	protected tokenExpiry(token: TraktToken) {
-		return new Date((token.created_at + token.expires_in) * 1000);
+		return dbDateFromMs((token.created_at + token.expires_in) * 1000);
 	}
 	protected async oauthProfile(token: TraktToken) {
 		const profile = await this.api.profile(token.access_token);

@@ -4,6 +4,7 @@ import type {
 	NotificationCollectionItemDto,
 	WatchRecapDto,
 } from "./notifications.dto";
+import { dbDateOf, epochMs, isTimeZone } from "../common/time";
 
 const highlightSchema = z.object({
 	title: z.string(),
@@ -17,17 +18,21 @@ const highlightSchema = z.object({
 const recapSchema = z.object({
 	movieWatches: z.number().int().nonnegative(),
 	episodeWatches: z.number().int().nonnegative(),
-	timezone: z.string().refine((value) => {
-		try {
-			new Intl.DateTimeFormat("en", { timeZone: value });
-			return true;
-		} catch {
-			return false;
-		}
-	}),
+	timezone: z.string().refine(isTimeZone),
 	firstWatch: highlightSchema.nullable(),
 	lastWatch: highlightSchema.nullable(),
 });
+const formatWatchedAt = (watchedAt: string, timeZone?: string) =>
+	new Intl.DateTimeFormat("en-GB", {
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "numeric",
+		second: "numeric",
+		timeZone,
+	}).format(epochMs(watchedAt));
+
 export function watchRecap(
 	value: Prisma.JsonValue | undefined,
 ): WatchRecapDto | null {
@@ -152,12 +157,12 @@ export function notificationEmail(input: {
 	const highlightText = highlights.flatMap(([label, watch]) =>
 		watch
 			? [
-					`${label}: ${watch.title}\n${new Date(watch.watchedAt).toLocaleString("en-GB", { timeZone: recap?.timezone })} (${recap?.timezone})\n${absolute(watch.path)}`,
+					`${label}: ${watch.title}\n${formatWatchedAt(watch.watchedAt, recap?.timezone)} (${recap?.timezone})\n${absolute(watch.path)}`,
 				]
 			: [],
 	);
 	const recapHtml = recap
-		? `<table role="presentation" width="100%"><tr><td style="padding:20px 0"><strong style="font-size:36px">${recap.movieWatches}</strong><br>Movie Watches</td><td style="padding:20px 0"><strong style="font-size:36px">${recap.episodeWatches}</strong><br>Episode Watches</td></tr></table>${highlights.map(([label, watch]) => (watch ? `<p class="email-muted" style="line-height:1.6;color:#475569">${label}<br><a class="email-link" style="color:#654c00" href="${escapeHtml(absolute(watch.path))}">${escapeHtml(watch.title)}</a><br>${escapeHtml(new Date(watch.watchedAt).toLocaleString("en-GB", { timeZone: recap.timezone }))} (${escapeHtml(recap.timezone)})</p>` : "")).join("")}${items.length ? `<h2 style="font-size:22px;margin-top:28px">Your most-watched titles</h2>` : `<p><a class="email-link" href="${escapeHtml(absolute("/search"))}">Find something to watch</a></p>`}`
+		? `<table role="presentation" width="100%"><tr><td style="padding:20px 0"><strong style="font-size:36px">${recap.movieWatches}</strong><br>Movie Watches</td><td style="padding:20px 0"><strong style="font-size:36px">${recap.episodeWatches}</strong><br>Episode Watches</td></tr></table>${highlights.map(([label, watch]) => (watch ? `<p class="email-muted" style="line-height:1.6;color:#475569">${label}<br><a class="email-link" style="color:#654c00" href="${escapeHtml(absolute(watch.path))}">${escapeHtml(watch.title)}</a><br>${escapeHtml(formatWatchedAt(watch.watchedAt, recap.timezone))} (${escapeHtml(recap.timezone)})</p>` : "")).join("")}${items.length ? `<h2 style="font-size:22px;margin-top:28px">Your most-watched titles</h2>` : `<p><a class="email-link" href="${escapeHtml(absolute("/search"))}">Find something to watch</a></p>`}`
 		: "";
 	const cards = items
 		.map((item) => {

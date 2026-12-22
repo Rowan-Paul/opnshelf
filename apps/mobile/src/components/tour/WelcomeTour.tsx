@@ -2,6 +2,7 @@ import {
 	usersControllerGetMySettingsOptions,
 	usersControllerUpdateMySettingsMutation,
 } from "@opnshelf/api";
+import { nowMs } from "@opnshelf/api/time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, usePathname } from "expo-router";
 import type { ReactNode } from "react";
@@ -407,13 +408,13 @@ function useAnchorRect(
 		}
 		setRect(null);
 		const key = `${stepIndex}:${anchor}`;
-		const startedAt = Date.now();
+		const startedAt = nowMs();
 		let cancelled = false;
 
 		const measure = () => {
 			const target = anchors.get(anchor);
 			if (!target) {
-				if (Date.now() - startedAt > ANCHOR_TIMEOUT_MS) setRect(null);
+				if (nowMs() - startedAt > ANCHOR_TIMEOUT_MS) setRect(null);
 				return;
 			}
 			target.measureInWindow((x, y, width, height) => {

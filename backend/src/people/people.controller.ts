@@ -1,11 +1,4 @@
-import {
-	Controller,
-	Get,
-	Header,
-	NotFoundException,
-	Param,
-	Query,
-} from "@nestjs/common";
+import { Controller, Get, Header, Param, Query } from "@nestjs/common";
 import {
 	ApiOperation,
 	ApiParam,
@@ -64,14 +57,7 @@ export class PeopleController {
 	async getPersonDetails(
 		@Param("personId") personId: string,
 	): Promise<TmdbPersonDetailDto> {
-		try {
-			return await this.peopleService.getPersonDetails(personId);
-		} catch (error) {
-			if (error instanceof Error && error.message === "Person not found") {
-				throw new NotFoundException("Person not found");
-			}
-			throw error;
-		}
+		return this.peopleService.getPersonDetails(personId);
 	}
 
 	@Get("tmdb/:personId/filmography")
@@ -105,19 +91,10 @@ export class PeopleController {
 		@Query("page") page?: string,
 		@Query("pageSize") pageSize?: string,
 	): Promise<PersonFilmographyResponseDto> {
-		try {
-			const pageNum = page ? parseInt(page, 10) : 1;
-			const pageSizeNum = pageSize ? parseInt(pageSize, 10) : 20;
-			return await this.peopleService.getPersonFilmography(
-				personId,
-				pageNum,
-				pageSizeNum,
-			);
-		} catch (error) {
-			if (error instanceof Error && error.message === "Person not found") {
-				throw new NotFoundException("Person not found");
-			}
-			throw error;
-		}
+		return this.peopleService.getPersonFilmography(
+			personId,
+			page ? parseInt(page, 10) : 1,
+			pageSize ? parseInt(pageSize, 10) : 20,
+		);
 	}
 }

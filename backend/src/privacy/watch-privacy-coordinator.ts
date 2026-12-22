@@ -5,6 +5,7 @@ import { WATCH_PRIVACY_JOB_TYPE } from "./watch-migration-journal";
 import { WatchAccountLock, type WithAccountWrite } from "./watch-account-lock";
 import { WatchMigrationConflict } from "./watch-record-migration";
 import type { WatchVisibility } from "./watch-record-migration";
+import { dbNow } from "../common/time";
 
 const ACTIVE_JOB_STATUSES = ["queued", "running", "waiting_retry", "paused"];
 
@@ -238,7 +239,7 @@ export class WatchPrivacyCoordinator {
 					return migration.job;
 				return tx.backgroundJob.update({
 					where: { id: jobId },
-					data: { status: "queued", lastError: null, nextRunAt: new Date() },
+					data: { status: "queued", lastError: null, nextRunAt: dbNow() },
 				});
 			},
 			{ operationName: "watch-privacy-coordinator.retry" },
@@ -269,7 +270,7 @@ export class WatchPrivacyCoordinator {
 				// rollback of the outer lock transaction after an external PDS write.
 				await this.prisma.backgroundJob.update({
 					where: { id: jobId },
-					data: { status: "running", startedAt: new Date(), lastError: null },
+					data: { status: "running", startedAt: dbNow(), lastError: null },
 				});
 				try {
 					signal.throwIfAborted();
@@ -353,7 +354,7 @@ export class WatchPrivacyCoordinator {
 							where: { id: jobId },
 							data: {
 								status: "completed",
-								completedAt: new Date(),
+								completedAt: dbNow(),
 								lastError: null,
 							},
 						});

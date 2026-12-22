@@ -35,6 +35,7 @@ import {
 	type WithAccountWrite,
 } from "../privacy/watch-account-lock";
 import { watchOperation } from "../privacy/watch-operation";
+import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import {
 	SYNC_RECORD_TYPES,
 	type IntegrationCapabilities,
@@ -75,6 +76,7 @@ import {
 	type Direction,
 	type SyncRecord,
 } from "./reconcile";
+import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 export type IntegrationSettings = SyncRecordTypes & {
 	direction: Direction;
@@ -115,6 +117,8 @@ const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
 // Every run holds the connection lease, which User actions also need.
 const BUSY_RUN_MS = 5_000;
 const IDLE_RUN_MS = 2 * 60_000;
+const TITLE_NOT_FOUND =
+	"TMDB doesn’t have the title linked to this item. Find the matching title.";
 const CONFIRM_SAME_WATCH =
 	"Confirm whether these Watches are the same viewing.";
 // A failed transfer keeps its pending intent so Sync can finish it later.
@@ -129,8 +133,8 @@ export const failingSince = (
 	c: Pick<IntegrationConnection, "status" | "lastError" | "failingSince">,
 ) =>
 	c.lastError || c.status === "reconnect"
-		? (c.failingSince ?? new Date())
-		: new Date();
+		? (c.failingSince ?? dbNow())
+		: dbNow();
 
 const coolingDown = (
 	entry: Pick<
@@ -142,8 +146,19 @@ const coolingDown = (
 		entry.issue &&
 			!entry.resolution &&
 			entry.pending &&
-			entry.updatedAt.getTime() > Date.now() - FAILED_TRANSFER_RETRY_MS,
+			entry.updatedAt.getTime() > nowMs() - FAILED_TRANSFER_RETRY_MS,
 	);
+
+// A matched pull also owns the Watch it may have written under the rejected ID.
+const pendingTitles = (entry: Pick<IntegrationEntry, "pending">) => {
+	const desired = readRecord(
+		(entry.pending as { desired?: unknown } | null)?.desired,
+	);
+	if (!desired) return [];
+	return desired.replacesMediaId
+		? [desired, { ...desired, mediaId: desired.replacesMediaId }]
+		: [desired];
+};
 
 class SyncAccountUnavailable extends IntegrationError {}
 
@@ -212,30 +227,78 @@ const display = (r: SyncRecord | null, name: string) =>
 								: String(r.value),
 			}
 		: undefined;
+// A saved match fills a missing TMDB ID, or replaces the exact ID TMDB rejected.
+// Any other ID from the provider is newer than the match and wins.
+const withMatch = (r: SyncRecord, match: SyncRecord | null | undefined) =>
+	match?.mediaId && (!r.mediaId || r.mediaId === match.replacesMediaId)
+		? {
+				...r,
+				mediaId: match.mediaId,
+				...(match.replacesMediaId
+					? { replacesMediaId: match.replacesMediaId }
+					: {}),
+			}
+		: r;
+// Name the chosen title in an interrupted pull that still names the rejected one.
+// The intent stays in place, so the Watch it may have left behind keeps its owner.
+const matchPending = (pending: unknown, match: SyncRecord) => {
+	const intent = pending as {
+		direction?: string;
+		desired?: unknown;
+		source?: unknown;
+	} | null;
+	const desired = readRecord(intent?.desired);
+	if (intent?.direction !== "pull" || !desired) return null;
+	const source = readRecord(intent.source);
+	// An earlier match may be what TMDB rejected, so replace whatever ID is there.
+	const { mediaId, replacesMediaId } = match;
+	return {
+		...intent,
+		desired: { ...desired, mediaId, replacesMediaId },
+		...(source ? { source: { ...source, mediaId, replacesMediaId } } : {}),
+	};
+};
 // Reuse a TMDB match the User chose for one remote record on every record of that title.
 const applyMappings = (
 	remote: SyncRecord[],
 	entries: Pick<IntegrationEntry, "remoteBase">[],
 	mappingKey: (record: SyncRecord) => string | null,
 ) => {
-	let saved: Map<string, string> | undefined;
+	let saved: Map<string, SyncRecord> | undefined;
+	let replacements: Map<string, SyncRecord> | undefined;
+	// The provider may have had several rejected IDs for one title.
+	const replacementKey = (key: string, rejected: string) =>
+		`${key}|${rejected}`;
+	const own = new Map<string, SyncRecord>();
 	return remote.map((r) => {
-		if (isListRecord(r) || r.mediaId) return r;
+		if (isListRecord(r)) return r;
 		const key = mappingKey(r);
 		if (key === null) return r;
-		if (!saved) {
+		if (!saved || !replacements) {
 			saved = new Map();
+			replacements = new Map();
 			for (const entry of entries) {
 				const record = readRecord(entry.remoteBase);
 				if (!record?.mediaId || isListRecord(record)) continue;
+				if (record.replacesMediaId) own.set(record.key, record);
 				const mappedKey = mappingKey(record);
 				// Preserve the first saved mapping when several records share a title.
-				if (mappedKey !== null && !saved.has(mappedKey))
-					saved.set(mappedKey, record.mediaId);
+				if (mappedKey === null) continue;
+				if (!saved.has(mappedKey)) saved.set(mappedKey, record);
+				if (!record.replacesMediaId) continue;
+				const replaced = replacementKey(mappedKey, record.replacesMediaId);
+				if (!replacements.has(replaced)) replacements.set(replaced, record);
 			}
 		}
-		const mediaId = saved.get(key);
-		return mediaId ? { ...r, mediaId } : r;
+		if (!r.mediaId) return withMatch(r, saved.get(key));
+		// A record's own match goes before one made for another record of the title.
+		const chosen = own.get(r.key);
+		return withMatch(
+			r,
+			chosen?.replacesMediaId === r.mediaId
+				? chosen
+				: replacements.get(replacementKey(key, r.mediaId)),
+		);
 	});
 };
 // Compare only the same media; scanning every link for every Watch
@@ -376,13 +439,13 @@ export abstract class IntegrationSyncService<Credential>
 		return {
 			configured: this.configured,
 			syncState:
-				c?.leaseUntil && c.leaseUntil > new Date()
+				c?.leaseUntil && c.leaseUntil > dbNow()
 					? "running"
 					: c?.status !== "active"
 						? "idle"
-						: c.lastError && c.nextRunAt > new Date()
+						: c.lastError && c.nextRunAt > dbNow()
 							? "waiting"
-							: c.nextRunAt <= new Date()
+							: c.nextRunAt <= dbNow()
 								? "queued"
 								: "idle",
 			nextCheckAt: c?.nextRunAt.toISOString(),
@@ -441,9 +504,9 @@ export abstract class IntegrationSyncService<Credential>
 		const claim = await this.prisma.integrationConnection.updateMany({
 			where: {
 				id: c.id,
-				OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+				OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 			},
-			data: { leaseId, leaseUntil: new Date(Date.now() + 120_000) },
+			data: { leaseId, leaseUntil: dbDateFromNow(120_000) },
 		});
 		if (!claim.count) {
 			if (this.activeRun?.id === c.id) this.activeRun.yieldRequested = true;
@@ -453,7 +516,7 @@ export abstract class IntegrationSyncService<Credential>
 		const lease = async () => {
 			const updated = await this.prisma.integrationConnection.updateMany({
 				where: { id: c.id, leaseId },
-				data: { leaseUntil: new Date(Date.now() + 120_000) },
+				data: { leaseUntil: dbDateFromNow(120_000) },
 			});
 			if (!updated.count) lost = true;
 			if (lost)
@@ -557,7 +620,7 @@ export abstract class IntegrationSyncService<Credential>
 					status: "active",
 					initialised: false,
 					remoteReadAt: null,
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					lastError: null,
 				},
 			});
@@ -588,7 +651,7 @@ export abstract class IntegrationSyncService<Credential>
 		let c = await this.requireConnection(userDid);
 		if (action !== "disconnect") this.assertConnected(c);
 		if (action === "sync") {
-			if (c.lastError && c.nextRunAt > new Date()) return this.status(userDid);
+			if (c.lastError && c.nextRunAt > dbNow()) return this.status(userDid);
 			if (!this.credentialed(c) || c.status === "reconnect")
 				throw new BadRequestException(`Reconnect ${this.name} first.`);
 			if (!c.initialised && !c.publicationConsent && c.direction !== "outbound")
@@ -601,11 +664,11 @@ export abstract class IntegrationSyncService<Credential>
 				where: {
 					id: c.id,
 					status: c.status,
-					OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+					OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 				},
 				data: {
 					status: "active",
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					remoteReadAt: null,
 					lastError: null,
 				},
@@ -661,7 +724,7 @@ export abstract class IntegrationSyncService<Credential>
 					where: { id: c.id },
 					data: {
 						status: action === "pause" ? "paused" : "active",
-						nextRunAt: new Date(),
+						nextRunAt: dbNow(),
 					},
 				});
 			}
@@ -676,7 +739,7 @@ export abstract class IntegrationSyncService<Credential>
 	 * still busy, the SYNC_BUSY conflict lets the client retry.
 	 */
 	async disconnectForDeletion(userDid: string) {
-		const deadline = Date.now() + this.deletionLeaseWaitMs;
+		const deadline = nowMs() + this.deletionLeaseWaitMs;
 		for (;;) {
 			const current = await this.current(userDid);
 			if (!current || current.status === "disconnected") return;
@@ -684,7 +747,7 @@ export abstract class IntegrationSyncService<Credential>
 				await this.action(userDid, "disconnect");
 				return;
 			} catch (error) {
-				if (!isSyncBusy(error) || Date.now() >= deadline) throw error;
+				if (!isSyncBusy(error) || nowMs() >= deadline) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 		}
@@ -708,12 +771,12 @@ export abstract class IntegrationSyncService<Credential>
 		for (const e of entries) {
 			this.throwIfYieldRequested(c);
 			if (!e.pending) continue;
-			const desired = readRecord((e.pending as { desired?: unknown }).desired);
-			if (!desired) continue;
-			const key = mediaKey(desired);
-			const group = pendingByMedia.get(key);
-			if (group) group.push(e);
-			else pendingByMedia.set(key, [e]);
+			for (const desired of pendingTitles(e)) {
+				const key = mediaKey(desired);
+				const group = pendingByMedia.get(key);
+				if (group) group.push(e);
+				else pendingByMedia.set(key, [e]);
+			}
 		}
 		const localByMedia = groupByMedia(local);
 		const remoteByMedia = groupByMedia(remote);
@@ -923,10 +986,7 @@ export abstract class IntegrationSyncService<Credential>
 						(e) =>
 							e.pending &&
 							(e.pending as { direction?: string }).direction === "pull" &&
-							equivalent(
-								readRecord((e.pending as { desired?: unknown }).desired),
-								l,
-							),
+							pendingTitles(e).some((desired) => equivalent(desired, l)),
 					)
 				)
 					continue;
@@ -1091,7 +1151,12 @@ export abstract class IntegrationSyncService<Credential>
 					issue: e.issue ?? "",
 					ignored: e.ignored,
 					opnshelf: display(l, this.name),
-					remote: display(r, this.name),
+					// Clients offer title matching when the provider's record has no
+					// TMDB ID. An ID TMDB rejected is just as unusable.
+					remote: display(
+						r && e.issue === TITLE_NOT_FOUND ? { ...r, mediaId: null } : r,
+						this.name,
+					),
 					candidates: matches.flatMap((v) => {
 						const owner = (l ? availableRemote : availableLocal).get(v.key);
 						if (!owner || owner === e.id) return [];
@@ -1175,7 +1240,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (resolvingUnconfirmed) {
 				// Recheck before discarding the original intent: it may have completed
 				// since the User checked the remote or opened the confirmation.
-				if (c.lastError && c.nextRunAt > new Date())
+				if (c.lastError && c.nextRunAt > dbNow())
 					throw new BadRequestException(
 						`Wait for the scheduled ${this.name} retry before resolving this transfer.`,
 					);
@@ -1230,23 +1295,60 @@ export abstract class IntegrationSyncService<Credential>
 				const r = readRecord(entry.remoteBase);
 				if (!r || !dto.mediaId)
 					throw new BadRequestException("Choose a TMDB title.");
+				// Another screen already replaced the rejected ID this choice was for.
+				if (r.replacesMediaId && entry.issue !== TITLE_NOT_FOUND)
+					throw new BadRequestException(
+						"This title was already matched. Refresh Needs attention.",
+					);
 				await this.local.validateMatch(r, dto.mediaId);
 				const peers = await this.prisma.integrationEntry.findMany({
 					where: { connectionId: c.id },
 				});
+				const providerIds = new Map(
+					records(c.remoteSnapshot).map((record) => [
+						record.key,
+						record.mediaId,
+					]),
+				);
+				// Only a title TMDB rejected may have its provider ID replaced.
+				const replacesMediaId =
+					entry.issue === TITLE_NOT_FOUND
+						? (providerIds.get(entry.remoteKey ?? "") ?? undefined)
+						: undefined;
 				for (const peer of peers) {
 					const p = readRecord(peer.remoteBase);
-					if (p && this.sameRemoteTitle(r, p))
+					if (replacesMediaId && peer.id !== entry.id) {
+						// A linked record that synced has its own baseline. The next run
+						// compares it with the corrected title like any other remote change.
+						if (peer.linked && peer.issue !== TITLE_NOT_FOUND) continue;
+						// Ratings keep the provider's ID, and other peers may have a newer one.
+						if (peer.kind !== entry.kind) continue;
+						const providerId = providerIds.get(peer.remoteKey ?? "");
+						if (providerId && providerId !== replacesMediaId) continue;
+					}
+					if (p && (peer.id === entry.id || this.sameRemoteTitle(r, p))) {
+						const remoteBase = {
+							...p,
+							mediaId: dto.mediaId,
+							...(replacesMediaId ? { replacesMediaId } : {}),
+						};
+						const pending = replacesMediaId
+							? matchPending(peer.pending, remoteBase)
+							: null;
 						await this.prisma.integrationEntry.update({
 							select: { id: true },
 							where: { id: peer.id },
 							data: {
-								remoteBase: json({ ...p, mediaId: dto.mediaId }),
+								remoteBase: json(remoteBase),
+								...(pending
+									? { pending: pending as unknown as Prisma.InputJsonValue }
+									: {}),
 								...(peer.eligible || peer.linked
 									? { issue: null, eligible: true }
 									: {}),
 							},
 						});
+					}
 				}
 			} else if (dto.action === "link") {
 				const other = await this.prisma.integrationEntry.findFirst({
@@ -1353,7 +1455,7 @@ export abstract class IntegrationSyncService<Credential>
 			await this.prisma.integrationConnection.update({
 				select: { id: true },
 				where: { id: c.id },
-				data: { nextRunAt: new Date(), remoteReadAt: null },
+				data: { nextRunAt: dbNow(), remoteReadAt: null },
 			});
 		});
 		return this.status(userDid);
@@ -1399,8 +1501,8 @@ export abstract class IntegrationSyncService<Credential>
 				where: {
 					provider: this.provider,
 					status: "active",
-					nextRunAt: { lte: new Date() },
-					OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+					nextRunAt: { lte: dbNow() },
+					OR: [{ leaseUntil: null }, { leaseUntil: { lt: dbNow() } }],
 					...(skip.size ? { id: { notIn: [...skip] } } : {}),
 				},
 				orderBy: { nextRunAt: "asc" },
@@ -1411,7 +1513,7 @@ export abstract class IntegrationSyncService<Credential>
 				const owned = { id: candidate.id, leaseId };
 				// Claiming a lease does not make the pre-claim snapshot current.
 				const c = await this.prisma.integrationConnection.findUnique({
-					where: { ...owned, status: "active", nextRunAt: { lte: new Date() } },
+					where: { ...owned, status: "active", nextRunAt: { lte: dbNow() } },
 				});
 				if (!c) return;
 				this.activeRun = { id: c.id, yieldRequested: false };
@@ -1421,7 +1523,7 @@ export abstract class IntegrationSyncService<Credential>
 					if (caught instanceof SyncRunYield) {
 						await this.prisma.integrationConnection.updateMany({
 							where: owned,
-							data: { nextRunAt: new Date(Date.now() + BUSY_RUN_MS) },
+							data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
 						});
 						return;
 					}
@@ -1429,7 +1531,7 @@ export abstract class IntegrationSyncService<Credential>
 					if (error instanceof WatchAccountBusyError) {
 						await this.prisma.integrationConnection.updateMany({
 							where: owned,
-							data: { nextRunAt: new Date(Date.now() + 5000) },
+							data: { nextRunAt: dbDateFromNow(5000) },
 						});
 						return;
 					}
@@ -1479,10 +1581,9 @@ export abstract class IntegrationSyncService<Credential>
 						// Every recovery path clears lastError, so a failure after a
 						// healthy state starts a new episode for sync warnings.
 						failingSince: failingSince(failing),
-						nextRunAt: new Date(
-							Date.now() +
-								(error instanceof IntegrationError ? error.retrySeconds : 60) *
-									1000,
+						nextRunAt: dbDateFromNow(
+							(error instanceof IntegrationError ? error.retrySeconds : 60) *
+								1000,
 						),
 						remoteReadAt: null,
 					};
@@ -1680,7 +1781,7 @@ export abstract class IntegrationSyncService<Credential>
 		lease: () => Promise<void>,
 		leaseId?: string,
 	) {
-		const startedAtRun = Date.now();
+		const startedAtRun = nowMs();
 		let remote = records(c.remoteSnapshot);
 		// Account reads and transfers share the privacy barrier, but slow
 		// repository pagination must not prevent someone from adding a Watch to
@@ -1722,7 +1823,7 @@ export abstract class IntegrationSyncService<Credential>
 		if (
 			mayPush ||
 			!c.remoteReadAt ||
-			c.remoteReadAt.getTime() < Date.now() - 15 * 60_000
+			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
 		) {
 			remote = await this.remote.snapshot(token, c, leaseId, () =>
 				this.throwIfYieldRequested(c),
@@ -1755,7 +1856,7 @@ export abstract class IntegrationSyncService<Credential>
 				where: { id: c.id },
 				data: {
 					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
-					remoteReadAt: new Date(),
+					remoteReadAt: dbNow(),
 				},
 			});
 		}
@@ -1802,7 +1903,7 @@ export abstract class IntegrationSyncService<Credential>
 				where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 				data: {
 					initialised: true,
-					nextRunAt: new Date(),
+					nextRunAt: dbNow(),
 					remaining: 0,
 					remainingTotal: 0,
 					catchUpStartedAt: null,
@@ -1812,7 +1913,7 @@ export abstract class IntegrationSyncService<Credential>
 			captureProductEvent(this.config, c.userDid, "integration_sync_prepared", {
 				provider: this.provider,
 				direction: c.direction,
-				duration_ms: Date.now() - startedAtRun,
+				duration_ms: nowMs() - startedAtRun,
 			});
 			return;
 		}
@@ -1844,7 +1945,7 @@ export abstract class IntegrationSyncService<Credential>
 			return unlinkedMedia.has(mediaKey(watch));
 		};
 		let writes = 0;
-		const startedAt = Date.now();
+		const startedAt = nowMs();
 		// Once this run yields, the rest of the loop only counts what is left,
 		// so clients can show how far a large catch-up has come.
 		let stopped = false;
@@ -1855,9 +1956,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (coolingDown(entry)) continue;
 			const l = localByKey.get(entry.localKey ?? "") ?? null;
 			let r = remoteByKey.get(entry.remoteKey ?? "") ?? null;
-			const mapped = readRecord(entry.remoteBase);
-			if (r && !r.mediaId && mapped?.mediaId)
-				r = { ...r, mediaId: mapped.mediaId };
+			if (r && !isListRecord(r)) r = withMatch(r, readRecord(entry.remoteBase));
 			let resolution = entry.resolution;
 			if (resolution === "bulk-remote" || resolution === "bulk-opnshelf") {
 				if (!entry.pending && (!l || !r || c.historyScope === "future")) {
@@ -2078,7 +2177,9 @@ export abstract class IntegrationSyncService<Credential>
 							if (entry.remoteKey) linkedRemoteKeys.add(entry.remoteKey);
 						}
 						if (decision === "pull") {
-							local = local.filter((record) => record.key !== l?.key);
+							local = local.filter(
+								(record) => record.key !== l?.key && record.key !== result?.key,
+							);
 							if (l) localByKey.delete(l.key);
 							if (result) {
 								local.push(result);
@@ -2129,10 +2230,12 @@ export abstract class IntegrationSyncService<Credential>
 					throw error;
 				await this.issue(
 					entry.id,
-					error instanceof Error &&
-						!(error instanceof Prisma.PrismaClientKnownRequestError)
-						? error.message
-						: "This item could not sync. Retry when ready.",
+					decision === "pull" && error instanceof TmdbNotFoundError
+						? TITLE_NOT_FOUND
+						: error instanceof Error &&
+								!(error instanceof Prisma.PrismaClientKnownRequestError)
+							? error.message
+							: "This item could not sync. Retry when ready.",
 				);
 				// A failed outbound write may have changed the remote without confirmation.
 				if (decision === "push") stopped = true;
@@ -2143,24 +2246,24 @@ export abstract class IntegrationSyncService<Credential>
 				(decision === "push" &&
 					(isListRecord(entry) || isContentRecord(entry))) ||
 				writes >= 10 ||
-				Date.now() - startedAt >= 30_000
+				nowMs() - startedAt >= 30_000
 			)
 				stopped = true;
 		}
 		const published = await this.prisma.integrationConnection.updateMany({
 			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 			data: {
-				lastSuccessAt: new Date(),
+				lastSuccessAt: dbNow(),
 				lastError: null,
-				nextRunAt: new Date(
-					Date.now() + (writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS),
+				nextRunAt: dbDateFromNow(
+					writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS,
 				),
 				remaining,
 				// Do not invent a start time for a backlog already present at rollout.
 				catchUpStartedAt: remaining
 					? c.remaining > 0
 						? c.catchUpStartedAt
-						: new Date(startedAtRun)
+						: dbDateFromMs(startedAtRun)
 					: null,
 				// The largest backlog since sync last caught up, so progress
 				// only moves forward while new changes trickle in.
@@ -2197,7 +2300,7 @@ export abstract class IntegrationSyncService<Credential>
 				{
 					provider: this.provider,
 					direction: c.direction,
-					duration_ms: Date.now() - startedAtRun,
+					duration_ms: nowMs() - startedAtRun,
 					transferred_count: writes,
 					remaining_count: remaining,
 					needs_attention_count: needsAttention,

@@ -258,6 +258,10 @@ _Avoid_: Home widget (collides with **Home**), activity widget (collides with **
 An action provided by the iOS **Mobile App**, available in Apple Shortcuts and through Siri. Actions open **Up Next**, Search, the **Watchlist**, or the **Pick for me** chooser, optionally with a time budget and media type. Adding to the Watchlist resolves a title or supported link and requires confirmation in the app. Private actions respect sign-in, email verification and **Onboarding**; no action creates a Watch or silently adds a Media Item.
 _Avoid_: Voice Watch (the action does not log a Watch), Recommendation (the action only opens Pick for me)
 
+**Keyboard Shortcut**:
+A key or key combination that acts on the **Web App**: ⌘K or Ctrl+K for search, ← and → between neighbouring seasons, episodes and Calendar pages, ⌘Enter or Ctrl+Enter to save or send from a dialog, and ? for the overview listing them all. Shortcuts that are a single character can be turned off in that overview, per browser. The **Mobile App** has none. No Keyboard Shortcut creates a Watch.
+_Avoid_: Hotkey (the library's word), App Shortcut (that is the iOS action)
+
 **Social**:
 The shared social hub on the **Web App** and **Mobile App**, bringing together the **Activity Feed**, finding Users to follow, and **Circles**. Its primary content is the Activity Feed; finding people is the primary content for a User who follows nobody.
 _Avoid_: Activity or Connections (as names for the whole hub), Network

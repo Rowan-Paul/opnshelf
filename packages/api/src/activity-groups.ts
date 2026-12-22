@@ -1,3 +1,5 @@
+import { epochMs, nowMs } from "./time";
+import { Temporal } from "temporal-polyfill";
 import type { FollowedActivityItemDto } from "./generated/types.gen";
 
 export type ActivityGroup = {
@@ -11,34 +13,22 @@ export type ActivityGroup = {
 export function groupActivities(
 	activities: FollowedActivityItemDto[],
 	timeZone?: string,
-	now = new Date(),
+	now = nowMs(),
 ): ActivityGroup[] {
-	const dayFormat = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	});
+	const zone = timeZone ?? Temporal.Now.timeZoneId();
+	const dayOf = (milliseconds: number) =>
+		Temporal.Instant.fromEpochMilliseconds(milliseconds)
+			.toZonedDateTimeISO(zone)
+			.toPlainDate();
 	const labelFormat = new Intl.DateTimeFormat("en-US", {
 		timeZone,
 		month: "long",
 		day: "numeric",
 		year: "numeric",
 	});
-	const today = dayFormat.format(now);
-	// Calendar arithmetic in the viewer's zone, including DST transitions.
-	const parts = dayFormat.formatToParts(now);
-	const part = (type: string) =>
-		Number(parts.find((p) => p.type === type)?.value);
-	const yesterday = new Date(
-		Date.UTC(part("year"), part("month") - 1, part("day") - 1),
-	);
-	const yesterdayKey = new Intl.DateTimeFormat("en-CA", {
-		timeZone: "UTC",
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).format(yesterday);
+	const today = dayOf(now);
+	const todayKey = today.toString();
+	const yesterdayKey = today.subtract({ days: 1 }).toString();
 	const groups = new Map<string, ActivityGroup>();
 	const seen = new Set<string>();
 	for (const activity of activities
@@ -49,8 +39,8 @@ export function groupActivities(
 		)) {
 		if (seen.has(activity.id)) continue;
 		seen.add(activity.id);
-		const date = new Date(activity.activityAt);
-		const day = dayFormat.format(date);
+		const date = epochMs(activity.activityAt);
+		const day = dayOf(date).toString();
 		const id =
 			activity.type === "episode" && activity.showId
 				? JSON.stringify([activity.actor.did, activity.showId, day])
@@ -62,7 +52,7 @@ export function groupActivities(
 				id,
 				day,
 				label:
-					day === today
+					day === todayKey
 						? "Today"
 						: day === yesterdayKey
 							? "Yesterday"

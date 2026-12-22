@@ -2,6 +2,7 @@ import { AtpAgent } from "@atproto/api";
 import { Injectable } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
+import { dbNow } from "../common/time";
 
 /** An identity provider the PDS can verify an id_token from. */
 export type SsoProvider = "google" | "apple";
@@ -156,7 +157,7 @@ export class NativeAccountService {
 	async markEmailVerified(did: string): Promise<void> {
 		await this.prisma.user.update({
 			where: { did },
-			data: { emailVerifiedAt: new Date() },
+			data: { emailVerifiedAt: dbNow() },
 		});
 	}
 

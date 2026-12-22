@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { nowMs } from "../common/time";
 
 /** A provider round trip is abandoned rather than resumed after this long. */
 export const PROVIDER_STATE_TTL_MS = 15 * 60 * 1000;
@@ -40,7 +41,7 @@ export function signProviderState(
 ): string {
 	const payload: ProviderStatePayload = {
 		nonce: randomBytes(16).toString("base64url"),
-		issuedAt: Date.now(),
+		issuedAt: nowMs(),
 		...(carry.platform ? { platform: carry.platform } : {}),
 		...(carry.codeChallenge ? { codeChallenge: carry.codeChallenge } : {}),
 	};
@@ -57,7 +58,7 @@ export function signProviderState(
 export function verifyProviderState(
 	secret: string,
 	state: string | undefined,
-	now = Date.now(),
+	now = nowMs(),
 ): ProviderStatePayload | null {
 	if (!state) return null;
 

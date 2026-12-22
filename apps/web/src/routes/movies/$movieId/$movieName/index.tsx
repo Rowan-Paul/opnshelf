@@ -3,6 +3,7 @@ import {
 	formatRuntime,
 	getHttpStatus,
 } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import {
 	createFileRoute,
 	Link,
@@ -178,9 +179,7 @@ function MovieDetailPage() {
 				id: String(m.id),
 				title: m.title,
 				type: "movie" as const,
-				year: m.release_date
-					? new Date(m.release_date).getUTCFullYear()
-					: undefined,
+				year: yearOf(m.release_date),
 				posterUrl: m.poster_path
 					? `https://image.tmdb.org/t/p/w300${m.poster_path}`
 					: "",

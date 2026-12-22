@@ -171,7 +171,7 @@ describe("EpisodeWatchService", () => {
 					data: {
 						uri:
 							visibility === "private"
-								? `at://${did}/space/xyz.opnshelf.watches/self/${did}/${collection}/${rkey}`
+								? `at:space/${did}/xyz.opnshelf.watches/self/${did}/${collection}/${rkey}`
 								: `at://${did}/${collection}/${rkey}`,
 						cid: "confirmed",
 						value: mockPutRecord.mock.calls[0][0].record,
@@ -406,6 +406,112 @@ describe("EpisodeWatchService", () => {
 					data: [expect.objectContaining({ watchedDate: null })],
 				}),
 			);
+		});
+	});
+
+	describe("stalled catalogue refresh (#926)", () => {
+		const did = "did:plc:abc123";
+		const session = { did };
+		const saves: Array<
+			[string, () => Promise<unknown>, "createMany" | "upsert"]
+		> = [
+			[
+				"show",
+				() => service.markShowWatched(did, session, "123"),
+				"createMany",
+			],
+			[
+				"season",
+				() => service.markSeasonWatched(did, session, "123", 1),
+				"createMany",
+			],
+			[
+				"episode",
+				() =>
+					service.indexTrackedEpisode(
+						"at://x",
+						"cid",
+						"rkey",
+						did,
+						"123",
+						1,
+						1,
+						undefined,
+					),
+				"upsert",
+			],
+		];
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			mockFetch.mockResolvedValue({
+				ok: true,
+				json: () =>
+					Promise.resolve({
+						id: 123,
+						name: "Test Show",
+						number_of_seasons: 1,
+						seasons: [],
+						episodes: [
+							{ episode_number: 1, season_number: 1, air_date: "2020-01-01" },
+						],
+						results: [],
+					}),
+			});
+			mockApplyWrites.mockResolvedValue({ data: { results: [] }, headers: {} });
+			mockPrismaService.show.upsert.mockResolvedValue({ showId: "123" });
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+			vi.restoreAllMocks();
+		});
+
+		it.each(saves)(
+			"still indexes and returns a %s save",
+			async (_scope, save, write) => {
+				const sync = vi
+					.spyOn(ShowCatalogueService.prototype, "syncShowMetadata")
+					.mockReturnValue(new Promise(() => {}));
+				const done = vi.fn();
+				const result = save().then(done);
+
+				await vi.advanceTimersByTimeAsync(2_900);
+				expect(sync).toHaveBeenCalledTimes(1);
+				expect(done).not.toHaveBeenCalled();
+
+				await vi.advanceTimersByTimeAsync(200);
+				await result;
+				expect(mockPrismaService.trackedEpisode[write]).toHaveBeenCalledTimes(
+					1,
+				);
+
+				// A second save joins the stalled refresh instead of starting another.
+				const again = save();
+				await vi.advanceTimersByTimeAsync(3_100);
+				await again;
+				expect(sync).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it("waits for a healthy refresh so progress is current", async () => {
+			let finish!: () => void;
+			vi.spyOn(
+				ShowCatalogueService.prototype,
+				"syncShowMetadata",
+			).mockReturnValue(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+			);
+			const done = vi.fn();
+			const result = service.markShowWatched(did, session, "123").then(done);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(done).not.toHaveBeenCalled();
+			finish();
+			await result;
+			expect(done).toHaveBeenCalledWith({ count: 1, requested: 1 });
+			expect(vi.getTimerCount()).toBe(0);
 		});
 	});
 

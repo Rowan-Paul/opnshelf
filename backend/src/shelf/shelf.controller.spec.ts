@@ -76,6 +76,7 @@ describe("ShelfController", () => {
 			page: 2,
 			pageSize: 24,
 			sortOrder: "asc",
+			includeDayCounts: "true",
 		});
 
 		expect(mockShelfService.getUserShelf).toHaveBeenCalledWith(
@@ -85,6 +86,9 @@ describe("ShelfController", () => {
 			undefined,
 			undefined,
 			"asc",
+			undefined,
+			undefined,
+			true,
 		);
 		expect(result.items[0]).toMatchObject({
 			id: "tm-1",

@@ -3,6 +3,7 @@ import { AUTH_SERVICE } from "../auth/auth.tokens";
 import type { AuthService } from "../auth/auth.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { PrivateSettingsService } from "../pds/private-settings.service";
+import { nowMs } from "../common/time";
 
 @Injectable()
 export class RetiredSettingsCleanup {
@@ -15,8 +16,8 @@ export class RetiredSettingsCleanup {
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
 	) {}
 	async tick() {
-		if (Date.now() < this.nextAttempt) return;
-		this.nextAttempt = Date.now() + 60000;
+		if (nowMs() < this.nextAttempt) return;
+		this.nextAttempt = nowMs() + 60000;
 		const users = await this.prisma.user.findMany({
 			where: {
 				OR: [
@@ -27,11 +28,11 @@ export class RetiredSettingsCleanup {
 			select: { did: true },
 		});
 		for (const user of users) {
-			if ((this.deferred.get(user.did) ?? 0) > Date.now()) continue;
+			if ((this.deferred.get(user.did) ?? 0) > nowMs()) continue;
 			try {
 				const session = await this.auth.restore(user.did);
 				if (!session || !(await this.settings.canDelete(session))) {
-					this.deferred.set(user.did, Date.now() + 60 * 60 * 1000);
+					this.deferred.set(user.did, nowMs() + 60 * 60 * 1000);
 					continue;
 				}
 				await this.settings.delete(user.did, session);

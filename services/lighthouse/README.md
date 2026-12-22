@@ -6,7 +6,7 @@ collector remains available through `pnpm test:lighthouse`.
 
 ## Runtime
 
-- Node 24; pinned `@lhci/server` and SQLite driver in the local npm lockfile.
+- Node 26; pinned `@lhci/server` and SQLite driver in the local npm lockfile.
 - One replica with a dedicated persistent volume mounted at `/data`.
 - SQLite database: `/data/lhci.db`. Do not connect the application Postgres or PDS.
 - Required `LHCI_BASIC_AUTH_PASSWORD`: at least 32 characters. The server refuses

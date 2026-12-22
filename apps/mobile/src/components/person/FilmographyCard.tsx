@@ -1,4 +1,5 @@
 import type { PersonFilmographyItemDto } from "@opnshelf/api";
+import { yearOf } from "@opnshelf/api/time";
 import { MediaCard } from "@/components/media/MediaCard";
 
 /** Best human-readable role label for a (possibly merged) filmography credit. */
@@ -16,10 +17,7 @@ export function getRoleText(
 
 /** 4-digit year from a filmography credit's release / first-air date. */
 export function getYear(item: PersonFilmographyItemDto): string | undefined {
-	const date = item.release_date || item.first_air_date;
-	if (!date) return undefined;
-	const year = new Date(date).getFullYear();
-	return Number.isNaN(year) ? undefined : String(year);
+	return yearOf(item.release_date || item.first_air_date)?.toString();
 }
 
 /** Filmography metadata on the shared movie/show card and shelf actions. */

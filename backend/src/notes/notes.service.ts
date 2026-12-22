@@ -19,6 +19,7 @@ import {
 } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
 import type { UpsertNoteDto } from "./dto/note.dto";
+import { dbDateOf, nowIso } from "../common/time";
 
 export interface ATSession {
 	did: string;
@@ -169,7 +170,7 @@ export class NotesService {
 
 		// Create new note
 		const rkey = TID.nextStr();
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: NoteRecord = noteSchema.build({
 			mediaType: dto.mediaType,
@@ -252,7 +253,7 @@ export class NotesService {
 					seasonNumber: record.seasonNumber ?? 0,
 					episodeNumber: record.episodeNumber ?? 0,
 					content: record.content,
-					createdAt: new Date(record.createdAt),
+					createdAt: dbDateOf(record.createdAt),
 				},
 				update: {
 					cid,

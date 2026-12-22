@@ -1,4 +1,8 @@
-import type { ReleaseCalendarItemDto } from "@opnshelf/api";
+import {
+	formatRelativeReleaseDay,
+	formatReleaseDay,
+	type ReleaseCalendarItemDto,
+} from "@opnshelf/api";
 import { type Href, Link } from "expo-router";
 import { ChevronRight, Film, Tv } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -18,31 +22,6 @@ function episodeInfo(item: ReleaseCalendarItemDto): string | undefined {
 	}
 	if (item.releaseKind === "show") return "Season Premiere";
 	return undefined;
-}
-
-/** Short absolute day, e.g. `Jun 25`. */
-function shortDate(dateStr: string): string {
-	const d = new Date(dateStr);
-	if (Number.isNaN(d.getTime())) return "";
-	return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/** Relative label mirroring the web dashboard: Today / Tomorrow / in N days. */
-function relativeDate(dateStr: string): string | undefined {
-	const release = new Date(dateStr);
-	if (Number.isNaN(release.getTime())) return undefined;
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	release.setHours(0, 0, 0, 0);
-	const diffDays = Math.ceil(
-		(release.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-	);
-	if (diffDays < 0) return undefined;
-	if (diffDays === 0) return "Today";
-	if (diffDays === 1) return "Tomorrow";
-	if (diffDays < 7) return `in ${diffDays} days`;
-	const weeks = Math.ceil(diffDays / 7);
-	return weeks === 1 ? "in 1 week" : `in ${weeks} weeks`;
 }
 
 function hrefFor(item: ReleaseCalendarItemDto): Href | null {
@@ -112,11 +91,11 @@ export function ReleaseRow({ item }: { item: ReleaseCalendarItemDto }) {
 						<Tv color={colors.mutedForeground} size={13} />
 					)}
 					<Text className="text-muted-foreground text-xs">
-						{shortDate(item.releaseDate)}
+						{formatReleaseDay(item.releaseDate)}
 					</Text>
-					{relativeDate(item.releaseDate) ? (
+					{formatRelativeReleaseDay(item.releaseDate) ? (
 						<Text className="font-medium text-accent-text text-xs">
-							• {relativeDate(item.releaseDate)}
+							• {formatRelativeReleaseDay(item.releaseDate)}
 						</Text>
 					) : null}
 				</View>

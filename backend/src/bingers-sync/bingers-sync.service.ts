@@ -24,6 +24,7 @@ import {
 	type BingersToken,
 	type BingersCredential,
 } from "./bingers-sync.client";
+import { dbDateFromNow, dbNow } from "../common/time";
 
 /** Bingers as an Integration provider: OAuth, encrypted tokens and Bingers identity rules. */
 @Injectable()
@@ -71,7 +72,7 @@ export class BingersSyncService extends OAuthIntegrationSyncService<
 		};
 	}
 	protected tokenExpiry(token: BingersToken) {
-		return new Date(Date.now() + token.expires_in * 1000);
+		return dbDateFromNow(token.expires_in * 1000);
 	}
 	protected async oauthProfile(token: BingersToken, nonce: string) {
 		const profile = await this.api.profile(token.id_token, nonce);
@@ -161,7 +162,7 @@ export class BingersSyncService extends OAuthIntegrationSyncService<
 				where: {
 					id: c.connectionId,
 					leaseId,
-					leaseUntil: { gt: new Date() },
+					leaseUntil: { gt: dbNow() },
 				},
 				data: { remoteFeed: feed as unknown as Prisma.InputJsonValue },
 			});

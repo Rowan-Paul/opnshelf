@@ -26,6 +26,7 @@ import {
 } from "./list-value";
 import { equivalent, fingerprint, type SyncRecord } from "./reconcile";
 import { syncPdsSession } from "./sync-pds";
+import { nowIso } from "../common/time";
 
 type Stored = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"][number];
 const LIST = "xyz.opnshelf.list";
@@ -407,7 +408,7 @@ export class LocalSyncLists {
 							(parent ? listSchema.parse(parent.value).isDefault : false),
 						createdAt: parent
 							? listSchema.parse(parent.value).createdAt
-							: new Date().toISOString(),
+							: nowIso(),
 					}),
 				};
 				if (desired.kind === "list" && !value.description)
@@ -456,9 +457,7 @@ export class LocalSyncLists {
 							seasonNumber: member.season || undefined,
 							episodeNumber: member.episode || undefined,
 							notes: member.notes || undefined,
-							createdAt: old
-								? itemSchema.parse(old.value).createdAt
-								: new Date().toISOString(),
+							createdAt: old ? itemSchema.parse(old.value).createdAt : nowIso(),
 						}),
 					};
 					if (!member.notes) delete item.notes;

@@ -1416,7 +1416,7 @@ describe("ListsService", () => {
 			});
 
 			it("keeps a confirmed private Space URI in the local projection", async () => {
-				const privateUri = `at://${did}/space/xyz.opnshelf.lists/watchlist-abc123/${did}/${collection}/${rkey}`;
+				const privateUri = `at:space/${did}/xyz.opnshelf.lists/watchlist-abc123/${did}/${collection}/${rkey}`;
 				mockGetRecord.mockImplementationOnce(async () => ({
 					data: {
 						uri: privateUri,

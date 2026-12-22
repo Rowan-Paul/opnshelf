@@ -62,6 +62,15 @@ describe("ListInfoCard", () => {
 		).not.toContain("Created by");
 	});
 
+	it.each([
+		["at://did:test/xyz.opnshelf.list/favorites", "Public"],
+		["at:space/did:test/xyz.opnshelf.lists/favorites", "Private"],
+	])("shows a visitor the visibility of %s", (uri, visibility) => {
+		expect(
+			renderText(<ListInfoCard {...base} uri={uri} showProgress={false} />),
+		).toContain(visibility);
+	});
+
 	it("shows viewer-relative progress in place of the item count", () => {
 		const text = renderText(<ListInfoCard {...base} showProgress />);
 

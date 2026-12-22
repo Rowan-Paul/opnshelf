@@ -41,7 +41,7 @@ opnshelf/
 
 ### Prerequisites
 
-- Node.js 24+
+- Node.js 26
 - pnpm 11.1.2+
 - Docker (for local Tab)
 
@@ -190,7 +190,7 @@ may be disabled, but real local API usage still needs a database, TMDB and a PDS
 Validation runs before Nest boots and reports only missing/invalid variable
 names. The backend uses plain Zod so conditional production requirements, value-free
 aggregate errors and generated documentation share one schema. A typed global
-Nest provider replaces ConfigModule loading; no T3 wrapper is needed. Node 24 loads `backend/.env` when commands run in the backend workspace;
+Nest provider replaces ConfigModule loading; no T3 wrapper is needed. Node loads `backend/.env` when commands run in the backend workspace;
 already-set deployment variables take precedence.
 
 On each Railway Server service, `TAB_URL` and `TAB_ADMIN_PASSWORD` reference that
@@ -303,6 +303,11 @@ pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
+
+In CI, the pull request's Artifacts tab (a GitHub preview feature, enabled per
+account) shows the results and any failures. It links to a browsable HTML report
+per workspace, kept for 7 days and also linked from the run's annotations. Both
+need a signed-in GitHub account.
 
 Drop `run` from the `vitest` invocation for watch mode. Backend changes also
 need `pnpm --filter backend run build`; API contract changes need

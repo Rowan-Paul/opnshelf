@@ -27,13 +27,13 @@ function fixture() {
 						? {
 								results: [
 									{
-										uri: `at://${did}/space/xyz.opnshelf.watches/self/${did}/${collection}/key`,
+										uri: `at:space/${did}/xyz.opnshelf.watches/self/${did}/${collection}/key`,
 										cid: "cid-private",
 									},
 								],
 							}
 						: {
-								uri: `at://${did}/space/xyz.opnshelf.watches/self/${did}/${collection}/key`,
+								uri: `at:space/${did}/xyz.opnshelf.watches/self/${did}/${collection}/key`,
 								cid: "cid-private",
 								value: { $type: collection },
 							};
@@ -69,7 +69,7 @@ describe("coordinated Watch repository", () => {
 					rkey: "key",
 					record: { $type: collection, movieId: "1" },
 				});
-				expect(response.data.uri).toContain("/space/");
+				expect(response.data.uri).toMatch(/^at:space\//);
 				await repo.applyWrites({
 					repo: did,
 					writes: [
@@ -88,7 +88,7 @@ describe("coordinated Watch repository", () => {
 		).toBe(true);
 		const write = calls.find((call) => call.path.endsWith("applyWrites"));
 		expect(write?.body).toMatchObject({
-			space: `at://${did}/space/xyz.opnshelf.watches/self`,
+			space: `at:space/${did}/xyz.opnshelf.watches/self`,
 			writes: [{ $type: "com.atproto.space.applyWrites#update", rkey: "key" }],
 		});
 	});

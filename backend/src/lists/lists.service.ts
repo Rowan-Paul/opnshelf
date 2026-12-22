@@ -4,6 +4,7 @@ import {
 } from "../privacy/content-public-projection";
 import { Agent } from "@atproto/api";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
+import { spaceUri } from "../privacy/space-uri";
 import { watchOperation } from "../privacy/watch-operation";
 import { createWatchAgent } from "../privacy/watch-operation";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
@@ -51,6 +52,7 @@ import type {
 	UpdateListDto,
 } from "./dto/list.dto";
 import { mapItemToDto } from "./list-mappers";
+import { dbDateOf, dbNow, nowIso } from "../common/time";
 
 type ItemScope = {
 	mediaType: "movie" | "show" | "season" | "episode";
@@ -701,8 +703,8 @@ export class ListsService {
 				description: createdDefault.description ?? null,
 				slug: createdDefault.slug,
 				isDefault: createdDefault.isDefault,
-				createdAt: new Date(createdDefault.createdAt),
-				updatedAt: new Date(createdDefault.updatedAt),
+				createdAt: dbDateOf(createdDefault.createdAt),
+				updatedAt: dbDateOf(createdDefault.updatedAt),
 			});
 			existingSlugs.add(defaultList.slug);
 		}
@@ -744,7 +746,7 @@ export class ListsService {
 			);
 		const rkey = TID.nextStr();
 		await this.privacy.prepareNewList(userDid, rkey);
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: defaultList.name,
@@ -809,7 +811,7 @@ export class ListsService {
 
 		const rkey = TID.nextStr();
 		await this.privacy.prepareNewList(userDid, rkey);
-		const now = new Date().toISOString();
+		const now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: dto.name,
@@ -880,7 +882,7 @@ export class ListsService {
 				? this.generateSlug(dto.name, userDid)
 				: list.slug;
 
-		const _now = new Date().toISOString();
+		const _now = nowIso();
 
 		const record: ListRecord = listSchema.build({
 			name: newName,
@@ -1002,7 +1004,7 @@ export class ListsService {
 		}
 
 		const rkey = identity?.recordKey ?? TID.nextStr();
-		const now = (identity?.createdAt ?? new Date()).toISOString();
+		const now = (identity?.createdAt ?? dbNow()).toISOString();
 
 		const record: ListItemRecord = listItemSchema.build({
 			listRkey: list.rkey,
@@ -1030,14 +1032,13 @@ export class ListsService {
 			const confirmed = await repo.getRecord(target).catch(() => undefined);
 			const value = confirmed?.data.value;
 			const recordPath = `/${LIST_ITEM_COLLECTION}/${rkey}`;
-			const ownerUri = `at://${session.did}`;
 			const context = watchOperation.getStore();
 			const space = context?.repository;
 			const expectedUri =
 				context?.visibility === "private"
 					? space &&
-						`${ownerUri}/space/${space.spaceType}/${space.skey}/${session.did}${recordPath}`
-					: `${ownerUri}${recordPath}`;
+						`${spaceUri(session.did, space.spaceType, space.skey)}/${session.did}${recordPath}`
+					: `at://${session.did}${recordPath}`;
 			if (
 				!confirmed ||
 				!confirmed.data.cid ||

@@ -522,6 +522,7 @@ describe("IngesterService", () => {
 						movieId: "123",
 						userDid: "did:plc:abc123",
 					}),
+					update: expect.objectContaining({ movieId: "123" }),
 				}),
 			);
 		});

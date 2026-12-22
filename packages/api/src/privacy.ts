@@ -15,6 +15,10 @@ import type {
 } from "./generated/types.gen";
 import { getErrorMessage, getHttpStatus } from "./http-errors";
 
+export function isPrivateRecordUri(uri: string | undefined) {
+	return !!uri?.startsWith("at:space/");
+}
+
 export type PrivacyAction = {
 	kind: "change" | "retry" | "default" | "allLists" | "initial";
 	body: PrivacyChangeDto;

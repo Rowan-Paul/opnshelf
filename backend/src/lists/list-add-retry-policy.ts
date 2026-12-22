@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { PdsWriteRateLimitException } from "../common/pds-request-error";
+import { dbDateFromMs } from "../common/time";
 
 export const LIST_ADD_RETRY_JOB = "list_add_retry";
 export const LIST_ADD_RETRY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -46,7 +47,7 @@ export function safeListRetryAt(
 	}
 	const deadline = createdAt.getTime() + LIST_ADD_RETRY_MAX_AGE_MS;
 	const eligibleAt = now.getTime() + Math.max(1000, error.retrySeconds * 1000);
-	return eligibleAt < deadline ? new Date(eligibleAt) : null;
+	return eligibleAt < deadline ? dbDateFromMs(eligibleAt) : null;
 }
 
 export function listAddRetryExpired(createdAt: Date, now: Date): boolean {

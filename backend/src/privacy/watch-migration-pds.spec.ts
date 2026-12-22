@@ -140,7 +140,7 @@ describe("Watch migration PDS transport", () => {
 		const url = new URL(path, "https://pds.example");
 		expect(url.pathname).toBe("/xrpc/com.atproto.space.getRecord");
 		expect(url.searchParams.get("space")).toBe(
-			`at://${did}/space/xyz.opnshelf.watches/self`,
+			`at:space/${did}/xyz.opnshelf.watches/self`,
 		);
 		expect(url.searchParams.get("rkey")).toBe(ref.rkey);
 		expect(init?.signal).toBeDefined();

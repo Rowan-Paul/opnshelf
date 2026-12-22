@@ -28,6 +28,7 @@ import {
 	TMDB_IMAGE_BASE,
 	toPlainText,
 } from "./review-presentation";
+import { nowIso } from "../common/time";
 
 const OFFPRINT_ARTICLE_COLLECTION = "app.offprint.document.article";
 
@@ -425,7 +426,7 @@ export class BlogMirrorService {
 				// across renames. Store the path on Review if that matters later.
 				path: `/${slugify(review.title)}`,
 				publishedAt: review.createdAt.toISOString(),
-				updatedAt: new Date().toISOString(),
+				updatedAt: nowIso(),
 			});
 
 			const response = await agent.com.atproto.repo.putRecord({
