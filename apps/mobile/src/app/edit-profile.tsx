@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { ScrollView } from "react-native";
 import { EditProfile } from "@/components/profile/EditProfile";
+import { SettingsColumns } from "@/components/settings/settings-navigation";
 import { Screen } from "@/components/ui/screen";
 import { ErrorState } from "@/components/ui/states";
 import { useAuth } from "@/lib/auth-context";
@@ -14,7 +15,7 @@ export default function EditProfileScreen() {
 	const { user } = useAuth();
 
 	return (
-		<>
+		<SettingsColumns section="profile" locked={!user}>
 			<Stack.Screen options={{ title: "Edit profile" }} />
 			<Screen topInset={false}>
 				<ScrollView
@@ -30,6 +31,6 @@ export default function EditProfileScreen() {
 					)}
 				</ScrollView>
 			</Screen>
-		</>
+		</SettingsColumns>
 	);
 }
