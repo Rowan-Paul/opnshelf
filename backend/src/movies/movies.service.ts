@@ -443,18 +443,7 @@ export class MoviesService {
 		watchedAt: string | undefined,
 		preserveExisting = false,
 	) {
-		// Fetch movie details from TMDB and upsert in database
-		const movieData = await this.getMovieDetails(movieId);
-
-		if (!movieData || !movieData.id) {
-			throw new Error(
-				`Failed to fetch movie details for movieId ${movieId}: invalid response from TMDB`,
-			);
-		}
-
-		const normalizedMovieId = movieData.id.toString();
-
-		await this.upsertMovie(movieData);
+		const normalizedMovieId = await this.refreshMovieForIndexing(movieId);
 
 		// Match the ingester's owner-qualified identity. Import recovery fills
 		// missing rows but must leave any already-indexed corrections intact.
@@ -481,6 +470,31 @@ export class MoviesService {
 					},
 			include: { movie: true },
 		});
+	}
+
+	/**
+	 * Refresh the film a Watch points to and return its ID. The Watch is already
+	 * in the PDS here, so a failed TMDB read must not leave it unindexed when
+	 * Opnshelf has the film: the stored row is used as it is.
+	 */
+	private async refreshMovieForIndexing(movieId: string): Promise<string> {
+		let movieData: TMDBMovie;
+		try {
+			movieData = await this.getMovieDetails(movieId);
+		} catch (error) {
+			const existing = await this.getMovieByTMDBId(movieId);
+			if (!existing) throw error;
+			return existing.movieId;
+		}
+
+		if (!movieData?.id) {
+			throw new Error(
+				`Failed to fetch movie details for movieId ${movieId}: invalid response from TMDB`,
+			);
+		}
+
+		await this.upsertMovie(movieData);
+		return movieData.id.toString();
 	}
 
 	private async removeTrackedMovieAfterPdsDelete(

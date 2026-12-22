@@ -9,6 +9,7 @@ import {
 	NotFoundException,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	ServiceUnavailableException,
 } from "@nestjs/common";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
@@ -554,6 +555,31 @@ export class LetterboxdTransferService
 
 	async resolveTitle(userDid: string, titleId: string, movieId: string) {
 		const title = await this.title(userDid, titleId);
+		const matchedId = await this.existingMovieId(movieId);
+		// The lookup above takes a while. A transfer confirmed on another device
+		// meanwhile keeps the films it was confirmed with.
+		// Taking the transfer's row first puts this edit in line with a
+		// confirmation: it lands wholly before one, or not at all.
+		await this.prisma.$transaction(async (tx) => {
+			const editable = await tx.letterboxdTransfer.updateMany({
+				where: { id: title.transferId, status: { in: ["ready", "completed"] } },
+				data: { lastError: null },
+			});
+			if (!editable.count)
+				throw new ConflictException(
+					"The transfer is running. Wait until it finishes.",
+				);
+			await tx.letterboxdTransferTitle.update({
+				where: { id: title.id },
+				data: { status: "matched", movieId: matchedId },
+			});
+		});
+		return this.summary(userDid);
+	}
+
+	/** Confirms the chosen movie exists, asking TMDB only when Opnshelf can't. */
+	private async existingMovieId(movieId: string): Promise<string> {
+		if (await this.movies.getMovieByTMDBId(movieId)) return movieId;
 		const movie = await this.movies
 			.getMovieDetails(movieId)
 			.catch((error: unknown) => {
@@ -570,25 +596,7 @@ export class LetterboxdTransferService
 				);
 			});
 		if (!movie?.id) throw this.matchLookupFailure("missing_movie_id");
-		// The lookup above takes a while. A transfer confirmed on another device
-		// meanwhile keeps the films it was confirmed with.
-		// Taking the transfer's row first puts this edit in line with a
-		// confirmation: it lands wholly before one, or not at all.
-		await this.prisma.$transaction(async (tx) => {
-			const editable = await tx.letterboxdTransfer.updateMany({
-				where: { id: title.transferId, status: { in: ["ready", "completed"] } },
-				data: { lastError: null },
-			});
-			if (!editable.count)
-				throw new ConflictException(
-					"The transfer is running. Wait until it finishes.",
-				);
-			await tx.letterboxdTransferTitle.update({
-				where: { id: title.id },
-				data: { status: "matched", movieId: String(movie.id) },
-			});
-		});
-		return this.summary(userDid);
+		return String(movie.id);
 	}
 
 	private matchLookupFailure(
@@ -599,17 +607,25 @@ export class LetterboxdTransferService
 			| "missing_movie_id",
 		upstreamStatus?: number,
 	) {
+		// Only TMDB answering without a movie means the title is missing. A rate
+		// limit or outage says nothing about it, so the User can try again.
+		const failure =
+			reason === "tmdb_not_found" || reason === "missing_movie_id"
+				? new BadRequestException("This title was not found.")
+				: new ServiceUnavailableException(
+						"This film could not be looked up right now. Try again in a moment.",
+					);
 		this.logger.warn(
 			JSON.stringify({
 				event: "letterboxd.match_lookup_failed",
 				requestId: requestContext.getStore()?.requestId,
 				route: "PUT /letterboxd-transfer/titles/:titleId",
-				httpStatus: 400,
+				httpStatus: failure.getStatus(),
 				reason,
 				upstreamStatus,
 			}),
 		);
-		return new BadRequestException("This title was not found.");
+		return failure;
 	}
 
 	/** Keep the Opnshelf Rating (the default) or replace it, for one or all. */
