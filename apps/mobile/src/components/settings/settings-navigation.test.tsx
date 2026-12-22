@@ -96,12 +96,17 @@ describe("profile settings navigation", () => {
 	it("shows the shared category navigation with Profile selected", () => {
 		const renderer = render();
 		const links = renderer.root.findAllByType("link");
-		expect(links).toHaveLength(8);
-		const profile = links.find((node) => node.props.href === "/edit-profile");
-		expect(
-			profile?.find((node) => String(node.type) === "pressable").props
-				.accessibilityState.selected,
-		).toBe(true);
+		expect(links).toHaveLength(7);
+		expect(links.some((node) => node.props.href === "/edit-profile")).toBe(
+			false,
+		);
+		const profile = renderer.root.find(
+			(node) =>
+				String(node.type) === "pressable" &&
+				node.props.accessibilityState?.selected === true,
+		);
+		expect(profile.props.disabled).toBe(true);
+		expect(profile.props.onPress).toBeUndefined();
 		expect(links.every((node) => node.props.replace)).toBe(true);
 		expect(mocks.editMounted).toHaveBeenCalledTimes(1);
 	});
@@ -113,7 +118,11 @@ describe("profile settings navigation", () => {
 		expect(mocks.editMounted).toHaveBeenCalledTimes(1);
 		mocks.wide = true;
 		act(() => renderer.update(<EditProfileScreen />));
-		expect(renderer.root.findAllByType("link")).toHaveLength(8);
+		expect(renderer.root.findAllByType("link")).toHaveLength(7);
+		expect(mocks.editMounted).toHaveBeenCalledTimes(1);
+		mocks.wide = false;
+		act(() => renderer.update(<EditProfileScreen />));
+		expect(renderer.root.findAllByType("link")).toHaveLength(0);
 		expect(mocks.editMounted).toHaveBeenCalledTimes(1);
 	});
 

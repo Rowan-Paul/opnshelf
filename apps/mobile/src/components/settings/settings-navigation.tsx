@@ -194,9 +194,15 @@ export function SettingsNavigation({ active }: { active?: string }) {
 					Choose an area to manage.
 				</Text>
 				<View className="overflow-hidden rounded-xl border border-border bg-card">
-					{SETTINGS_AREAS.map(({ href, label, description, Icon }, index) => (
-						<Link key={href} href={href} replace={!!active} asChild>
+					{SETTINGS_AREAS.map(({ href, label, description, Icon }, index) => {
+						// Replacing the current profile route can remount its editor and
+						// discard an unsaved draft. The selected row is not a link.
+						const profileSelected =
+							href === "/edit-profile" && label === active;
+						const row = (
 							<Pressable
+								key={href}
+								disabled={profileSelected}
 								accessibilityState={{ selected: label === active }}
 								className={`flex-row items-center gap-3 p-4 ${
 									index > 0 ? "border-border border-t" : ""
@@ -220,8 +226,15 @@ export function SettingsNavigation({ active }: { active?: string }) {
 								</View>
 								<ChevronRight color={colors.mutedForeground} size={18} />
 							</Pressable>
-						</Link>
-					))}
+						);
+						return profileSelected ? (
+							row
+						) : (
+							<Link key={href} href={href} replace={!!active} asChild>
+								{row}
+							</Link>
+						);
+					})}
 				</View>
 				{/* Sign out sits on the Settings index so it is one tap from the
 				    list, not buried under Account (#769). The Account pane already
