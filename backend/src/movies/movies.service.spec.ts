@@ -1243,7 +1243,35 @@ describe("MoviesService", () => {
 			);
 		});
 
-		it("should throw error when TMDB API fails during indexing", async () => {
+		it("indexes a Watch of a stored movie while TMDB is unavailable", async () => {
+			vi.spyOn(service, "getMovieDetails").mockRejectedValueOnce(
+				new Error("TMDB rate limited"),
+			);
+			mockPrismaService.movie.findUnique.mockResolvedValueOnce({
+				movieId: "123",
+			});
+			mockPrismaService.movie.upsert.mockClear();
+			mockPrismaService.trackedMovie.upsert.mockResolvedValue({});
+
+			await service.indexTrackedMovie(
+				"at://did:plc:abc123/xyz.opnshelf.movie/rkey",
+				"cid",
+				"rkey",
+				"did:plc:abc123",
+				"123",
+				undefined,
+			);
+
+			expect(mockPrismaService.movie.upsert).not.toHaveBeenCalled();
+			expect(mockPrismaService.trackedMovie.upsert).toHaveBeenCalledWith(
+				expect.objectContaining({
+					create: expect.objectContaining({ movieId: "123" }),
+				}),
+			);
+		});
+
+		it("should throw error when TMDB API fails for a movie that is not stored", async () => {
+			mockPrismaService.movie.findUnique.mockResolvedValueOnce(null);
 			mockFetch.mockResolvedValue({
 				ok: false,
 				status: 404,
