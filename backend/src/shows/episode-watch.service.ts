@@ -43,12 +43,54 @@ export class EpisodeWatchService {
 	private static readonly PDS_BULK_BATCH_SIZE = 200;
 	// Attempts at the bulk index INSERT before giving up on a deadlock.
 	private static readonly INDEX_DEADLOCK_ATTEMPTS = 3;
+	// Longest a save waits for the catalogue refresh. A healthy refresh fits, so
+	// progress is current when the client refetches it after the save.
+	private static readonly CATALOGUE_WAIT_MS = 3_000;
+	private readonly catalogueRefreshes = new Map<string, Promise<void>>();
 
 	constructor(
 		private prisma: PrismaService,
 		private showsTmdb: ShowsTmdbService,
 		private catalogue: ShowCatalogueService,
 	) {}
+
+	/**
+	 * Refresh a show's catalogue after its Watches reached the PDS. The Watches
+	 * are already saved, so a stalled TMDB request (10s timeout, then a retry)
+	 * must not hold the response until the client gives up and reports a failed
+	 * save (#926). A slow refresh finishes in the background.
+	 */
+	private async refreshCatalogue(showId: string): Promise<void> {
+		let refresh = this.catalogueRefreshes.get(showId);
+		if (!refresh) {
+			refresh = this.catalogue
+				.syncShowMetadata(showId)
+				.catch((err) =>
+					this.logger.warn(
+						`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,
+					),
+				)
+				.finally(() => this.catalogueRefreshes.delete(showId));
+			this.catalogueRefreshes.set(showId, refresh);
+		}
+
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timedOut = await Promise.race([
+			refresh.then(() => false),
+			new Promise<boolean>((resolve) => {
+				timer = setTimeout(
+					() => resolve(true),
+					EpisodeWatchService.CATALOGUE_WAIT_MS,
+				);
+			}),
+		]);
+		clearTimeout(timer);
+		if (timedOut) {
+			this.logger.warn(
+				`Metadata sync for show ${showId} is slow; saving Watches without waiting for it`,
+			);
+		}
+	}
 
 	async markEpisodeWatched(
 		_userDid: string,
@@ -163,13 +205,7 @@ export class EpisodeWatchService {
 		}
 
 		await this.catalogue.upsertShow(showData);
-		await this.catalogue
-			.syncShowMetadata(normalizedShowId)
-			.catch((err) =>
-				this.logger.warn(
-					`Failed to sync metadata for show ${normalizedShowId}: ${err instanceof Error ? err.message : String(err)}`,
-				),
-			);
+		await this.refreshCatalogue(normalizedShowId);
 
 		// Match the ingester's owner-qualified identity. Import recovery fills
 		// missing rows but must leave any already-indexed corrections intact.
@@ -502,13 +538,7 @@ export class EpisodeWatchService {
 		const normalizedShowId = showData.id.toString();
 
 		await this.catalogue.upsertShow(showData);
-		await this.catalogue
-			.syncShowMetadata(normalizedShowId)
-			.catch((err) =>
-				this.logger.warn(
-					`Failed to sync metadata for show ${normalizedShowId}: ${err instanceof Error ? err.message : String(err)}`,
-				),
-			);
+		await this.refreshCatalogue(normalizedShowId);
 
 		const count = await this.indexWrittenEpisodes(
 			userDid,
@@ -590,13 +620,7 @@ export class EpisodeWatchService {
 		const normalizedShowId = show.id.toString();
 
 		await this.catalogue.upsertShow(show);
-		await this.catalogue
-			.syncShowMetadata(normalizedShowId)
-			.catch((err) =>
-				this.logger.warn(
-					`Failed to sync metadata for show ${normalizedShowId}: ${err instanceof Error ? err.message : String(err)}`,
-				),
-			);
+		await this.refreshCatalogue(normalizedShowId);
 
 		const count = await this.indexWrittenEpisodes(
 			userDid,

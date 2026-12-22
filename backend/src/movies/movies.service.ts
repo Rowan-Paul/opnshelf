@@ -474,6 +474,8 @@ export class MoviesService {
 				: {
 						uri,
 						cid,
+						// Sync can correct the title of an existing Watch in place.
+						movieId: normalizedMovieId,
 						watchedDate: watchedAt ? dbDateOf(watchedAt) : null,
 						status: "watched",
 					},

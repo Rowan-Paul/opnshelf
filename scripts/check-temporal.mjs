@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keeps `Date` out of application code (ADR 0057). A `Date` type is fine:
+// Keeps `Date` out of application code (ADR 0058). A `Date` type is fine:
 // Prisma rows carry one. Creating one or reading the clock through it is not.
 //
 //   node scripts/check-temporal.mjs

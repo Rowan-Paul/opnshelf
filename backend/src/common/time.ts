@@ -1,5 +1,5 @@
 /**
- * Backend's clock, and the only module that creates a `Date` (ADR 0057).
+ * Backend's clock, and the only module that creates a `Date` (ADR 0058).
  * Prisma reads and writes `Date`, so the `db*` helpers convert on the way in.
  */
 
