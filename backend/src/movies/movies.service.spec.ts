@@ -202,7 +202,7 @@ describe("MoviesService", () => {
 			];
 			mockFetch.mockImplementation(async (input: string | URL) => {
 				const path = new URL(String(input)).pathname;
-				if (path.endsWith("/videos") || path.endsWith("/recommendations"))
+				if (path.endsWith("/recommendations"))
 					return Response.json({ results: [] });
 				if (path.endsWith("/collection/10")) return Response.json({ parts });
 				if (path.endsWith("/movie/1")) return Response.json(source);
@@ -235,7 +235,6 @@ describe("MoviesService", () => {
 				];
 				mockFetch.mockImplementation(async (input: string | URL) => {
 					const path = new URL(String(input)).pathname;
-					if (path.endsWith("/videos")) return Response.json({ results: [] });
 					if (path.endsWith("/collection/10"))
 						return Response.json({ parts: [movies[1], movies[0], source] });
 					if (path.endsWith("/recommendations"))
@@ -347,15 +346,13 @@ describe("MoviesService", () => {
 				release_date: "2024-01-01",
 				poster_path: "/poster.jpg",
 			};
-			mockFetch
-				.mockResolvedValueOnce({
-					ok: true,
-					json: () => Promise.resolve(mockMovie),
-				})
-				.mockResolvedValueOnce({
-					ok: true,
-					json: () =>
-						Promise.resolve({
+			mockFetch.mockResolvedValueOnce({
+				ok: true,
+				json: () =>
+					Promise.resolve({
+						...mockMovie,
+						credits: { cast: [], crew: [] },
+						videos: {
 							results: [
 								{
 									id: "teaser-1",
@@ -375,17 +372,21 @@ describe("MoviesService", () => {
 									published_at: "2024-01-02T00:00:00.000Z",
 								},
 							],
-						}),
-				});
+						},
+					}),
+			});
 
-			const result = await service.getMovieDetails("123");
+			const [result, credits] = await Promise.all([
+				service.getMovieDetails("123"),
+				service.getMovieCredits("123"),
+			]);
 
+			expect(credits).toMatchObject({ cast_total: 0, crew_total: 0 });
+			expect(mockFetch).toHaveBeenCalledTimes(1);
 			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringContaining("/movie/123?api_key=test-api-key"),
-				expect.anything(),
-			);
-			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringContaining("/movie/123/videos?api_key=test-api-key"),
+				expect.stringContaining(
+					"/movie/123?api_key=test-api-key&append_to_response=videos,credits",
+				),
 				expect.anything(),
 			);
 			expect(result).toEqual({
@@ -404,15 +405,7 @@ describe("MoviesService", () => {
 		});
 
 		it("should throw error when movie not found", async () => {
-			mockFetch
-				.mockResolvedValueOnce({
-					ok: false,
-					status: 404,
-				})
-				.mockResolvedValueOnce({
-					ok: true,
-					json: () => Promise.resolve({ results: [] }),
-				});
+			mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
 
 			await expect(service.getMovieDetails("999999")).rejects.toThrow(
 				"Movie not found",
@@ -420,19 +413,13 @@ describe("MoviesService", () => {
 		});
 
 		it("should ignore non-youtube videos", async () => {
-			mockFetch
-				.mockResolvedValueOnce({
-					ok: true,
-					json: () =>
-						Promise.resolve({
-							id: 123,
-							title: "Test Movie",
-						}),
-				})
-				.mockResolvedValueOnce({
-					ok: true,
-					json: () =>
-						Promise.resolve({
+			mockFetch.mockResolvedValueOnce({
+				ok: true,
+				json: () =>
+					Promise.resolve({
+						id: 123,
+						title: "Test Movie",
+						videos: {
 							results: [
 								{
 									id: "vimeo-1",
@@ -442,8 +429,9 @@ describe("MoviesService", () => {
 									type: "Trailer",
 								},
 							],
-						}),
-				});
+						},
+					}),
+			});
 
 			const result = await service.getMovieDetails("123");
 

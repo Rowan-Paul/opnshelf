@@ -101,3 +101,16 @@ client UUID, alongside its own request ID, elapsed time, and status if headers
 were sent. A finished response does not imply the phone received it. No body,
 headers, user identifiers or raw error text are logged by this change. Logging
 does not add retries or alter Watch outcomes.
+
+### Finding (2026-12-21)
+
+Railway's HTTP and account-lock logs later answered this for the original
+report. The API received the request, the client closed it after 11.1 seconds,
+and the save completed 2.7 seconds later without an error. The PDS write took
+about one second; the rest was the catalogue refresh that ran before the
+response. Its length fits one TMDB request hitting the 10-second timeout and
+being retried, which was not logged at the time.
+
+Saves now wait at most three seconds for that refresh, which then finishes in
+the background, and TMDB timeout and network retries are logged. A client that
+disconnects within that window can still report a failed save that succeeded.

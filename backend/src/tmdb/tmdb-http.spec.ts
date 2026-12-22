@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TMDB_CACHE_MAX_ENTRIES, TmdbHttpClient } from "./tmdb-http";
+import { MemoryTmdbCacheStore } from "./tmdb-cache.store";
+import {
+	TMDB_CACHE_MAX_ENTRIES,
+	TMDB_REQUEST_BURST,
+	TMDB_REQUESTS_PER_SECOND,
+	TmdbHttpClient,
+} from "./tmdb-http";
 
 function jsonResponse(body: unknown, status = 200) {
 	return {
@@ -12,6 +18,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.useRealTimers();
 });
 
 describe("TmdbHttpClient.fetchCached", () => {
@@ -55,7 +62,7 @@ describe("TmdbHttpClient.fetchCached", () => {
 		expect(await b.json()).toEqual({ id: 1399 });
 	});
 
-	it("gives each waiter its own error response when the shared request fails", async () => {
+	it("shares a failed request instead of repeating it for each waiter", async () => {
 		const fetchMock = vi
 			.fn()
 			.mockImplementation(() =>
@@ -71,7 +78,7 @@ describe("TmdbHttpClient.fetchCached", () => {
 
 		expect(a.status).toBe(404);
 		expect(b.status).toBe(404);
-		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("evicts the least recently used key, keeping ones that are still read", async () => {
@@ -81,11 +88,13 @@ describe("TmdbHttpClient.fetchCached", () => {
 				Promise.resolve(jsonResponse({ url })),
 			);
 		vi.stubGlobal("fetch", fetchMock);
-		const client = new TmdbHttpClient("key");
+		const store = new MemoryTmdbCacheStore();
+		const client = new TmdbHttpClient("key", undefined, store);
 
 		await client.fetchCached("https://tmdb/hot", "hot");
+		// Filled directly: thousands of requests would sit in the pacer.
 		for (let i = 1; i < TMDB_CACHE_MAX_ENTRIES; i++) {
-			await client.fetchCached(`https://tmdb/${i}`, `key:${i}`);
+			await store.set(`key:${i}`, { i }, 60_000);
 		}
 		// Reading "hot" makes key:1 the least recently used entry.
 		await client.fetchCached("https://tmdb/hot", "hot");
@@ -96,5 +105,78 @@ describe("TmdbHttpClient.fetchCached", () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await client.fetchCached("https://tmdb/1", "key:1");
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("TmdbHttpClient pacing", () => {
+	function stubFetch(respond: () => unknown) {
+		vi.useFakeTimers();
+		const sentAt: number[] = [];
+		vi.stubGlobal("fetch", () => {
+			sentAt.push(Date.now());
+			return Promise.resolve(respond());
+		});
+		return sentAt;
+	}
+
+	it("keeps a crawl burst under TMDB's limit across services", async () => {
+		const sentAt = stubFetch(() => jsonResponse({}));
+		const store = new MemoryTmdbCacheStore();
+		const movies = new TmdbHttpClient("key", "movies", store);
+		const people = new TmdbHttpClient("key", "people", store);
+
+		const all = Promise.all(
+			Array.from({ length: 100 }, (_, i) =>
+				(i % 2 ? movies : people).fetchCached(`https://tmdb/${i}`, `${i}`),
+			),
+		);
+		await vi.runAllTimersAsync();
+
+		expect((await all).every((response) => response.ok)).toBe(true);
+		expect(sentAt).toHaveLength(100);
+		const busiest = Math.max(
+			...sentAt.map(
+				(start) => sentAt.filter((t) => t >= start && t < start + 1000).length,
+			),
+		);
+		expect(busiest).toBeLessThanOrEqual(
+			TMDB_REQUESTS_PER_SECOND + TMDB_REQUEST_BURST,
+		);
+	});
+
+	it("fails as rate limited instead of queueing without end", async () => {
+		const sentAt = stubFetch(() => jsonResponse({}));
+		const client = new TmdbHttpClient("key");
+
+		const all = Promise.all(
+			Array.from({ length: 500 }, (_, i) => client.fetch(`https://tmdb/${i}`)),
+		);
+		await vi.runAllTimersAsync();
+
+		const refused = (await all).filter((response) => response.status === 429);
+		expect(refused.length).toBeGreaterThan(0);
+		expect(refused.length + sentAt.length).toBe(500);
+	});
+
+	it("backs off on 429 even when Retry-After is 0, holding other requests too", async () => {
+		let calls = 0;
+		const sentAt = stubFetch(() =>
+			++calls === 1
+				? { ...jsonResponse({}, 429), headers: { get: () => "0" } }
+				: jsonResponse({}),
+		);
+		const client = new TmdbHttpClient("key");
+		const start = Date.now();
+
+		const limited = client.fetch("https://tmdb/1");
+		await vi.advanceTimersByTimeAsync(1);
+		const other = client.fetch("https://tmdb/2");
+		await vi.runAllTimersAsync();
+
+		expect((await limited).ok).toBe(true);
+		expect((await other).ok).toBe(true);
+		expect(sentAt).toHaveLength(3);
+		expect(sentAt[1] - start).toBeGreaterThanOrEqual(200);
+		expect(sentAt[2] - start).toBeGreaterThanOrEqual(200);
 	});
 });
