@@ -5,6 +5,7 @@ import {
 } from "../auth/oauth-scopes";
 import { PdsRequestError } from "../common/pds-request-error";
 import { rateLimitRetrySeconds } from "../common/rate-limit-headers";
+import { spaceUri } from "../privacy/space-uri";
 import { requireWatchSession } from "../privacy/watch-operation";
 
 /** Cleanup only. ADR 0048 retires the time-format experiment; account settings
@@ -31,7 +32,7 @@ export class PrivateSettingsService {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					space: `at://${did}/space/xyz.opnshelf.settings/self`,
+					space: spaceUri(did, "xyz.opnshelf.settings", "self"),
 				}),
 				signal: AbortSignal.timeout(10000),
 			},

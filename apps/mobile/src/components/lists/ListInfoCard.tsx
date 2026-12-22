@@ -1,4 +1,4 @@
-import type { ListWithItemsDto } from "@opnshelf/api";
+import { isPrivateRecordUri, type ListWithItemsDto } from "@opnshelf/api";
 import { View } from "react-native";
 import { PrivacySection } from "@/components/settings/privacy-section";
 import { Text } from "@/components/ui/text";
@@ -59,7 +59,7 @@ export function ListInfoCard({
 					<PrivacySection listRkey={rkey} />
 				) : (
 					<Text className="text-muted-foreground text-xs">
-						{uri?.includes("/space/") ? "Private" : "Public"}
+						{isPrivateRecordUri(uri) ? "Private" : "Public"}
 					</Text>
 				)}
 			</View>

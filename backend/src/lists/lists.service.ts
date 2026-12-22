@@ -4,6 +4,7 @@ import {
 } from "../privacy/content-public-projection";
 import { Agent } from "@atproto/api";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
+import { spaceUri } from "../privacy/space-uri";
 import { watchOperation } from "../privacy/watch-operation";
 import { createWatchAgent } from "../privacy/watch-operation";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
@@ -1031,14 +1032,13 @@ export class ListsService {
 			const confirmed = await repo.getRecord(target).catch(() => undefined);
 			const value = confirmed?.data.value;
 			const recordPath = `/${LIST_ITEM_COLLECTION}/${rkey}`;
-			const ownerUri = `at://${session.did}`;
 			const context = watchOperation.getStore();
 			const space = context?.repository;
 			const expectedUri =
 				context?.visibility === "private"
 					? space &&
-						`${ownerUri}/space/${space.spaceType}/${space.skey}/${session.did}${recordPath}`
-					: `${ownerUri}${recordPath}`;
+						`${spaceUri(session.did, space.spaceType, space.skey)}/${session.did}${recordPath}`
+					: `at://${session.did}${recordPath}`;
 			if (
 				!confirmed ||
 				!confirmed.data.cid ||

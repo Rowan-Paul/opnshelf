@@ -91,6 +91,7 @@ export {
 	type PermissionRequestIntegration,
 } from "./permission-request";
 export {
+	isPrivateRecordUri,
 	type PrivacyAction,
 	privacyActionKey,
 	privacyErrorMessage,

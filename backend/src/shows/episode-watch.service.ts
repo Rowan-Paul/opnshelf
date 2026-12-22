@@ -1,5 +1,6 @@
 import { createWatchAgent, watchOperation } from "../privacy/watch-operation";
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
+import { spaceUri } from "../privacy/space-uri";
 import { isSocketFailure } from "../common/pds-transport-error";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "../generated/client";
@@ -120,12 +121,11 @@ export class EpisodeWatchService {
 				const confirmed = await repo.getRecord(target).catch(() => undefined);
 				const value = confirmed?.data.value;
 				const context = watchOperation.getStore();
-				const owner = `at://${session.did}`;
 				const space = context?.repository ?? privacyRepositoryConfig("watches");
 				const prefix =
 					context?.visibility === "private"
-						? `${owner}/space/${space.spaceType}/${space.skey}/${session.did}`
-						: owner;
+						? `${spaceUri(session.did, space.spaceType, space.skey)}/${session.did}`
+						: `at://${session.did}`;
 				if (
 					!confirmed?.data.cid ||
 					confirmed.data.uri !== `${prefix}/${COLLECTION}/${rkey}` ||

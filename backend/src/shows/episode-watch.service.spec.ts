@@ -171,7 +171,7 @@ describe("EpisodeWatchService", () => {
 					data: {
 						uri:
 							visibility === "private"
-								? `at://${did}/space/xyz.opnshelf.watches/self/${did}/${collection}/${rkey}`
+								? `at:space/${did}/xyz.opnshelf.watches/self/${did}/${collection}/${rkey}`
 								: `at://${did}/${collection}/${rkey}`,
 						cid: "confirmed",
 						value: mockPutRecord.mock.calls[0][0].record,

@@ -54,6 +54,18 @@ and all six collections passed against the November 12 alpha at index digest
 release renames a declaration's `name` to `title` and the provider sign-in field
 `username` to `identifier`; the declarations and the check follow both.
 
+Verified 2026-12-21 with `pnpm test:privacy-reference`: declined consent, OAuth
+and all six collections passed against the November 30 Spaces release
+([#6031](https://github.com/bluesky-social/atproto/pull/6031)) at digest
+`sha256:5b5668b13eafdace21ae06120d696f4d58c973bd967179b6d13fb5bad699d24f`, now the
+pinned image. That release addresses a Space as `at:space/<did>/<type>/<key>`;
+the alphas used `at://<did>/space/<type>/<key>` and no longer pass. See the ADR
+0048 update of the same date.
+
+The pinned image does not follow upstream. When Privacy fails with
+`InvalidRequest` on deployed reference PDSs, first repeat this check against the
+current release.
+
 ## Local application verification (2026-10-07)
 
 The disposable Tranquil stack at `http://127.0.0.1:3000/settings/privacy` was

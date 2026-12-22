@@ -21,7 +21,7 @@ describe("retired Settings cleanup", () => {
 			expect.objectContaining({
 				method: "POST",
 				body: JSON.stringify({
-					space: `at://${did}/space/xyz.opnshelf.settings/self`,
+					space: `at:space/${did}/xyz.opnshelf.settings/self`,
 				}),
 			}),
 		);

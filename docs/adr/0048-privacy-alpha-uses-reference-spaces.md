@@ -66,3 +66,13 @@ the initial combined choice with always-visible Public/Private controls for
 Shelf, Library, Notes and Lists, initially Public. This updates the onboarding
 presentation above; the Spaces architecture and authorization decisions remain
 in effect.
+
+Space address update, 2026-12-21 (#938): the November 30 Spaces release changed a
+Space address from `at://<did>/space/<type>/<key>` to
+`at:space/<did>/<type>/<key>`, and PDSs on that release reject the old spelling.
+Opnshelf sends and stores only the released spelling. The two are not both
+supported: Tranquil moves to the release in the same cutover, with a short
+Privacy outage while the PDS and backend are replaced. A fallback would keep two
+spellings in every request, comparison and stored URI to save that outage.
+Privacy fails on any PDS still running an alpha until that PDS upgrades.
+Staging shares the production PDS, so both backends cut over with it.
