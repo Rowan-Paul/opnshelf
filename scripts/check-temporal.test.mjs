@@ -11,6 +11,10 @@ test("finds every way to create or read a Date", () => {
 		"Date.UTC(2026, 0)",
 		"value instanceof Date",
 		"String(Date())",
+		"new globalThis.Date()",
+		"window.Date()",
+		"Date\n\t.now()",
+		"new\n\tDate()",
 	])
 		assert.deepEqual(dateUses(`\n${use}`), [2], use);
 });

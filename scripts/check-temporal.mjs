@@ -13,7 +13,15 @@ const SOURCES = ["backend/src", "packages/api/src", "apps/web/src", "apps/mobile
 const BOUNDARIES = new Set(["backend/src/common/time.ts", "apps/mobile/src/lib/native-date.ts"]);
 
 const IGNORED = /(^|\/)(generated|lexicons|test)\/|\.(test|spec|gen|d)\.tsx?$/;
-const DATE_USE = /\bnew\s+Date\b|\bDate\s*\.\s*(?:now|parse|UTC)\b|\binstanceof\s+Date\b|(?<![\w.$])Date\s*\(/;
+const GLOBAL = String.raw`(?:(?:globalThis|window|global|self)\s*\.\s*)?`;
+const DATE_USE = new RegExp(
+	[
+		String.raw`\b(?:new|instanceof)\s+${GLOBAL}Date\b`,
+		String.raw`\bDate\s*\.\s*(?:now|parse|UTC)\b`,
+		String.raw`(?<![\w.$])${GLOBAL}Date\s*\(`,
+	].join("|"),
+	"g",
+);
 
 /** Blank out comments, keeping line numbers. A `//` inside a URL is not one. */
 const withoutComments = (text) =>
@@ -21,10 +29,11 @@ const withoutComments = (text) =>
 		.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
 
+/** Lines where a use starts. Matches the whole text: a use can span lines. */
 export function dateUses(text) {
-	return withoutComments(text)
-		.split("\n")
-		.flatMap((line, index) => (DATE_USE.test(line) ? [index + 1] : []));
+	const code = withoutComments(text);
+	const lines = Array.from(code.matchAll(DATE_USE), ({ index }) => code.slice(0, index).split("\n").length);
+	return [...new Set(lines)];
 }
 
 export function checkRepository(root) {

@@ -6,11 +6,12 @@ export const nowIso = (): string =>
 	Temporal.Now.instant().toString({ fractionalSecondDigits: 3 });
 
 export function parseInstant(value: string): Temporal.Instant | undefined {
+	const text = value.replace(/(\.\d{9})\d+/, "$1");
 	try {
-		return Temporal.Instant.from(value);
+		return Temporal.Instant.from(text);
 	} catch {
 		try {
-			return Temporal.PlainDateTime.from(value).toZonedDateTime("UTC").toInstant();
+			return Temporal.PlainDateTime.from(text).toZonedDateTime("UTC").toInstant();
 		} catch {
 			return undefined;
 		}

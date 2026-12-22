@@ -31,3 +31,9 @@ it("reads the year from the calendar day, not the reader's timezone", () => {
 	expect(yearOf("")).toBeUndefined();
 	expect(yearOf(undefined)).toBeUndefined();
 });
+
+it("reads more fractional digits than Temporal does, like Backend", () => {
+	expect(epochMs("2026-07-04T20:15:00.123456789123Z")).toBe(
+		epochMs("2026-07-04T20:15:00.123Z"),
+	);
+});

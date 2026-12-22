@@ -8,6 +8,7 @@ import {
 	Min,
 } from "class-validator";
 import { PaginationMetaDto } from "../../common/pagination";
+import { IsTimestamp } from "../../common/is-timestamp";
 
 export class MovieColorsDto {
 	@ApiPropertyOptional()
@@ -432,7 +433,7 @@ export class MarkWatchedDto {
 		nullable: true,
 	})
 	@IsOptional()
-	@IsDateString()
+	@IsTimestamp()
 	watchedAt?: string | null;
 }
 
