@@ -21,6 +21,24 @@ export function AccountDeletionGate() {
 	const { job, checking, initialError, refetch } = useAccountDeletionGate();
 	if (!job && !checking) return null;
 
+	// The initial server check is part of normal startup, not proof that
+	// deletion is underway. Keep the opaque, non-dismissable block, but
+	// present the ordinary loading state instead of flashing a destructive
+	// dialog on every successful session restore.
+	if (!job && !initialError) {
+		return (
+			<Modal visible transparent animationType="none" onRequestClose={() => {}}>
+				<View className="flex-1 items-center justify-center bg-background">
+					<ActivityIndicator
+						size="large"
+						color={colors.accentText}
+						accessibilityLabel="Loading"
+					/>
+				</View>
+			</Modal>
+		);
+	}
+
 	const progress = job && getAccountDeletionProgress(job);
 	const hideProfile =
 		!job || job.status === "completed" || job.status === "signing_out";
@@ -40,17 +58,15 @@ export function AccountDeletionGate() {
 					<Text className="text-muted-foreground text-sm leading-5">
 						{job
 							? "This keeps running on our side if you close the app. You'll be signed out when it's done."
-							: initialError
-								? "Couldn’t check your account status. Please try again."
-								: "Please wait a moment."}
+							: "Couldn’t check your account status. Please try again."}
 					</Text>
-					{!job && initialError ? (
+					{!job ? (
 						<Button label="Try again" onPress={() => void refetch()} />
 					) : (
 						<View className="flex-row items-center gap-2">
 							<ActivityIndicator size="small" color={colors.destructive} />
 							<Text className="flex-1 font-medium text-destructive text-sm">
-								{job ? getAccountDeletionStatusMessage(job) : "Checking…"}
+								{getAccountDeletionStatusMessage(job)}
 							</Text>
 						</View>
 					)}

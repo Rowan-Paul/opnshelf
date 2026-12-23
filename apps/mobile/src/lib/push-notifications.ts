@@ -21,28 +21,65 @@ const NOTIFICATION_SURFACES = [
 const REGISTERED_TOKEN_KEY = "opnshelf_registered_push_token";
 let activeUserDid: string | null = null;
 let generation = 0;
+let registrationEpoch = 0;
 let tokenRegistration: {
 	generation: number;
 	promise: Promise<boolean>;
 } | null = null;
 const registrations = new Map<AbortController, Promise<void>>();
+let registered = false;
+const registrationListeners = new Set<() => void>();
+
+export function isCurrentPushRegistered(): boolean {
+	return registered;
+}
+
+export function subscribeToPushRegistration(listener: () => void): () => void {
+	registrationListeners.add(listener);
+	return () => registrationListeners.delete(listener);
+}
+
+function setRegistered(value: boolean): void {
+	if (registered === value) return;
+	registered = value;
+	for (const listener of registrationListeners) listener();
+}
+
+/** A denied permission or failed delivery invalidates prior registration evidence. */
+export function invalidatePushRegistration(): void {
+	registrationEpoch++;
+	tokenRegistration = null;
+	setRegistered(false);
+}
 
 /** Invalidate token work started for a previous account. */
 export function setPushUser(did: string | null): void {
 	if (activeUserDid === did) return;
 	activeUserDid = did;
 	generation++;
+	invalidatePushRegistration();
 	for (const controller of registrations.keys()) controller.abort();
 }
 
 async function registerToken(
 	token: string,
 	expectedGeneration: number,
+	expectedEpoch: number,
 ): Promise<void> {
-	if (generation !== expectedGeneration || !activeUserDid) return;
+	if (
+		generation !== expectedGeneration ||
+		registrationEpoch !== expectedEpoch ||
+		!activeUserDid
+	)
+		return;
 	// Keep the token independently of permission so sign-out can remove it later.
 	await SecureStore.setItemAsync(REGISTERED_TOKEN_KEY, token);
-	if (generation !== expectedGeneration || !activeUserDid) return;
+	if (
+		generation !== expectedGeneration ||
+		registrationEpoch !== expectedEpoch ||
+		!activeUserDid
+	)
+		return;
 	const controller = new AbortController();
 	const request = notificationsControllerRegisterDevice({
 		body: { token, platform: Platform.OS === "ios" ? "ios" : "android" },
@@ -103,11 +140,25 @@ function registerAuthorizedToken(
 ): Promise<boolean> {
 	if (tokenRegistration?.generation === expectedGeneration)
 		return tokenRegistration.promise;
+	const expectedEpoch = registrationEpoch;
+	const isCurrent = () =>
+		generation === expectedGeneration && registrationEpoch === expectedEpoch;
 	const promise = (async () => {
-		const token = await expoToken(devicePushToken);
-		if (!token || generation !== expectedGeneration) return false;
-		await registerToken(token, expectedGeneration);
-		return generation === expectedGeneration;
+		try {
+			const token = await expoToken(devicePushToken);
+			if (!isCurrent()) return false;
+			if (!token) {
+				setRegistered(false);
+				return false;
+			}
+			await registerToken(token, expectedGeneration, expectedEpoch);
+			if (!isCurrent()) return false;
+			setRegistered(true);
+			return true;
+		} catch (error) {
+			if (isCurrent()) setRegistered(false);
+			throw error;
+		}
 	})();
 	tokenRegistration = { generation: expectedGeneration, promise };
 	void promise
@@ -129,7 +180,10 @@ export async function requestAndRegisterPush(
 	const granted = hasPermission(permission);
 	posthog?.capture("notification_permission_responded", { granted });
 	onPermission?.(granted);
-	if (!granted) return false;
+	if (!granted) {
+		invalidatePushRegistration();
+		return false;
+	}
 	return registerAuthorizedToken(expectedGeneration);
 }
 
@@ -138,8 +192,12 @@ export async function syncAuthorizedPush(
 ): Promise<void> {
 	if (!Device.isDevice || !activeUserDid) return;
 	const expectedGeneration = generation;
-	if (!hasPermission(await Notifications.getPermissionsAsync())) return;
+	const permission = await Notifications.getPermissionsAsync();
 	if (generation !== expectedGeneration) return;
+	if (!hasPermission(permission)) {
+		invalidatePushRegistration();
+		return;
+	}
 	await registerAuthorizedToken(expectedGeneration, devicePushToken);
 }
 

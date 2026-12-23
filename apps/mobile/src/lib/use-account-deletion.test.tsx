@@ -173,17 +173,31 @@ describe("useAccountDeletionGate", () => {
 		expect(hook.checking).toBe(true);
 	});
 
-	it("blocks after a failed initial check and releases after a successful retry", async () => {
+	it("blocks after a failed initial check, while retrying, and releases only after success", async () => {
+		let resolveRetry!: (value: null) => void;
+		const pendingRetry = new Promise<null>((resolve) => {
+			resolveRetry = resolve;
+		});
 		api.getDeletion
 			.mockRejectedValueOnce(new Error("offline"))
-			.mockResolvedValue(null);
+			.mockReturnValueOnce(pendingRetry);
 		const hook = renderHook();
 		await act(async () => {
 			await vi.waitFor(() => expect(hook.initialError).toBe(true));
 		});
 		expect(hook.checking).toBe(true);
 		await act(async () => {
-			await hook.refetch();
+			void hook.refetch();
+			await vi.waitFor(() => expect(hook.initialError).toBe(false));
+		});
+		// Still no server response: the actual retry lifecycle must keep the
+		// root gate blocking, now with the neutral loader rather than error UI.
+		expect(api.getDeletion).toHaveBeenCalledTimes(2);
+		expect(hook.checking).toBe(true);
+		expect(hook.current).toBeNull();
+
+		await act(async () => {
+			resolveRetry(null);
 			await vi.waitFor(() => expect(hook.checking).toBe(false));
 		});
 		expect(hook.current).toBeNull();

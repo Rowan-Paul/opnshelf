@@ -40,9 +40,11 @@ vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 
 import {
+	isCurrentPushRegistered,
 	removeCurrentPushDevice,
 	requestAndRegisterPush,
 	setPushUser,
+	subscribeToPushRegistration,
 	syncAuthorizedPush,
 } from "./push-notifications";
 
@@ -68,6 +70,30 @@ describe("push registration", () => {
 		await expect(requestAndRegisterPush(permissionChanged)).rejects.toThrow();
 		expect(permissionChanged).toHaveBeenCalledWith(true);
 		expect(mocks.register).not.toHaveBeenCalled();
+		expect(isCurrentPushRegistered()).toBe(false);
+	});
+
+	it("reports current registration only after successful backend registration, and clears on account change", async () => {
+		setPushUser("did:plc:alice");
+		const listener = vi.fn();
+		const unsubscribe = subscribeToPushRegistration(listener);
+		expect(isCurrentPushRegistered()).toBe(false);
+		await syncAuthorizedPush();
+		expect(isCurrentPushRegistered()).toBe(true);
+		expect(listener).toHaveBeenCalledOnce();
+		setPushUser("did:plc:bob");
+		expect(isCurrentPushRegistered()).toBe(false);
+		expect(listener).toHaveBeenCalledTimes(2);
+		unsubscribe();
+	});
+
+	it("clears current registration when the backend rejects token refresh", async () => {
+		setPushUser("did:plc:alice");
+		await syncAuthorizedPush();
+		expect(isCurrentPushRegistered()).toBe(true);
+		mocks.register.mockRejectedValueOnce(new Error("network error"));
+		await expect(syncAuthorizedPush()).rejects.toThrow("network error");
+		expect(isCurrentPushRegistered()).toBe(false);
 	});
 
 	it("shares concurrent token fetches from enabling and the token listener", async () => {
@@ -86,6 +112,33 @@ describe("push registration", () => {
 		await Promise.all([enabling, syncing]);
 		expect(mocks.getToken).toHaveBeenCalledOnce();
 		expect(mocks.register).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		"sync",
+		"request",
+	])("does not resurrect registration after %s observes permission denial", async (source) => {
+		setPushUser("did:plc:alice");
+		let finishRegistration!: () => void;
+		mocks.register.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finishRegistration = resolve;
+				}),
+		);
+		const pending = requestAndRegisterPush();
+		await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledOnce());
+		mocks.getPermissions.mockResolvedValue({ granted: false });
+		mocks.requestPermissions.mockResolvedValue({ granted: false });
+		if (source === "sync") await syncAuthorizedPush();
+		else expect(await requestAndRegisterPush()).toBe(false);
+		expect(isCurrentPushRegistered()).toBe(false);
+		mocks.requestPermissions.mockResolvedValue({ granted: true });
+		expect(await requestAndRegisterPush()).toBe(true);
+		expect(mocks.register).toHaveBeenCalledTimes(2);
+		finishRegistration();
+		expect(await pending).toBe(false);
+		expect(isCurrentPushRegistered()).toBe(true);
 	});
 
 	it("uses a rotated native token without asking the native service for it again", async () => {
