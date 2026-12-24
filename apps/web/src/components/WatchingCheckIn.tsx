@@ -213,7 +213,11 @@ export function ShelfWatchButton({
 								<ShelfRowLabel
 									icon={Check}
 									title={active.finishing ? "Try logging again" : "I’m done"}
-									description="Log a Watch dated when you started"
+									description={
+										active.finishing
+											? "Retry logging your Watch"
+											: "Log a Watch dated when you finish"
+									}
 								/>
 							</button>
 							<button
