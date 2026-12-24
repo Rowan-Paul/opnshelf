@@ -13,8 +13,15 @@ continue to read completed Watches.
 Finishing early and reaching the end both use the Watch write coordinator and
 the User's current Shelf visibility. The same record key survives retries,
 including a retry after the PDS accepted the write. The resulting Watch is
-dated at check-in start. Publication and local indexing follow the ordinary
+dated at the scheduled end, or at the first manual completion request when
+finished early or without a known runtime. A delayed worker or retry must not
+shift that timestamp. An already accepted Watch retains its recorded date when
+local indexing is retried. Publication and local indexing follow the ordinary
 Watch path.
+
+Amended 2026-12-24 (issue #972): the original policy dated Watches at check-in
+start. The completion timestamp supersedes that policy for new Watches; existing
+Watches are not retroactively changed.
 
 Outside the owner's session, only active check-ins for a Public Shelf without
 a running Watch Privacy Migration are visible. The Activity Feed restricts

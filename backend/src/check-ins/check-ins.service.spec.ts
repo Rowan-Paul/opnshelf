@@ -42,7 +42,10 @@ function fixture() {
 			.mockResolvedValue({ title: row.title, runtime: 30 }),
 		buildMovieWatchRecord: vi
 			.fn()
-			.mockReturnValue({ collection: "xyz.opnshelf.movie", record: {} }),
+			.mockImplementation((movieId: string, watchedAt: string) => ({
+				collection: "xyz.opnshelf.movie",
+				record: { movieId, watchedAt },
+			})),
 		indexTrackedMovie: vi.fn().mockResolvedValue({}),
 	};
 	const coordinator = {
@@ -51,16 +54,17 @@ function fixture() {
 			run: (visibility: "public", signal: AbortSignal) => Promise<T>,
 		) => run("public", new AbortController().signal),
 	};
+	const shows = { indexTrackedEpisode: vi.fn().mockResolvedValue({}) };
 	const service = new CheckInsService(
 		{ watchingCheckIn: table } as unknown as PrismaService,
 		movies as unknown as MoviesService,
-		{} as ShowsService,
+		shows as unknown as ShowsService,
 		{
 			restore: vi.fn().mockResolvedValue({ did: userDid }),
 		} as unknown as AuthService,
 		coordinator as unknown as WatchPrivacyCoordinator,
 	);
-	return { service, table, movies, row, userDid };
+	return { service, table, movies, shows, row, userDid };
 }
 
 describe("Watching Check-ins", () => {
@@ -91,42 +95,245 @@ describe("Watching Check-ins", () => {
 		expect(repo.putRecord).not.toHaveBeenCalled();
 	});
 
-	it("recovers an accepted PDS write after indexing fails without duplicating it", async () => {
-		const { service, table, movies, row, userDid } = fixture();
-		repo.putRecord
-			.mockReset()
-			.mockResolvedValue({ data: { uri: "at://watch", cid: "cid" } });
-		repo.getRecord
-			.mockReset()
-			.mockRejectedValueOnce({ error: "RecordNotFound" })
-			.mockResolvedValueOnce({ data: { uri: "at://watch", cid: "cid" } });
-		movies.indexTrackedMovie.mockRejectedValueOnce(
-			new Error("Index unavailable"),
-		);
-		await expect(
-			service.finish(userDid, row.rkey, { did: userDid }),
-		).rejects.toThrow("Index unavailable");
-		expect(table.deleteMany).not.toHaveBeenCalled();
-		await expect(
-			service.finish(userDid, row.rkey, { did: userDid }),
-		).resolves.toMatchObject({ items: expect.any(Array) });
-		expect(repo.putRecord).toHaveBeenCalledOnce();
-		expect(movies.buildMovieWatchRecord).toHaveBeenLastCalledWith(
-			row.mediaId,
-			row.startedAt.toISOString(),
-			row.rkey,
-		);
-		expect(movies.indexTrackedMovie).toHaveBeenLastCalledWith(
-			"at://watch",
-			"cid",
-			row.rkey,
-			userDid,
-			row.mediaId,
-			row.startedAt.toISOString(),
-			true,
-		);
-		expect(table.deleteMany).toHaveBeenCalledOnce();
+	it.each(["movie", "episode"])(
+		"uses the manual completion request for a %s finished early",
+		async (kind) => {
+			vi.useFakeTimers();
+			try {
+				const finish = new Date("2026-11-23T21:15:00.000Z");
+				vi.setSystemTime(finish);
+				const { service, table, movies, shows, row, userDid } = fixture();
+				const episode = kind === "episode";
+				table.findUnique.mockResolvedValue({
+					...row,
+					endsAt: new Date("2026-11-23T21:30:00.000Z"),
+					seasonNumber: episode ? 1 : null,
+					episodeNumber: episode ? 2 : null,
+				});
+				repo.getRecord
+					.mockReset()
+					.mockRejectedValue({ error: "RecordNotFound" });
+				repo.putRecord
+					.mockReset()
+					.mockResolvedValue({ data: { uri: "at://watch", cid: "cid" } });
+				await service.finish(userDid, row.rkey, { did: userDid });
+				expect(repo.putRecord).toHaveBeenCalledWith(
+					expect.objectContaining({
+						rkey: row.rkey,
+						record: expect.objectContaining({
+							watchedAt: finish.toISOString(),
+							createdAt: finish.toISOString(),
+						}),
+					}),
+				);
+				const index = episode
+					? shows.indexTrackedEpisode
+					: movies.indexTrackedMovie;
+				expect(index).toHaveBeenCalledExactlyOnceWith(
+					"at://watch",
+					"cid",
+					row.rkey,
+					userDid,
+					row.mediaId,
+					...(episode ? [1, 2] : []),
+					finish.toISOString(),
+					true,
+				);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it.each(["movie", "episode"])(
+		"uses the scheduled end for an overdue %s even when the worker is late",
+		async (kind) => {
+			vi.useFakeTimers();
+			const { service, table, movies, shows, row, userDid } = fixture();
+			try {
+				const end = new Date("2026-11-23T21:30:00.000Z");
+				const late = new Date("2026-11-23T22:00:00.000Z");
+				vi.setSystemTime(late);
+				const episode = kind === "episode";
+				table.findUnique.mockResolvedValue({
+					...row,
+					endsAt: end,
+					seasonNumber: episode ? 1 : null,
+					episodeNumber: episode ? 2 : null,
+				});
+				repo.getRecord
+					.mockReset()
+					.mockRejectedValue({ error: "RecordNotFound" });
+				repo.putRecord
+					.mockReset()
+					.mockResolvedValue({ data: { uri: "at://watch", cid: "cid" } });
+				service.onModuleInit();
+				await vi.advanceTimersByTimeAsync(10_000);
+				expect(repo.putRecord).toHaveBeenCalledWith(
+					expect.objectContaining({
+						record: expect.objectContaining({
+							watchedAt: end.toISOString(),
+							createdAt: new Date(late.getTime() + 10_000).toISOString(),
+						}),
+					}),
+				);
+				const index = episode
+					? shows.indexTrackedEpisode
+					: movies.indexTrackedMovie;
+				expect(index).toHaveBeenCalledExactlyOnceWith(
+					"at://watch",
+					"cid",
+					row.rkey,
+					userDid,
+					row.mediaId,
+					...(episode ? [1, 2] : []),
+					end.toISOString(),
+					true,
+				);
+			} finally {
+				service.onModuleDestroy();
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it("finishes a check-in without a runtime at the first manual request", async () => {
+		vi.useFakeTimers();
+		try {
+			const finish = new Date("2026-11-23T21:15:00.000Z");
+			vi.setSystemTime(finish);
+			const { service, row, movies, userDid } = fixture();
+			repo.getRecord.mockReset().mockRejectedValue({ error: "RecordNotFound" });
+			repo.putRecord
+				.mockReset()
+				.mockResolvedValue({ data: { uri: "at://watch", cid: "cid" } });
+			await service.finish(userDid, row.rkey, { did: userDid });
+			expect(movies.buildMovieWatchRecord).toHaveBeenCalledWith(
+				row.mediaId,
+				finish.toISOString(),
+				row.rkey,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
+
+	it("preserves the first manual completion time when a retry crosses the deadline", async () => {
+		vi.useFakeTimers();
+		try {
+			const finish = new Date("2026-11-23T21:15:00.000Z");
+			const end = new Date("2026-11-23T21:30:00.000Z");
+			vi.setSystemTime(finish);
+			const { service, table, movies, row, userDid } = fixture();
+			table.findUnique.mockResolvedValue({ ...row, endsAt: end });
+			repo.getRecord.mockReset().mockRejectedValue({ error: "RecordNotFound" });
+			repo.putRecord
+				.mockReset()
+				.mockRejectedValueOnce(new Error("PDS unavailable"))
+				.mockResolvedValueOnce({ data: { uri: "at://watch", cid: "cid" } });
+			await expect(
+				service.finish(userDid, row.rkey, { did: userDid }),
+			).rejects.toThrow("PDS unavailable");
+			expect(table.update).toHaveBeenCalledWith(
+				expect.objectContaining({
+					data: expect.objectContaining({ finishingAt: finish }),
+				}),
+			);
+			table.findUnique.mockResolvedValue({
+				...row,
+				endsAt: end,
+				finishingAt: finish,
+			});
+			vi.setSystemTime(new Date("2026-11-23T22:00:00.000Z"));
+			await service.finish(userDid, row.rkey, { did: userDid });
+			expect(movies.buildMovieWatchRecord).toHaveBeenLastCalledWith(
+				row.mediaId,
+				finish.toISOString(),
+				row.rkey,
+			);
+			expect(repo.putRecord).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					record: expect.objectContaining({ watchedAt: finish.toISOString() }),
+				}),
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("recovers an accepted PDS write after indexing fails without duplicating or redating it", async () => {
+		vi.useFakeTimers();
+		try {
+			const finish = new Date("2026-11-23T21:15:00.000Z");
+			vi.setSystemTime(finish);
+			const { service, table, movies, row, userDid } = fixture();
+			repo.putRecord
+				.mockReset()
+				.mockResolvedValue({ data: { uri: "at://watch", cid: "cid" } });
+			repo.getRecord
+				.mockReset()
+				.mockRejectedValueOnce({ error: "RecordNotFound" })
+				.mockResolvedValueOnce({
+					data: {
+						uri: "at://watch",
+						cid: "cid",
+						value: { watchedAt: finish.toISOString() },
+					},
+				});
+			movies.indexTrackedMovie.mockRejectedValueOnce(
+				new Error("Index unavailable"),
+			);
+			await expect(
+				service.finish(userDid, row.rkey, { did: userDid }),
+			).rejects.toThrow("Index unavailable");
+			expect(table.deleteMany).not.toHaveBeenCalled();
+			table.findUnique.mockResolvedValue({ ...row, finishingAt: finish });
+			vi.setSystemTime(new Date("2026-11-23T22:00:00.000Z"));
+			await expect(
+				service.finish(userDid, row.rkey, { did: userDid }),
+			).resolves.toMatchObject({ items: expect.any(Array) });
+			expect(repo.putRecord).toHaveBeenCalledOnce();
+			expect(movies.indexTrackedMovie).toHaveBeenLastCalledWith(
+				"at://watch",
+				"cid",
+				row.rkey,
+				userDid,
+				row.mediaId,
+				finish.toISOString(),
+				true,
+			);
+			expect(table.deleteMany).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(["2026-11-23T20:00:00.000Z", undefined])(
+		"indexes an existing Watch's stored timestamp (%s) rather than changing it on recovery",
+		async (watchedAt) => {
+			const { service, movies, row, userDid } = fixture();
+			repo.putRecord.mockReset();
+			repo.getRecord.mockReset();
+			repo.getRecord.mockResolvedValue({
+				data: {
+					uri: "at://watch",
+					cid: "cid",
+					value: watchedAt === undefined ? {} : { watchedAt },
+				},
+			});
+			await service.finish(userDid, row.rkey, { did: userDid });
+			expect(repo.putRecord).not.toHaveBeenCalled();
+			expect(movies.indexTrackedMovie).toHaveBeenCalledExactlyOnceWith(
+				"at://watch",
+				"cid",
+				row.rkey,
+				userDid,
+				row.mediaId,
+				watchedAt,
+				true,
+			);
+		},
+	);
 
 	it("logs a due check-in from the background without a client request", async () => {
 		vi.useFakeTimers();
