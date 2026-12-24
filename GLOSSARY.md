@@ -109,7 +109,9 @@ card repeats its full date and time without a timezone abbreviation.
 
 **Watching Check-in**:
 A temporary status for a movie or episode a User is watching now. Each User
-can have one active check-in. Completion logs one Watch dated at the start.
+can have one active check-in. Completion logs one Watch dated at the scheduled
+end, or at the first manual completion request if finished early or without a
+known runtime.
 Cancelling or replacing a check-in before completion logs no Watch. The
 profile and Activity Feed show active check-ins according to Shelf visibility.
 

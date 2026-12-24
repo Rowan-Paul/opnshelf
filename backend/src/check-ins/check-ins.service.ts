@@ -154,6 +154,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async complete(userDid: string, rkey: string, session?: unknown) {
+		const requestedAt = dbNow();
 		await this.coordinator.write(
 			userDid,
 			(visibility, signal) =>
@@ -163,7 +164,13 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 					});
 					if (!row || (!session && row.retryAfter && row.retryAfter > dbNow()))
 						return;
-					const finishingAt = row.finishingAt ?? dbNow();
+					const finishingAt = row.finishingAt ?? requestedAt;
+					// A manual completion before the deadline uses its first request time.
+					// A due check-in uses the scheduled end even if the worker runs late.
+					// Keep the first claim across retries, including a manual retry after expiry.
+					const completedAt = (
+						row.endsAt && row.endsAt < finishingAt ? row.endsAt : finishingAt
+					).toISOString();
 					await this.prisma.watchingCheckIn.update({
 						where: { userDid, rkey },
 						data: { finishingAt, retryAfter: dbDateFromNow(60_000) },
@@ -180,28 +187,42 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 					const agent = createWatchAgent(restored as { did: string });
 					const repo = agent.com.atproto.repo;
 					const { mediaId, seasonNumber, episodeNumber } = row;
-					const start = row.startedAt.toISOString();
 					const built =
 						seasonNumber == null || episodeNumber == null
-							? this.movies.buildMovieWatchRecord(mediaId, start, rkey)
+							? this.movies.buildMovieWatchRecord(mediaId, completedAt, rkey)
 							: buildEpisodeWatchRecord(
 									mediaId,
 									seasonNumber,
 									episodeNumber,
-									start,
+									completedAt,
 									rkey,
 								);
 					const params = { repo: userDid, collection: built.collection, rkey };
-					const {
-						data: { uri, cid },
-					} = await repo.getRecord(params).catch((error: unknown) => {
-						if (!isAtprotoRecordMissingError(error)) throw error;
-						return repo.putRecord({
-							...params,
-							record: { ...built.record, createdAt: finishingAt.toISOString() },
-							validate: false,
+					const existing = await repo
+						.getRecord(params)
+						.catch((error: unknown) => {
+							if (!isAtprotoRecordMissingError(error)) throw error;
+							return undefined;
 						});
-					});
+					const { uri, cid } =
+						existing?.data ??
+						(
+							await repo.putRecord({
+								...params,
+								record: {
+									...built.record,
+									createdAt: finishingAt.toISOString(),
+								},
+								validate: false,
+							})
+						).data;
+					// An already accepted record is authoritative, including a Watch
+					// written before the timestamp policy changed or corrected later.
+					const recordedAt = existing
+						? existing.data.value.watchedAt
+						: completedAt;
+					if (recordedAt !== undefined && typeof recordedAt !== "string")
+						throw new Error("Completed Watch has an invalid timestamp");
 					if (!cid) throw new Error("Completed Watch has no CID");
 					if (seasonNumber == null || episodeNumber == null) {
 						await this.movies.indexTrackedMovie(
@@ -210,7 +231,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 							rkey,
 							userDid,
 							mediaId,
-							start,
+							recordedAt,
 							true,
 						);
 					} else {
@@ -222,7 +243,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 							mediaId,
 							seasonNumber,
 							episodeNumber,
-							start,
+							recordedAt,
 							true,
 						);
 					}
