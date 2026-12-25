@@ -87,7 +87,8 @@ export const ModelName = {
   WatchingCheckIn: 'WatchingCheckIn',
   LetterboxdTransfer: 'LetterboxdTransfer',
   LetterboxdTransferTitle: 'LetterboxdTransferTitle',
-  LetterboxdTransferItem: 'LetterboxdTransferItem'
+  LetterboxdTransferItem: 'LetterboxdTransferItem',
+  AchievementUnlock: 'AchievementUnlock'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -129,6 +130,7 @@ export const UserScalarFieldEnum = {
   welcomeTourWebVersion: 'welcomeTourWebVersion',
   welcomeTourMobileVersion: 'welcomeTourMobileVersion',
   releaseNotesReadAt: 'releaseNotesReadAt',
+  achievementsStartedAt: 'achievementsStartedAt',
   emailVerifiedAt: 'emailVerifiedAt',
   backfillStartedAt: 'backfillStartedAt',
   lastIngestAt: 'lastIngestAt',
@@ -775,6 +777,16 @@ export const LetterboxdTransferItemScalarFieldEnum = {
 } as const
 
 export type LetterboxdTransferItemScalarFieldEnum = (typeof LetterboxdTransferItemScalarFieldEnum)[keyof typeof LetterboxdTransferItemScalarFieldEnum]
+
+
+export const AchievementUnlockScalarFieldEnum = {
+  userDid: 'userDid',
+  tier: 'tier',
+  unlockedAt: 'unlockedAt',
+  announcedAt: 'announcedAt'
+} as const
+
+export type AchievementUnlockScalarFieldEnum = (typeof AchievementUnlockScalarFieldEnum)[keyof typeof AchievementUnlockScalarFieldEnum]
 
 
 export const SortOrder = {

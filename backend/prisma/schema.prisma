@@ -40,6 +40,9 @@ model User {
   welcomeTourMobileVersion Int             @default(0)
   // Account-wide Release Notes watermark; null falls back to account creation.
   releaseNotesReadAt      DateTime?
+  // Null only for accounts older than Achievements, until their first check
+  // unlocks existing history without a date (ADR 0059).
+  achievementsStartedAt   DateTime?        @default(now())
   emailVerifiedAt         DateTime?
   // Backfill/sync tracking for the "syncing your watch history…" indicator.
   // backfillStartedAt is stamped when the user's repo is (re-)registered with
@@ -104,6 +107,7 @@ model User {
   notificationCollections NotificationCollection[]
   integrationConnections IntegrationConnection[]
   letterboxdTransfers LetterboxdTransfer[]
+  achievementUnlocks AchievementUnlock[]
 
   @@index([handle])
   @@index([profileAvatarCid])
@@ -972,4 +976,19 @@ model LetterboxdTransferItem {
 
   @@unique([transferId, kind, sourceKey])
   @@index([transferId, outcome, position])
+}
+
+// One Achievement Tier a User has reached (ADR 0059). Kept when the data behind
+// it is removed, and never written to the User's PDS.
+model AchievementUnlock {
+  userDid     String
+  user        User      @relation(fields: [userDid], references: [did], onDelete: Cascade)
+  // Tier key from achievements/catalogue.ts.
+  tier        String
+  // Null for history that existed before Achievements.
+  unlockedAt  DateTime?
+  // When its unlock message was handed to one client.
+  announcedAt DateTime?
+
+  @@id([userDid, tier])
 }

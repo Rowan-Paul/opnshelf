@@ -224,3 +224,8 @@ export type LetterboxdTransferTitle = Prisma.LetterboxdTransferTitleModel
  * 
  */
 export type LetterboxdTransferItem = Prisma.LetterboxdTransferItemModel
+/**
+ * Model AchievementUnlock
+ * 
+ */
+export type AchievementUnlock = Prisma.AchievementUnlockModel

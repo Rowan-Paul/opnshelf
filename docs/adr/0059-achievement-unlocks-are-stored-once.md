@@ -14,14 +14,15 @@ achievement from a statistic.
 ## Decision
 
 - An unlock is unique per User, Achievement and tier. It has an optional unlock date
-  and records whether the User has seen its message. Repeated or simultaneous
-  checks cannot create a second one.
+  and records when it was handed to a client to announce. Repeated or simultaneous
+  checks cannot create a second one or announce it twice.
 - Opnshelf checks for unlocks after the User logs or changes something in a client,
   and when a signed-in client opens. Repository ingestion, Integrations and
   Letterboxd Transfer get no hooks of their own: the next check includes their
   records.
 - The first check for a User who already has history stores the reached tiers without
-  a date. No date is estimated for them.
+  a date. No date is estimated for them. `User.achievementsStartedAt` marks that this
+  has happened; accounts created after the migration start with it set.
 - Unlocks are never written to the User's PDS.
 - Unlocks for Watch-based Achievements, with their dates, follow Shelf visibility.
   The rows are deleted with the account.

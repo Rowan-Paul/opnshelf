@@ -3256,6 +3256,83 @@ export type WatchPickerResponseDto = {
     genres: Array<string>;
 };
 
+export type AchievementTierDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+};
+
+export type AchievementDto = {
+    /**
+     * Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.
+     */
+    key: string;
+    name: string;
+    description: string;
+    /**
+     * Current progress. Only present for the owner.
+     */
+    value?: number;
+    /**
+     * Whether other people can see this Achievement
+     */
+    public: boolean;
+    tiers: Array<AchievementTierDto>;
+};
+
+export type AchievementsDto = {
+    /**
+     * Achievements the viewer may see; hidden ones are left out
+     */
+    items: Array<AchievementDto>;
+};
+
+export type AchievementUnlockDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+    /**
+     * Key of the Achievement
+     */
+    achievement: string;
+    achievementName: string;
+    /**
+     * Place of the tier within its Achievement, from 1
+     */
+    position: number;
+    /**
+     * Whether other people can open this unlock
+     */
+    public: boolean;
+};
+
+export type AchievementCheckDto = {
+    /**
+     * Unlocks to announce now. Each unlock is returned once per account.
+     */
+    unlocks: Array<AchievementUnlockDto>;
+};
+
 export type MoviesControllerSearchMoviesData = {
     body?: never;
     path?: never;
@@ -7473,3 +7550,38 @@ export type WatchPickerControllerGetResponses = {
 };
 
 export type WatchPickerControllerGetResponse = WatchPickerControllerGetResponses[keyof WatchPickerControllerGetResponses];
+
+export type AchievementsControllerGetAchievementsData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/achievements';
+};
+
+export type AchievementsControllerGetAchievementsErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type AchievementsControllerGetAchievementsResponses = {
+    200: AchievementsDto;
+};
+
+export type AchievementsControllerGetAchievementsResponse = AchievementsControllerGetAchievementsResponses[keyof AchievementsControllerGetAchievementsResponses];
+
+export type AchievementsControllerCheckAchievementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/users/me/achievements/check';
+};
+
+export type AchievementsControllerCheckAchievementsResponses = {
+    200: AchievementCheckDto;
+};
+
+export type AchievementsControllerCheckAchievementsResponse = AchievementsControllerCheckAchievementsResponses[keyof AchievementsControllerCheckAchievementsResponses];

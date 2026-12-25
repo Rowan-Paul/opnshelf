@@ -433,7 +433,8 @@ export const ModelName = {
   WatchingCheckIn: 'WatchingCheckIn',
   LetterboxdTransfer: 'LetterboxdTransfer',
   LetterboxdTransferTitle: 'LetterboxdTransferTitle',
-  LetterboxdTransferItem: 'LetterboxdTransferItem'
+  LetterboxdTransferItem: 'LetterboxdTransferItem',
+  AchievementUnlock: 'AchievementUnlock'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -449,7 +450,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "integrationConnection" | "integrationEntry" | "notificationSettings" | "pushDevice" | "notificationCollection" | "notificationDelivery" | "follow" | "circle" | "circleMember" | "authSession" | "authState" | "backgroundJob" | "movie" | "show" | "season" | "episode" | "trackedMovie" | "trackedEpisode" | "list" | "listItem" | "libraryItem" | "note" | "review" | "publication" | "rating" | "reviewLike" | "feedback" | "featuredContent" | "watchPrivacyCopy" | "watchPrivacyMigration" | "privacyScope" | "privacyCopy" | "watchingCheckIn" | "letterboxdTransfer" | "letterboxdTransferTitle" | "letterboxdTransferItem"
+    modelProps: "user" | "integrationConnection" | "integrationEntry" | "notificationSettings" | "pushDevice" | "notificationCollection" | "notificationDelivery" | "follow" | "circle" | "circleMember" | "authSession" | "authState" | "backgroundJob" | "movie" | "show" | "season" | "episode" | "trackedMovie" | "trackedEpisode" | "list" | "listItem" | "libraryItem" | "note" | "review" | "publication" | "rating" | "reviewLike" | "feedback" | "featuredContent" | "watchPrivacyCopy" | "watchPrivacyMigration" | "privacyScope" | "privacyCopy" | "watchingCheckIn" | "letterboxdTransfer" | "letterboxdTransferTitle" | "letterboxdTransferItem" | "achievementUnlock"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -3191,6 +3192,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AchievementUnlock: {
+      payload: Prisma.$AchievementUnlockPayload<ExtArgs>
+      fields: Prisma.AchievementUnlockFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AchievementUnlockFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AchievementUnlockFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        findFirst: {
+          args: Prisma.AchievementUnlockFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AchievementUnlockFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        findMany: {
+          args: Prisma.AchievementUnlockFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>[]
+        }
+        create: {
+          args: Prisma.AchievementUnlockCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        createMany: {
+          args: Prisma.AchievementUnlockCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AchievementUnlockCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>[]
+        }
+        delete: {
+          args: Prisma.AchievementUnlockDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        update: {
+          args: Prisma.AchievementUnlockUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        deleteMany: {
+          args: Prisma.AchievementUnlockDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AchievementUnlockUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AchievementUnlockUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>[]
+        }
+        upsert: {
+          args: Prisma.AchievementUnlockUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AchievementUnlockPayload>
+        }
+        aggregate: {
+          args: Prisma.AchievementUnlockAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAchievementUnlock>
+        }
+        groupBy: {
+          args: Prisma.AchievementUnlockGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AchievementUnlockGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AchievementUnlockCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AchievementUnlockCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3253,6 +3328,7 @@ export const UserScalarFieldEnum = {
   welcomeTourWebVersion: 'welcomeTourWebVersion',
   welcomeTourMobileVersion: 'welcomeTourMobileVersion',
   releaseNotesReadAt: 'releaseNotesReadAt',
+  achievementsStartedAt: 'achievementsStartedAt',
   emailVerifiedAt: 'emailVerifiedAt',
   backfillStartedAt: 'backfillStartedAt',
   lastIngestAt: 'lastIngestAt',
@@ -3901,6 +3977,16 @@ export const LetterboxdTransferItemScalarFieldEnum = {
 export type LetterboxdTransferItemScalarFieldEnum = (typeof LetterboxdTransferItemScalarFieldEnum)[keyof typeof LetterboxdTransferItemScalarFieldEnum]
 
 
+export const AchievementUnlockScalarFieldEnum = {
+  userDid: 'userDid',
+  tier: 'tier',
+  unlockedAt: 'unlockedAt',
+  announcedAt: 'announcedAt'
+} as const
+
+export type AchievementUnlockScalarFieldEnum = (typeof AchievementUnlockScalarFieldEnum)[keyof typeof AchievementUnlockScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -4275,6 +4361,7 @@ export type GlobalOmitConfig = {
   letterboxdTransfer?: Prisma.LetterboxdTransferOmit
   letterboxdTransferTitle?: Prisma.LetterboxdTransferTitleOmit
   letterboxdTransferItem?: Prisma.LetterboxdTransferItemOmit
+  achievementUnlock?: Prisma.AchievementUnlockOmit
 }
 
 /* Types for Logging */
