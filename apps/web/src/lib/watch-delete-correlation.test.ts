@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { client, showsControllerUnmarkWatched } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";

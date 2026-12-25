@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { client } from "@opnshelf/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

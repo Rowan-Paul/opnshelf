@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { authControllerMeOptions } from "@opnshelf/api";

@@ -296,7 +296,7 @@ single file by passing its path to `vitest` directly:
 pnpm --filter backend run test
 pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 
-# Web (*.test.tsx under jsdom)
+# Web (*.test.ts under Node, *.test.tsx under jsdom)
 pnpm --filter web run test
 pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 
