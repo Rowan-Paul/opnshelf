@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -161,13 +162,11 @@ export function NotificationEmailDialog({
 						/>
 					)}
 					<DialogFooter>
-						<Button
-							type="button"
-							variant="ghost"
-							onClick={() => setOpen(false)}
-						>
-							Cancel
-						</Button>
+						<DialogClose asChild>
+							<Button type="button" variant="ghost">
+								Cancel
+							</Button>
+						</DialogClose>
 						{sentTo ? (
 							<Button type="submit" disabled={code.length !== 6 || pending}>
 								{confirmEmail.isPending ? "Confirming…" : "Confirm email"}
