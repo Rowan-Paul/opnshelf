@@ -149,6 +149,7 @@ vi.mock("expo-router", () => ({ Link: "link" }));
 vi.mock("expo-image", () => ({ Image: "image" }));
 vi.mock("expo-web-browser", () => ({}));
 vi.mock("lucide-react-native", () => ({
+	AlertTriangle: "icon",
 	ArrowLeft: "icon",
 	ArrowRight: "icon",
 	ArrowLeftRight: "icon",
@@ -495,6 +496,28 @@ it("keeps retained attention visible after disconnecting", () => {
 				node.type === "text" && node.props.children === "Needs attention",
 		),
 	).toHaveLength(1);
+});
+
+it("puts items to review above the sync details and hides the card when there are none", () => {
+	mocks.active = true;
+	mocks.issues = true;
+	mount(false);
+	const headers = () =>
+		renderer.root
+			.findAll(
+				(node) =>
+					node.type === "text" && node.props.accessibilityRole === "header",
+			)
+			.map((node) => node.props.children);
+	expect(headers().indexOf("Needs attention")).toBeGreaterThan(-1);
+	expect(headers().indexOf("Needs attention")).toBeLessThan(
+		headers().indexOf("What syncs"),
+	);
+	act(() => renderer.unmount());
+	mocks.issues = false;
+	mount(false);
+	expect(headers()).not.toContain("Needs attention");
+	expect(headers()).toContain("What syncs");
 });
 
 it("shows candidate details above a short link action", () => {

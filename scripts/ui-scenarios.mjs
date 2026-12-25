@@ -35,6 +35,7 @@ export const scenarios = [
 	"compact",
 	"large-text",
 	"trakt-sync-catch-up",
+	"trakt-sync-import",
 	"trakt-sync-error",
 	"trakt-sync-attention",
 	"trakt-sync-lists",
@@ -119,6 +120,12 @@ export function createScenarioServer(
 	};
 	return createServer(async (req, res) => {
 		const url = new URL(req.url, "http://127.0.0.1:3391");
+		const requestedPath = url.pathname;
+		// Clients call /integrations/{id}; the fixtures answer on the older paths.
+		url.pathname = url.pathname.replace(
+			/^\/integrations\/(trakt|bingers)(?=\/|$)/,
+			"/$1-sync",
+		);
 		const origin = req.headers.origin;
 		if (
 			origin &&
@@ -512,6 +519,7 @@ export function createScenarioServer(
 						recovery: "retry",
 						issue: "Confirm whether these Watches are the same viewing.",
 						trakt: record(item.episode, item.id, "2026-10-18T19:55:00Z"),
+						remote: record(item.episode, item.id, "2026-10-18T19:55:00Z"),
 						candidates: [
 							record(item.episode, `local-${item.id}`, "2026-10-18T19:53:00Z"),
 						],
@@ -559,23 +567,25 @@ export function createScenarioServer(
   }
   if (url.pathname === "/trakt-sync") {
 			json(
-				["trakt-sync-catch-up", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
+				["trakt-sync-catch-up", "trakt-sync-import", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
 					? {
 							...sampleSchema("SyncStatusDto"),
 							configured: true,
 							status: scenario === "trakt-sync-error" ? "preparing" : scenario === "trakt-sync-lists" ? "paused" : "active",
 							lastError: scenario === "trakt-sync-error" ? "Trakt could not finish the request. Your data is retained; sync will retry." : undefined,
 							username: "fixture",
- syncState: fixtureSyncState,
+ syncState: scenario === "trakt-sync-import" ? "running" : fixtureSyncState,
+ lastSuccessAt: scenario === "trakt-sync-import" ? "2026-12-20T17:57:20.000Z" : undefined,
  publicationConsent: true,
  listPublicationConsent: true,
  needsAttention: scenario === "trakt-sync-attention"
  ? reviewQueue.filter((item) => !item.resolved && !item.ignored).length
+ : scenario === "trakt-sync-import" ? 44
  : scenario === "trakt-sync-recovery" && fixtureIssue && !fixtureIgnored ? 1 : 0,
  ignored: scenario === "trakt-sync-attention"
  ? reviewQueue.filter((item) => !item.resolved && item.ignored).length
  : scenario === "trakt-sync-recovery" && fixtureIssue && fixtureIgnored ? 1 : 0,
-							direction: "inbound",
+							direction: scenario === "trakt-sync-import" ? "both" : "inbound",
 							watches: true,
 							ratings: true,
 							lists: ["trakt-sync-lists", "issue-fixes"].includes(scenario),
@@ -585,8 +595,8 @@ export function createScenarioServer(
        library: scenario === "issue-fixes",
        reviews: scenario === "issue-fixes",
 							historyScope: "all",
-							remaining: scenario === "trakt-sync-catch-up" ? 15 : 0,
-							progress: 40,
+							remaining: scenario === "trakt-sync-import" ? 2287 : scenario === "trakt-sync-catch-up" ? 15 : 0,
+							progress: scenario === "trakt-sync-import" ? 68 : 40,
 						}
 					: { configured: false, connected: false },
 			);
@@ -716,7 +726,7 @@ export function createScenarioServer(
    const page = Number(url.searchParams.get("page")) || 1;
    json({ items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, totalPages: Math.ceil(items.length / pageSize), hasNextPage: page * pageSize < items.length, hasPreviousPage: page > 1 }); return;
   }
-		const requestSegments = url.pathname.split("/");
+		const requestSegments = requestedPath.split("/");
 		const route = routes.find(
 			({ segments }) =>
 				segments.length === requestSegments.length &&

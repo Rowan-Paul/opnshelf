@@ -14,6 +14,8 @@ test("issue fixtures exercise populated layouts and picker empty results without
   assert.equal((await read("/watch-picker?minutes=15")).items.length, 0);
   assert.equal((await read("/shows/user/synthetic.test/up-next")).items.length, 6);
   assert.equal((await read("/trakt-sync")).reviews, true);
+  assert.equal((await read("/integrations/trakt")).reviews, true);
+  assert.deepEqual((await read("/integrations/trakt/issues")).items, []);
  } finally { await new Promise(resolve => server.close(resolve)); }
 });
 

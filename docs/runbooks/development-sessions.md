@@ -85,7 +85,8 @@ Only one fixture runner can own the fixed ports. Web is at
 scenario; reload the client to clear cached state. Scenarios include normal,
 failed-settings (503), delayed-auth (4.5-second return), sheet-overlap (ungranted
 Privacy), migration-running (3/10 records), conflict (409), compact, large-text
-and trakt-sync-catch-up (Trakt Sync Banner at 40%).
+trakt-sync-catch-up (Trakt Sync Banner at 40%) and trakt-sync-import (a large
+import at 68% with 44 items needing attention, for `/integrations/trakt`).
 Open `/settings/privacy` to exercise scope dialogs, individual Lists and progress.
 
 With `pnpm dev:scenarios web` running from this worktree, `pnpm dev:scenarios:check [SCENARIO]`

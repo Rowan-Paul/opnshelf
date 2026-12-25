@@ -9,6 +9,7 @@ import {
 	type IntegrationResolveDto,
 	integrationActionLabel,
 	integrationConnectionCopy,
+	integrationConnectionStatus,
 	integrationDirections,
 	integrationIssueRecovery,
 	integrationKey,
@@ -27,11 +28,12 @@ import {
 	TRAKT_SCOPE_COPY,
 	TRAKT_SYNC_SCOPES,
 	traktError,
+	traktHistoryProgress,
 	traktRecordTitle,
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
-import { epochMs, formatInstant, NUMERIC_DATE_TIME } from "@opnshelf/api/time";
+import { epochMs, formatInstant } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
 	useMutation,
@@ -40,12 +42,12 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+	AlertTriangle,
 	ArrowLeft,
 	ArrowLeftRight,
 	ArrowRight,
 	Check,
 	ChevronLeft,
-	Link2,
 	Settings2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -75,6 +77,11 @@ function displayValue(value: string) {
 
 const card =
 	"rounded-2xl border border-(--border) bg-(--background-elevated) p-5 sm:p-7";
+const statusDot = {
+	success: "bg-(--success)",
+	warning: "bg-(--warning)",
+	muted: "bg-(--foreground-muted)",
+};
 
 export function IntegrationSyncManager({
 	integration: definition,
@@ -195,6 +202,16 @@ export function IntegrationSyncManager({
 		!data.listPublicationConsent &&
 		!data.contentPublicationConsent &&
 		!data.lastSuccessAt;
+	const connection = integrationConnectionStatus(integration, data, needsSetup);
+	const stateMessage = integrationStateMessage(data, name);
+	// The Trakt progress panel already says a running transfer is under way.
+	const progressCoversState =
+		id === "trakt" &&
+		data.syncState === "running" &&
+		traktHistoryProgress(data)?.remaining !== undefined;
+	const attention = Boolean(data.username) && data.needsAttention > 0;
+	const onlyIgnored =
+		Boolean(data.username) && !data.needsAttention && data.ignored > 0;
 	return (
 		<div className={embedded ? "space-y-5" : "mx-auto max-w-3xl space-y-6"}>
 			{!embedded && (
@@ -220,35 +237,29 @@ export function IntegrationSyncManager({
 				className={embedded ? "" : card}
 				aria-label={`${name} connection`}
 			>
-				{embedded && (
-					<p className="mb-4 text-(--foreground-muted) text-sm">
+				<div className="flex items-center gap-3">
+					<IntegrationMark id={id} className="size-11 shrink-0" />
+					<div className="min-w-0">
+						<h2 className="break-words font-semibold text-lg">
+							{words.heading}
+						</h2>
+						<p className="mt-0.5 flex items-center gap-2 text-(--foreground-muted) text-sm">
+							<span
+								aria-hidden
+								className={`size-2 shrink-0 rounded-full ${statusDot[connection.tone]}`}
+							/>
+							<span>
+								{words.handle && <span>{words.handle} · </span>}
+								{connection.label}
+							</span>
+						</p>
+					</div>
+				</div>
+				{embedded && (!connected || needsSetup) && (
+					<p className="mt-4 text-(--foreground-muted) text-sm">
 						{integration.summary}
 					</p>
 				)}
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div>
-						<h2 className="font-semibold text-lg">{words.heading}</h2>
-						<p className="mt-1 text-(--foreground-muted) text-sm">
-							{words.handle && <span>{words.handle} · </span>}
-							{needsSetup
-								? "Choose what to sync to finish setting up."
-								: data.status === "preparing"
-									? "Comparing your history. You can leave this screen."
-									: data.status === "active"
-										? "Sync is on"
-										: data.status === "paused"
-											? "Sync is paused"
-											: data.status === "reconnect"
-												? "Reconnect to continue"
-												: integration.connect === "oauth"
-													? "No account connected"
-													: "Not set up yet"}
-						</p>
-					</div>
-					{integration.connect === "oauth" && (
-						<Link2 className="size-5 text-(--foreground-muted)" />
-					)}
-				</div>
 				{connected && integration.writeGrant && data.writeAccess && (
 					<WriteAccess
 						integration={integration}
@@ -273,80 +284,7 @@ export function IntegrationSyncManager({
 								? `Reconnect ${name}`
 								: words.start}
 					</button>
-				) : !needsSetup ? (
-					<>
-						<div className="mt-4 flex flex-wrap gap-2 text-sm">
-							<span className="rounded-lg bg-(--background-subtle) px-3 py-1.5 font-medium">
-								{
-									integrationDirections(integration).find(
-										(choice) => choice.value === data.direction,
-									)?.label
-								}
-							</span>
-							<span className="rounded-lg bg-(--background-subtle) px-3 py-1.5">
-								{integrationRecords(integration)
-									.filter(({ value }) => data[value])
-									.map(({ label }) => label)
-									.join(", ")}
-							</span>
-						</div>
-						<p className="mt-4 text-(--foreground-muted) text-sm">
-							{data.lastSuccessAt
-								? `Last successful check: ${formatInstant(data.lastSuccessAt, undefined, NUMERIC_DATE_TIME)}`
-								: "No successful sync yet."}{" "}
-							{integration.checkCopy}
-						</p>
-						<div className="mt-4 flex flex-wrap gap-2">
-							<button
-								type="button"
-								className="btn btn-secondary"
-								onClick={() => setEditing(true)}
-							>
-								<Settings2 className="size-4" />
-								Sync settings
-							</button>
-							{(
-								[
-									"sync",
-									["active", "preparing"].includes(data.status)
-										? "pause"
-										: "resume",
-								] as const
-							)
-								.filter(
-									(choice) =>
-										choice !== "sync" ||
-										!["running", "queued", "waiting"].includes(
-											data.syncState ?? "",
-										),
-								)
-								.map((choice) => (
-									<button
-										key={choice}
-										type="button"
-										className="btn btn-secondary max-w-full whitespace-normal"
-										disabled={action.isPending && action.variables === choice}
-										onClick={() => action.mutate(choice)}
-									>
-										{action.isPending && action.variables === choice
-											? "Saving…"
-											: choice === "sync"
-												? integrationActionLabel(data, name)
-												: choice === "pause"
-													? "Pause"
-													: "Resume"}
-									</button>
-								))}
-							<button
-								type="button"
-								className="btn btn-secondary max-w-full whitespace-normal"
-								onClick={() => setDisconnect(true)}
-							>
-								{words.stop}
-							</button>
-						</div>
-					</>
-				) : integration.connect === "oauth" ? (
+				) : needsSetup && integration.connect === "oauth" ? (
 					<button
 						type="button"
 						className="btn btn-secondary mt-4"
@@ -393,12 +331,12 @@ export function IntegrationSyncManager({
 						checkedAt={status.dataUpdatedAt}
 					/>
 				)}
-				{integrationStateMessage(data, name) && (
+				{stateMessage && !progressCoversState && (
 					<output
 						aria-live="polite"
 						className="mt-4 block text-(--foreground-muted) text-sm"
 					>
-						{integrationStateMessage(data, name)}
+						{stateMessage}
 					</output>
 				)}
 				{((action.isPending && isIntegrationSyncBusy(action.failureReason)) ||
@@ -434,6 +372,120 @@ export function IntegrationSyncManager({
 					onCancel={editing ? () => setEditing(false) : undefined}
 				/>
 			)}
+			{attention && (
+				<section className={card}>
+					<div className="flex flex-wrap items-center justify-between gap-4">
+						<div className="min-w-0 flex-1 basis-64">
+							<h2 className="flex items-center gap-2 font-semibold text-lg">
+								<AlertTriangle
+									aria-hidden
+									className="size-5 shrink-0 text-(--warning)"
+								/>
+								Needs attention
+							</h2>
+							<p className="mt-1 text-(--foreground-muted) text-sm">
+								{`${data.needsAttention.toLocaleString("en")} ${data.needsAttention === 1 ? "item" : "items"} to review${data.ignored > 0 ? ` · ${data.ignored.toLocaleString("en")} ignored` : ""}. Other records keep syncing.`}
+							</p>
+						</div>
+						<Link
+							to="/integrations/$provider/attention"
+							params={{ provider: id }}
+							className="btn btn-primary"
+						>
+							Review items <ArrowRight className="size-4" />
+						</Link>
+					</div>
+				</section>
+			)}
+			{data.configured && connected && !needsSetup && (
+				<section className={embedded ? "" : card}>
+					<h2 className="font-semibold text-lg">What syncs</h2>
+					<dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+						<dt className="text-(--foreground-muted)">Direction</dt>
+						<dd className="font-medium">
+							{
+								integrationDirections(integration).find(
+									(choice) => choice.value === data.direction,
+								)?.label
+							}
+						</dd>
+						<dt className="text-(--foreground-muted)">Records</dt>
+						<dd className="font-medium">
+							{integrationRecords(integration)
+								.filter(({ value }) => data[value])
+								.map(({ label }) => label)
+								.join(", ")}
+						</dd>
+						<dt className="text-(--foreground-muted)">Last check</dt>
+						<dd className="font-medium tabular-nums">
+							{data.lastSuccessAt
+								? displayValue(data.lastSuccessAt)
+								: "No successful sync yet"}
+						</dd>
+					</dl>
+					<p className="mt-4 text-(--foreground-muted) text-xs">
+						{integration.checkCopy}
+					</p>
+					<div className="mt-5 flex flex-wrap items-center gap-2">
+						<button
+							type="button"
+							className="btn btn-secondary"
+							onClick={() => setEditing(true)}
+						>
+							<Settings2 className="size-4" />
+							Sync settings
+						</button>
+						{(
+							[
+								"sync",
+								["active", "preparing"].includes(data.status)
+									? "pause"
+									: "resume",
+							] as const
+						)
+							.filter(
+								(choice) =>
+									choice !== "sync" ||
+									!["running", "queued", "waiting"].includes(
+										data.syncState ?? "",
+									),
+							)
+							.map((choice) => (
+								<button
+									key={choice}
+									type="button"
+									className="btn btn-secondary max-w-full whitespace-normal"
+									disabled={action.isPending && action.variables === choice}
+									onClick={() => action.mutate(choice)}
+								>
+									{action.isPending && action.variables === choice
+										? "Saving…"
+										: choice === "sync"
+											? integrationActionLabel(data, name)
+											: choice === "pause"
+												? "Pause"
+												: "Resume"}
+								</button>
+							))}
+						<button
+							type="button"
+							className="btn btn-ghost -ml-4 max-w-full whitespace-normal text-(--destructive) sm:ml-auto"
+							onClick={() => setDisconnect(true)}
+						>
+							{words.stop}
+						</button>
+					</div>
+				</section>
+			)}
+			{onlyIgnored && (
+				<Link
+					to="/integrations/$provider/attention"
+					params={{ provider: id }}
+					className="inline-block text-(--foreground-muted) text-sm underline underline-offset-4 hover:text-(--foreground)"
+				>
+					{`View ${data.ignored.toLocaleString("en")} ignored ${data.ignored === 1 ? "item" : "items"}`}
+				</Link>
+			)}
 			<Dialog open={editing} onOpenChange={setEditing}>
 				<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
@@ -457,24 +509,6 @@ export function IntegrationSyncManager({
 					)}
 				</DialogContent>
 			</Dialog>
-			{data.username &&
-				(connected || data.needsAttention > 0 || data.ignored > 0) && (
-					<section className={card}>
-						<h2 className="font-semibold text-lg">Needs attention</h2>
-						<p className="my-3 text-(--foreground-muted) text-sm">
-							{data.needsAttention}{" "}
-							{data.needsAttention === 1 ? "item" : "items"} to review ·{" "}
-							{data.ignored} ignored. Other records keep syncing.
-						</p>
-						<Link
-							to="/integrations/$provider/attention"
-							params={{ provider: id }}
-							className="btn btn-primary"
-						>
-							Review items <ArrowRight className="size-4" />
-						</Link>
-					</section>
-				)}
 		</div>
 	);
 }
