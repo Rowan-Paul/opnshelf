@@ -170,11 +170,15 @@ function NotificationsDraft({
 		}
 	};
 
-	const save = async () => {
+	const saveTopics = () => {
 		const patch: UpdateNotificationSettingsDto = {};
 		for (const [index, topic] of TOPICS.entries())
 			patch[topic.email] = topics[index];
-		await update.mutateAsync({ body: patch });
+		return update.mutateAsync({ body: patch });
+	};
+
+	const save = async () => {
+		await saveTopics();
 		await queryClient.invalidateQueries({
 			queryKey: notificationsControllerSettingsOptions().queryKey,
 		});
@@ -201,6 +205,9 @@ function NotificationsDraft({
 		}
 		void run(async () => {
 			if (stage === "confirmation") {
+				// Confirming the first address starts delivery, so the choices have to
+				// be there first.
+				if (!settings.emailVerified) await saveTopics();
 				await confirmEmail.mutateAsync({ body: { code: code.trim() } });
 				setConfirmedAddress(normalizedAddress);
 				// Verification succeeded even if the subsequent save needs a retry.

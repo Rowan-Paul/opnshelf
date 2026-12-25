@@ -270,7 +270,10 @@ describe("notification onboarding", () => {
 		mocks.push.mockResolvedValueOnce(false);
 		const renderer = render();
 		await press(renderer, "Turn on mobile alerts");
-		expect(mocks.update).not.toHaveBeenCalled();
+		// Only the inactive channel is written; email stays as it was.
+		expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+			body: topics("push", true),
+		});
 		expect(mocks.next).not.toHaveBeenCalled();
 		expect(alerts(renderer)).toHaveLength(1);
 		expect(button(renderer, "Use email instead")).toBeDefined();
@@ -280,14 +283,15 @@ describe("notification onboarding", () => {
 	});
 	it("does not advance on invalid codes or failed saves", async () => {
 		mocks.confirm.mockRejectedValueOnce(new Error("Invalid code"));
-		mocks.update.mockRejectedValueOnce(new Error("Could not save"));
 		const renderer = render();
 		await press(renderer, "Use email instead");
 		input(renderer, "Email address", "viewer@example.com");
 		await press(renderer, "Send code");
 		input(renderer, "Six-digit code", "123456");
 		await press(renderer, "Confirm and continue");
-		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.update).toHaveBeenCalledTimes(1);
+		mocks.update.mockResolvedValueOnce({});
+		mocks.update.mockRejectedValueOnce(new Error("Could not save"));
 		await press(renderer, "Confirm and continue");
 		expect(mocks.next).not.toHaveBeenCalled();
 		await press(renderer, "Continue");
@@ -314,6 +318,46 @@ describe("notification onboarding", () => {
 		await act(async () => {
 			resolvePush(true);
 		});
-		expect(mocks.update).toHaveBeenCalledOnce();
+		expect(mocks.next).toHaveBeenCalledOnce();
+	});
+	it("does not start delivery when the choices cannot be saved first", async () => {
+		mocks.update.mockRejectedValue(new Error("Could not save"));
+		const renderer = render();
+		await press(renderer, "Turn on mobile alerts");
+		expect(mocks.push).not.toHaveBeenCalled();
+		await press(renderer, "Use email instead");
+		input(renderer, "Email address", "viewer@example.com");
+		await press(renderer, "Send code");
+		input(renderer, "Six-digit code", "123456");
+		await press(renderer, "Confirm and continue");
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		expect(mocks.next).not.toHaveBeenCalled();
+	});
+	it("only writes changed topics when channels already differ", async () => {
+		const before = { ...mocks.settings };
+		Object.assign(mocks.settings, {
+			email: "viewer@example.com",
+			emailVerified: true,
+			pushDeviceCount: 1,
+			...topics("push", false),
+			pushNewSeasons: true,
+			pushNewReleases: true,
+			...topics("email", false),
+			emailStats: true,
+			emailNewReleases: true,
+		});
+		const renderer = render();
+		await press(renderer, "Weekly new releases");
+		await press(renderer, "Turn on mobile alerts");
+		expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+			body: { pushNewReleases: false, emailNewReleases: false },
+		});
+		Object.assign(mocks.settings, before);
+	});
+	it("starts over when the User leaves halfway and comes back", async () => {
+		const renderer = render();
+		await press(renderer, "Use email instead");
+		await press(renderer, "Not now");
+		expect(button(renderer, "Turn on mobile alerts")).toBeDefined();
 	});
 });

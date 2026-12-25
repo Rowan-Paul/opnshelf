@@ -90,10 +90,25 @@ it("confirms a new address before saving, and survives a wrong code", async () =
 	fireEvent.change(code, { target: { value: "123456" } });
 	click("Confirm and continue");
 	expect((await screen.findByRole("alert")).textContent).toBe("Invalid code");
-	expect(mocks.update).not.toHaveBeenCalled();
+	expect(mocks.next).not.toHaveBeenCalled();
 	click("Confirm and continue");
 	await waitFor(() => expect(mocks.next).toHaveBeenCalledOnce());
 	expect(mocks.update).toHaveBeenCalledWith({ body: ALL });
+});
+
+it("does not confirm the first address when the choices cannot be saved", async () => {
+	mocks.settings = { email: "new@example.com", emailVerified: false, ...ALL };
+	mocks.update.mockRejectedValue(new Error("Could not save"));
+	setup();
+	click("Email me updates");
+	click("Send code");
+	fireEvent.change(
+		await screen.findByRole("textbox", { name: "Six-digit confirmation code" }),
+		{ target: { value: "123456" } },
+	);
+	click("Confirm and continue");
+	expect((await screen.findByRole("alert")).textContent).toBe("Could not save");
+	expect(mocks.confirm).not.toHaveBeenCalled();
 });
 
 it("can switch to a different address and back", () => {

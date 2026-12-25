@@ -75,10 +75,22 @@ export class NotificationsService {
 	}
 
 	async updateSettings(did: string, patch: UpdateNotificationSettingsDto) {
+		const push = [
+			patch.pushNewReleases,
+			patch.pushWatchlistReleases,
+			patch.pushNewSeasons,
+			patch.pushStats,
+		];
+		// A full set of push choices replaces the opt-in that the first device
+		// registration would apply. All-off keeps that opt-in for a later setup.
+		const choices =
+			push.every((value) => value !== undefined) && push.some(Boolean)
+				? { ...patch, pushInitialized: true }
+				: patch;
 		await this.prisma.notificationSettings.upsert({
 			where: { userDid: did },
-			create: { userDid: did, ...patch },
-			update: { ...patch, nextQueueAt: dbNow() },
+			create: { userDid: did, ...choices },
+			update: { ...choices, nextQueueAt: dbNow() },
 		});
 		return this.getSettings(did);
 	}

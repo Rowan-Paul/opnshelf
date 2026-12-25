@@ -50,6 +50,11 @@ type Props = {
 export function NotificationStep(props: Props) {
 	const insets = useSafeAreaInsets();
 	const query = useQuery(notificationsControllerSettingsOptions());
+	// The parent keeps the stage but not the draft, so coming back starts over.
+	const onNext = () => {
+		props.onStageChange("topics");
+		props.onNext();
+	};
 	if (!query.data) {
 		return (
 			<View className="flex-1">
@@ -72,12 +77,12 @@ export function NotificationStep(props: Props) {
 					)}
 				</View>
 				<View style={{ paddingBottom: insets.bottom + 8 }}>
-					<SkipButton onPress={props.onNext} />
+					<SkipButton onPress={onNext} />
 				</View>
 			</View>
 		);
 	}
-	return <NotificationDraft {...props} settings={query.data} />;
+	return <NotificationDraft {...props} onNext={onNext} settings={query.data} />;
 }
 
 function SkipButton({
@@ -166,7 +171,7 @@ function NotificationDraft({
 }: Props & { settings: NotificationSettingsDto }) {
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
-	const [topics, setTopics] = useState(() =>
+	const [initialTopics] = useState(() =>
 		TOPICS.map((topic) =>
 			settings.emailVerified || settings.pushDeviceCount > 0
 				? (settings.emailVerified && settings[topic.email]) ||
@@ -174,6 +179,7 @@ function NotificationDraft({
 				: true,
 		),
 	);
+	const [topics, setTopics] = useState(initialTopics);
 	const [address, setAddress] = useState(settings.email ?? "");
 	const [confirmedAddress, setConfirmedAddress] = useState(
 		settings.emailVerified ? settings.email?.toLowerCase() : undefined,
@@ -220,22 +226,54 @@ function NotificationDraft({
 		}
 	};
 
-	const save = async (channel: Channel) => {
-		const push = channel === "push" && hasTopics;
-		if (push && !(await requestAndRegisterPush())) {
-			setError(
-				Device.isDevice
-					? "Mobile alerts are not connected. Check permission in device settings and try again, or use email instead."
-					: "Mobile alerts need a physical device. Use email instead, or choose Not now.",
-			);
-			return;
-		}
+	const active = {
+		push: settings.pushDeviceCount > 0,
+		email: settings.emailVerified,
+	};
+	// A confirmed email with every category on is also what a new User has.
+	const returning =
+		active.push ||
+		(active.email && TOPICS.some((topic) => !settings[topic.email]));
+
+	const patchFor = (channel: Channel) => {
+		const other = channel === "push" ? "email" : "push";
 		const patch: UpdateNotificationSettingsDto = {};
 		for (const [index, topic] of TOPICS.entries()) {
-			patch[topic.push] = push && topics[index];
-			patch[topic.email] = channel === "email" && topics[index];
+			const selected = topics[index];
+			if (!returning) {
+				patch[topic[channel]] = selected;
+				patch[topic[other]] = false;
+				continue;
+			}
+			// Topics can differ per channel, so only write what the User changed.
+			const changed = selected !== initialTopics[index];
+			if (changed || !active[channel]) patch[topic[channel]] = selected;
+			if (changed && !selected) patch[topic[other]] = false;
 		}
-		await update.mutateAsync({ body: patch });
+		return patch;
+	};
+
+	const saveChannelTopics = (channel: Channel) =>
+		update.mutateAsync({
+			body: Object.fromEntries(
+				TOPICS.map((topic, index) => [topic[channel], topics[index]]),
+			),
+		});
+
+	const save = async (channel: Channel) => {
+		if (channel === "push" && hasTopics) {
+			// Registering starts delivery, so the choices have to be there first.
+			if (!active.push) await saveChannelTopics("push");
+			if (!(await requestAndRegisterPush())) {
+				setError(
+					Device.isDevice
+						? "Mobile alerts are not connected. Check permission in device settings and try again, or use email instead."
+						: "Mobile alerts need a physical device. Use email instead, or choose Not now.",
+				);
+				return;
+			}
+		}
+		await update.mutateAsync({ body: patchFor(channel) });
 		await queryClient.invalidateQueries({
 			queryKey: notificationsControllerSettingsOptions().queryKey,
 		});
@@ -267,6 +305,8 @@ function NotificationDraft({
 
 	const submitCode = () =>
 		void run("email", async () => {
+			// Confirming starts delivery, so the choices have to be there first.
+			if (!active.email) await saveChannelTopics("email");
 			await confirmEmail.mutateAsync({ body: { code: code.trim() } });
 			setConfirmedAddress(normalizedAddress);
 			// Verification succeeded even if the subsequent save needs a retry.
