@@ -1,4 +1,10 @@
-export { type ActivityGroup, groupActivities } from "./activity-groups";
+export {
+	type ActivityDay,
+	type ActivityGroup,
+	activityDayLabel,
+	groupActivities,
+	groupActivitiesByDay,
+} from "./activity-groups";
 export { formatCatalogueDate } from "./catalogue-date";
 export { formatRuntime } from "./format-runtime";
 

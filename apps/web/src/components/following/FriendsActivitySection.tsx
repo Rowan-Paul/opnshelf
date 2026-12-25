@@ -2,10 +2,11 @@ import type {
 	FollowedActivityItemDto,
 	WatchingCheckInDto,
 } from "@opnshelf/api";
-import { epochMs, nowMs } from "@opnshelf/api/time";
+import { epochMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Users } from "lucide-react";
 import { WatchingActivity } from "#/components/WatchingActivity";
+import { useNow } from "#/hooks/useNow";
 import { MiniActivityCard } from "./MiniActivityCard";
 
 const MAX_AGE_DAYS = 30;
@@ -26,7 +27,8 @@ export function FriendsActivitySection({
 	userTimezone,
 	userTimeFormat,
 }: FriendsActivitySectionProps) {
-	const cutoff = nowMs() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+	const now = useNow();
+	const cutoff = now - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 	const recentItems = items.filter(
 		(item) => epochMs(item.activityAt) >= cutoff,
 	);
@@ -64,6 +66,7 @@ export function FriendsActivitySection({
 						<MiniActivityCard
 							key={item.id}
 							activity={item}
+							now={now}
 							userTimezone={userTimezone}
 							userTimeFormat={userTimeFormat}
 						/>

@@ -1,4 +1,4 @@
-import type { FollowedActivityItemDto } from "@opnshelf/api";
+import { activityDayLabel, type FollowedActivityItemDto } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Image } from "expo-image";
 import { type Href, Link } from "expo-router";
@@ -12,8 +12,8 @@ import { backdropUrl, posterUrl } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
-/** Absolute date + time, mirroring web ("Jun 18, 3:42 PM"). */
-export function formatActivityDate(
+/** Time only: the day comes from the feed's heading or the row's day label. */
+export function formatActivityTime(
 	iso: string,
 	timeZone?: string,
 	timeFormat?: "12h" | "24h",
@@ -21,8 +21,6 @@ export function formatActivityDate(
 	return formatInstant(iso, undefined, {
 		timeZone,
 		...(timeFormat ? { hour12: timeFormat === "12h" } : {}),
-		month: "short",
-		day: "numeric",
 		hour: "numeric",
 		minute: "2-digit",
 	});
@@ -75,11 +73,13 @@ export function activityMediaHref(activity: FollowedActivityItemDto): Href {
  */
 export function ActivityRow({
 	activity,
+	now,
 	userTimezone,
 	userTimeFormat,
 	containerClassName = "flex-row items-start gap-3 p-4",
 }: {
 	activity: FollowedActivityItemDto;
+	now: number;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 	containerClassName?: string;
@@ -188,7 +188,15 @@ export function ActivityRow({
 					<View className="mt-1 flex-row items-center gap-1.5">
 						<Clock color={colors.mutedForeground} size={12} />
 						<Text className="text-muted-foreground text-xs">
-							{formatActivityDate(
+							{
+								activityDayLabel(
+									userTimezone,
+									now,
+									"short",
+								)(activity.activityAt).label
+							}
+							{", "}
+							{formatActivityTime(
 								activity.activityAt,
 								userTimezone,
 								userTimeFormat,

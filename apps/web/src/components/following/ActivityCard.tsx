@@ -1,5 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
-import { formatRelativeTime, slugifyName } from "@opnshelf/api";
+import { slugifyName } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
@@ -25,6 +25,14 @@ export function ActivityCard({
 	const [expanded, setExpanded] = useState(false);
 	const bundled = episodes.length > 1;
 	const isReview = activity.type === "review";
+	// The feed's day heading carries the date, so cards show only the time.
+	const formatTime = (value: string) =>
+		formatInstant(value, "en-US", {
+			hour: "numeric",
+			minute: "2-digit",
+			timeZone: userTimezone,
+			hour12: userTimeFormat === "12h",
+		});
 	const posterSrc = activity.posterPath
 		? `https://image.tmdb.org/t/p/w300${activity.posterPath}`
 		: activity.backdropPath
@@ -108,17 +116,8 @@ export function ActivityCard({
 					</div>
 					<div className="mt-0.5 flex items-center gap-1.5 text-(--foreground-muted) text-xs">
 						<Clock className="size-3" />
-						{bundled
-							? `Latest · ${formatRelativeTime(activity.activityAt)} · `
-							: ""}
-						{formatInstant(activity.activityAt, "en-US", {
-							month: "short",
-							day: "numeric",
-							hour: "numeric",
-							minute: "2-digit",
-							timeZone: userTimezone,
-							hour12: userTimeFormat === "12h",
-						})}
+						{bundled ? "Latest · " : ""}
+						{formatTime(activity.activityAt)}
 					</div>
 				</div>
 				<span className="shrink-0 rounded-full bg-(--background-subtle) px-2 py-0.5 font-medium text-(--foreground-muted) text-xs">
@@ -248,10 +247,7 @@ export function ActivityCard({
 								{episode.episodeName ? ` · ${episode.episodeName}` : ""}
 							</span>
 							<span className="mt-1 block text-(--foreground-muted) text-xs">
-								{formatInstant(episode.activityAt, "en-US", {
-									timeZone: userTimezone,
-									hour12: userTimeFormat === "12h",
-								})}
+								{formatTime(episode.activityAt)}
 							</span>
 						</Link>
 					))}

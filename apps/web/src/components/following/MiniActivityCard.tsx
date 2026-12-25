@@ -1,5 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
-import { slugifyName } from "@opnshelf/api";
+import { activityDayLabel, slugifyName } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
@@ -8,6 +8,7 @@ import { UserAvatar } from "./UserAvatar";
 
 interface MiniActivityCardProps {
 	activity: FollowedActivityItemDto;
+	now: number;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 }
@@ -19,6 +20,7 @@ interface MiniActivityCardProps {
  */
 export function MiniActivityCard({
 	activity,
+	now,
 	userTimezone,
 	userTimeFormat,
 }: MiniActivityCardProps) {
@@ -142,9 +144,12 @@ export function MiniActivityCard({
 				{/* Timestamp */}
 				<div className="mt-1 flex items-center gap-1.5 text-(--foreground-muted) text-xs">
 					<Clock className="size-3" />
+					{
+						activityDayLabel(userTimezone, now, "short")(activity.activityAt)
+							.label
+					}
+					{", "}
 					{formatInstant(activity.activityAt, "en-US", {
-						month: "short",
-						day: "numeric",
 						hour: "numeric",
 						minute: "2-digit",
 						timeZone: userTimezone,
