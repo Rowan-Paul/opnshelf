@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailButton, emailDocument, escapeHtml } from "../email/email-layout";
 import type { Prisma } from "../generated/client";
 import type {
 	NotificationCollectionItemDto,
@@ -106,19 +107,13 @@ export function releaseTeaser(items: NotificationCollectionItemDto[]): string {
 	return `${titles.join(" and ")}${remaining ? `, plus ${remaining} more` : ""}. Take a look.`;
 }
 
-function escapeHtml(value: string): string {
-	return value.replace(
-		/[&<>"']/g,
-		(character) =>
-			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-				character
-			] ?? character,
-	);
-}
-
 function formatWatchCount(count: number, mediaType: "movie" | "show"): string {
 	return `${count} ${mediaType === "show" ? "episode " : ""}${count === 1 ? "Watch" : "Watches"}`;
 }
+
+/** Classic Outlook does not pass text styles down into nested tables. */
+const CELL_TEXT =
+	"font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0f172a";
 
 export function notificationEmail(input: {
 	title: string;
@@ -162,7 +157,7 @@ export function notificationEmail(input: {
 			: [],
 	);
 	const recapHtml = recap
-		? `<table role="presentation" width="100%"><tr><td style="padding:20px 0"><strong style="font-size:36px">${recap.movieWatches}</strong><br>Movie Watches</td><td style="padding:20px 0"><strong style="font-size:36px">${recap.episodeWatches}</strong><br>Episode Watches</td></tr></table>${highlights.map(([label, watch]) => (watch ? `<p class="email-muted" style="line-height:1.6;color:#475569">${label}<br><a class="email-link" style="color:#654c00" href="${escapeHtml(absolute(watch.path))}">${escapeHtml(watch.title)}</a><br>${escapeHtml(formatWatchedAt(watch.watchedAt, recap.timezone))} (${escapeHtml(recap.timezone)})</p>` : "")).join("")}${items.length ? `<h2 style="font-size:22px;margin-top:28px">Your most-watched titles</h2>` : `<p><a class="email-link" href="${escapeHtml(absolute("/search"))}">Find something to watch</a></p>`}`
+		? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="50%" valign="top" class="email-text" style="padding:20px 0;${CELL_TEXT}"><strong style="font-size:36px;line-height:1.2">${recap.movieWatches}</strong><br>Movie Watches</td><td width="50%" valign="top" class="email-text" style="padding:20px 0;${CELL_TEXT}"><strong style="font-size:36px;line-height:1.2">${recap.episodeWatches}</strong><br>Episode Watches</td></tr></table>${highlights.map(([label, watch]) => (watch ? `<p class="email-muted" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#475569">${label}<br><a class="email-link" style="color:#654c00" href="${escapeHtml(absolute(watch.path))}">${escapeHtml(watch.title)}</a><br>${escapeHtml(formatWatchedAt(watch.watchedAt, recap.timezone))} (${escapeHtml(recap.timezone)})</p>` : "")).join("")}${items.length ? `<h2 class="email-text" style="margin:28px 0 0;font-size:22px;line-height:1.3;color:#0f172a">Your most-watched titles</h2>` : `<p style="margin:0 0 16px;font-size:16px;line-height:1.6"><a class="email-link" style="color:#654c00" href="${escapeHtml(absolute("/search"))}">Find something to watch</a></p>`}`
 		: "";
 	const cards = items
 		.map((item) => {
@@ -173,7 +168,7 @@ export function notificationEmail(input: {
 					: item.releaseDate
 						? `${item.mediaType === "movie" ? "Release" : "Premiere"}: ${item.releaseDate}`
 						: "Release date unavailable";
-			return `<tr><td class="email-divider" style="padding:24px 0;border-bottom:1px solid #e2e8f0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${item.posterPath ? `<td width="96" valign="top" style="padding-right:16px"><a href="${escapeHtml(absolute(item.path))}"><img src="https://image.tmdb.org/t/p/w342${escapeHtml(item.posterPath)}" alt="${escapeHtml(item.title)} poster" width="80" style="display:block;width:80px;border-radius:8px" /></a></td>` : ""}<td valign="top"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.3"><a href="${escapeHtml(absolute(item.path))}" class="email-text" style="color:#0f172a;text-decoration:none">${escapeHtml(title)}</a></h2><p class="email-muted" style="margin:0 0 8px;font-size:13px;color:#475569">${escapeHtml(date)}</p><p style="margin:0 0 12px;font-size:15px;line-height:1.6">${escapeHtml(item.overview.length > 240 ? `${item.overview.slice(0, 237)}…` : item.overview)}</p><a href="${escapeHtml(absolute(item.path))}" class="email-link" style="color:#654c00;font-size:14px">View details →</a></td></tr></table></td></tr>`;
+			return `<tr><td class="email-divider" style="padding:24px 0;border-bottom:1px solid #e2e8f0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${item.posterPath ? `<td width="96" valign="top" style="padding-right:16px"><a href="${escapeHtml(absolute(item.path))}"><img src="https://image.tmdb.org/t/p/w342${escapeHtml(item.posterPath)}" alt="${escapeHtml(item.title)} poster" width="80" style="display:block;width:80px;border:0;border-radius:8px"></a></td>` : ""}<td valign="top" class="email-text" style="${CELL_TEXT}"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.3"><a href="${escapeHtml(absolute(item.path))}" class="email-text" style="color:#0f172a;text-decoration:none">${escapeHtml(title)}</a></h2><p class="email-muted" style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#475569">${escapeHtml(date)}</p><p class="email-text" style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#0f172a">${escapeHtml(item.overview.length > 240 ? `${item.overview.slice(0, 237)}…` : item.overview)}</p><a href="${escapeHtml(absolute(item.path))}" class="email-link" style="color:#654c00;font-size:14px">View details →</a></td></tr></table></td></tr>`;
 		})
 		.join("");
 	return {
@@ -192,6 +187,13 @@ export function notificationEmail(input: {
 		]
 			.filter(Boolean)
 			.join("\n\n"),
-		html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){body,.email-canvas{background-color:#020617!important;color:#f8fafc!important}.email-panel{background-color:#0f172a!important;color:#f8fafc!important}.email-text{color:#f8fafc!important}.email-muted{color:#cbd5e1!important}.email-link{color:#f3bc00!important}.email-divider{border-color:#334155!important}.email-button{background-color:#f3bc00!important;color:#3f2e00!important}}</style><title>${escapeHtml(heading)}</title></head><body class="email-canvas" style="margin:0;background:#f8fafc;color:#0f172a;font-family:Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(input.body)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" class="email-panel" style="width:100%;max-width:600px;background:#ffffff;border-radius:16px"><tr><td style="padding:32px 24px"><p style="margin:0 0 28px"><a href="${escapeHtml(absolute("/"))}" style="text-decoration:none"><img src="${escapeHtml(absolute("/logo192.png"))}" alt="Opnshelf" width="48" height="48" style="display:block;border:0;border-radius:10px" /></a></p>${period ? `<p class="email-muted" style="font-size:13px;color:#475569">${escapeHtml(period)}</p>` : ""}<h1 style="margin:0 0 12px;font-size:30px;line-height:1.2">${escapeHtml(heading)}</h1><p class="email-muted" style="line-height:1.6;color:#475569">${escapeHtml(input.body)}</p>${recapHtml}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${cards}</table>${link ? `<p style="margin:28px 0"><a href="${escapeHtml(link)}" class="email-button" style="display:inline-block;padding:14px 20px;background:#f3bc00;border-radius:8px;color:#3f2e00;text-decoration:none;font-weight:bold">${label}</a></p>` : ""}<p class="email-muted" style="margin:28px 0 0;font-size:12px;line-height:1.6;color:#475569"><a href="${escapeHtml(settings)}" class="email-muted" style="color:#475569">Manage notifications</a>${input.unsubscribeUrl ? ` &middot; <a href="${escapeHtml(input.unsubscribeUrl)}" class="email-muted" style="color:#475569">Unsubscribe</a>` : ""}</p></td></tr></table></td></tr></table></body></html>`,
+		html: emailDocument({
+			baseUrl: input.baseUrl,
+			heading,
+			body: input.body,
+			eyebrow: period,
+			content: `${recapHtml}${cards ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${cards}</table>` : ""}${link ? emailButton(label, link) : ""}`,
+			footer: `<a href="${escapeHtml(settings)}" class="email-muted" style="color:#475569">Manage notifications</a>${input.unsubscribeUrl ? ` &middot; <a href="${escapeHtml(input.unsubscribeUrl)}" class="email-muted" style="color:#475569">Unsubscribe</a>` : ""}`,
+		}),
 	};
 }
