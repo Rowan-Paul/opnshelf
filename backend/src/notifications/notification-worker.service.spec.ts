@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mockEnvironment } from "../../test/env";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EmailNotSentError } from "../email/email.service";
 import { NotificationWorkerService } from "./notification-worker.service";
 import {
 	cancelSyncRateLimitWarnings,
@@ -41,11 +42,16 @@ describe("NotificationWorkerService", () => {
 			updateMany: vi.fn(),
 		},
 		notificationCollection: { upsert: vi.fn() },
-		notificationSettings: { findMany: vi.fn(), updateMany: vi.fn() },
+		notificationSettings: {
+			findMany: vi.fn(),
+			findFirst: vi.fn(),
+			updateMany: vi.fn(),
+		},
 		pushDevice: { findMany: vi.fn(), findUnique: vi.fn() },
 		notificationDelivery: {
 			findFirst: vi.fn(),
 			upsert: vi.fn(),
+			createMany: vi.fn(),
 			findMany: vi.fn(),
 			updateMany: vi.fn(),
 			update: vi.fn(),
@@ -735,6 +741,77 @@ describe("NotificationWorkerService", () => {
 			title: "2 from your Watchlist release today",
 			body: "A Show and A Movie. Take a look.",
 			url: "/discover/collections/collection-1",
+		});
+	});
+
+	describe("first Watch email", () => {
+		const enabledWorker = new NotificationWorkerService(
+			prisma as never,
+			email as never,
+			{ ...config, FIRST_WATCH_EMAIL_FROM: "2026-12-01T00:00:00Z" } as never,
+			movies as never,
+			shows as never,
+		);
+		beforeEach(() => {
+			prisma.notificationDelivery.findMany.mockResolvedValue([
+				{
+					id: "delivery-1",
+					userDid: settings.userDid,
+					channel: "email",
+					category: "Onboarding",
+					status: "pending",
+					attempts: 0,
+					nextAttemptAt: new Date("2026-12-28T08:00:00.000Z"),
+					title: "Log your first movie on Opnshelf",
+					body: "Body",
+					url: null,
+					user: { notificationSettings: settings },
+				},
+			]);
+			prisma.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
+			prisma.notificationSettings.findFirst.mockResolvedValue({
+				userDid: settings.userDid,
+			});
+			email.sendNotification.mockResolvedValue(undefined);
+		});
+		const lastStatus = () =>
+			prisma.notificationDelivery.updateMany.mock.lastCall?.[0].data.status;
+
+		it("queues and sends nothing while switched off", async () => {
+			await worker.queueFirstWatchEmails();
+			await worker.deliverPending();
+			expect(prisma.notificationSettings.findMany).not.toHaveBeenCalled();
+			expect(email.sendNotification).not.toHaveBeenCalled();
+		});
+
+		it("links to movie search, Letterboxd and its own unsubscribe page", async () => {
+			await enabledWorker.deliverPending();
+			const sent = email.sendNotification.mock.calls[0][0];
+			for (const body of [sent.text, sent.html]) {
+				expect(body).toContain("/search?type=movies");
+				expect(body).toContain("/letterboxd-transfer");
+				expect(body).toContain("/notifications/unsubscribe?token=");
+			}
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("skips someone who is no longer eligible at send time", async () => {
+			prisma.notificationSettings.findFirst.mockResolvedValue(null);
+			await enabledWorker.deliverPending();
+			expect(email.sendNotification).not.toHaveBeenCalled();
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("retries a refused send but never an unclear one", async () => {
+			email.sendNotification.mockRejectedValueOnce(
+				new EmailNotSentError("HTTP 429"),
+			);
+			await enabledWorker.deliverPending();
+			expect(lastStatus()).toBe("pending");
+
+			email.sendNotification.mockRejectedValueOnce(new Error("timeout"));
+			await enabledWorker.deliverPending();
+			expect(lastStatus()).toBe("failed");
 		});
 	});
 

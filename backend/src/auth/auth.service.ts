@@ -523,9 +523,18 @@ export class AuthService {
 				},
 				update: {},
 			});
-			// Preserve an address the user separately confirmed in settings.
+			// Preserve an address the user separately confirmed in settings, and
+			// the time we first had this one: the first Watch email counts from it.
 			await this.prisma.notificationSettings.updateMany({
-				where: { userDid: session.did, emailIsCustom: false },
+				where: {
+					userDid: session.did,
+					emailIsCustom: false,
+					OR: [
+						{ email: null },
+						{ email: { not: email } },
+						{ emailVerifiedAt: null },
+					],
+				},
 				data: { email, emailVerifiedAt: dbNow() },
 			});
 		} catch (error) {

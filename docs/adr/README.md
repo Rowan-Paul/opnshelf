@@ -76,3 +76,4 @@ Numbering notes:
 | [0056-letterboxd-transfer-is-a-one-time-upload.md](0056-letterboxd-transfer-is-a-one-time-upload.md) | 0056 | Letterboxd Transfer is a one-time upload, not an Integration | Accepted |
 | [0057-pace-tmdb-requests-in-the-shared-client.md](0057-pace-tmdb-requests-in-the-shared-client.md) | 0057 | Pace TMDB requests in the shared client | Accepted |
 | [0058-application-code-uses-temporal.md](0058-application-code-uses-temporal.md) | 0058 | Application code uses Temporal | Accepted; implemented |
+| [0059-one-first-watch-email-is-sent-by-default.md](0059-one-first-watch-email-is-sent-by-default.md) | 0059 | One first Watch email is sent by default | Accepted |

@@ -53,6 +53,8 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `show_page_not_found` | Web show-page 404 | The API returned 404 for a numeric public TMDB ID and the 404 page was rendered. Includes `http_status: 404`. `show_url` is rebuilt from the ID and a fixed placeholder slug. The incoming URL, slug, query and fragment are never copied. This is not an exception. |
 | `$exception` (Web route boundary) | Web page error | Includes the static `route_template` and `http_status` when the error has one. On Movie detail, Movie credits and Show detail routes, `page_url` is rebuilt from the numeric catalogue ID and a fixed placeholder slug. Other routes, incoming slugs, queries and fragments are not copied. |
 | `search_performed` | Shared React hook | First completed first-page result for a query/tab visit. Ignores placeholders, refetches and page appends. Only query length leaves the client. |
+| `watch_saved` | Backend HTTP success | A User logged a Watch in either client, including the Onboarding step; `watch_scope` is `movie`, `episode`, `season` or `show`. Use this for first-Watch funnels: `watch_logged` misses Onboarding. Excludes sync, Letterboxd Transfer and Watches created by a completed Check-in. |
+| `letterboxd_transfer_completed` | Backend transfer worker | A Letterboxd Transfer finished writing. No counts or titles. |
 | `note_saved`, `note_deleted` | Backend HTTP success | Explicit app writes; no Note text or title. Sync writes have their own outcome events. |
 | `data_visibility_change_requested` | Backend HTTP success | Migration/default change accepted; `category`, `visibility`. Not a completion event. |
 | `notification_permission_responded` | Mobile | OS permission prompt result; `granted`. |

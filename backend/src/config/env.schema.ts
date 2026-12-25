@@ -167,6 +167,12 @@ export const envSchema = z.object({
 		"Cloudflare account ID for notification delivery.",
 	),
 	TRAKT_API_KEY: production(text, "Trakt client ID for ongoing sync."),
+	FIRST_WATCH_EMAIL_FROM: z.iso
+		.datetime()
+		.optional()
+		.describe(
+			"Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0059).",
+		),
 	FEEDBACK_GITHUB_TOKEN: text
 		.optional()
 		.describe(

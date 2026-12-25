@@ -10,6 +10,15 @@ import type {
 	NotificationCollectionItemDto,
 	WatchRecapDto,
 } from "./notifications.dto";
+import {
+	FIRST_WATCH_BODY,
+	FIRST_WATCH_CATEGORY,
+	FIRST_WATCH_DELAY_MS,
+	FIRST_WATCH_EVENT_KEY,
+	FIRST_WATCH_TITLE,
+	firstWatchEligibility,
+	firstWatchEmail,
+} from "./first-watch-email";
 import { sendPushNotification } from "./send-push";
 import {
 	RATE_LIMIT_PENDING,
@@ -29,7 +38,7 @@ import {
 } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { mediaPath } from "./notification-media-path";
-import { EmailService } from "../email/email.service";
+import { EmailNotSentError, EmailService } from "../email/email.service";
 import { MoviesTmdbService } from "../movies/movies-tmdb.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShowsTmdbService } from "../shows/shows-tmdb.service";
@@ -133,6 +142,7 @@ export class NotificationWorkerService
 			await this.deliverPending();
 			await this.refreshRelevantCatalog();
 			await this.queueDueEvents(dbNow());
+			await this.queueFirstWatchEmails();
 			await this.deliverPending();
 		} catch (error) {
 			this.logger.error(
@@ -141,6 +151,42 @@ export class NotificationWorkerService
 		} finally {
 			this.busy = false;
 		}
+	}
+
+	/** One email per User, a day after we first have their verified address. */
+	async queueFirstWatchEmails(): Promise<void> {
+		const eligible = firstWatchEligibility(this.config);
+		if (!eligible) return;
+		const rows = await this.prisma.notificationSettings.findMany({
+			where: {
+				AND: [
+					eligible,
+					{ emailVerifiedAt: { lte: dbDateFromNow(-FIRST_WATCH_DELAY_MS) } },
+					{
+						user: {
+							notificationDeliveries: {
+								none: { eventKey: FIRST_WATCH_EVENT_KEY },
+							},
+						},
+					},
+				],
+			},
+			select: { userDid: true },
+			orderBy: { userDid: "asc" },
+			take: 100,
+		});
+		if (!rows.length) return;
+		await this.prisma.notificationDelivery.createMany({
+			data: rows.map(({ userDid }) => ({
+				userDid,
+				channel: "email",
+				category: FIRST_WATCH_CATEGORY,
+				eventKey: FIRST_WATCH_EVENT_KEY,
+				title: FIRST_WATCH_TITLE,
+				body: FIRST_WATCH_BODY,
+			})),
+			skipDuplicates: true,
+		});
 	}
 
 	/** Independent of digest schedules: an unhealthy integration needs attention now. */
@@ -851,6 +897,17 @@ export class NotificationWorkerService
 		});
 	}
 
+	private async canSendFirstWatchEmail(userDid: string): Promise<boolean> {
+		const eligible = firstWatchEligibility(this.config);
+		return (
+			!!eligible &&
+			!!(await this.prisma.notificationSettings.findFirst({
+				where: { AND: [eligible, { userDid }] },
+				select: { userDid: true },
+			}))
+		);
+	}
+
 	async deliverPending(): Promise<void> {
 		const now = dbNow();
 		const jobs = await this.prisma.notificationDelivery.findMany({
@@ -859,6 +916,9 @@ export class NotificationWorkerService
 					in: ["pending", "sending", RATE_LIMIT_PENDING, RATE_LIMIT_SENDING],
 				},
 				nextAttemptAt: { lte: now },
+				// An interrupted send may have gone out. Digests risk a repeat; the
+				// first Watch email never does.
+				NOT: { category: FIRST_WATCH_CATEGORY, status: "sending" },
 			},
 			orderBy: { nextAttemptAt: "asc" },
 			take: 50,
@@ -890,24 +950,32 @@ export class NotificationWorkerService
 			try {
 				if (job.channel === "email") {
 					const settings = job.user.notificationSettings;
-					const enabled = settings?.[`email${job.category as Category}`];
-					if (enabled && settings.email && settings.emailVerifiedAt) {
+					const onboarding = job.category === FIRST_WATCH_CATEGORY;
+					const enabled = onboarding
+						? await this.canSendFirstWatchEmail(job.userDid)
+						: settings?.[`email${job.category as Category}`];
+					if (enabled && settings?.email && settings.emailVerifiedAt) {
+						const shared = {
+							unsubscribeUrl: unsubscribeUrl(
+								this.config,
+								job.userDid,
+								settings.email,
+								job.category,
+							),
+							baseUrl: this.config.FRONTEND_URL || "https://opnshelf.xyz",
+						};
 						await this.email.sendNotification({
 							to: settings.email,
 							subject: job.title,
-							...notificationEmail({
-								unsubscribeUrl: unsubscribeUrl(
-									this.config,
-									job.userDid,
-									settings.email,
-									job.category,
-								),
-								title: job.title,
-								body: job.body,
-								url: job.url,
-								collection: job.collection,
-								baseUrl: this.config.FRONTEND_URL || "https://opnshelf.xyz",
-							}),
+							...(onboarding
+								? firstWatchEmail(shared)
+								: notificationEmail({
+										...shared,
+										title: job.title,
+										body: job.body,
+										url: job.url,
+										collection: job.collection,
+									})),
 						});
 						accepted = true;
 					}
@@ -960,19 +1028,22 @@ export class NotificationWorkerService
 				);
 			} catch (error) {
 				const attempts = job.attempts + 1;
+				const final =
+					attempts >= MAX_ATTEMPTS ||
+					(job.category === FIRST_WATCH_CATEGORY &&
+						!(error instanceof EmailNotSentError));
 				await this.prisma.notificationDelivery.updateMany({
 					where: claim,
 					data: {
-						status:
-							attempts >= MAX_ATTEMPTS
-								? "failed"
-								: rateLimited
-									? RATE_LIMIT_PENDING
-									: "pending",
+						status: final
+							? "failed"
+							: rateLimited
+								? RATE_LIMIT_PENDING
+								: "pending",
 						nextAttemptAt: dbDateFromNow(Math.min(2 ** attempts, 24) * HOUR_MS),
 					},
 				});
-				if (attempts >= MAX_ATTEMPTS)
+				if (final)
 					captureProductEvent(
 						this.config,
 						job.userDid,
