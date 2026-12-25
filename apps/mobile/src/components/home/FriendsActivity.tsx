@@ -2,7 +2,7 @@ import {
 	socialControllerGetFeedOptions,
 	usersControllerGetMySettingsOptions,
 } from "@opnshelf/api";
-import { epochMs, nowMs } from "@opnshelf/api/time";
+import { epochMs } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, Users } from "lucide-react-native";
 import { View } from "react-native";
@@ -13,6 +13,7 @@ import {
 	WatchingActivity,
 } from "@/components/social/WatchingActivity";
 import { EmptyState } from "@/components/ui/states";
+import { useNow } from "@/lib/use-now";
 
 const MAX_AGE_DAYS = 30;
 const PREVIEW_COUNT = 5;
@@ -64,7 +65,8 @@ export function FriendsActivity() {
 
 	const watching = useFollowingWatchingActivity({});
 
-	const cutoff = nowMs() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+	const now = useNow();
+	const cutoff = now - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 	const recentItems = (data?.items ?? [])
 		.filter((item) => epochMs(item.activityAt) >= cutoff)
 		.slice(0, PREVIEW_COUNT);
@@ -94,6 +96,7 @@ export function FriendsActivity() {
 						<ActivityRow
 							key={item.id}
 							activity={item}
+							now={now}
 							userTimezone={settings?.timezone}
 							userTimeFormat={settings?.timeFormat}
 							containerClassName={`flex-row items-start gap-3 p-4 ${index === recentItems.length - 1 ? "" : "border-border border-b"}`}

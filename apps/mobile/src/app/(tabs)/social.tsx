@@ -1,12 +1,12 @@
 import {
-	type FollowedActivityItemDto,
-	groupActivities,
+	type ActivityDay,
+	type ActivityGroup,
+	groupActivitiesByDay,
 	type SocialUserCardDto,
 	socialControllerGetFeedInfiniteOptions,
 	socialControllerSearchPeopleOptions,
 	usersControllerGetMySettingsOptions,
 } from "@opnshelf/api";
-import { nowMs } from "@opnshelf/api/time";
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
@@ -18,7 +18,7 @@ import {
 	Users,
 	X,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -45,15 +45,19 @@ import { useAuth } from "@/lib/auth-context";
 import { posthog } from "@/lib/posthog";
 import { useCircles } from "@/lib/use-circles";
 import { useDebounce } from "@/lib/use-debounce";
+import { useNow } from "@/lib/use-now";
 import {
 	useFollowing,
 	useFollowToggle,
 	useSuggestions,
 } from "@/lib/use-social";
-import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
 const PAGE_SIZE = 20;
+
+/** Day headings are rows of their own so FlashList can stick them. */
+type FeedRow = ActivityDay | ActivityGroup;
+const isDayRow = (row: FeedRow): row is ActivityDay => "groups" in row;
 
 /**
  * Social is the Activity Feed with supporting Find people and Circles routes.
@@ -67,12 +71,7 @@ export default function SocialScreen() {
 	const { user } = useAuth();
 	const { data: settings } = useQuery(usersControllerGetMySettingsOptions());
 	const [refreshing, setRefreshing] = useState(false);
-	const [now, setNow] = useState(nowMs);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(nowMs()), 60_000);
-		return () => clearInterval(timer);
-	}, []);
-	const listStyle = useTwStyle("px-4 pb-8");
+	const now = useNow();
 
 	const { data: circles = [] } = useCircles();
 	const following = useFollowing(user?.handle ?? "", 1);
@@ -107,9 +106,18 @@ export default function SocialScreen() {
 			lastPage.hasNextPage ? lastPage.page + 1 : undefined,
 	});
 
-	const items: FollowedActivityItemDto[] =
-		data?.pages.flatMap((page) => page.items) ?? [];
-	const groups = groupActivities(items, settings?.timezone ?? "UTC", now);
+	// Headings and card times must agree on the day, so they share one zone.
+	const timezone = settings?.timezone ?? "UTC";
+	const { rows, dayIndices } = useMemo(() => {
+		const items = data?.pages.flatMap((page) => page.items) ?? [];
+		const rows = groupActivitiesByDay(items, timezone, now).flatMap(
+			(day): FeedRow[] => [day, ...day.groups],
+		);
+		return {
+			rows,
+			dayIndices: rows.flatMap((row, index) => (isDayRow(row) ? [index] : [])),
+		};
+	}, [data, timezone, now]);
 	// Once per mount: page appends and refetches also change `data`.
 	const activityViewed = useRef(false);
 	useEffect(() => {
@@ -169,7 +177,7 @@ export default function SocialScreen() {
 				/>
 			) : following.items.length === 0 ? (
 				<NoFollowsContent />
-			) : isError && items.length === 0 ? (
+			) : isError && rows.length === 0 ? (
 				// Check-ins come from their own request, so they stay visible
 				// above the feed's error instead of hiding it.
 				<>
@@ -179,37 +187,43 @@ export default function SocialScreen() {
 						onRetry={() => void refetch()}
 					/>
 				</>
-			) : items.length === 0 && watching.length === 0 ? (
+			) : rows.length === 0 && watching.length === 0 ? (
 				<EmptyFeed
 					activeCircleId={activeCircleId}
 					onShowAll={() => setActiveCircleId(undefined)}
 				/>
 			) : (
 				<FlashList
-					data={groups}
+					data={rows}
+					stickyHeaderIndices={dayIndices}
+					getItemType={(row) => (isDayRow(row) ? "day" : "activity")}
 					ListHeaderComponent={<WatchingActivity items={watching} following />}
-					keyExtractor={(item) => item.id}
-					renderItem={({ item, index }) => (
-						<View className="gap-3">
-							{(index === 0 || groups[index - 1].day !== item.day) && (
+					keyExtractor={(row) => (isDayRow(row) ? row.day : row.id)}
+					// Rows carry their own inset: a stuck heading renders outside the
+					// content container and has to cover the full width.
+					renderItem={({ item: row }) =>
+						isDayRow(row) ? (
+							<View className="bg-background px-4 py-2">
 								<Text
 									accessibilityRole="header"
 									className="font-semibold text-muted-foreground text-sm"
 								>
-									{item.label}
+									{row.label}
 								</Text>
-							)}
-							<ActivityCard
-								key={item.id}
-								activity={item.items[0]}
-								episodes={item.items}
-								userTimezone={settings?.timezone}
-								userTimeFormat={settings?.timeFormat}
-							/>
-						</View>
-					)}
-					ItemSeparatorComponent={() => <View className="h-5" />}
-					contentContainerStyle={{ ...listStyle, paddingBottom }}
+							</View>
+						) : (
+							<View className="px-4 pb-4">
+								<ActivityCard
+									key={row.id}
+									activity={row.items[0]}
+									episodes={row.items}
+									userTimezone={timezone}
+									userTimeFormat={settings?.timeFormat}
+								/>
+							</View>
+						)
+					}
+					contentContainerStyle={{ paddingBottom }}
 					refreshControl={refreshControl}
 					onEndReachedThreshold={0.5}
 					onEndReached={() => {
