@@ -5,13 +5,21 @@ import {
 	notificationsControllerRequestEmailMutation,
 	notificationsControllerSettingsOptions,
 	notificationsControllerUpdateSettingsMutation,
+	type OnboardingNotificationTopic,
+	ONBOARDING_NOTIFICATION_TOPICS as TOPICS,
 	type UpdateNotificationSettingsDto,
 } from "@opnshelf/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Device from "expo-device";
-import { Bell, Check, type LucideIcon, Mail } from "lucide-react-native";
+import {
+	Bookmark,
+	CalendarDays,
+	ChartNoAxesColumn,
+	type LucideIcon,
+	Tv,
+} from "lucide-react-native";
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
@@ -21,34 +29,16 @@ import { cn } from "@/lib/cn";
 import { requestAndRegisterPush } from "@/lib/push-notifications";
 import { useThemeColors } from "@/theme/colors";
 
-const TOPICS = [
-	{
-		label: "Watchlist releases",
-		detail: "When a saved title releases",
-		push: "pushWatchlistReleases",
-		email: "emailWatchlistReleases",
-	},
-	{
-		label: "New seasons",
-		detail: "When a show you watch or save returns",
-		push: "pushNewSeasons",
-		email: "emailNewSeasons",
-	},
-	{
-		label: "Weekly new releases",
-		detail: "A digest of new movies and shows",
-		push: "pushNewReleases",
-		email: "emailNewReleases",
-	},
-	{
-		label: "Your Watch Recap",
-		detail: "Your week, month and year in Watches",
-		push: "pushStats",
-		email: "emailStats",
-	},
-] as const;
+const ICONS: Record<OnboardingNotificationTopic["push"], LucideIcon> = {
+	pushWatchlistReleases: Bookmark,
+	pushNewSeasons: Tv,
+	pushNewReleases: CalendarDays,
+	pushStats: ChartNoAxesColumn,
+};
 
-export type NotificationStage = "topics" | "delivery" | "confirmation";
+/** `address` and `confirmation` only appear for an unconfirmed email address. */
+export type NotificationStage = "topics" | "address" | "confirmation";
+type Channel = "push" | "email";
 type Props = {
 	stage: NotificationStage;
 	onStageChange: (stage: NotificationStage) => void;
@@ -75,7 +65,7 @@ export function NotificationStep(props: Props) {
 							{TOPICS.map((topic) => (
 								<View
 									key={topic.push}
-									className="h-20 rounded-lg bg-background-subtle"
+									className="h-24 rounded-xl bg-background-subtle"
 								/>
 							))}
 						</>
@@ -111,62 +101,59 @@ function SkipButton({
 	);
 }
 
-function Choice({
-	label,
-	detail,
+function TopicCard({
+	topic,
 	selected,
 	disabled,
 	onPress,
-	icon: Icon,
 }: {
-	label: string;
-	detail: string;
+	topic: OnboardingNotificationTopic;
 	selected: boolean;
 	disabled: boolean;
 	onPress: () => void;
-	icon?: LucideIcon;
 }) {
 	const colors = useThemeColors();
+	const Icon = ICONS[topic.push];
 	return (
 		<Pressable
-			accessibilityRole="checkbox"
-			accessibilityLabel={label}
-			accessibilityHint={detail}
+			accessibilityRole="switch"
+			accessibilityLabel={topic.label}
+			accessibilityHint={`For example: ${topic.example}`}
 			accessibilityState={{ checked: selected, disabled }}
 			disabled={disabled}
 			onPress={onPress}
-			className="min-h-20 flex-row items-center gap-4 border-border border-b py-5"
+			className="min-h-24 flex-row items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3"
 		>
-			{Icon ? (
-				<View className="h-10 w-10 items-center justify-center rounded-lg border border-border bg-card">
-					<Icon color={colors.accent} size={21} />
-				</View>
-			) : null}
-			{!Icon ? <SelectionMark selected={selected} /> : null}
-			<View className="flex-1 gap-1">
-				<Text className="font-semibold text-base text-foreground">{label}</Text>
+			<View
+				className={cn(
+					"h-10 w-10 items-center justify-center rounded-lg bg-background-subtle",
+					!selected && "opacity-50",
+				)}
+			>
+				<Icon color={colors.accentText} size={20} />
+			</View>
+			<View className="flex-1 gap-0.5">
+				<Text className="font-semibold text-base text-foreground">
+					{topic.label}
+				</Text>
 				<Text className="text-muted-foreground text-sm leading-5">
-					{detail}
+					“{topic.example}”
 				</Text>
 			</View>
-			{Icon ? <SelectionMark selected={selected} /> : null}
+			{/* The card is the control; the switch only shows its state. */}
+			<View
+				pointerEvents="none"
+				accessibilityElementsHidden
+				importantForAccessibility="no-hide-descendants"
+			>
+				<Switch
+					value={selected}
+					disabled={disabled}
+					trackColor={{ false: colors.borderStrong, true: colors.accent }}
+					thumbColor="#ffffff"
+				/>
+			</View>
 		</Pressable>
-	);
-}
-
-function SelectionMark({ selected }: { selected: boolean }) {
-	const colors = useThemeColors();
-	return (
-		<View
-			className={cn(
-				"h-6 w-6 items-center justify-center rounded-md border",
-				selected ? "border-primary bg-primary" : "border-border-strong",
-			)}
-		>
-			{selected ? (
-				<Check color={colors.accentForeground} size={16} strokeWidth={3} />
-			) : null}
-		</View>
 	);
 }
 
@@ -180,22 +167,20 @@ function NotificationDraft({
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
 	const [topics, setTopics] = useState(() =>
-		TOPICS.map((topic, index) =>
+		TOPICS.map((topic) =>
 			settings.emailVerified || settings.pushDeviceCount > 0
 				? (settings.emailVerified && settings[topic.email]) ||
 					(settings.pushDeviceCount > 0 && settings[topic.push])
-				: index < 2,
+				: true,
 		),
 	);
-	const [mobile, setMobile] = useState(true);
-	const [email, setEmail] = useState(false);
 	const [address, setAddress] = useState(settings.email ?? "");
 	const [confirmedAddress, setConfirmedAddress] = useState(
 		settings.emailVerified ? settings.email?.toLowerCase() : undefined,
 	);
 	const [sentAddress, setSentAddress] = useState("");
 	const [code, setCode] = useState("");
-	const [pending, setPending] = useState(false);
+	const [pending, setPending] = useState<Channel | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const inFlight = useRef(false);
 	const requestEmail = useMutation({
@@ -212,14 +197,14 @@ function NotificationDraft({
 	});
 	const normalizedAddress = address.trim().toLowerCase();
 	const hasTopics = topics.some(Boolean);
-	const emailNeedsConfirmation =
-		email && normalizedAddress !== confirmedAddress;
+	const addressConfirmed =
+		!!normalizedAddress && normalizedAddress === confirmedAddress;
 	const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedAddress);
 
-	const run = async (action: () => Promise<void>) => {
+	const run = async (channel: Channel, action: () => Promise<void>) => {
 		if (inFlight.current) return;
 		inFlight.current = true;
-		setPending(true);
+		setPending(channel);
 		onBusyChange(true);
 		setError(null);
 		try {
@@ -230,30 +215,25 @@ function NotificationDraft({
 			);
 		} finally {
 			inFlight.current = false;
-			setPending(false);
+			setPending(null);
 			onBusyChange(false);
 		}
 	};
 
-	const saveDelivery = async () => {
-		const mobileDelivery = mobile && hasTopics;
-		const emailDelivery = email && hasTopics;
-		if (mobileDelivery) {
-			const registered = await requestAndRegisterPush();
-			if (!registered) {
-				setError(
-					Device.isDevice
-						? "Mobile alerts are not connected. Check permission in device settings, try again, or deselect Mobile to continue."
-						: "Mobile alerts need a physical device. Deselect Mobile to continue with email, or choose Not now.",
-				);
-				onStageChange("delivery");
-				return;
-			}
+	const save = async (channel: Channel) => {
+		const push = channel === "push" && hasTopics;
+		if (push && !(await requestAndRegisterPush())) {
+			setError(
+				Device.isDevice
+					? "Mobile alerts are not connected. Check permission in device settings and try again, or use email instead."
+					: "Mobile alerts need a physical device. Use email instead, or choose Not now.",
+			);
+			return;
 		}
 		const patch: UpdateNotificationSettingsDto = {};
 		for (const [index, topic] of TOPICS.entries()) {
-			patch[topic.push] = mobileDelivery && topics[index];
-			patch[topic.email] = emailDelivery && topics[index];
+			patch[topic.push] = push && topics[index];
+			patch[topic.email] = channel === "email" && topics[index];
 		}
 		await update.mutateAsync({ body: patch });
 		await queryClient.invalidateQueries({
@@ -269,49 +249,48 @@ function NotificationDraft({
 		onStageChange("confirmation");
 	};
 
-	const continueSetup = () => {
-		if (stage === "topics") {
-			if (hasTopics) onStageChange("delivery");
-			else void run(saveDelivery);
+	const chooseEmail = () => {
+		if (addressConfirmed) {
+			void run("email", () => save("email"));
 			return;
 		}
-		if (!mobile && !email) {
-			void run(saveDelivery);
-			return;
-		}
-		void run(async () => {
-			if (stage === "confirmation") {
-				await confirmEmail.mutateAsync({ body: { code: code.trim() } });
-				setConfirmedAddress(normalizedAddress);
-				// Verification succeeded even if the subsequent save needs a retry.
-				onStageChange("delivery");
-			} else if (emailNeedsConfirmation) {
-				if (sentAddress === normalizedAddress) onStageChange("confirmation");
-				else await sendCode();
-				return;
-			}
-			await saveDelivery();
-		});
+		setError(null);
+		onStageChange("address");
 	};
 
-	const label =
-		stage === "topics"
-			? hasTopics
-				? "Choose delivery"
-				: "Continue without alerts"
-			: stage === "confirmation"
-				? "Confirm and continue"
-				: mobile && email
-					? "Continue with both"
-					: mobile
-						? "Continue with mobile"
-						: email
-							? "Continue with email"
-							: "Continue without alerts";
-	const disabled =
-		stage === "confirmation"
-			? !/^\d{6}$/.test(code.trim())
-			: stage === "delivery" && emailNeedsConfirmation && !validEmail;
+	const submitAddress = () =>
+		void run("email", async () => {
+			if (addressConfirmed) await save("email");
+			else if (sentAddress === normalizedAddress) onStageChange("confirmation");
+			else await sendCode();
+		});
+
+	const submitCode = () =>
+		void run("email", async () => {
+			await confirmEmail.mutateAsync({ body: { code: code.trim() } });
+			setConfirmedAddress(normalizedAddress);
+			// Verification succeeded even if the subsequent save needs a retry.
+			onStageChange("address");
+			await save("email");
+		});
+
+	const busy = pending !== null;
+	const copy = {
+		topics: {
+			title: "Stay in the loop",
+			body: "Here’s what we can send you. Turn off anything you don’t want.",
+		},
+		address: {
+			title: "Where should we email you?",
+			body: addressConfirmed
+				? "This address is already confirmed."
+				: "We’ll send a six-digit code to confirm your address.",
+		},
+		confirmation: {
+			title: "Check your inbox",
+			body: `Enter the six-digit code sent to ${sentAddress}.`,
+		},
+	}[stage];
 
 	return (
 		<View className="flex-1">
@@ -322,34 +301,25 @@ function NotificationDraft({
 				keyboardShouldPersistTaps="handled"
 				showsVerticalScrollIndicator={false}
 			>
-				<View className="gap-3">
+				<View className="gap-2">
 					<Text
 						accessibilityRole="header"
 						className="font-display-bold text-3xl text-foreground"
 					>
-						{stage === "topics"
-							? "What should we keep you posted on?"
-							: stage === "delivery"
-								? "Where should your updates arrive?"
-								: "Check your inbox"}
+						{copy.title}
 					</Text>
 					<Text className="text-base text-muted-foreground leading-6">
-						{stage === "topics"
-							? "Choose your topics. Next, choose mobile alerts or email."
-							: stage === "delivery"
-								? "Choose one or both. We’ll use the topics you just selected."
-								: `Enter the six-digit code sent to ${sentAddress}.`}
+						{copy.body}
 					</Text>
 				</View>
 				{stage === "topics" ? (
-					<View>
+					<View className="gap-2.5">
 						{TOPICS.map((topic, index) => (
-							<Choice
+							<TopicCard
 								key={topic.push}
-								label={topic.label}
-								detail={topic.detail}
+								topic={topic}
 								selected={topics[index]}
-								disabled={pending}
+								disabled={busy}
 								onPress={() =>
 									setTopics((current) =>
 										current.map((selected, i) =>
@@ -359,73 +329,22 @@ function NotificationDraft({
 								}
 							/>
 						))}
-						<Text className="pt-6 text-center text-muted-foreground text-sm">
-							Only the topics you choose.
-						</Text>
 					</View>
-				) : stage === "delivery" ? (
-					<>
-						<View>
-							<Choice
-								label="On my mobile"
-								detail="Alerts on this device"
-								icon={Bell}
-								selected={mobile}
-								disabled={pending}
-								onPress={() => {
-									setMobile(!mobile);
-									setError(null);
-								}}
-							/>
-							<Choice
-								label="In my inbox"
-								detail="Updates by email"
-								icon={Mail}
-								selected={email}
-								disabled={pending}
-								onPress={() => {
-									setEmail(!email);
-									setError(null);
-								}}
-							/>
-						</View>
-						{email ? (
-							<TextField
-								label="Email address"
-								accessibilityLabel="Email address"
-								value={address}
-								onChangeText={(value) => {
-									setAddress(value);
-									setError(null);
-								}}
-								editable={!pending}
-								keyboardType="email-address"
-								autoCapitalize="none"
-								autoCorrect={false}
-								autoComplete="email"
-								helperText={
-									emailNeedsConfirmation
-										? "We’ll send a code to confirm your address."
-										: "This address is already confirmed."
-								}
-							/>
-						) : null}
-						<View className="gap-2 pt-2">
-							<Text className="text-muted-foreground text-sm">Your topics</Text>
-							<View className="flex-row flex-wrap gap-2">
-								{TOPICS.filter((_, index) => topics[index]).map((topic) => (
-									<View
-										key={topic.push}
-										className="rounded-md bg-background-subtle px-3 py-2"
-									>
-										<Text className="text-foreground text-xs">
-											{topic.label}
-										</Text>
-									</View>
-								))}
-							</View>
-						</View>
-					</>
+				) : stage === "address" ? (
+					<TextField
+						label="Email address"
+						accessibilityLabel="Email address"
+						value={address}
+						onChangeText={(value) => {
+							setAddress(value);
+							setError(null);
+						}}
+						editable={!busy}
+						keyboardType="email-address"
+						autoCapitalize="none"
+						autoCorrect={false}
+						autoComplete="email"
+					/>
 				) : (
 					<View className="gap-4">
 						<TextField
@@ -433,7 +352,7 @@ function NotificationDraft({
 							accessibilityLabel="Six-digit code"
 							value={code}
 							onChangeText={setCode}
-							editable={!pending}
+							editable={!busy}
 							keyboardType="number-pad"
 							autoComplete="one-time-code"
 							textContentType="oneTimeCode"
@@ -442,15 +361,16 @@ function NotificationDraft({
 						<Button
 							label="Send a new code"
 							variant="secondary"
-							disabled={pending}
-							onPress={() => void run(sendCode)}
+							disabled={busy}
+							onPress={() => void run("email", sendCode)}
 						/>
 						<Text className="text-muted-foreground text-sm">
-							The code expires after 10 minutes. Go back to change the address
-							or delivery choices.
+							The code expires after 10 minutes. Go back to change the address.
 						</Text>
 					</View>
 				)}
+			</ScrollView>
+			<View className="gap-2 pt-3" style={{ paddingBottom: insets.bottom + 8 }}>
 				{error ? (
 					<Text
 						selectable
@@ -460,16 +380,48 @@ function NotificationDraft({
 						{error}
 					</Text>
 				) : null}
-			</ScrollView>
-			<View className="gap-2 pt-3" style={{ paddingBottom: insets.bottom + 8 }}>
-				<Button
-					label={label}
-					disabled={disabled}
-					loading={pending}
-					loadingLabel="Setting up notifications…"
-					onPress={continueSetup}
-				/>
-				<SkipButton disabled={pending} onPress={onNext} />
+				{stage === "topics" ? (
+					<>
+						<Button
+							label={
+								hasTopics ? "Turn on mobile alerts" : "Continue without alerts"
+							}
+							disabled={pending === "email"}
+							loading={pending === "push"}
+							loadingLabel="Setting up notifications…"
+							onPress={() => void run("push", () => save("push"))}
+						/>
+						{hasTopics ? (
+							<Button
+								label="Use email instead"
+								variant="secondary"
+								disabled={pending === "push"}
+								loading={pending === "email"}
+								loadingLabel="Setting up notifications…"
+								onPress={chooseEmail}
+							/>
+						) : null}
+					</>
+				) : (
+					<Button
+						label={
+							stage === "confirmation"
+								? "Confirm and continue"
+								: addressConfirmed
+									? "Continue"
+									: "Send code"
+						}
+						disabled={
+							stage === "confirmation"
+								? !/^\d{6}$/.test(code.trim())
+								: !validEmail
+						}
+						loading={busy}
+						loadingLabel="Setting up notifications…"
+						onPress={stage === "confirmation" ? submitCode : submitAddress}
+					/>
+				)}
+				<SkipButton disabled={busy} onPress={onNext} />
 			</View>
 		</View>
 	);
