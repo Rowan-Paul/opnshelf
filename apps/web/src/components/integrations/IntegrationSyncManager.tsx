@@ -6,6 +6,7 @@ import {
 	canApplyWatchDateChoiceToAll,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
+	type IntegrationMatchCandidateDto,
 	type IntegrationResolveDto,
 	integrationActionLabel,
 	integrationConnectionCopy,
@@ -1013,6 +1014,8 @@ function SyncIssue({
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
 	const [matching, setMatching] = useState(false);
+	const [chosenTitle, setChosenTitle] =
+		useState<IntegrationMatchCandidateDto | null>(null);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
 		mutationFn: (body: IntegrationResolveDto) =>
@@ -1209,6 +1212,7 @@ function SyncIssue({
 					}
 					onPick={(match) => {
 						setMatching(false);
+						setChosenTitle(match);
 						setChoice({ action: "match", mediaId: match.tmdbId });
 					}}
 					onClose={() => setMatching(false)}
@@ -1222,7 +1226,7 @@ function SyncIssue({
 						if (!open) setChoice(null);
 					}}
 				>
-					<DialogContent>
+					<DialogContent className="max-h-[85dvh] overflow-y-auto">
 						<DialogHeader>
 							<DialogTitle>
 								{choice.action === "ignore"
@@ -1253,6 +1257,27 @@ function SyncIssue({
 												name,
 											)}
 							</p>
+						)}
+						{choice.action === "match" && chosenTitle && (
+							<dl className="grid grid-cols-2 gap-3">
+								{[
+									[name, traktRecordTitle(item.remote)],
+									[
+										"Chosen title",
+										`${chosenTitle.title}${chosenTitle.year ? ` (${chosenTitle.year})` : ""}`,
+									],
+								].map(([label, title]) => (
+									<div
+										key={label}
+										className="rounded-lg bg-(--background-subtle) p-3"
+									>
+										<dt className="text-(--foreground-muted) text-xs">
+											{label}
+										</dt>
+										<dd className="mt-1 break-words text-sm">{title}</dd>
+									</div>
+								))}
+							</dl>
 						)}
 						{choice.confirmedRemoteMissing !== undefined && (
 							<div className="space-y-3">
