@@ -76,3 +76,4 @@ Numbering notes:
 | [0056-letterboxd-transfer-is-a-one-time-upload.md](0056-letterboxd-transfer-is-a-one-time-upload.md) | 0056 | Letterboxd Transfer is a one-time upload, not an Integration | Accepted |
 | [0057-pace-tmdb-requests-in-the-shared-client.md](0057-pace-tmdb-requests-in-the-shared-client.md) | 0057 | Pace TMDB requests in the shared client | Accepted |
 | [0058-application-code-uses-temporal.md](0058-application-code-uses-temporal.md) | 0058 | Application code uses Temporal | Accepted; implemented |
+| [0059-typecheck-with-native-typescript.md](0059-typecheck-with-native-typescript.md) | 0059 | Typecheck with native TypeScript 7 | Accepted |
