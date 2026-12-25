@@ -22,6 +22,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/api/src/**",
+        "$TURBO_ROOT$/packages/api/package.json",
         // turbo misses a dependency that changes only for packages/api.
         "$TURBO_ROOT$/pnpm-lock.yaml",
         // Expo and Uniwind generate these for Mobile.
