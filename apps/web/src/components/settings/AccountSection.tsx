@@ -44,12 +44,23 @@ export function AccountSection({ user }: { user: UserDto }) {
 			queryKey: authControllerMeOptions().queryKey,
 		});
 
+	// The public profile caches the same name and social links by handle, so a
+	// saved change would otherwise not show there until that cache goes stale.
+	const invalidateProfile = () => {
+		void invalidateMe();
+		void queryClient.invalidateQueries({
+			predicate: ({ queryKey }) =>
+				(queryKey[0] as { _id?: string } | undefined)?._id ===
+				"usersControllerGetPublicProfile",
+		});
+	};
+
 	const updateProfileMutation = useMutation({
 		mutationKey: ["users", "me", "profile", "update"],
 		...usersControllerUpdateMyProfileMutation(),
 		onSuccess: () => {
-			invalidateMe();
-			toast.success("Display name updated");
+			invalidateProfile();
+			toast.success("Profile updated");
 		},
 		onError: (error) => {
 			toast.error(
@@ -94,7 +105,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 		mutationKey: ["users", "me", "profile", "refresh-social-links"],
 		...usersControllerRefreshMySocialLinksMutation(),
 		onSuccess: () => {
-			invalidateMe();
+			invalidateProfile();
 			toast.success("Social links refreshed");
 		},
 		onError: (error) => {
@@ -254,8 +265,8 @@ export function AccountSection({ user }: { user: UserDto }) {
 						</button>
 					</div>
 					<p className="text-(--foreground-muted) text-xs">
-						We automatically detect your Bluesky and Tangled profiles. Toggle to
-						control visibility.
+						We find your Bluesky and Tangled accounts automatically. Links you
+						turn on are shown on your Opnshelf profile.
 					</p>
 
 					{/* Bluesky */}
@@ -280,6 +291,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 							</div>
 						</div>
 						<Switch
+							aria-label="Show Bluesky link on your profile"
 							checked={showBluesky}
 							onCheckedChange={(checked) => {
 								setShowBluesky(checked);
@@ -326,6 +338,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 							</div>
 						</div>
 						<Switch
+							aria-label="Show Tangled link on your profile"
 							checked={showTangled}
 							onCheckedChange={(checked) => {
 								setShowTangled(checked);
