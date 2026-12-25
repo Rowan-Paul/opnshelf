@@ -28,6 +28,12 @@ certainly did not take the message (a 4xx, or missing configuration). A timeout,
 a 5xx or a crash during sending ends the delivery. Losing one email is better
 than sending it twice.
 
+**It suggests titles, not only a search box.** Three widely seen movies come from
+the Onboarding deck and three titles from this week's trending list, the same for
+every User. Unreleased titles are left out. If TMDB fails, the email goes out without them. Below them it offers
+Letterboxd Transfer and every Integration. A new Integration needs an entry in
+`first-watch-email.ts` and a PNG logo in `apps/web/public/integrations/`.
+
 Eligibility is checked when the email is queued and again just before sending.
 
 ## Measurement

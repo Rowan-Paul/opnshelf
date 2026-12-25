@@ -69,12 +69,14 @@ describe("NotificationWorkerService", () => {
 	});
 	const movies = { discoverReleasesBetween: vi.fn() };
 	const shows = { discoverPremieresBetween: vi.fn() };
+	const discover = { onboarding: vi.fn(), trending: vi.fn() };
 	const worker = new NotificationWorkerService(
 		prisma as never,
 		email as never,
 		config as never,
 		movies as never,
 		shows as never,
+		discover as never,
 	);
 
 	beforeEach(() => {
@@ -510,6 +512,7 @@ describe("NotificationWorkerService", () => {
 				config as never,
 				movies as never,
 				shows as never,
+				discover as never,
 			);
 			startedWorkers.push(instance);
 			instance.onModuleInit();
@@ -751,6 +754,7 @@ describe("NotificationWorkerService", () => {
 			{ ...config, FIRST_WATCH_EMAIL_FROM: "2026-12-01T00:00:00Z" } as never,
 			movies as never,
 			shows as never,
+			discover as never,
 		);
 		beforeEach(() => {
 			prisma.notificationDelivery.findMany.mockResolvedValue([
@@ -773,6 +777,31 @@ describe("NotificationWorkerService", () => {
 				userDid: settings.userDid,
 			});
 			email.sendNotification.mockResolvedValue(undefined);
+			const title = (
+				id: number,
+				media_type: string,
+				name: string,
+				release_date = "2020-01-01",
+			) => ({
+				release_date,
+				id,
+				media_type,
+				title: name,
+				poster_path: `/${id}.jpg`,
+			});
+			discover.onboarding.mockResolvedValue({
+				items: [
+					title(1, "tv", "A Show"),
+					title(3, "movie", "New Movie"),
+					title(2, "movie", "Tom & Jerry"),
+				],
+			});
+			discover.trending.mockResolvedValue({
+				items: [
+					title(4, "movie", "Unreleased", "9999-01-01"),
+					title(3, "movie", "New Movie"),
+				],
+			});
 		});
 		const lastStatus = () =>
 			prisma.notificationDelivery.updateMany.mock.lastCall?.[0].data.status;
@@ -784,12 +813,38 @@ describe("NotificationWorkerService", () => {
 			expect(email.sendNotification).not.toHaveBeenCalled();
 		});
 
-		it("links to movie search, Letterboxd and its own unsubscribe page", async () => {
+		it("suggests known movies, then released trending titles, without repeats", async () => {
+			await enabledWorker.deliverPending();
+			const { html, text } = email.sendNotification.mock.calls[0][0];
+			expect(html).toContain("Tom &amp; Jerry");
+			expect(html.match(/image\.tmdb\.org/g)).toHaveLength(2);
+			expect(text).toContain("/movies/2/tom-and-jerry");
+			expect(text.indexOf("/movies/2/")).toBeLessThan(
+				text.indexOf("Trending this week"),
+			);
+			expect(text.indexOf("/movies/3/")).toBeGreaterThan(
+				text.indexOf("Trending this week"),
+			);
+		});
+
+		it("still sends without suggestions when TMDB is down", async () => {
+			discover.onboarding.mockRejectedValue(new Error("down"));
+			discover.trending.mockRejectedValue(new Error("down"));
+			await enabledWorker.deliverPending();
+			const { html } = email.sendNotification.mock.calls[0][0];
+			expect(html).not.toContain("Trending this week");
+			expect(html).toContain("/search?type=movies");
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("links to movie search, every import source and its own unsubscribe page", async () => {
 			await enabledWorker.deliverPending();
 			const sent = email.sendNotification.mock.calls[0][0];
 			for (const body of [sent.text, sent.html]) {
 				expect(body).toContain("/search?type=movies");
 				expect(body).toContain("/letterboxd-transfer");
+				for (const id of ["trakt", "popfeed", "bingers"])
+					expect(body).toContain(`/integrations/${id}`);
 				expect(body).toContain("/notifications/unsubscribe?token=");
 			}
 			expect(lastStatus()).toBe("sent");

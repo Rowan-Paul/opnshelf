@@ -18,6 +18,7 @@ import {
 	FIRST_WATCH_TITLE,
 	firstWatchEligibility,
 	firstWatchEmail,
+	firstWatchSuggestions,
 } from "./first-watch-email";
 import { sendPushNotification } from "./send-push";
 import {
@@ -37,6 +38,7 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
+import { DiscoverService } from "../discover/discover.service";
 import { mediaPath } from "./notification-media-path";
 import { EmailNotSentError, EmailService } from "../email/email.service";
 import { MoviesTmdbService } from "../movies/movies-tmdb.service";
@@ -109,6 +111,7 @@ export class NotificationWorkerService
 		private readonly config: BackendEnv,
 		private readonly movies: MoviesTmdbService,
 		private readonly shows: ShowsTmdbService,
+		private readonly discover: DiscoverService,
 	) {}
 
 	onModuleInit(): void {
@@ -908,6 +911,18 @@ export class NotificationWorkerService
 		);
 	}
 
+	/** The email still goes out when TMDB is down, without the posters. */
+	private async firstWatchSuggestions() {
+		const [popular, trending] = await Promise.allSettled([
+			this.discover.onboarding(),
+			this.discover.trending(),
+		]);
+		return firstWatchSuggestions(
+			popular.status === "fulfilled" ? popular.value.items : [],
+			trending.status === "fulfilled" ? trending.value.items : [],
+		);
+	}
+
 	async deliverPending(): Promise<void> {
 		const now = dbNow();
 		const jobs = await this.prisma.notificationDelivery.findMany({
@@ -968,7 +983,10 @@ export class NotificationWorkerService
 							to: settings.email,
 							subject: job.title,
 							...(onboarding
-								? firstWatchEmail(shared)
+								? firstWatchEmail({
+										...shared,
+										...(await this.firstWatchSuggestions()),
+									})
 								: notificationEmail({
 										...shared,
 										title: job.title,
