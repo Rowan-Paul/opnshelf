@@ -14,6 +14,7 @@ import { UserAvatar } from "#/components/following/UserAvatar";
 import { GoogleMark } from "#/components/GoogleMark";
 import LoadingState from "#/components/LoadingState";
 import Logo from "#/components/Logo";
+import { isStaging, StagingNotice } from "#/components/StagingNotice";
 import { env } from "#/env";
 import { useDebounce } from "#/hooks/useDebounce";
 import { useAuth } from "#/lib/auth-context";
@@ -155,6 +156,8 @@ function LoginPage() {
 					</div>
 					<h1 className="text-display-2">Welcome back</h1>
 				</div>
+
+				{isStaging && <StagingNotice />}
 
 				{/* Redirect Notice */}
 				{message && (
@@ -333,10 +336,12 @@ function LoginPage() {
 										</div>
 									)}
 							</div>
-							<p className="mt-1 text-(--foreground-muted) text-xs">
-								Already have a Bluesky or AT Protocol handle? That works here
-								too.
-							</p>
+							{!isStaging && (
+								<p className="mt-1 text-(--foreground-muted) text-xs">
+									Already have a Bluesky or AT Protocol handle? That works here
+									too.
+								</p>
+							)}
 						</div>
 
 						<button

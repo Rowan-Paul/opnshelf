@@ -196,7 +196,8 @@ already-set deployment variables take precedence.
 On each Railway Server service, `TAB_URL` and `TAB_ADMIN_PASSWORD` reference that
 environment's own Tab service (`http://${{tap.RAILWAY_PRIVATE_DOMAIN}}:2480` and
 `${{tap.TAB_ADMIN_PASSWORD}}`). Do not change the Tab service's own upstream
-variable names or share Tab between environments. Deployment and Railway changes
+variable names or share Tab between environments. Staging's Tab also sets
+`TAB_RELAY_URL=https://opnshelf.social`; production must not (ADR 0021). Deployment and Railway changes
 require operator approval.
 
 `backend/.env.example` provides local setup examples. Deployed values live in

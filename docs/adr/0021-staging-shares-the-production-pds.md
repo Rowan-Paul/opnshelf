@@ -3,6 +3,7 @@
 ## Status
 
 Accepted; the Android production rollout percentage is superseded by ADR 0038.
+The cost reasoning for Staging's Tab is corrected by the amendment below (#832).
 
 ## Context
 
@@ -209,3 +210,25 @@ permanently brand new.
 write-through and much could be tested locally. Rejected because the stated need
 is a stable URL for AI workflows and a release gate, and a per-PR URL gives
 neither.
+
+## Amendment: Staging's Tab follows only our PDS (#832)
+
+The decision above says Staging's Tab is cheap because it tracks one repo.
+That was wrong. Tab reads its relay's whole event stream and discards what it
+does not track, so its cost does not depend on how many repos it tracks. From
+October 28 to November 26, 2026, Staging's Tab cost about $5.90 of Staging's
+roughly $9.50 on Railway, and Staging was deleted to save money.
+
+Staging was recreated on December 25, 2026 with
+`TAB_RELAY_URL=https://opnshelf.social` on its `tap` service. A PDS serves the
+same `subscribeRepos` stream as a relay, limited to the accounts it hosts.
+Staging also runs without Redis, which ADR 0041 leaves optional.
+
+- Only accounts hosted on `opnshelf.social` get live updates on Staging.
+  Accounts hosted elsewhere can sign in and are backfilled once, but later
+  changes made outside Staging do not arrive. The Web and Mobile login screens
+  say so on Staging.
+- Production must never set this variable. Its users' repos live on many PDSs,
+  and their updates would silently stop arriving.
+- Moving Staging to another host was rejected. A small VPS costs more than the
+  remaining Railway usage and adds a server to maintain.
