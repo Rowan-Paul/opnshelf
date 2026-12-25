@@ -24,10 +24,30 @@ export default defineConfig({
 				"json",
 			],
 		}),
-		environment: "jsdom",
 		globals: true,
 		setupFiles: ["../../scripts/vitest-temporal-clock.mjs"],
 		// Node's own localStorage is undefined without a file and hides jsdom's.
 		execArgv: ["--no-experimental-webstorage"],
+		// Building a jsdom window costs more CPU than running most test files, so
+		// only component tests get one by default. A `.test.ts` file that needs a
+		// DOM opts in with a `// @vitest-environment jsdom` first line.
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: "node",
+					environment: "node",
+					include: ["src/**/*.test.ts"],
+				},
+			},
+			{
+				extends: true,
+				test: {
+					name: "dom",
+					environment: "jsdom",
+					include: ["src/**/*.test.tsx"],
+				},
+			},
+		],
 	},
 });
