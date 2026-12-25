@@ -433,7 +433,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		[queryClient, resetIdentityCache],
 	);
 
-	const signOut = useCallback(async () => {
+	const performSignOut = useCallback(async () => {
 		try {
 			await Promise.race([
 				removeCurrentPushDevice(),
@@ -459,6 +459,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		setHasSessionToken(false);
 		router.replace("/login");
 	}, [resetIdentityCache]);
+
+	// The wide Settings layout shows two Sign out rows, so a second call can
+	// arrive while the first is pending. It joins that one instead of repeating
+	// the logout request, cache reset and navigation.
+	const pendingSignOut = useRef<Promise<void> | null>(null);
+	const signOut = useCallback(() => {
+		pendingSignOut.current ??= performSignOut().finally(() => {
+			pendingSignOut.current = null;
+		});
+		return pendingSignOut.current;
+	}, [performSignOut]);
 
 	// Loading until the token is restored. If a token exists, also wait for the
 	// first `me` fetch to settle (the query is disabled — and thus not pending in

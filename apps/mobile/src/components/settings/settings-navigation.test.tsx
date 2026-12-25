@@ -1,11 +1,14 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import EditProfileScreen from "@/app/edit-profile";
+import { SettingsNavigation } from "./settings-navigation";
 
 const mocks = vi.hoisted(() => ({
 	wide: true,
 	user: { displayName: "Example" } as { displayName: string } | null,
 	editMounted: vi.fn(),
+	showDialog: vi.fn(),
+	signOut: vi.fn(),
 }));
 
 vi.mock("@opnshelf/api", () => ({ integrationNames: () => "Trakt" }));
@@ -24,6 +27,7 @@ vi.mock("lucide-react-native", () => ({
 	Bell: () => null,
 	ChevronRight: () => null,
 	CircleHelp: () => null,
+	LogOut: () => null,
 	PlugZap: () => null,
 	ShieldCheck: () => null,
 	SlidersHorizontal: () => null,
@@ -38,6 +42,7 @@ vi.mock("react-native", async () => {
 		View: host("view"),
 		ScrollView: host("scroll"),
 		Pressable: host("pressable"),
+		ActivityIndicator: host("spinner"),
 	};
 });
 vi.mock("@/components/ui/screen", async () => {
@@ -54,12 +59,14 @@ vi.mock("@/components/ui/text", async () => {
 			createElement("text", props, props.children as never),
 	};
 });
-vi.mock("@/components/ui/button", () => ({ Button: () => null }));
+vi.mock("@/components/ui/dialog", () => ({
+	useDialog: () => ({ showDialog: mocks.showDialog }),
+}));
 vi.mock("@/components/ui/states", () => ({
 	ErrorState: () => "Sign in needed",
 }));
 vi.mock("@/lib/auth-context", () => ({
-	useAuth: () => ({ user: mocks.user, signOut: vi.fn() }),
+	useAuth: () => ({ user: mocks.user, signOut: mocks.signOut }),
 }));
 vi.mock("@/lib/use-wide-layout", () => ({
 	useWideLayout: () => mocks.wide,
@@ -132,5 +139,61 @@ describe("profile settings navigation", () => {
 		expect(renderer.root.findAllByType("link")).toHaveLength(0);
 		expect(mocks.editMounted).not.toHaveBeenCalled();
 		expect(JSON.stringify(renderer.toJSON())).toContain("Sign in needed");
+	});
+});
+
+describe("Sign out row", () => {
+	beforeEach(() => {
+		mocks.user = { displayName: "Example" };
+		mocks.showDialog.mockReset();
+		mocks.signOut.mockReset();
+	});
+
+	function renderNavigation(active?: string) {
+		let renderer!: ReactTestRenderer;
+		act(() => {
+			renderer = create(<SettingsNavigation active={active} />);
+		});
+		const rows = () =>
+			renderer.root.findAll(
+				(node) =>
+					String(node.type) === "pressable" &&
+					node.props.accessibilityRole === "button",
+			);
+		return { renderer, rows };
+	}
+
+	it("signs out only after the dialog is confirmed", async () => {
+		let finish!: () => void;
+		mocks.signOut.mockReturnValue(
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+		);
+		const { renderer, rows } = renderNavigation();
+		act(() => rows()[0].props.onPress());
+		expect(mocks.signOut).not.toHaveBeenCalled();
+
+		const { title, actions } = mocks.showDialog.mock.calls[0][0];
+		expect(title).toBe("Sign out of Opnshelf?");
+		expect(actions[0]).toEqual({ label: "Cancel" });
+		act(() => actions[1].onPress());
+		expect(mocks.signOut).toHaveBeenCalledTimes(1);
+		expect(rows()[0].props.disabled).toBe(true);
+		expect(
+			renderer.root.findAll((node) => String(node.type) === "spinner"),
+		).toHaveLength(1);
+
+		await act(async () => finish());
+		expect(rows()[0].props.disabled).toBe(false);
+	});
+
+	it("stays under the list while Account is open", () => {
+		expect(renderNavigation("Account").rows()).toHaveLength(1);
+	});
+
+	it("is hidden from guests", () => {
+		mocks.user = null;
+		expect(renderNavigation().rows()).toHaveLength(0);
 	});
 });
