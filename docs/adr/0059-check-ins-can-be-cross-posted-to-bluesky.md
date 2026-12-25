@@ -1,0 +1,26 @@
+# ADR 0059: Check-ins can be cross-posted to Bluesky
+
+Status: Accepted. Extends [ADR 0029](0029-review-bluesky-cross-posts-are-independent-posts.md).
+
+Starting a Watching Check-in can also publish one `app.bsky.feed.post` that
+names the movie or episode and links to its page (issue #830). It uses the
+existing Bluesky Cross-posts connection, so it needs no new permission. Posting
+is a separate action next to **Start watching now**, chosen each time. There is
+no "always post" setting: a public post should never follow from an ordinary
+check-in.
+
+The post is independent, as for Reviews. Finishing, cancelling or replacing the
+check-in leaves it in place; Opnshelf does not ask for permission to delete
+Bluesky posts.
+
+The client starts the check-in, then calls `POST /check-ins/:rkey/bluesky-post`.
+A slow or failed post therefore never delays or undoes the check-in, and the
+same call serves as the retry. The trade-off is that a client that closes
+between the two calls posts nothing. The post uses the check-in's record key in
+the post collection, so a retry rewrites the post instead of duplicating it. No
+pointer is stored, because a check-in is deleted on completion.
+
+Only an active check-in on a Public Shelf without a running Watch Privacy
+Migration can be posted, matching who can see check-ins in Opnshelf (ADR 0054).
+The server enforces this and tells the owner's clients through
+`canPostToBluesky`, so they hide the action when it would not work.

@@ -23,13 +23,13 @@ export const PERMISSION_REQUEST_COPY: Record<
 	bluesky: {
 		title: "Let Opnshelf post to Bluesky",
 		can: [
-			"Create Bluesky posts for Reviews you choose to cross-post",
+			"Create Bluesky posts for Reviews and check-ins you choose to cross-post",
 			"Update those posts",
 		],
 		cannot: [
 			"Delete your Bluesky posts",
 			"Read your direct messages",
-			"Post a Review you didn't choose",
+			"Post a Review or check-in you didn't choose",
 		],
 	},
 	blog: {

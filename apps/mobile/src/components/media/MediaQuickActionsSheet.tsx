@@ -6,6 +6,7 @@ import {
 	Pencil,
 	Play,
 	Plus,
+	Send,
 	Star,
 	StickyNote,
 	X,
@@ -170,6 +171,18 @@ export function MediaQuickActionsSheet({
 										onPress={() =>
 											closeThen(() =>
 												confirmWatchingCheckIn(checkInTarget, checkIn),
+											)
+										}
+									/>
+								)}
+								{checkInTarget && checkIn.canPostToBluesky && (
+									<ActionRow
+										icon={Send}
+										label="Start and post to Bluesky"
+										disabled={active?.finishing || checkIn.pending}
+										onPress={() =>
+											closeThen(() =>
+												confirmWatchingCheckIn(checkInTarget, checkIn, true),
 											)
 										}
 									/>

@@ -41,3 +41,11 @@ export class CheckInsDto {
 	@ApiProperty({ type: [WatchingCheckInDto] })
 	items!: WatchingCheckInDto[];
 }
+
+export class OwnCheckInsDto extends CheckInsDto {
+	@ApiProperty({
+		description:
+			"Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public",
+	})
+	canPostToBluesky!: boolean;
+}

@@ -644,11 +644,15 @@ export function createScenarioServer(
 			}
 			if (url.pathname.startsWith("/check-ins")) {
 				const rkey = url.pathname.split("/")[2];
+				if (url.pathname.endsWith("/bluesky-post")) {
+					json({ status: "posted", uri: `at://${user.did}/app.bsky.feed.post/${rkey}`, url: "https://bsky.app/" }, 201);
+					return;
+				}
 				if (activeCheckIn && rkey === activeCheckIn.rkey) {
 					if (req.method === "DELETE") activeCheckIn = undefined;
 					if (url.pathname.endsWith("/finish")) logCheckIn();
 				}
-				json({ items: activeCheckIn ? [activeCheckIn] : [] });
+				json({ items: activeCheckIn ? [activeCheckIn] : [], canPostToBluesky: true });
 				return;
 			}
 			const historyMovieId = /^\/movies\/user\/[^/]+\/movie\/([^/]+)\/history$/.exec(url.pathname)?.[1];

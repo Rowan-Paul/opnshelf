@@ -849,12 +849,12 @@ export function SettingsCategoryScreen({
 
 							<SettingsSection
 								title="Bluesky Cross-posts"
-								description="Connect once, then choose which Reviews should also appear on Bluesky when you publish them."
+								description="Connect once, then choose which Reviews and check-ins should also appear on Bluesky. Check-ins can be posted while your Shelf is Public."
 							>
 								<IntegrationPermissionRow
 									integration="bluesky"
 									name="Bluesky Cross-posts"
-									description="Allow Opnshelf to post to Bluesky for Reviews you explicitly select."
+									description="Allow Opnshelf to post to Bluesky for Reviews and check-ins you explicitly select."
 									connected={settings?.blueskyCrossPostEnabled ?? false}
 									disabled={permissionChangeMutation.isPending}
 									onConfirm={(action) =>

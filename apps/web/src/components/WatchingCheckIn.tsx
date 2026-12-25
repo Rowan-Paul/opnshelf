@@ -15,6 +15,7 @@ import {
 	type LucideIcon,
 	Play,
 	Plus,
+	Send,
 	Trash2,
 	X,
 } from "lucide-react";
@@ -105,7 +106,10 @@ export function ShelfWatchButton({
 }) {
 	const checkIn = useWatchingCheckIn();
 	const [open, setOpen] = useState(false);
-	const [replace, setReplace] = useState<WatchingCheckInDto>();
+	const [replace, setReplace] = useState<{
+		active: WatchingCheckInDto;
+		postToBluesky: boolean;
+	}>();
 	const { userSettings } = useAuth();
 	const [watchDialogOpen, setWatchDialogOpen] = useState(false);
 	const [addDateMode, setAddDateMode] = useState(false);
@@ -150,10 +154,10 @@ export function ShelfWatchButton({
 		setOpen(false);
 		onLog(date);
 	};
-	const start = () => {
+	const start = (postToBluesky = false) => {
 		setOpen(false);
-		if (active) setReplace(active);
-		else checkIn.start(target);
+		if (active) setReplace({ active, postToBluesky });
+		else void checkIn.start(target, postToBluesky);
 	};
 	const label = watching
 		? "Now watching"
@@ -242,7 +246,7 @@ export function ShelfWatchButton({
 								type="button"
 								className={shelfRow}
 								disabled={active?.finishing || checkIn.pending}
-								onClick={start}
+								onClick={() => start()}
 							>
 								<ShelfRowLabel
 									icon={Play}
@@ -250,6 +254,20 @@ export function ShelfWatchButton({
 									description="Logs a Watch when the check-in ends"
 								/>
 							</button>
+							{checkIn.canPostToBluesky && (
+								<button
+									type="button"
+									className={shelfRow}
+									disabled={active?.finishing || checkIn.pending}
+									onClick={() => start(true)}
+								>
+									<ShelfRowLabel
+										icon={Send}
+										title="Start and post to Bluesky"
+										description="Also shares what you’re watching"
+									/>
+								</button>
+							)}
 							{count > 0 && (
 								<button
 									type="button"
@@ -427,8 +445,8 @@ export function ShelfWatchButton({
 					<DialogHeader>
 						<DialogTitle>Replace your check-in?</DialogTitle>
 						<DialogDescription>
-							End your check-in for {replace?.title} and start watching this
-							title.
+							End your check-in for {replace?.active.title} and start watching
+							this title.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="flex flex-wrap justify-end gap-2">
@@ -444,7 +462,10 @@ export function ShelfWatchButton({
 							className="btn btn-primary"
 							onClick={() => {
 								if (!replace) return;
-								checkIn.start({ ...target, replaceId: replace.rkey });
+								void checkIn.start(
+									{ ...target, replaceId: replace.active.rkey },
+									replace.postToBluesky,
+								);
 								setReplace(undefined);
 							}}
 						>

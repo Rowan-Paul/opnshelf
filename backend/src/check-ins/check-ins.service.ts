@@ -1,3 +1,4 @@
+import { Agent } from "@atproto/api";
 import { TID } from "@atproto/common";
 import {
 	BadRequestException,
@@ -8,19 +9,35 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import { AuthService } from "../auth/auth.service";
+import type { ATSession } from "../reviews/reviews.service";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import {
+	type BlueskyCrossPostResult,
+	blueskyPostUrl,
+	truncateGraphemes,
+	writeBlueskyPost,
+} from "../common/bluesky-post";
 import type { Prisma, WatchingCheckIn } from "../generated/client";
 import { MoviesService } from "../movies/movies.service";
 import { publicWatchOwner } from "../privacy/watch-access";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import { createWatchAgent, watchOperation } from "../privacy/watch-operation";
 import { PrismaService } from "../prisma/prisma.service";
+import { mediaPageUrl } from "../reviews/review-presentation";
 import { buildEpisodeWatchRecord } from "../shows/episode-watch-record";
 import { ShowsService } from "../shows/shows.service";
 import type { StartCheckInDto, WatchingCheckInDto } from "./check-ins.dto";
 import { dbDateFromMs, dbDateFromNow, dbNow } from "../common/time";
 
 const selectOwner = { user: { select: { handle: true } } } as const;
+const BLUESKY_CTA = "See it on Opnshelf";
+/** Leaves room for the fixed copy in Bluesky's 300-grapheme post limit. */
+const BLUESKY_TITLE_MAX_GRAPHEMES = 200;
+/** A check-in on a Private Shelf is visible only to its owner, so it has no public post. */
+const blueskyPoster = {
+	blueskyCrossPostEnabled: true,
+	...publicWatchOwner,
+} satisfies Prisma.UserWhereInput;
 type WithOwner = WatchingCheckIn & { user: { handle: string } };
 
 function project(row: WithOwner): WatchingCheckInDto {
@@ -61,11 +78,17 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async own(userDid: string) {
-		const row = await this.prisma.watchingCheckIn.findUnique({
-			where: { userDid },
-			include: selectOwner,
-		});
-		return { items: row ? [project(row)] : [] };
+		const [row, posters] = await Promise.all([
+			this.prisma.watchingCheckIn.findUnique({
+				where: { userDid },
+				include: selectOwner,
+			}),
+			this.prisma.user.count({ where: { did: userDid, ...blueskyPoster } }),
+		]);
+		return {
+			items: row ? [project(row)] : [],
+			canPostToBluesky: posters > 0,
+		};
 	}
 
 	async visible(owner: Prisma.UserWhereInput) {
@@ -131,6 +154,77 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 			});
 			return project(row);
 		});
+	}
+
+	/**
+	 * Post an active check-in to Bluesky once (ADR 0059). Separate from `start`,
+	 * so a slow or failed post never holds up the check-in. The post reuses the
+	 * check-in's record key, so a retry rewrites it instead of adding another.
+	 */
+	async postToBluesky(
+		userDid: string,
+		rkey: string,
+		session: ATSession,
+	): Promise<BlueskyCrossPostResult> {
+		const row = await this.prisma.watchingCheckIn.findFirst({
+			where: {
+				userDid,
+				rkey,
+				user: blueskyPoster,
+				finishingAt: null,
+				OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
+			},
+			include: selectOwner,
+		});
+		if (!row) return { status: "not_requested" };
+		try {
+			const { label, url, posterPath } = await this.describeMedia(row);
+			const { uri } = await writeBlueskyPost(
+				new Agent(session as unknown as ConstructorParameters<typeof Agent>[0]),
+				userDid,
+				{
+					rkey,
+					text: `Now watching ${truncateGraphemes(label, BLUESKY_TITLE_MAX_GRAPHEMES)}\n\n${BLUESKY_CTA}`,
+					linkText: BLUESKY_CTA,
+					url,
+					cardTitle: label,
+					cardDescription: `@${row.user.handle} is watching this on Opnshelf.`,
+					posterPath,
+					createdAt: row.startedAt,
+				},
+			);
+			return { status: "posted", uri, url: blueskyPostUrl(userDid, rkey) };
+		} catch (error) {
+			this.logger.warn(
+				`Bluesky Cross-post failed for check-in ${rkey}`,
+				error instanceof Error ? error.stack : undefined,
+			);
+			return { status: "failed" };
+		}
+	}
+
+	private async describeMedia(row: WatchingCheckIn) {
+		const { mediaId, seasonNumber, episodeNumber, title } = row;
+		if (seasonNumber == null || episodeNumber == null) {
+			const movie = await this.movies.getMovieDetails(mediaId);
+			return {
+				label: title,
+				url: mediaPageUrl("movie", mediaId, undefined, undefined, title),
+				posterPath: movie.poster_path ?? null,
+			};
+		}
+		const show = await this.shows.getShowDetails(mediaId);
+		return {
+			label: `${show.name} — S${seasonNumber}E${episodeNumber}: ${title}`,
+			url: mediaPageUrl(
+				"episode",
+				mediaId,
+				seasonNumber,
+				episodeNumber,
+				show.name,
+			),
+			posterPath: show.poster_path ?? null,
+		};
 	}
 
 	async cancel(userDid: string, rkey: string) {

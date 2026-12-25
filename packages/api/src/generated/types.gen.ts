@@ -2858,6 +2858,14 @@ export type WatchingCheckInDto = {
     finishing: boolean;
 };
 
+export type OwnCheckInsDto = {
+    items: Array<WatchingCheckInDto>;
+    /**
+     * Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public
+     */
+    canPostToBluesky: boolean;
+};
+
 export type CheckInsDto = {
     items: Array<WatchingCheckInDto>;
 };
@@ -7020,7 +7028,7 @@ export type CheckInsControllerOwnData = {
 };
 
 export type CheckInsControllerOwnResponses = {
-    200: CheckInsDto;
+    200: OwnCheckInsDto;
 };
 
 export type CheckInsControllerOwnResponse = CheckInsControllerOwnResponses[keyof CheckInsControllerOwnResponses];
@@ -7078,10 +7086,25 @@ export type CheckInsControllerFinishData = {
 };
 
 export type CheckInsControllerFinishResponses = {
-    201: CheckInsDto;
+    201: OwnCheckInsDto;
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
+
+export type CheckInsControllerPostToBlueskyData = {
+    body?: never;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-post';
+};
+
+export type CheckInsControllerPostToBlueskyResponses = {
+    201: BlueskyCrossPostResultDto;
+};
+
+export type CheckInsControllerPostToBlueskyResponse = CheckInsControllerPostToBlueskyResponses[keyof CheckInsControllerPostToBlueskyResponses];
 
 export type CheckInsControllerCancelData = {
     body?: never;
@@ -7093,7 +7116,7 @@ export type CheckInsControllerCancelData = {
 };
 
 export type CheckInsControllerCancelResponses = {
-    200: CheckInsDto;
+    200: OwnCheckInsDto;
 };
 
 export type CheckInsControllerCancelResponse = CheckInsControllerCancelResponses[keyof CheckInsControllerCancelResponses];

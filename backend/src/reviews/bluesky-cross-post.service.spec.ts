@@ -6,8 +6,8 @@ import { NotFoundException } from "@nestjs/common";
 import type { Agent } from "@atproto/api";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { ReviewMediaService } from "./review-media.service";
+import { blueskyLinkFacet } from "../common/bluesky-post";
 import {
-	blueskyLinkFacet,
 	BlueskyCrossPostService,
 	composeBlueskyPostText,
 } from "./bluesky-cross-post.service";
@@ -43,7 +43,7 @@ describe("Bluesky post composition", () => {
 	it("uses UTF-8 byte offsets for the linked call to action", () => {
 		const text = composeBlueskyPostText("Amélie 🎬", "Très bien");
 		const uri = "https://opnshelf.xyz/reviews/alice/key";
-		const facet = blueskyLinkFacet(text, uri);
+		const facet = blueskyLinkFacet(text, "Read my review", uri);
 		const bytes = Buffer.from(text, "utf8");
 		expect(
 			bytes.subarray(facet.index.byteStart, facet.index.byteEnd).toString(),
@@ -52,9 +52,9 @@ describe("Bluesky post composition", () => {
 	});
 
 	it("refuses to build a facet when the call to action is missing", () => {
-		expect(() => blueskyLinkFacet("no cta here", "https://x.y")).toThrow(
-			"Bluesky call to action missing from post text",
-		);
+		expect(() =>
+			blueskyLinkFacet("no cta here", "Read", "https://x.y"),
+		).toThrow("Bluesky call to action missing from post text");
 	});
 });
 

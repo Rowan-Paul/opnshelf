@@ -1,13 +1,16 @@
 import {
+	type BlueskyCrossPostResultDto,
 	checkInsControllerCancelMutation,
 	checkInsControllerFinishMutation,
 	checkInsControllerFollowingQueryKey,
 	checkInsControllerOwn,
 	checkInsControllerOwnQueryKey,
+	checkInsControllerPostToBlueskyMutation,
 	checkInsControllerProfileQueryKey,
 	checkInsControllerStartMutation,
 	getCheckInSuggestion,
 	invalidateWatchActivityQueries,
+	type OwnCheckInsDto,
 	type StartCheckInDto,
 	showsControllerGetShowWatchHistory,
 	type WatchingCheckInDto,
@@ -68,9 +71,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		retry: false,
 		staleTime: 5_000,
 		queryFn: async ({ signal }) => {
-			const previous = client.getQueryData<{ items: WatchingCheckInDto[] }>(
-				queryKey,
-			)?.items[0];
+			const previous = client.getQueryData<OwnCheckInsDto>(queryKey)?.items[0];
 			const { data: result } = await checkInsControllerOwn({
 				signal,
 				throwOnError: true,
@@ -89,7 +90,10 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		mutationKey: ["check-in", "start"],
 		onSuccess: (item) => {
 			clearSuggestion();
-			client.setQueryData(queryKey, { items: [item] });
+			client.setQueryData<OwnCheckInsDto>(queryKey, (current) => ({
+				canPostToBluesky: current?.canPostToBluesky ?? false,
+				items: [item],
+			}));
 			refresh();
 		},
 		onError: () => {
@@ -104,7 +108,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		mutationKey: ["check-in", "finish"],
 		onMutate: ({ path }) =>
 			client
-				.getQueryData<{ items: WatchingCheckInDto[] }>(queryKey)
+				.getQueryData<OwnCheckInsDto>(queryKey)
 				?.items.find((item) => item.rkey === path.rkey),
 		onSuccess: (result, _, previous) => {
 			if (previous && !result.items.length) {
@@ -129,12 +133,45 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		onSettled: refresh,
 	});
 
+	const blueskyPost = useMutation({
+		...checkInsControllerPostToBlueskyMutation(),
+		mutationKey: ["check-in", "bluesky-post"],
+	});
+	// Awaited instead of using mutate callbacks, which are dropped when the
+	// menu or sheet that started the check-in unmounts.
+	const postToBluesky = async (rkey: string): Promise<void> => {
+		const result: BlueskyCrossPostResultDto = await blueskyPost
+			.mutateAsync({ path: { rkey } })
+			.catch(() => ({ status: "failed" }));
+		if (result.status === "posted" && result.url) {
+			toast.success("Posted to Bluesky", {
+				action: {
+					label: "View post",
+					onClick: () => {
+						window.open(result.url, "_blank", "noopener,noreferrer");
+					},
+				},
+			});
+		} else if (result.status === "failed") {
+			toast.error("Couldn't post to Bluesky", {
+				action: { label: "Retry", onClick: () => void postToBluesky(rkey) },
+			});
+		} else {
+			toast.error("Not posted to Bluesky. This check-in can’t be posted.");
+		}
+	};
+
 	const active = user ? query.data?.items[0] : undefined;
 
 	return {
 		active,
 		pending: start.isPending || finish.isPending || cancel.isPending,
-		start: (body: StartCheckInDto) => start.mutate({ body }),
+		canPostToBluesky: !!user && !!query.data?.canPostToBluesky,
+		/** A failed post leaves the check-in running; the toast offers a retry. */
+		start: async (body: StartCheckInDto, post = false) => {
+			const item = await start.mutateAsync({ body }).catch(() => undefined);
+			if (item && post) await postToBluesky(item.rkey);
+		},
 		finish: () => active && finish.mutate({ path: { rkey: active.rkey } }),
 		cancel: () => active && cancel.mutate({ path: { rkey: active.rkey } }),
 	};

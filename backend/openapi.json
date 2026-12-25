@@ -6974,7 +6974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckInsDto"
+                  "$ref": "#/components/schemas/OwnCheckInsDto"
                 }
               }
             }
@@ -7093,7 +7093,37 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckInsDto"
+                  "$ref": "#/components/schemas/OwnCheckInsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
+    "/check-ins/{rkey}/bluesky-post": {
+      "post": {
+        "operationId": "CheckInsController_postToBluesky",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyCrossPostResultDto"
                 }
               }
             }
@@ -7123,7 +7153,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckInsDto"
+                  "$ref": "#/components/schemas/OwnCheckInsDto"
                 }
               }
             }
@@ -14302,6 +14332,25 @@
           "startedAt",
           "endsAt",
           "finishing"
+        ]
+      },
+      "OwnCheckInsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchingCheckInDto"
+            }
+          },
+          "canPostToBluesky": {
+            "type": "boolean",
+            "description": "Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public"
+          }
+        },
+        "required": [
+          "items",
+          "canPostToBluesky"
         ]
       },
       "CheckInsDto": {

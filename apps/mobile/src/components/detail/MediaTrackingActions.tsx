@@ -10,6 +10,7 @@ import {
 	ChevronRight,
 	Play,
 	Plus,
+	Send,
 	X,
 } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
@@ -556,6 +557,19 @@ export function MediaTrackingActions(props: MediaTrackingActionsProps) {
 											closeMenu(() => confirmWatchingCheckIn(target, checkIn))
 										}
 									/>
+									{checkIn.canPostToBluesky && (
+										<Button
+											variant="secondary"
+											label="Start and post to Bluesky"
+											leading={<Send size={17} color={colors.foreground} />}
+											disabled={active?.finishing || checkIn.pending}
+											onPress={() =>
+												closeMenu(() =>
+													confirmWatchingCheckIn(target, checkIn, true),
+												)
+											}
+										/>
+									)}
 									{isOnShelf && (
 										<Button
 											variant="secondary"

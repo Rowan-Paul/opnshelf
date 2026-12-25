@@ -7,6 +7,13 @@ import type { ShowsService } from "../shows/shows.service";
 import { CheckInsService } from "./check-ins.service";
 
 const repo = vi.hoisted(() => ({ getRecord: vi.fn(), putRecord: vi.fn() }));
+const bluesky = vi.hoisted(() => ({ putRecord: vi.fn() }));
+vi.mock("@atproto/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@atproto/api")>()),
+	Agent: class {
+		com = { atproto: { repo: bluesky } };
+	},
+}));
 vi.mock("../privacy/watch-operation", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../privacy/watch-operation")>()),
 	createWatchAgent: () => ({ com: { atproto: { repo } } }),
@@ -30,6 +37,7 @@ function fixture() {
 	};
 	const table = {
 		findUnique: vi.fn().mockResolvedValue(row),
+		findFirst: vi.fn().mockResolvedValue(row),
 		findMany: vi.fn().mockResolvedValue([row]),
 		update: vi.fn().mockResolvedValue(row),
 		upsert: vi.fn().mockResolvedValue(row),
@@ -54,9 +62,13 @@ function fixture() {
 			run: (visibility: "public", signal: AbortSignal) => Promise<T>,
 		) => run("public", new AbortController().signal),
 	};
-	const shows = { indexTrackedEpisode: vi.fn().mockResolvedValue({}) };
+	const shows = {
+		indexTrackedEpisode: vi.fn().mockResolvedValue({}),
+		getShowDetails: vi.fn().mockResolvedValue({ name: "Pokémon" }),
+	};
+	const users = { count: vi.fn().mockResolvedValue(1) };
 	const service = new CheckInsService(
-		{ watchingCheckIn: table } as unknown as PrismaService,
+		{ watchingCheckIn: table, user: users } as unknown as PrismaService,
 		movies as unknown as MoviesService,
 		shows as unknown as ShowsService,
 		{
@@ -64,7 +76,7 @@ function fixture() {
 		} as unknown as AuthService,
 		coordinator as unknown as WatchPrivacyCoordinator,
 	);
-	return { service, table, movies, shows, row, userDid };
+	return { service, table, movies, shows, users, row, userDid };
 }
 
 describe("Watching Check-ins", () => {
@@ -465,5 +477,102 @@ describe("Watching Check-ins", () => {
 				},
 			}),
 		);
+	});
+
+	it("posts an active check-in at its own record key", async () => {
+		const { service, table, row, userDid } = fixture();
+		const uri = `at://${userDid}/app.bsky.feed.post/${row.rkey}`;
+		bluesky.putRecord
+			.mockReset()
+			.mockResolvedValue({ data: { uri, cid: "cid" } });
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({
+			status: "posted",
+			uri,
+			url: `https://bsky.app/profile/${userDid}/post/${row.rkey}`,
+		});
+		expect(table.findFirst).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					userDid,
+					rkey: row.rkey,
+					user: {
+						blueskyCrossPostEnabled: true,
+						watchVisibility: "public",
+						watchPrivacyMigration: { is: null },
+					},
+					finishingAt: null,
+					OR: [{ endsAt: null }, { endsAt: { gt: expect.any(Date) } }],
+				},
+			}),
+		);
+		expect(bluesky.putRecord).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				repo: userDid,
+				collection: "app.bsky.feed.post",
+				rkey: row.rkey,
+				record: expect.objectContaining({
+					text: "Now watching Fixture film\n\nSee it on Opnshelf",
+					createdAt: row.startedAt.toISOString(),
+					embed: {
+						$type: "app.bsky.embed.external",
+						external: {
+							uri: "https://opnshelf.xyz/movies/42/fixture-film",
+							title: "Fixture film",
+							description: "@watcher.test is watching this on Opnshelf.",
+						},
+					},
+				}),
+			}),
+		);
+	});
+
+	it("names the show and links the episode when posting an episode", async () => {
+		const { service, table, row, userDid } = fixture();
+		table.findFirst.mockResolvedValue({
+			...row,
+			title: "Pilot",
+			seasonNumber: 1,
+			episodeNumber: 2,
+		});
+		bluesky.putRecord
+			.mockReset()
+			.mockResolvedValue({ data: { uri: "at://post", cid: "cid" } });
+		await service.postToBluesky(userDid, row.rkey, { did: userDid } as never);
+		const { record } = bluesky.putRecord.mock.calls[0][0];
+		expect(record.text).toBe(
+			"Now watching Pokémon — S1E2: Pilot\n\nSee it on Opnshelf",
+		);
+		expect(record.embed.external.uri).toBe(
+			"https://opnshelf.xyz/shows/42/pokemon/seasons/1/episodes/2",
+		);
+	});
+
+	it("posts nothing once the check-in ended or posting is not allowed", async () => {
+		const { service, table, row, userDid } = fixture();
+		table.findFirst.mockResolvedValue(null);
+		bluesky.putRecord.mockReset();
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({ status: "not_requested" });
+		expect(bluesky.putRecord).not.toHaveBeenCalled();
+	});
+
+	it("reports a failed post without touching the check-in", async () => {
+		const { service, table, row, userDid } = fixture();
+		bluesky.putRecord.mockReset().mockRejectedValue(new Error("PDS down"));
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({ status: "failed" });
+		expect(table.update).not.toHaveBeenCalled();
+		expect(table.deleteMany).not.toHaveBeenCalled();
+	});
+
+	it("tells the owner whether check-ins can be posted", async () => {
+		const { service, users, userDid } = fixture();
+		expect((await service.own(userDid)).canPostToBluesky).toBe(true);
+		users.count.mockResolvedValue(0);
+		expect((await service.own(userDid)).canPostToBluesky).toBe(false);
 	});
 });
