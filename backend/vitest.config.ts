@@ -1,5 +1,23 @@
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import swc from "unplugin-swc";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+// Re-importing Nest, Prisma and the lexicons for every spec file costs far more
+// CPU than running the tests. Specs that touch nothing global share one module
+// graph per worker instead. A spec keeps its own when its source mentions
+// module mocks, stubs, fake timers, spies, environment variables, prototypes,
+// globals or a test database, because those outlive the file that set them.
+const NEEDS_ISOLATION =
+	/\bvi\.(?!fn\b|mocked\b|clearAllMocks\b)\w+|process\.env|\.prototype\b|\bglobal(This)?\b|_TEST_DATABASE_URL/;
+const sharedSpecs = globSync("src/**/*.spec.ts", {
+	cwd: __dirname,
+}).filter(
+	(file) =>
+		!NEEDS_ISOLATION.test(
+			readFileSync(join(__dirname, file), "utf8"),
+		),
+);
 
 export default defineConfig({
 	plugins: [
@@ -47,8 +65,22 @@ export default defineConfig({
 		}),
 		globals: true,
 		environment: "node",
-		include: ["src/**/*.spec.ts"],
-		// Seeds foreign rows when a *_TEST_DATABASE_URL is set; a no-op otherwise.
-		globalSetup: ["test/db-isolation.setup.ts"],
+		projects: [
+			{
+				extends: true,
+				test: { name: "shared", include: sharedSpecs, isolate: false },
+			},
+			{
+				extends: true,
+				test: {
+					name: "isolated",
+					include: ["src/**/*.spec.ts"],
+					exclude: [...configDefaults.exclude, ...sharedSpecs],
+					// Seeds foreign rows when a *_TEST_DATABASE_URL is set; a no-op
+					// otherwise. Only here: no shared spec uses a database.
+					globalSetup: ["test/db-isolation.setup.ts"],
+				},
+			},
+		],
 	},
 });
