@@ -362,6 +362,12 @@ jobs:
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
 
+      # New worktrees use the committed client without generating it.
+      - name: Check Prisma client drift
+        run: |
+          git add --intent-to-add backend/src/generated
+          git diff --exit-code -- backend/src/generated
+
       - name: Generate API artifacts
         run: pnpm generate:api
 
