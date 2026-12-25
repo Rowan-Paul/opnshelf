@@ -6,7 +6,8 @@ import {
 	achievementsControllerGetAchievementsOptions,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, Text as RNText, View } from "react-native";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
@@ -18,6 +19,11 @@ import { AchievementSheet } from "./AchievementSheet";
 const CASE_HEIGHT = 162;
 /** Room for the name between the band and the number, before it is rotated. */
 const NAME_LENGTH = 116;
+/**
+ * iOS drops a sheet presented while another one closes, so a linked case waits
+ * for the screen change and the previous screen's sheet.
+ */
+const LINK_DELAY_MS = 1000;
 
 /**
  * A profile's Achievements as a shelf of disc cases, one per tier. Owners see
@@ -40,10 +46,20 @@ export function AchievementShelf({
 	const { data, isPending, isError, refetch } = useQuery(
 		achievementsControllerGetAchievementsOptions({ path: { handle } }),
 	);
-	const [selectedKey, setSelectedKey] = useState(openTier);
-	useEffect(() => {
-		if (openTier) setSelectedKey(openTier);
-	}, [openTier]);
+	const [selectedKey, setSelectedKey] = useState<string>();
+	useFocusEffect(
+		useCallback(() => {
+			const timer = openTier
+				? setTimeout(() => setSelectedKey(openTier), LINK_DELAY_MS)
+				: undefined;
+			// A link opens the next screen on top of this one, and an open sheet
+			// would cover it.
+			return () => {
+				clearTimeout(timer);
+				setSelectedKey(undefined);
+			};
+		}, [openTier]),
+	);
 
 	if (!data) {
 		if (isPending)

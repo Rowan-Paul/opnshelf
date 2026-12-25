@@ -203,7 +203,7 @@ export function AchievementDisc({
 					{!small && (
 						<Text
 							maxFontSizeMultiplier={1}
-							className="px-[11px] pt-2.5 font-display-bold text-[21px] leading-6"
+							className="px-[11px] pt-2.5 font-display-bold text-[19px] leading-6"
 							style={{ color: unlocked ? ink : colors.mutedForeground }}
 						>
 							{name}
