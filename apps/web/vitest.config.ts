@@ -26,7 +26,14 @@ export default defineConfig({
 		}),
 		environment: "jsdom",
 		globals: true,
-		setupFiles: ["../../scripts/vitest-temporal-clock.mjs"],
+		// These limits only need to catch a hang. Vitest's five seconds also
+		// fails correct tests when several checkouts test at once.
+		testTimeout: 60_000,
+		hookTimeout: 60_000,
+		setupFiles: [
+			"../../scripts/vitest-temporal-clock.mjs",
+			"./src/test-setup.ts",
+		],
 		// Node's own localStorage is undefined without a file and hides jsdom's.
 		execArgv: ["--no-experimental-webstorage"],
 	},
