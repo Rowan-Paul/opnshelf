@@ -77,9 +77,11 @@ vi.mock("react-native", async () => {
 	return {
 		View: host("view"),
 		Switch: host("switch"),
+		Pressable: host("pressable"),
 		AppState: { addEventListener: () => ({ remove: vi.fn() }) },
 	};
 });
+vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 vi.mock("@/components/ui/text", async () => {
 	const { createElement } = await import("react");
 	return {
@@ -101,58 +103,119 @@ vi.mock("@/components/ui/text-field", async () => {
 	};
 });
 vi.mock("@/components/ui/states", () => ({ ErrorState: () => null }));
-function render(onboarding = true) {
+function render() {
 	let renderer!: ReactTestRenderer;
 	act(() => {
-		renderer = create(<NotificationPreferences onboarding={onboarding} />);
+		renderer = create(<NotificationPreferences />);
 	});
 	return renderer;
 }
 function buttons(renderer: ReactTestRenderer, label: string) {
 	return renderer.root.findAll(
-		(node) => node.type === "button" && node.props.label === label,
+		(node) =>
+			node.type === "button" &&
+			(node.props.accessibilityLabel ?? node.props.label) === label,
 	);
 }
-describe("onboarding email disclosure", () => {
-	it("opens and closes verified email options with an accessible expanded state", () => {
+function tab(renderer: ReactTestRenderer, label: string) {
+	return renderer.root.find(
+		(node) =>
+			String(node.type) === "pressable" &&
+			node.props.accessibilityRole === "tab" &&
+			node.props.accessibilityLabel === label,
+	);
+}
+function toggles(renderer: ReactTestRenderer) {
+	return renderer.root
+		.findAll((node) => String(node.type) === "switch")
+		.map((node) => node.props.accessibilityLabel);
+}
+const MEDIA = [
+	"New releases",
+	"Watchlist releases",
+	"New seasons",
+	"Watch stats",
+];
+
+describe("channel tabs", () => {
+	it("opens on Mobile with sync alerts, and shows only email choices on Email", () => {
 		const renderer = render();
+		expect(tab(renderer, "Mobile").props.accessibilityState.selected).toBe(
+			true,
+		);
+		expect(toggles(renderer)).toEqual([
+			...MEDIA,
+			"Sync errors and disconnections",
+		]);
 		expect(buttons(renderer, "Send test email")).toHaveLength(0);
-		expect(
-			buttons(renderer, "Email options")[0].props.accessibilityState.expanded,
-		).toBe(false);
-		act(() => buttons(renderer, "Email options")[0].props.onPress());
+		act(() => tab(renderer, "Email").props.onPress());
+		expect(tab(renderer, "Email").props.accessibilityState.selected).toBe(true);
+		expect(toggles(renderer)).toEqual(MEDIA);
 		expect(buttons(renderer, "Send test email")).toHaveLength(1);
-		expect(
-			buttons(renderer, "Hide email options")[0].props.accessibilityState
-				.expanded,
-		).toBe(true);
-		act(() => buttons(renderer, "Hide email options")[0].props.onPress());
-		expect(buttons(renderer, "Send test email")).toHaveLength(0);
+		expect(buttons(renderer, "Enable mobile notifications")).toHaveLength(0);
 	});
-	it("shows unverified setup without an ineffective toggle and collapses after verification", () => {
+
+	it("saves the category of the open channel", async () => {
+		const renderer = render();
+		act(() => tab(renderer, "Email").props.onPress());
+		await act(async () => {
+			renderer.root
+				.findAll((node) => String(node.type) === "switch")[0]
+				.props.onValueChange(false);
+		});
+		expect(mocks.mutateAsync).toHaveBeenCalledWith({
+			body: { emailNewReleases: false },
+		});
+	});
+
+	it("keeps an unfinished email change when switching tabs, and can cancel it", () => {
+		const renderer = render();
+		act(() => tab(renderer, "Email").props.onPress());
+		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
+		const field = () => renderer.root.findAllByType("input");
+		act(() => field()[0].props.onChangeText(""));
+		// Clearing the address must not close the field.
+		expect(field()).toHaveLength(1);
+		act(() => field()[0].props.onChangeText("new@example.com"));
+		act(() => tab(renderer, "Mobile").props.onPress());
+		act(() => tab(renderer, "Email").props.onPress());
+		expect(field()[0].props.value).toBe("new@example.com");
+		act(() => buttons(renderer, "Cancel")[0].props.onPress());
+		expect(field()).toHaveLength(0);
+	});
+
+	it("closes the address form after the code is confirmed", async () => {
+		const renderer = render();
+		act(() => tab(renderer, "Email").props.onPress());
+		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
+		await act(async () =>
+			buttons(renderer, "Send confirmation code")[0].props.onPress(),
+		);
+		act(() =>
+			renderer.root.findAllByType("input")[0].props.onChangeText("123456"),
+		);
+		await act(async () =>
+			buttons(renderer, "Confirm email")[0].props.onPress(),
+		);
+		expect(renderer.root.findAllByType("input")).toHaveLength(0);
+		expect(buttons(renderer, "Send test email")).toHaveLength(1);
+	});
+
+	it("asks for an address and disables choices until email is confirmed", () => {
 		mocks.settings.emailVerified = false;
 		const renderer = render();
-		expect(buttons(renderer, "Email options")).toHaveLength(0);
+		act(() => tab(renderer, "Email").props.onPress());
 		expect(renderer.root.findAllByType("input")).toHaveLength(1);
-		mocks.settings = {
-			...mocks.settings,
-			emailVerified: true,
-			pushSyncErrors: true,
-		};
-		act(() => renderer.update(<NotificationPreferences onboarding />));
-		expect(renderer.root.findAllByType("input")).toHaveLength(0);
-		expect(buttons(renderer, "Email options")).toHaveLength(1);
-		expect(renderer.root.findAllByType("switch")).toHaveLength(9);
-	});
-	it("keeps Settings maintenance options visible without a disclosure", () => {
-		const renderer = render(false);
-		expect(buttons(renderer, "Send test email")).toHaveLength(1);
-		expect(buttons(renderer, "Email options")).toHaveLength(0);
+		expect(buttons(renderer, "Cancel")).toHaveLength(0);
+		for (const toggle of renderer.root.findAll(
+			(node) => String(node.type) === "switch",
+		))
+			expect(toggle.props.disabled).toBe(true);
 	});
 });
 
 it("saves the dedicated sync preference without changing other categories", async () => {
-	const renderer = render(false);
+	const renderer = render();
 	const toggle = renderer.root.findAll(
 		(node) =>
 			node.type === "switch" &&
@@ -180,7 +243,6 @@ describe("mobile notification connection status", () => {
 			renderer = create(<NotificationPreferences />);
 		});
 		expect(buttons(renderer, "Reconnect mobile notifications")).toHaveLength(0);
-		expect(buttons(renderer, "Refresh mobile registration")).toHaveLength(1);
 		expect(buttons(renderer, "Send test mobile notification")).toHaveLength(1);
 	});
 
@@ -198,7 +260,6 @@ describe("mobile notification connection status", () => {
 			buttons(renderer, "Send test mobile notification")[0].props.onPress(),
 		);
 		expect(buttons(renderer, "Reconnect mobile notifications")).toHaveLength(1);
-		expect(buttons(renderer, "Refresh mobile registration")).toHaveLength(0);
 		expect(mocks.invalidateQueries).toHaveBeenCalledWith({
 			queryKey: ["notifications"],
 		});
