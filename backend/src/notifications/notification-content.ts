@@ -168,7 +168,7 @@ export function notificationEmail(input: {
 					: item.releaseDate
 						? `${item.mediaType === "movie" ? "Release" : "Premiere"}: ${item.releaseDate}`
 						: "Release date unavailable";
-			return `<tr><td class="email-divider" style="padding:24px 0;border-bottom:1px solid #e2e8f0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${item.posterPath ? `<td width="96" valign="top" style="padding-right:16px"><a href="${escapeHtml(absolute(item.path))}"><img src="https://image.tmdb.org/t/p/w342${escapeHtml(item.posterPath)}" alt="${escapeHtml(item.title)} poster" width="80" style="display:block;width:80px;border:0;border-radius:8px"></a></td>` : ""}<td valign="top" class="email-text" style="${CELL_TEXT}"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.3"><a href="${escapeHtml(absolute(item.path))}" class="email-text" style="color:#0f172a;text-decoration:none">${escapeHtml(title)}</a></h2><p class="email-muted" style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#475569">${escapeHtml(date)}</p><p class="email-text" style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#0f172a">${escapeHtml(item.overview.length > 240 ? `${item.overview.slice(0, 237)}…` : item.overview)}</p><a href="${escapeHtml(absolute(item.path))}" class="email-link" style="color:#654c00;font-size:14px">View details →</a></td></tr></table></td></tr>`;
+			return `<tr><td class="email-divider" style="padding:24px 0;border-bottom:1px solid #e2e8f0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed"><tr>${item.posterPath ? `<td width="96" valign="top" style="padding-right:16px"><a href="${escapeHtml(absolute(item.path))}"><img src="https://image.tmdb.org/t/p/w342${escapeHtml(item.posterPath)}" alt="${escapeHtml(item.title)} poster" width="80" style="display:block;width:80px;border:0;border-radius:8px"></a></td>` : ""}<td valign="top" class="email-text" style="${CELL_TEXT}"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.3"><a href="${escapeHtml(absolute(item.path))}" class="email-text" style="color:#0f172a;text-decoration:none">${escapeHtml(title)}</a></h2><p class="email-muted" style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#475569">${escapeHtml(date)}</p><p class="email-text" style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#0f172a">${escapeHtml(item.overview.length > 240 ? `${item.overview.slice(0, 237)}…` : item.overview)}</p><a href="${escapeHtml(absolute(item.path))}" class="email-link" style="color:#654c00;font-size:14px">View details →</a></td></tr></table></td></tr>`;
 		})
 		.join("");
 	return {
@@ -192,7 +192,7 @@ export function notificationEmail(input: {
 			heading,
 			body: input.body,
 			eyebrow: period,
-			content: `${recapHtml}${cards ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${cards}</table>` : ""}${link ? emailButton(label, link) : ""}`,
+			content: `${recapHtml}${cards ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed">${cards}</table>` : ""}${link ? emailButton(label, link) : ""}`,
 			footer: `<a href="${escapeHtml(settings)}" class="email-muted" style="color:#475569">Manage notifications</a>${input.unsubscribeUrl ? ` &middot; <a href="${escapeHtml(input.unsubscribeUrl)}" class="email-muted" style="color:#475569">Unsubscribe</a>` : ""}`,
 		}),
 	};
