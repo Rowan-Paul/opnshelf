@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	invalidateQueries: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@opnshelf/api", () => ({
+	getErrorMessage: (error: { message: string }) => error.message,
 	integrationNames: () => "Trakt, Popfeed, and Bingers",
 	notificationsControllerSettingsOptions: () => ({
 		queryKey: ["notifications"],
@@ -76,6 +77,7 @@ vi.mock("react-native", async () => {
 		createElement(name, props, props.children as never);
 	return {
 		View: host("view"),
+		Pressable: host("pressable"),
 		Switch: host("switch"),
 		AppState: { addEventListener: () => ({ remove: vi.fn() }) },
 	};
@@ -100,6 +102,28 @@ vi.mock("@/components/ui/text-field", async () => {
 			createElement("input", props),
 	};
 });
+vi.mock("@/components/ui/keyboard-sheet-modal", async () => {
+	const { createElement } = await import("react");
+	return {
+		KeyboardSheetModal: (props: Record<string, unknown>) =>
+			props.visible
+				? createElement("sheet", props, props.children as never)
+				: null,
+	};
+});
+vi.mock("react-native-keyboard-controller", async () => {
+	const { createElement } = await import("react");
+	return {
+		KeyboardAvoidingView: (props: Record<string, unknown>) =>
+			createElement("view", props, props.children as never),
+	};
+});
+vi.mock("react-native-safe-area-context", () => ({
+	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock("lucide-react-native", () => ({ X: () => null }));
+vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
+vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 vi.mock("@/components/ui/states", () => ({ ErrorState: () => null }));
 function render(onboarding = true) {
 	let renderer!: ReactTestRenderer;
@@ -133,14 +157,14 @@ describe("onboarding email disclosure", () => {
 		mocks.settings.emailVerified = false;
 		const renderer = render();
 		expect(buttons(renderer, "Email options")).toHaveLength(0);
-		expect(renderer.root.findAllByType("input")).toHaveLength(1);
+		expect(buttons(renderer, "Add email address")).toHaveLength(1);
 		mocks.settings = {
 			...mocks.settings,
 			emailVerified: true,
 			pushSyncErrors: true,
 		};
 		act(() => renderer.update(<NotificationPreferences onboarding />));
-		expect(renderer.root.findAllByType("input")).toHaveLength(0);
+		expect(buttons(renderer, "Add email address")).toHaveLength(0);
 		expect(buttons(renderer, "Email options")).toHaveLength(1);
 		expect(renderer.root.findAllByType("switch")).toHaveLength(9);
 	});
@@ -148,6 +172,50 @@ describe("onboarding email disclosure", () => {
 		const renderer = render(false);
 		expect(buttons(renderer, "Send test email")).toHaveLength(1);
 		expect(buttons(renderer, "Email options")).toHaveLength(0);
+	});
+});
+
+describe("confirming an email address", () => {
+	const field = (renderer: ReactTestRenderer) =>
+		renderer.root.findAll((node) => node.type === "input")[0];
+	const press = (renderer: ReactTestRenderer, label: string) =>
+		act(async () => buttons(renderer, label)[0].props.onPress());
+	const sheets = (renderer: ReactTestRenderer) =>
+		renderer.root.findAll((node) => String(node.type) === "sheet");
+
+	it("runs in a sheet that reopens on the code step", async () => {
+		mocks.mutateAsync.mockResolvedValue(undefined);
+		const renderer = render(false);
+		expect(field(renderer)).toBeUndefined();
+		await press(renderer, "Use a different email");
+		act(() => field(renderer).props.onChangeText(" new@example.com "));
+		await press(renderer, "Send confirmation code");
+		expect(mocks.mutateAsync).toHaveBeenCalledWith({
+			body: { email: "new@example.com" },
+		});
+
+		act(() => sheets(renderer)[0].props.onRequestClose());
+		expect(sheets(renderer)).toHaveLength(0);
+		await press(renderer, "Enter confirmation code");
+		act(() => field(renderer).props.onChangeText("123456"));
+		await press(renderer, "Confirm email");
+		expect(mocks.mutateAsync).toHaveBeenLastCalledWith({
+			body: { code: "123456" },
+		});
+		expect(sheets(renderer)).toHaveLength(0);
+	});
+
+	it("stays on the code step when the code is rejected", async () => {
+		mocks.mutateAsync.mockResolvedValueOnce(undefined);
+		const renderer = render(false);
+		await press(renderer, "Use a different email");
+		act(() => field(renderer).props.onChangeText("new@example.com"));
+		await press(renderer, "Send confirmation code");
+		mocks.mutateAsync.mockRejectedValueOnce({ message: "Invalid code" });
+		act(() => field(renderer).props.onChangeText("000000"));
+		await press(renderer, "Confirm email");
+		expect(sheets(renderer)).toHaveLength(1);
+		expect(buttons(renderer, "Confirm email")).toHaveLength(1);
 	});
 });
 
