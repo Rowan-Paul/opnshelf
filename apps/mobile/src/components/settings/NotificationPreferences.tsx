@@ -417,6 +417,7 @@ export function NotificationPreferences() {
 							label="Change email address"
 							size="sm"
 							variant="secondary"
+							disabled={requestEmail.isPending || confirmEmail.isPending}
 							onPress={() => {
 								setCode("");
 								setAwaitingCode(false);
@@ -430,6 +431,8 @@ export function NotificationPreferences() {
 						label="Email address"
 						value={emailInput}
 						onChangeText={setEmailInput}
+						// The code goes to this address, so it stays put while sending.
+						editable={!requestEmail.isPending}
 						keyboardType="email-address"
 						autoCapitalize="none"
 						autoComplete="email"
@@ -448,6 +451,7 @@ export function NotificationPreferences() {
 								label="Cancel"
 								size="sm"
 								variant="ghost"
+								disabled={requestEmail.isPending}
 								onPress={() => setEditingEmail(false)}
 							/>
 						)}

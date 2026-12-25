@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 		pushDeviceCount: 0,
 	},
 	mutateAsync: vi.fn(),
+	pending: false,
 	isDevice: false,
 	granted: false,
 	registered: false,
@@ -28,7 +29,10 @@ vi.mock("@opnshelf/api", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: mocks.settings, isLoading: false, isError: false }),
-	useMutation: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
+	useMutation: () => ({
+		mutateAsync: mocks.mutateAsync,
+		isPending: mocks.pending,
+	}),
 	useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
 }));
 beforeEach(() => {
@@ -39,6 +43,7 @@ beforeEach(() => {
 		pushDeviceCount: 0,
 	};
 	mocks.isDevice = false;
+	mocks.pending = false;
 	mocks.granted = false;
 	mocks.registered = false;
 	mocks.listeners.clear();
@@ -182,6 +187,16 @@ describe("channel tabs", () => {
 		expect(field()[0].props.value).toBe("new@example.com");
 		act(() => buttons(renderer, "Cancel")[0].props.onPress());
 		expect(field()).toHaveLength(0);
+	});
+
+	it("locks the address form while the code is being sent", () => {
+		const renderer = render();
+		act(() => tab(renderer, "Email").props.onPress());
+		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
+		mocks.pending = true;
+		act(() => renderer.update(<NotificationPreferences />));
+		expect(renderer.root.findAllByType("input")[0].props.editable).toBe(false);
+		expect(buttons(renderer, "Cancel")[0].props.disabled).toBe(true);
 	});
 
 	it("closes the address form after the code is confirmed", async () => {
