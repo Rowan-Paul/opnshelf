@@ -319,7 +319,7 @@ The public App Store or Google Play page for the **Mobile App**, and the destina
 _Avoid_: App page, download page (that would be a Web App route, not the store's)
 
 **Staging**:
-The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance. It shares the production PDS, so its writes are real public records (see ADR 0021).
+The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance, which follows only accounts hosted on `opnshelf.social`. It shares the production PDS, so its writes are real public records (see ADR 0021).
 _Avoid_: Test environment (suggests writes are fake — they are not), dev (that's your machine)
 
 **Update Channel**:
