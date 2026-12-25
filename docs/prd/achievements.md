@@ -27,17 +27,9 @@ technical choice: progress is calculated, and an unlock is stored once.
 - Achievements are public on the profile. Those based on Watches follow Shelf
   visibility.
 
-## Proposed vocabulary
+## Vocabulary
 
-These entries move to `GLOSSARY.md` with the implementation, not before.
-
-- **Achievement**: a named milestone track on a User's profile, such as Movies
-  watched, with ordered tiers. Avoid: Badge, Trophy, Award.
-- **Achievement Tier**: one threshold within an Achievement. Each has its
-  own name and stays unlocked once reached.
-- **Longest Watch Streak**: the longest run of consecutive days with a dated
-  Watch, in the Watcher's timezone. Distinct from **Watch Streak**, which is the
-  current run and resets to zero.
+`GLOSSARY.md` defines **Achievement**, **Achievement Tier** and **Longest Watch Streak**.
 
 ## Achievements in the first version
 
@@ -86,7 +78,7 @@ The tiers are estimates and have not been checked against real accounts.
 
 | Surface | Web and Mobile behavior |
 | --- | --- |
-| Profile Overview | An Achievements section directly below the stats strip: a shelf with one named case per tier, grouped by track. No new profile tab. |
+| Profile Overview | An Achievements section directly below the stats strip: a shelf with one named case per tier, grouped by track. No new profile tab. On Mobile the shelf is also on Your profile, which has no Overview. |
 | Locked case | Empty. The next one in each track fills as progress grows. |
 | Details | Selecting a case opens it in a dialog on Web and a bottom sheet on Mobile, with its cover, requirement, and unlock date or progress. Previous and Next move within the track. |
 | Another User's profile | Only unlocked cases. The section is hidden when there are none. |
@@ -142,9 +134,11 @@ Add `GET /users/:handle/achievements` with `OptionalAuthGuard`. Keep it separate
 from the profile response, which Home and every profile page load. It returns stored
 unlocks, and for the owner also the current value of each track.
 
-Add authenticated requests for the owner to run the check and to mark messages as
-seen. The check returns unlocks whose message has not been seen. Reading someone's
-profile never creates unlocks.
+Add `POST /users/me/achievements/check` for the owner. It stores newly reached tiers
+and returns the unlocks to announce, marking them as announced in the same statement.
+That is what limits a message to one device. If the response is lost, the message is
+lost too, but the unlock stays on the shelf. Reading someone's profile never creates
+unlocks.
 
 Each track has a stable `key`, `name` and `description`, and its tiers have a stable
 key, a name, a threshold, and unlock state. Shared links use the tier key, so renaming

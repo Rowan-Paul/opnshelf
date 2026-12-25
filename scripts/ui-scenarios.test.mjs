@@ -17,6 +17,29 @@ test("issue fixtures exercise populated layouts and picker empty results without
  } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
+test("achievement fixtures separate owner, visitor and Private Shelf, and announce once", async () => {
+	const server = createScenarioServer("achievements");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const read = async (path, init) => (await fetch(`${base}${path}`, init)).json();
+	const check = () => read("/users/me/achievements/check", { method: "POST" });
+	try {
+		const own = await read("/users/synthetic.test/achievements");
+		assert.equal(own.items.length, 6);
+		assert.equal(own.items[0].value, 512);
+		const visitor = await read("/users/alex.test/achievements");
+		assert.equal(visitor.items[0].value, undefined);
+		const hidden = await read("/users/private.test/achievements");
+		assert.deepEqual(hidden.items.map((item) => item.key), ["reviews", "ratings"]);
+		assert.equal((await check()).unlocks[0].position, 5);
+		assert.equal((await check()).unlocks.length, 2);
+		assert.equal((await check()).unlocks[0].unlockedAt, null);
+		assert.equal((await check()).unlocks.length, 0);
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
+});
+
 test("local scenarios reset failures and never proxy unknown or cross-origin requests", async () => {
 	const server = createScenarioServer("failed-settings");
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

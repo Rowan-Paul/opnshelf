@@ -1,8 +1,12 @@
-import type {
-	CanonicalReviewResponseDto,
-	ListWithItemsDto,
-	PublicUserProfileDto,
-	ShelfResponseDto,
+import {
+	type AchievementCase,
+	type AchievementsDto,
+	achievementArtwork,
+	type CanonicalReviewResponseDto,
+	findAchievementCase,
+	type ListWithItemsDto,
+	type PublicUserProfileDto,
+	type ShelfResponseDto,
 } from "@opnshelf/api";
 import sharp from "sharp";
 import { env } from "#/env";
@@ -57,7 +61,35 @@ type SharingCard = {
 	footer?: string;
 	items?: Array<{ title: string; posterPath?: unknown }>;
 	posterPath?: string;
+	achievement?: AchievementCase;
 };
+
+const CASE_LEFT = 690;
+const CASE_TOP = 125;
+
+/** The case and disc from the profile shelf, without the name on the cover. */
+function achievementCaseSvg({ achievement, index }: AchievementCase) {
+	const { cover, ink, shapes } = achievementArtwork(achievement.key, index);
+	const art = shapes
+		.map(({ shape, fill, ...attributes }) => {
+			const paint = fill === "ink" ? ink : fill === "cover" ? cover : undefined;
+			const list = Object.entries({
+				...attributes,
+				...(paint && { fill: paint }),
+			}).map(([key, value]) => `${key}="${value}"`);
+			return `<${shape} ${list.join(" ")}/>`;
+		})
+		.join("");
+	return `<g transform="translate(${CASE_LEFT} ${CASE_TOP})">
+	<circle cx="292" cy="190" r="160" fill="${cover}"/>
+	<path d="M292 190L372 51A160 160 0 0 1 436 120ZM292 190L212 329A160 160 0 0 1 148 260Z" fill="#fff" opacity=".28"/>
+	<circle cx="292" cy="190" r="157" fill="none" stroke="#fff" stroke-width="5" opacity=".3"/>
+	<circle cx="292" cy="190" r="27" fill="#94a3b8"/><circle cx="292" cy="190" r="12" fill="${BACKGROUND}"/>
+	<rect width="276" height="380" rx="14" fill="#475569"/><rect x="20" y="10" width="246" height="360" rx="5" fill="${cover}"/>
+	<path d="M20 15a5 5 0 0 1 5-5h236a5 5 0 0 1 5 5v29H20Z" fill="#fff" opacity=".3"/>
+	<text x="38" y="34" font-family="DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="${ink}">${escapeXml(achievement.name)}</text>
+	<g transform="translate(54 142) scale(1.48)" fill="none" stroke="${ink}" stroke-width="4">${art}</g></g>`;
+}
 
 /** Render only trusted local shapes and bounded TMDB images; SVG text is escaped. */
 export async function renderOpenGraphImage(card?: SharingCard) {
@@ -70,7 +102,13 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 	const left = (index: number) => (single ? 790 : 528 + (index % 4) * 158);
 	const top = (index: number) =>
 		single ? 92 : 84 + Math.floor(index / 4) * 231;
-	const textWidth = single ? 640 : card?.items ? 420 : 1088;
+	const textWidth = card?.achievement
+		? 590
+		: single
+			? 640
+			: card?.items
+				? 420
+				: 1088;
 	const posters = await Promise.all(
 		items.map(async (item, index) => {
 			const path = item.posterPath;
@@ -127,6 +165,21 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 			top: card ? 448 : 383,
 		},
 	];
+	if (card?.achievement) {
+		const { achievement, index, tier } = card.achievement;
+		text.push({
+			input: await textImage(
+				tier.name,
+				212,
+				80,
+				23,
+				achievementArtwork(achievement.key, index).ink,
+				true,
+			),
+			left: CASE_LEFT + 38,
+			top: CASE_TOP + 56,
+		});
+	}
 	const tiles = await Promise.all(
 		items.map(async (item, index) => ({
 			input:
@@ -151,7 +204,7 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 	<text x="128" y="103" font-size="32" font-weight="bold">Opnshelf</text>
 	<text x="56" y="568" font-size="23" fill="#F3BC00">${escapeXml(card?.footer || "opnshelf.xyz")}</text>
 	${items.map((_, index) => `<rect x="${left(index)}" y="${top(index)}" width="${itemWidth}" height="${itemHeight}" rx="6" fill="#1E293B"/>`).join("")}
-	</g></svg>`;
+	</g>${card?.achievement ? achievementCaseSvg(card.achievement) : ""}</svg>`;
 	return sharp(Buffer.from(svg))
 		.composite([...text, ...tiles])
 		.png()
@@ -177,6 +230,7 @@ export async function openGraphImageResponse(request: Request) {
 	const slug = params.get("list");
 	const reviewKey = params.get("review");
 	const release = params.get("release");
+	const achievement = params.get("achievement");
 	if (
 		[handle, slug, reviewKey].some((value) => value === "." || value === "..")
 	)
@@ -210,7 +264,20 @@ export async function openGraphImageResponse(request: Request) {
 				`/users/${encodeURIComponent(handle)}/profile`,
 			);
 			const owner = profile.displayName || profile.handle;
-			if (slug) {
+			if (achievement) {
+				// Signed out, so a hidden Achievement is missing here as well.
+				const { items } = await publicJson<AchievementsDto>(
+					`/users/${encodeURIComponent(handle)}/achievements`,
+				);
+				const shared = findAchievementCase(items, achievement);
+				if (!shared?.tier.unlocked) throw new Response(null, { status: 404 });
+				card = {
+					title: shared.tier.name,
+					subtitle: shared.tier.summary,
+					footer: `Unlocked by ${owner}`,
+					achievement: shared,
+				};
+			} else if (slug) {
 				const list = await publicJson<ListWithItemsDto>(
 					`/lists/user/${encodeURIComponent(profile.did)}/${encodeURIComponent(slug)}?sort=position&page=1&pageSize=8`,
 				);
@@ -243,7 +310,7 @@ export async function openGraphImageResponse(request: Request) {
 					}));
 				}
 			}
-		} else if (slug || reviewKey || params.has("view")) {
+		} else if (slug || reviewKey || achievement || params.has("view")) {
 			return new Response("Missing profile handle", { status: 400 });
 		} else if (params.get("title")) {
 			const posterPath = params.get("poster");

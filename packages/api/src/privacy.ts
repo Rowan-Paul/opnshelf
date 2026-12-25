@@ -56,7 +56,7 @@ export function usePrivacy(
 		if ([...previousMigrations.current].some((id) => !current.has(id))) {
 			void client.invalidateQueries({
 				predicate: (query) =>
-					/(?:usersControllerGetUser|shelfController|moviesControllerGetUser|showsControllerGetUser|listsController|notesController|libraryController)/.test(
+					/(?:achievementsController|usersControllerGetUser|shelfController|moviesControllerGetUser|showsControllerGetUser|listsController|notesController|libraryController)/.test(
 						JSON.stringify(query.queryKey),
 					),
 			});

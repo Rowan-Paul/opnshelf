@@ -14,6 +14,7 @@ import {
 } from "lucide-react-native";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AchievementShelf } from "@/components/achievements/AchievementShelf";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
@@ -216,6 +217,8 @@ export default function ProfileTab() {
 									/>
 								)}
 							</View>
+
+							<AchievementShelf handle={profile.handle} isOwner />
 
 							<LinkRow
 								icon={Users}

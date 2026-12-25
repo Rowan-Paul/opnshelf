@@ -11,6 +11,8 @@ import {
 	processIdentity,
 	recordRoutesWhenReady,
 } from "./dev-session.mjs";
+// The real catalogue: Node strips its types.
+import { ACHIEVEMENTS } from "../backend/src/achievements/catalogue.ts";
 
 const spec = JSON.parse(readFileSync(join(root, "backend/openapi.json")));
 const routes = Object.entries(spec.paths).map(([path, operations]) => ({
@@ -18,6 +20,7 @@ const routes = Object.entries(spec.paths).map(([path, operations]) => ({
 	operations,
 }));
 export const scenarios = [
+	"achievements",
  "social-bundles",
 	"normal",
  "watch-completion",
@@ -66,7 +69,19 @@ function sample(schema, seen = new Set()) {
 			.map(([key, value]) => [key, sample(value, seen)]),
 	);
 }
+function achievementFixture(own, watchesPublic = true) {
+	const values = { movies: 512, episodes: 2184, seasons: 47, streak: 23, reviews: 8, ratings: 1042 };
+	return ACHIEVEMENTS.map(({ key, name, description, fromWatches, requirement, summary, tiers }) => ({
+		key, name, description, public: watchesPublic || !fromWatches, ...(own && { value: values[key] }),
+		tiers: tiers.map((tier, index) => {
+			const threshold = tier.threshold.toLocaleString("en-US");
+			const unlocked = values[key] >= tier.threshold;
+			return { ...tier, requirement: requirement(threshold), summary: summary(threshold), unlocked, unlockedAt: unlocked && index > 1 ? "2026-12-09T20:00:00.000Z" : null };
+		}),
+	}));
+}
 const scenariosWithCompletedOnboarding = [
+	"achievements",
 	"watching-check-in",
 	"watch-completion",
 	"social-bundles",
@@ -84,6 +99,7 @@ export function createScenarioServer(
 	if (!scenarios.includes(initial)) throw new Error("Unknown UI scenario");
 	const watchedEpisodes = new Set([1]);
 	let activeCheckIn;
+	let announcements = 0;
 	const fixtureMovieWatches = [];
  let bingersStatus = "disconnected", bingersIgnored = false;
  let bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
@@ -175,6 +191,7 @@ export function createScenarioServer(
 			}
 			scenario = body.scenario;
 			activeCheckIn = undefined;
+			announcements = 0;
 			fixtureMovieWatches.length = 0;
  bingersStatus = "disconnected"; bingersIgnored = false;
  bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
@@ -694,6 +711,20 @@ export function createScenarioServer(
 		}
 		if (decodeURIComponent(url.pathname) === `/users/${user.did}/shelf`) {
 			json({ ...sampleSchema("ShelfResponseDto"), page: 1, pageSize: 20, total: 2, totalPages: 1, hasPreviousPage: false, hasNextPage: false, items: [1, 2].map(index => ({ id: `fixture-${index}`, type: "movie", movieId: String(index), title: `Fixture film ${index}`, watchCount: 1, watchedDate: `2026-10-${index === 1 ? "15" : "14"}T12:00:00.000Z`, createdAt: "2026-10-15T12:00:00.000Z" })) }); return;
+		}
+		if (scenario === "achievements" && url.pathname.endsWith("/achievements")) {
+			// alex.test is someone else's profile; private.test has a Private Shelf.
+			const own = url.pathname === "/users/synthetic.test/achievements";
+			json({ items: achievementFixture(own, !url.pathname.includes("private.test")).filter((item) => item.public) }); return;
+		}
+		if (scenario === "achievements" && url.pathname === "/users/me/achievements/check") {
+			// One unlock, then two at once, then history from before the feature.
+			const picks = [["projectionist"], ["pilot", "columnist"], ["opening-night", "regular", "season-finale", "first-word"]][announcements++] ?? [];
+			json({ unlocks: achievementFixture(true).flatMap((item) => item.tiers.flatMap((tier, index) => picks.includes(tier.key) ? [{ ...tier, achievement: item.key, achievementName: item.name, position: index + 1, public: true, unlockedAt: announcements === 3 ? null : new Date().toISOString() }] : [])) }); return;
+		}
+		if (scenario === "achievements" && /^\/users\/(alex|private)\.test\/profile$/.test(url.pathname)) {
+			const handle = url.pathname.split("/")[2];
+			json({ ...sampleSchema("PublicUserProfileDto"), did: `did:plc:fixture-${handle}`, handle, displayName: "Alex", watchesPublic: handle === "alex.test" }); return;
 		}
 		if (url.pathname === "/users/synthetic.test/profile") {
 			json({ ...sampleSchema("PublicUserProfileDto"), ...user, watchesPublic: true, watchedThisMonth: 42, watchStreak: 35, mostWatchedShow: { showId: "1399", title: "Local fixture show with a long title", posterPath: null, episodeWatchCount: 12 }, activityLast30Days: Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10), count: index % 4 })) }); return;
