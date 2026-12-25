@@ -11,11 +11,24 @@
       "cache": false,
       "persistent": true
     },
+    // A pass is reused until an input changes, also from other worktrees.
+    // turbo hashes a workspace's own tracked and untracked files; list every
+    // file the task reads that Git ignores or that lives outside the workspace.
     "check": {
-      "cache": false
+      "outputs": []
     },
     "typecheck": {
-      "cache": false
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/api/src/**",
+        // turbo misses a dependency that changes only for packages/api.
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        // Expo and Uniwind generate these for Mobile.
+        ".expo/types/**",
+        "expo-env.d.ts",
+        "src/uniwind-env.d.ts"
+      ]
     }
   }
 }
