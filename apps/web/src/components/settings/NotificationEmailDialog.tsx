@@ -101,7 +101,7 @@ export function NotificationEmailDialog({
 						</DialogTitle>
 						<DialogDescription className="break-words">
 							{sentTo
-								? `Enter the six-digit code sent to ${sentTo}. It expires after 10 minutes.`
+								? "Enter the six-digit code we sent you. It expires after 10 minutes."
 								: verifiedEmail
 									? `We’ll send a code to confirm the new address. Until then, emails keep going to ${verifiedEmail}.`
 									: "We’ll send a code to confirm your address."}
@@ -109,6 +109,24 @@ export function NotificationEmailDialog({
 					</DialogHeader>
 					{sentTo ? (
 						<div className="space-y-3">
+							<div className="flex items-baseline justify-between gap-3 text-sm">
+								<span className="min-w-0 break-words font-medium">
+									{sentTo}
+								</span>
+								<Button
+									type="button"
+									variant="link"
+									className="h-auto p-0"
+									aria-label="Change email address"
+									disabled={pending}
+									onClick={() => {
+										setCode("");
+										setSentTo(null);
+									}}
+								>
+									Change
+								</Button>
+							</div>
 							<input
 								key="code"
 								type="text"
@@ -124,29 +142,18 @@ export function NotificationEmailDialog({
 								placeholder="Six-digit code"
 								autoFocus
 							/>
-							<div className="flex flex-wrap gap-2">
+							<p className="text-muted-foreground text-sm">
+								Didn’t get it?{" "}
 								<Button
 									type="button"
-									variant="ghost"
-									size="sm"
+									variant="link"
+									className="h-auto p-0"
 									disabled={pending}
 									onClick={() => void sendCode(sentTo)}
 								>
-									Resend code
+									{requestEmail.isPending ? "Sending…" : "Resend code"}
 								</Button>
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									disabled={pending}
-									onClick={() => {
-										setCode("");
-										setSentTo(null);
-									}}
-								>
-									Change email address
-								</Button>
-							</div>
+							</p>
 						</div>
 					) : (
 						<input

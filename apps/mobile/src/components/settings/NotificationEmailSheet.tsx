@@ -49,6 +49,9 @@ export function NotificationEmailSheet({
 		...notificationsControllerConfirmEmailMutation(),
 	});
 	const pending = requestEmail.isPending || confirmEmail.isPending;
+	const linkClass = pending
+		? "font-semibold text-muted-foreground text-sm"
+		: "font-semibold text-accent-text text-sm";
 	const close = () => setOpen(false);
 
 	const sendCode = async (address: string) => {
@@ -117,7 +120,7 @@ export function NotificationEmailSheet({
 								</Text>
 								<Text className="text-muted-foreground text-sm">
 									{sentTo
-										? `Enter the six-digit code sent to ${sentTo}. It expires after 10 minutes.`
+										? "Enter the six-digit code we sent you. It expires after 10 minutes."
 										: verifiedEmail
 											? `We’ll send a code to confirm the new address. Until then, emails keep going to ${verifiedEmail}.`
 											: "We’ll send a code to confirm your address."}
@@ -134,6 +137,23 @@ export function NotificationEmailSheet({
 						</View>
 						{sentTo ? (
 							<>
+								<View className="flex-row items-center justify-between gap-3">
+									<Text className="shrink font-medium text-foreground text-sm">
+										{sentTo}
+									</Text>
+									<Pressable
+										hitSlop={12}
+										accessibilityRole="button"
+										accessibilityLabel="Change email address"
+										disabled={pending}
+										onPress={() => {
+											setCode("");
+											setSentTo(null);
+										}}
+									>
+										<Text className={linkClass}>Change</Text>
+									</Pressable>
+								</View>
 								<TextField
 									key="code"
 									variant="subtle"
@@ -147,6 +167,21 @@ export function NotificationEmailSheet({
 									maxLength={6}
 									autoFocus
 								/>
+								<View className="flex-row items-center">
+									<Text className="text-muted-foreground text-sm">
+										Didn’t get it?{" "}
+									</Text>
+									<Pressable
+										hitSlop={12}
+										accessibilityRole="button"
+										disabled={pending}
+										onPress={() => void sendCode(sentTo)}
+									>
+										<Text className={linkClass}>
+											{requestEmail.isPending ? "Sending…" : "Resend code"}
+										</Text>
+									</Pressable>
+								</View>
 								<Button
 									label="Confirm email"
 									loading={confirmEmail.isPending}
@@ -154,27 +189,6 @@ export function NotificationEmailSheet({
 									disabled={code.length !== 6 || pending}
 									onPress={() => void verifyCode()}
 								/>
-								<View className="flex-row flex-wrap justify-center gap-2">
-									<Button
-										label="Resend code"
-										size="sm"
-										variant="ghost"
-										loading={requestEmail.isPending}
-										loadingLabel="Resending code…"
-										disabled={pending}
-										onPress={() => void sendCode(sentTo)}
-									/>
-									<Button
-										label="Change email address"
-										size="sm"
-										variant="ghost"
-										disabled={pending}
-										onPress={() => {
-											setCode("");
-											setSentTo(null);
-										}}
-									/>
-								</View>
 							</>
 						) : (
 							<>
