@@ -22,5 +22,7 @@ pointer is stored, because a check-in is deleted on completion.
 
 Only an active check-in on a Public Shelf without a running Watch Privacy
 Migration can be posted, matching who can see check-ins in Opnshelf (ADR 0054).
-The server enforces this and tells the owner's clients through
+The server checks this again under the account's Watch write lock, right before
+the public write, because preparing the link card takes seconds in which the
+check-in can be cancelled or the Shelf made Private. It also tells the owner's clients through
 `canPostToBluesky`, so they hide the action when it would not work.

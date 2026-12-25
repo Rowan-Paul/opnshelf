@@ -6,8 +6,9 @@ import {
 	type BlueskyCrossPostResult,
 	blueskyPostUrl,
 	graphemes,
+	prepareBlueskyPost,
+	publishBlueskyPost,
 	truncateGraphemes,
-	writeBlueskyPost,
 } from "../common/bluesky-post";
 import { PrismaService } from "../prisma/prisma.service";
 import { ReviewMediaService } from "./review-media.service";
@@ -138,7 +139,7 @@ export class BlueskyCrossPostService {
 			media.mediaTitle,
 		)}?review=${encodeURIComponent(`/reviews/${user.handle}/${review.rkey}`)}`;
 		const text = composeBlueskyPostText(media.label, review.title);
-		const post = await writeBlueskyPost(agent, userDid, {
+		const prepared = await prepareBlueskyPost(agent, {
 			rkey: review.rkey,
 			text,
 			linkText: BLUESKY_CTA,
@@ -148,6 +149,7 @@ export class BlueskyCrossPostService {
 			posterPath: media.posterPath,
 			createdAt: review.createdAt,
 		});
+		const post = await publishBlueskyPost(agent, userDid, prepared);
 
 		await this.prisma.review.update({
 			where: { id: review.id },

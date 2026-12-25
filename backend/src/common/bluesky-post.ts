@@ -90,22 +90,21 @@ async function uploadThumbnail(
 	}
 }
 
-/** The caller picks a stable `rkey`, so a retry rewrites the same post. */
-export async function writeBlueskyPost(
-	agent: Agent,
-	userDid: string,
-	post: {
-		rkey: string;
-		text: string;
-		/** The part of `text` that links to `url`. */
-		linkText: string;
-		url: string;
-		cardTitle: string;
-		cardDescription: string;
-		posterPath: string | null;
-		createdAt: Date;
-	},
-): Promise<{ uri: string; cid: string }> {
+export type BlueskyPostDraft = {
+	/** A stable key, so a retry rewrites the same post. */
+	rkey: string;
+	text: string;
+	/** The part of `text` that links to `url`. */
+	linkText: string;
+	url: string;
+	cardTitle: string;
+	cardDescription: string;
+	posterPath: string | null;
+	createdAt: Date;
+};
+
+/** The slow half: fetches and uploads the thumbnail. Publishes nothing. */
+export async function prepareBlueskyPost(agent: Agent, post: BlueskyPostDraft) {
 	const thumb = await uploadThumbnail(agent, post.posterPath);
 	const external: Record<string, unknown> = {
 		uri: post.url,
@@ -113,9 +112,7 @@ export async function writeBlueskyPost(
 		description: post.cardDescription,
 	};
 	if (thumb) external.thumb = thumb;
-
-	const response = await agent.com.atproto.repo.putRecord({
-		repo: userDid,
+	return {
 		collection: BLUESKY_POST_COLLECTION,
 		rkey: post.rkey,
 		record: {
@@ -125,6 +122,18 @@ export async function writeBlueskyPost(
 			embed: { $type: "app.bsky.embed.external", external },
 			createdAt: post.createdAt.toISOString(),
 		},
-	});
-	return { uri: response.data.uri, cid: response.data.cid };
+	};
+}
+
+export async function publishBlueskyPost(
+	agent: Agent,
+	userDid: string,
+	prepared: Awaited<ReturnType<typeof prepareBlueskyPost>>,
+	signal?: AbortSignal,
+): Promise<{ uri: string; cid: string }> {
+	const { data } = await agent.com.atproto.repo.putRecord(
+		{ repo: userDid, ...prepared },
+		...(signal ? [{ signal }] : []),
+	);
+	return { uri: data.uri, cid: data.cid };
 }

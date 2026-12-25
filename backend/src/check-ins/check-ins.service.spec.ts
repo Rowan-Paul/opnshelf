@@ -525,6 +525,7 @@ describe("Watching Check-ins", () => {
 					},
 				}),
 			}),
+			{ signal: expect.any(AbortSignal) },
 		);
 	});
 
@@ -556,6 +557,26 @@ describe("Watching Check-ins", () => {
 		await expect(
 			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
 		).resolves.toEqual({ status: "not_requested" });
+		expect(bluesky.putRecord).not.toHaveBeenCalled();
+	});
+
+	it("posts nothing when the check-in stops being postable during preparation", async () => {
+		const { service, table, movies, row, userDid } = fixture();
+		bluesky.putRecord.mockReset();
+		let resume!: (movie: { title: string }) => void;
+		movies.getMovieDetails.mockReturnValue(
+			new Promise((resolve) => {
+				resume = resolve;
+			}),
+		);
+		const post = service.postToBluesky(userDid, row.rkey, {
+			did: userDid,
+		} as never);
+		await vi.waitFor(() => expect(movies.getMovieDetails).toHaveBeenCalled());
+		// Cancelled, replaced or made Private while the media was loading.
+		table.findFirst.mockResolvedValue(null);
+		resume({ title: row.title });
+		await expect(post).resolves.toEqual({ status: "not_requested" });
 		expect(bluesky.putRecord).not.toHaveBeenCalled();
 	});
 

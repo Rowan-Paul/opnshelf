@@ -14,8 +14,9 @@ import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import {
 	type BlueskyCrossPostResult,
 	blueskyPostUrl,
+	prepareBlueskyPost,
+	publishBlueskyPost,
 	truncateGraphemes,
-	writeBlueskyPost,
 } from "../common/bluesky-post";
 import type { Prisma, WatchingCheckIn } from "../generated/client";
 import { MoviesService } from "../movies/movies.service";
@@ -166,34 +167,51 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 		rkey: string,
 		session: ATSession,
 	): Promise<BlueskyCrossPostResult> {
-		const row = await this.prisma.watchingCheckIn.findFirst({
-			where: {
-				userDid,
-				rkey,
-				user: blueskyPoster,
-				finishingAt: null,
-				OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
-			},
-			include: selectOwner,
-		});
+		const findPostable = () =>
+			this.prisma.watchingCheckIn.findFirst({
+				where: {
+					userDid,
+					rkey,
+					user: blueskyPoster,
+					finishingAt: null,
+					OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
+				},
+				include: selectOwner,
+			});
+		const row = await findPostable();
 		if (!row) return { status: "not_requested" };
 		try {
 			const { label, url, posterPath } = await this.describeMedia(row);
-			const { uri } = await writeBlueskyPost(
-				new Agent(session as unknown as ConstructorParameters<typeof Agent>[0]),
-				userDid,
-				{
-					rkey,
-					text: `Now watching ${truncateGraphemes(label, BLUESKY_TITLE_MAX_GRAPHEMES)}\n\n${BLUESKY_CTA}`,
-					linkText: BLUESKY_CTA,
-					url,
-					cardTitle: label,
-					cardDescription: `@${row.user.handle} is watching this on Opnshelf.`,
-					posterPath,
-					createdAt: row.startedAt,
-				},
+			const agent = new Agent(
+				session as unknown as ConstructorParameters<typeof Agent>[0],
 			);
-			return { status: "posted", uri, url: blueskyPostUrl(userDid, rkey) };
+			const prepared = await prepareBlueskyPost(agent, {
+				rkey,
+				text: `Now watching ${truncateGraphemes(label, BLUESKY_TITLE_MAX_GRAPHEMES)}\n\n${BLUESKY_CTA}`,
+				linkText: BLUESKY_CTA,
+				url,
+				cardTitle: label,
+				cardDescription: `@${row.user.handle} is watching this on Opnshelf.`,
+				posterPath,
+				createdAt: row.startedAt,
+			});
+			// Preparing takes seconds. Cancelling, replacing and privacy changes share
+			// this lock, so checking again inside it means none can slip in before the
+			// public write.
+			return await this.coordinator.write(
+				userDid,
+				async (_, signal) => {
+					if (!(await findPostable())) return { status: "not_requested" };
+					const { uri } = await publishBlueskyPost(
+						agent,
+						userDid,
+						prepared,
+						AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+					);
+					return { status: "posted", uri, url: blueskyPostUrl(userDid, rkey) };
+				},
+				"watch.check-in.bluesky-post",
+			);
 		} catch (error) {
 			this.logger.warn(
 				`Bluesky Cross-post failed for check-in ${rkey}`,
