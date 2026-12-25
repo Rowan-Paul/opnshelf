@@ -1226,7 +1226,7 @@ function SyncIssue({
 						if (!open) setChoice(null);
 					}}
 				>
-					<DialogContent>
+					<DialogContent className="max-h-[85dvh] overflow-y-auto">
 						<DialogHeader>
 							<DialogTitle>
 								{choice.action === "ignore"
