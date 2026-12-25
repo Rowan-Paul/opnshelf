@@ -291,7 +291,7 @@ Each workspace's `test` script is `vitest run`. Run the whole suite, or a
 single file by passing its path to `vitest` directly:
 
 ```bash
-# Backend (src/**/*.spec.ts; specs without mocks, stubs or globals share a module graph)
+# Backend (src/**/*.spec.ts; specs without lasting side effects share a module graph)
 pnpm --filter backend run test
 pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 

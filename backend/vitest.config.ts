@@ -4,20 +4,21 @@ import swc from "unplugin-swc";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // Re-importing Nest, Prisma and the lexicons for every spec file costs far more
-// CPU than running the tests. Specs that touch nothing global share one module
-// graph per worker instead. A spec keeps its own when its source mentions
-// module mocks, stubs, fake timers, spies, environment variables, prototypes,
-// globals or a test database, because those outlive the file that set them.
+// CPU than running the tests. In a one-shot `vitest run`, specs that touch
+// nothing global share one module graph per worker instead. A spec keeps its own
+// when its source mentions something that outlives the file: module mocks,
+// stubs, fake timers, spies, environment variables, prototypes, globals, a test
+// database, or a Nest testing module, which replaces the static logger.
 const NEEDS_ISOLATION =
-	/\bvi\.(?!fn\b|mocked\b|clearAllMocks\b)\w+|process\.env|\.prototype\b|\bglobal(This)?\b|_TEST_DATABASE_URL/;
-const sharedSpecs = globSync("src/**/*.spec.ts", {
-	cwd: __dirname,
-}).filter(
-	(file) =>
-		!NEEDS_ISOLATION.test(
-			readFileSync(join(__dirname, file), "utf8"),
-		),
-);
+	/\bvi\.(?!fn\b|mocked\b|clearAllMocks\b)\w+|process\.env|\.prototype\b|\bglobal(This)?\b|_TEST_DATABASE_URL|createTestingModule/;
+// Watch mode isolates everything: this list is not recomputed when a spec changes.
+const oneShot = process.argv.includes("run");
+const sharedSpecs = oneShot
+	? globSync("src/**/*.spec.ts", { cwd: __dirname }).filter(
+			(file) =>
+				!NEEDS_ISOLATION.test(readFileSync(join(__dirname, file), "utf8")),
+		)
+	: [];
 
 export default defineConfig({
 	plugins: [
