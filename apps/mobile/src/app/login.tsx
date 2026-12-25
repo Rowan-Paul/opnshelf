@@ -155,7 +155,7 @@ export default function LoginScreen() {
 					</View>
 				</View>
 
-				{isStaging && <StagingNotice />}
+				{isStaging() && <StagingNotice />}
 
 				{reason === "session_expired" && (
 					<View className="rounded-lg border border-border bg-muted p-4">
@@ -266,7 +266,7 @@ export default function LoginScreen() {
 						ref={handleInputRef}
 						label="Handle"
 						helperText={
-							isStaging
+							isStaging()
 								? undefined
 								: "Already have a Bluesky or AT Protocol handle? That works here too."
 						}

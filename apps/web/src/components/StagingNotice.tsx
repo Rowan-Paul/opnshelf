@@ -1,7 +1,9 @@
 import { env } from "#/env";
 
 /** Staging's Tab only follows Opnshelf's own PDS (ADR 0021). */
-export const isStaging = env.VITE_SITE_URL === "https://staging.opnshelf.xyz";
+export function isStaging() {
+	return env.VITE_SITE_URL === "https://staging.opnshelf.xyz";
+}
 
 export function StagingNotice() {
 	return (
@@ -13,8 +15,9 @@ export function StagingNotice() {
 				This is Staging, for testing Opnshelf
 			</h2>
 			<p className="mt-1">
-				Use an {env.VITE_PDS_HANDLE_DOMAIN} account. Other accounts won't stay
-				up to date here. Anything you log or post is real and public.
+				Use an {env.VITE_PDS_HANDLE_DOMAIN} account. Other accounts may miss
+				updates here. Changes are real, and anything public is visible outside
+				Staging.
 			</p>
 		</section>
 	);

@@ -225,9 +225,10 @@ same `subscribeRepos` stream as a relay, limited to the accounts it hosts.
 Staging also runs without Redis, which ADR 0041 leaves optional.
 
 - Only accounts hosted on `opnshelf.social` get live updates on Staging.
-  Accounts hosted elsewhere can sign in and are backfilled once, but later
-  changes made outside Staging do not arrive. The Web and Mobile login screens
-  say so on Staging.
+  Accounts hosted elsewhere can sign in and are backfilled when registered,
+  but Tab does not deliver changes they make outside Staging after that. Direct
+  repository sync for Watch privacy (ADR 0047) is unaffected. The Web and
+  Mobile login screens warn about this on Staging.
 - Production must never set this variable. Its users' repos live on many PDSs,
   and their updates would silently stop arriving.
 - Moving Staging to another host was rejected. A small VPS costs more than the

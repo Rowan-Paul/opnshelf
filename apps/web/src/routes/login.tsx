@@ -157,7 +157,7 @@ function LoginPage() {
 					<h1 className="text-display-2">Welcome back</h1>
 				</div>
 
-				{isStaging && <StagingNotice />}
+				{isStaging() && <StagingNotice />}
 
 				{/* Redirect Notice */}
 				{message && (
@@ -336,7 +336,7 @@ function LoginPage() {
 										</div>
 									)}
 							</div>
-							{!isStaging && (
+							{!isStaging() && (
 								<p className="mt-1 text-(--foreground-muted) text-xs">
 									Already have a Bluesky or AT Protocol handle? That works here
 									too.
