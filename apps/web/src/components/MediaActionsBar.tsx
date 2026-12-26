@@ -502,7 +502,9 @@ export default function MediaActionsBar({
 				onNewReview={() => setEditingReview(undefined)}
 				includeRating
 			/>
+			{/* The Box set text belongs to one title, so the next one starts empty. */}
 			<AddToLibraryDialog
+				key={[mediaType, mediaId, seasonNumber, episodeNumber].join(":")}
 				open={libraryDialogOpen}
 				onOpenChange={setLibraryDialogOpen}
 				mediaType={mediaType}

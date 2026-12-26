@@ -101,6 +101,7 @@ export default function AddToLibraryDialog({
 										key={value}
 										type="button"
 										onClick={() => toggle(value)}
+										aria-pressed={isOwned}
 										disabled={isPending}
 										className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-(--background-subtle) disabled:opacity-60"
 									>
