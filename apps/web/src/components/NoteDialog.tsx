@@ -98,14 +98,25 @@ export function NoteDialog({
 	// so the text is locked from the press until that write fails. A write from
 	// before the dialog closed or moved to another title locks nothing.
 	const [submitted, setSubmitted] = useState<symbol | null>(null);
+	// The same lock for a second press before the next render.
+	const sending = useRef<symbol | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `open` and `owner` are the triggers, not read inside
-	useEffect(() => () => setSubmitted(null), [open, owner]);
+	useEffect(
+		() => () => {
+			sending.current = null;
+			setSubmitted(null);
+		},
+		[open, owner],
+	);
 	const lockUntilFailed = (write: Promise<unknown>) => {
 		const id = Symbol();
+		sending.current = id;
 		setSubmitted(id);
-		write.catch(() =>
-			setSubmitted((current) => (current === id ? null : current)),
-		);
+		write.catch(() => {
+			if (sending.current !== id) return;
+			sending.current = null;
+			setSubmitted(null);
+		});
 	};
 
 	// A closed dialog stays on screen until its animation ends. Nothing typed or
@@ -132,6 +143,7 @@ export function NoteDialog({
 	};
 
 	const handleSave = () => {
+		if (sending.current) return;
 		const close = closeOnSuccess();
 		if (!content.trim()) {
 			if (note?.id) {
@@ -168,7 +180,7 @@ export function NoteDialog({
 	};
 
 	const handleDelete = () => {
-		if (!note?.id) return;
+		if (!note?.id || sending.current) return;
 		lockUntilFailed(
 			deleteMutation.mutateAsync(
 				{ path: { noteId: note.id } },
