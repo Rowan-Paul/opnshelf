@@ -120,6 +120,8 @@ export function createScenarioServer(
 		streamingServiceIds: [8],
 		welcomeTourWebVersion: 999,
 		welcomeTourMobileVersion: 999,
+		blueskyCheckInPosts: null,
+		...(scenario === "watching-check-in" && { blueskyCrossPostEnabled: false }),
 	};
 	let pendingNotificationEmail = null;
 	const notificationSettings = {
@@ -311,6 +313,16 @@ export function createScenarioServer(
 			}
 			if (req.method === "PATCH") Object.assign(settings, body);
 			json(settings);
+			return;
+		}
+		if (url.pathname === "/__grant-bluesky") {
+			settings.blueskyCrossPostEnabled = true;
+			res.writeHead(302, { location: url.searchParams.has("mobile") ? "opnshelf://auth/complete?session=fixture-only" : `${webOrigin}/auth/complete?permission=connections` }).end();
+			return;
+		}
+		if (url.pathname === "/auth/permissions" && scenario === "watching-check-in" && body.integration === "bluesky") {
+			settings.blueskyCrossPostEnabled = false;
+			json({ authorizationUrl: `http://${req.headers.host}/__grant-bluesky${body.platform ? "?mobile" : ""}` });
 			return;
 		}
 		if (url.pathname === "/auth/permissions") {
@@ -685,11 +697,21 @@ export function createScenarioServer(
 					endsAt: new Date(Date.now() + (episodeNumber === null ? 104 : 30) * 60_000).toISOString(),
 					finishing: false,
 				};
-				json(activeCheckIn, 201);
+				const { blueskyCheckInPosts } = settings;
+				json({ ...activeCheckIn, blueskyPosting: blueskyCheckInPosts === null ? (settings.blueskyCrossPostEnabled ? "ask" : "connect") : blueskyCheckInPosts ? "always" : "never" }, 201);
 				return;
 			}
 			if (url.pathname.startsWith("/check-ins")) {
 				const rkey = url.pathname.split("/")[2];
+				if (url.pathname.endsWith("/bluesky-prompt")) {
+					settings.blueskyCheckInPosts = body.post;
+					json({ saved: true }, 201);
+					return;
+				}
+				if (url.pathname.endsWith("/bluesky-post")) {
+					json({ status: "posted", uri: `at://${user.did}/app.bsky.feed.post/${rkey}`, url: "https://bsky.app/" }, 201);
+					return;
+				}
 				if (activeCheckIn && rkey === activeCheckIn.rkey) {
 					if (req.method === "DELETE") activeCheckIn = undefined;
 					if (url.pathname.endsWith("/finish")) logCheckIn();

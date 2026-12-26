@@ -146,6 +146,18 @@ describe("UsersService", () => {
 			}),
 		);
 	});
+	it("saves and returns the choice not to post check-ins to Bluesky", async () => {
+		vi.mocked(prisma.user.update).mockResolvedValue({
+			blueskyCheckInPosts: false,
+		} as never);
+		const result = await service.updateUserSettings("did:plc:owner", {
+			blueskyCheckInPosts: false,
+		});
+		expect(result.blueskyCheckInPosts).toBe(false);
+		expect(prisma.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { blueskyCheckInPosts: false } }),
+		);
+	});
 	it("reads the local time preference without private synchronization", async () => {
 		vi.mocked(prisma.user.findUnique).mockResolvedValue({
 			privateSettingsEnabled: true,

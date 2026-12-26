@@ -52,7 +52,7 @@ describe.skipIf(!url)("First Watch email in PostgreSQL", () => {
 		email as never,
 		mockEnvironment({
 			PROVIDER_STATE_SECRET: "test-signing-secret",
-			FIRST_WATCH_EMAIL_FROM: launch.toISOString(),
+			FIRST_WATCH_EMAIL_LAUNCH_AT: launch.toISOString(),
 		}),
 		{} as never,
 		{} as never,
