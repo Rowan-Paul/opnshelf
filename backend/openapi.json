@@ -8860,6 +8860,45 @@
           "avatar"
         ]
       },
+      "AccountDeletionJobDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "totalRecords": {
+            "type": "number"
+          },
+          "deletedRecords": {
+            "type": "number"
+          },
+          "currentStep": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "totalRecords",
+          "deletedRecords",
+          "createdAt"
+        ]
+      },
       "UserDto": {
         "type": "object",
         "properties": {
@@ -8916,6 +8955,16 @@
           "showTangledOnProfile": {
             "type": "boolean",
             "description": "Whether Tangled link is shown on public profile"
+          },
+          "accountDeletion": {
+            "description": "Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountDeletionJobDto"
+              }
+            ]
           }
         },
         "required": [
@@ -10733,45 +10782,6 @@
         },
         "required": [
           "deletePDSData"
-        ]
-      },
-      "AccountDeletionJobDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "completed",
-              "failed"
-            ]
-          },
-          "totalRecords": {
-            "type": "number"
-          },
-          "deletedRecords": {
-            "type": "number"
-          },
-          "currentStep": {
-            "type": "string"
-          },
-          "lastError": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "totalRecords",
-          "deletedRecords",
-          "createdAt"
         ]
       },
       "CompleteOnboardingResponseDto": {

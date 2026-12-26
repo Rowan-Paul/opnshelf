@@ -285,6 +285,16 @@ export type ActorSuggestionDto = {
     avatar: string | null;
 };
 
+export type AccountDeletionJobDto = {
+    id: string;
+    status: 'queued' | 'running' | 'completed' | 'failed';
+    totalRecords: number;
+    deletedRecords: number;
+    currentStep?: string;
+    lastError?: string;
+    createdAt: string;
+};
+
 export type UserDto = {
     /**
      * User DID (decentralized identifier)
@@ -334,6 +344,10 @@ export type UserDto = {
      * Whether Tangled link is shown on public profile
      */
     showTangledOnProfile: boolean;
+    /**
+     * Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.
+     */
+    accountDeletion?: AccountDeletionJobDto | null;
 };
 
 export type BlueskyProfileStatusDto = {
@@ -1244,16 +1258,6 @@ export type DeleteUserAccountDto = {
      * Whether to delete the user's Opnshelf data from their PDS, including watch history, follows, lists, and list items. If false, the data remains on their PDS.
      */
     deletePDSData: boolean;
-};
-
-export type AccountDeletionJobDto = {
-    id: string;
-    status: 'queued' | 'running' | 'completed' | 'failed';
-    totalRecords: number;
-    deletedRecords: number;
-    currentStep?: string;
-    lastError?: string;
-    createdAt: string;
 };
 
 export type CompleteOnboardingResponseDto = {
