@@ -13,6 +13,7 @@ import {
 	checkInsControllerStartMutation,
 	getCheckInSuggestion,
 	invalidateWatchActivityQueries,
+	ownCheckInPollMs,
 	type StartCheckInDto,
 	showsControllerGetShowWatchHistory,
 	usersControllerGetMySettingsQueryKey,
@@ -176,7 +177,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 
 	const clearSuggestion = () => client.setQueryData(completedKey, null);
 	const updateWatches = (item: WatchingCheckInDto) => {
-		const { seasonNumber, episodeNumber, mediaId, startedAt, userDid } = item;
+		const { rkey, seasonNumber, episodeNumber, mediaId, userDid } = item;
 		const before = cachedCompletionProgress(client, mediaId, userDid);
 		void invalidateWatchActivityQueries(client);
 		if (seasonNumber == null || episodeNumber == null || !before) return;
@@ -184,14 +185,8 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 			path: { userDid, showId: mediaId },
 		})
 			.then(({ data }) => {
-				if (
-					data?.some(
-						(entry) =>
-							entry.seasonNumber === seasonNumber &&
-							entry.episodeNumber === episodeNumber &&
-							entry.watchedDate === startedAt,
-					)
-				) {
+				// The Watch has the check-in's key. A cancelled check-in has no Watch.
+				if (data?.some((entry) => entry.rkey === rkey)) {
 					return celebrateWatchCompletion(before, seasonNumber);
 				}
 			})
@@ -208,10 +203,10 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 			}),
 		});
 	};
-	const query = useQuery({
+	const query = useQuery<CheckInsDto>({
 		queryKey,
 		enabled: !!user && enabled,
-		refetchInterval: poll ? 10_000 : false,
+		refetchInterval: poll ? ({ state }) => ownCheckInPollMs(state.data) : false,
 		retry: false,
 		staleTime: 5_000,
 		queryFn: async ({ signal }) => {

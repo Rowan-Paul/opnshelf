@@ -12,6 +12,8 @@ import { ACHIEVEMENTS, type AchievementKey } from "./catalogue";
 type Progress = Record<AchievementKey, number>;
 type Achievement = (typeof ACHIEVEMENTS)[number];
 
+const ALL_KEYS = ACHIEVEMENTS.map(({ key }) => key);
+
 const ownerSelect = {
 	did: true,
 	timezone: true,
@@ -20,7 +22,10 @@ const ownerSelect = {
 	achievementsStartedAt: true,
 } satisfies Prisma.UserSelect;
 
-/** Unlocks are stored once; progress is always calculated (ADR 0061). */
+/**
+ * Unlocks are stored once and progress never is (ADR 0061). The owner's profile
+ * calculates all of it, a check only what still has a tier left to unlock.
+ */
 @Injectable()
 export class AchievementsService {
 	constructor(private readonly prisma: PrismaService) {}
@@ -63,24 +68,38 @@ export class AchievementsService {
 	async check(did: string): Promise<AchievementCheckDto> {
 		const user = await this.prisma.user.findUnique({
 			where: { did },
-			select: ownerSelect,
+			select: {
+				...ownerSelect,
+				achievementUnlocks: { select: { tier: true } },
+			},
 		});
 		if (!user) throw new NotFoundException("User not found");
 
-		const progress = await this.getProgress(did, user.timezone);
-		const reached = ACHIEVEMENTS.flatMap(({ key, tiers }) =>
+		// An unlock is never taken back, so only tracks with a tier left need progress.
+		const stored = new Set(user.achievementUnlocks.map(({ tier }) => tier));
+		const locked = ACHIEVEMENTS.map(({ key, tiers }) => ({
+			key,
+			tiers: tiers.filter((tier) => !stored.has(tier.key)),
+		})).filter(({ tiers }) => tiers.length > 0);
+		const progress = await this.getProgress(
+			did,
+			user.timezone,
+			locked.map(({ key }) => key),
+		);
+		const reached = locked.flatMap(({ key, tiers }) =>
 			tiers.filter((tier) => progress[key] >= tier.threshold),
 		);
 		const now = dbNow();
 		// The primary key makes a simultaneous check from another device harmless.
-		await this.prisma.achievementUnlock.createMany({
-			data: reached.map((tier) => ({
-				userDid: did,
-				tier: tier.key,
-				unlockedAt: user.achievementsStartedAt ? now : null,
-			})),
-			skipDuplicates: true,
-		});
+		if (reached.length > 0)
+			await this.prisma.achievementUnlock.createMany({
+				data: reached.map((tier) => ({
+					userDid: did,
+					tier: tier.key,
+					unlockedAt: user.achievementsStartedAt ? now : null,
+				})),
+				skipDuplicates: true,
+			});
 		if (!user.achievementsStartedAt)
 			await this.prisma.user.updateMany({
 				where: { did, achievementsStartedAt: null },
@@ -111,7 +130,13 @@ export class AchievementsService {
 		};
 	}
 
-	private async getProgress(did: string, timezone: string): Promise<Progress> {
+	/** Tracks outside `keys` are not calculated and come back as 0. */
+	private async getProgress(
+		did: string,
+		timezone: string,
+		keys: AchievementKey[] = ALL_KEYS,
+	): Promise<Progress> {
+		const wanted = (key: AchievementKey) => keys.includes(key);
 		const [watches, reviews, ratings] = await Promise.all([
 			this.prisma.$queryRaw<
 				Pick<Progress, "movies" | "episodes" | "seasons" | "streak">[]
@@ -138,30 +163,50 @@ export class AchievementsService {
 					) numbered GROUP BY run
 				)
 				SELECT
-					(SELECT COUNT(DISTINCT "movieId")::integer FROM "TrackedMovie"
-						WHERE "userDid" = ${did} AND "status" = 'watched') AS movies,
-					(SELECT COUNT(*)::integer FROM watched_episode) AS episodes,
+					CASE WHEN ${wanted("movies")} THEN (
+						SELECT COUNT(DISTINCT "movieId")::integer FROM "TrackedMovie"
+						WHERE "userDid" = ${did} AND "status" = 'watched'
+					) ELSE 0 END AS movies,
+					CASE WHEN ${wanted("episodes")} THEN (
+						SELECT COUNT(*)::integer FROM watched_episode
+					) ELSE 0 END AS episodes,
 					-- A season counts once its whole stored catalogue has aired and
-					-- is watched, unlike "caught up" in show progress.
-					(SELECT COUNT(*)::integer FROM (
-						SELECT 1
-						FROM watched_episode w
+					-- is watched, unlike "caught up" in show progress. Grouping first
+					-- reads each season's Episodes once, and only if enough are watched.
+					CASE WHEN ${wanted("seasons")} THEN (
+						SELECT COUNT(*)::integer
+						FROM (
+							SELECT "showId", "seasonNumber", array_agg("episodeNumber") AS numbers
+							FROM watched_episode
+							WHERE "seasonNumber" > 0
+							GROUP BY "showId", "seasonNumber"
+						) w
 						JOIN "Season" s ON s."showId" = w."showId"
 							AND s."seasonNumber" = w."seasonNumber"
-						JOIN "Episode" e ON e."showId" = w."showId"
-							AND e."seasonNumber" = w."seasonNumber"
-							AND e."episodeNumber" = w."episodeNumber"
-							AND e."seasonId" = s."id"
-						WHERE w."seasonNumber" > 0 AND s."episodeCount" > 0
-							AND e."airDate" <= now() AT TIME ZONE 'UTC'
-						GROUP BY s."id"
-						HAVING COUNT(*) = s."episodeCount"
-							AND (SELECT COUNT(*) FROM "Episode" c WHERE c."seasonId" = s."id") = s."episodeCount"
-					) complete) AS seasons,
-					(SELECT COALESCE(MAX(length), 0)::integer FROM runs) AS streak
+							AND s."episodeCount" > 0
+							AND s."episodeCount" <= cardinality(w.numbers)
+						CROSS JOIN LATERAL (
+							SELECT COUNT(*) AS stored, COUNT(*) FILTER (
+								WHERE e."airDate" <= now() AT TIME ZONE 'UTC'
+									AND e."showId" = w."showId"
+									AND e."seasonNumber" = w."seasonNumber"
+									AND e."episodeNumber" = ANY (w.numbers)
+							) AS completed
+							FROM "Episode" e WHERE e."seasonId" = s."id"
+						) catalogue
+						WHERE catalogue.stored = s."episodeCount"
+							AND catalogue.completed = s."episodeCount"
+					) ELSE 0 END AS seasons,
+					CASE WHEN ${wanted("streak")} THEN (
+						SELECT COALESCE(MAX(length), 0)::integer FROM runs
+					) ELSE 0 END AS streak
 			`),
-			this.prisma.review.count({ where: { userDid: did } }),
-			this.prisma.rating.count({ where: { userDid: did } }),
+			wanted("reviews")
+				? this.prisma.review.count({ where: { userDid: did } })
+				: 0,
+			wanted("ratings")
+				? this.prisma.rating.count({ where: { userDid: did } })
+				: 0,
 		]);
 		return { ...watches[0], reviews, ratings };
 	}

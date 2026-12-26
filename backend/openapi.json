@@ -8800,13 +8800,18 @@
           "id": {
             "type": "string"
           },
+          "rkey": {
+            "type": "string",
+            "description": "Record key of the Watch. A Watch logged by a check-in has the check-in's key."
+          },
           "watchedDate": {
             "type": "string",
             "format": "date-time"
           }
         },
         "required": [
-          "id"
+          "id",
+          "rkey"
         ]
       },
       "UpdateWatchDateDto": {
@@ -10185,6 +10190,10 @@
           "id": {
             "type": "string"
           },
+          "rkey": {
+            "type": "string",
+            "description": "Record key of the Watch. A Watch logged by a check-in has the check-in's key."
+          },
           "watchedDate": {
             "type": "string",
             "format": "date-time"
@@ -10198,6 +10207,7 @@
         },
         "required": [
           "id",
+          "rkey",
           "seasonNumber",
           "episodeNumber"
         ]

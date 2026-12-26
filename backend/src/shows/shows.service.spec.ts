@@ -6,7 +6,7 @@ vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
 }));
 
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { EpisodeWatchService } from "./episode-watch.service";
 import { ShowCatalogueService } from "./show-catalogue.service";
@@ -31,8 +31,8 @@ describe("ShowsService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
@@ -49,8 +49,8 @@ describe("ShowsService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();

@@ -4,6 +4,7 @@ import { dbDateFromNow, dbDateOf } from "../common/time";
 import { PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { AchievementsService } from "./achievements.service";
+import { ACHIEVEMENTS } from "./catalogue";
 
 // Opt-in against a disposable local database; never use backend/.env.
 const url = process.env.SOCIAL_TEST_DATABASE_URL;
@@ -207,6 +208,53 @@ describe.skipIf(!url)("Achievements on PostgreSQL", () => {
 		const specials = await season(0, [aired]);
 		await specials(1);
 		expect(await values()).toMatchObject({ seasons: 1, episodes: 9 });
+	});
+
+	it("does not let Watches outside the catalogue complete a season", async () => {
+		await createUser();
+		const aired = dbDateFromNow(-DAY);
+		// Two Watches for two episodes, but one is for an episode that was removed.
+		const replaced = await season(1, [aired, aired]);
+		await replaced(1);
+		await replaced(3);
+		// The stored count is lower than the number of stored episodes.
+		const countTooLow = await season(2, [aired, aired], 1);
+		await countTooLow(1);
+		await countTooLow(2);
+		const noCount = await season(3, [aired], 0);
+		await noCount(1);
+		expect((await values()).seasons).toBe(0);
+		// More Watches than episodes still complete the season.
+		await replaced(2);
+		expect((await values()).seasons).toBe(1);
+	});
+
+	it("checks only Achievements with a tier left to unlock", async () => {
+		await createUser();
+		const storeTiers = (key: string, count?: number) =>
+			db.achievementUnlock.createMany({
+				data: (ACHIEVEMENTS.find((item) => item.key === key)?.tiers ?? [])
+					.slice(0, count)
+					.map((tier) => ({ userDid: owner.did, tier: tier.key })),
+			});
+		await storeTiers("ratings");
+		await storeTiers("movies", 1);
+		await db.achievementUnlock.updateMany({
+			where: { userDid: owner.did },
+			data: { announcedAt: dbDateFromNow(-DAY) },
+		});
+		await watchMovies(50);
+
+		const countRatings = vi.spyOn(db.rating, "count");
+		try {
+			expect(await checkedKeys()).toEqual(["regular"]);
+			expect(countRatings).not.toHaveBeenCalled();
+			// The owner's own profile still shows every value.
+			expect(await values()).toMatchObject({ movies: 50, ratings: 0 });
+			expect(countRatings).toHaveBeenCalledOnce();
+		} finally {
+			countRatings.mockRestore();
+		}
 	});
 
 	it("finds the longest streak in the owner's timezone, across a missed day", async () => {

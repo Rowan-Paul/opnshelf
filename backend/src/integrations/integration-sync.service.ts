@@ -76,6 +76,7 @@ import {
 	type Direction,
 	type SyncRecord,
 } from "./reconcile";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
 
 export type IntegrationSettings = SyncRecordTypes & {
@@ -408,7 +409,10 @@ export abstract class IntegrationSyncService<Credential>
 	) {}
 	onModuleInit() {
 		if (this.config.NODE_ENV !== "test")
-			this.timer = setInterval(() => void this.tick(), 5000);
+			this.timer = setInterval(
+				() => void runInBackground(() => this.tick()),
+				5000,
+			);
 	}
 	onModuleDestroy() {
 		if (this.timer) clearInterval(this.timer);

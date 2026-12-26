@@ -2,6 +2,7 @@ import { forwardRef, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ActivityFeedService } from "./activity-feed.service";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import { CirclesService } from "./circles.service";
 import { FollowsService } from "./follows.service";
 import { SocialController } from "./social.controller";
@@ -12,6 +13,7 @@ import { SocialUsersService } from "./social-users.service";
 	imports: [PrismaModule, forwardRef(() => AuthModule)],
 	controllers: [SocialController],
 	providers: [
+		BlueskyFollowsService,
 		SocialUsersService,
 		FollowsService,
 		CirclesService,

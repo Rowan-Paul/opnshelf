@@ -672,9 +672,11 @@ export function createScenarioServer(
 				if (!activeCheckIn) return;
 				if (activeCheckIn.episodeNumber === null) {
 					fixtureMovieWatches.push({
-						id: activeCheckIn.rkey,
+						id: `watch-${activeCheckIn.rkey}`,
+						rkey: activeCheckIn.rkey,
 						movieId: activeCheckIn.mediaId,
-						watchedDate: activeCheckIn.startedAt,
+						// Like the backend: dated at completion, not at the start.
+						watchedDate: new Date().toISOString(),
 					});
 				}
 				activeCheckIn = undefined;
@@ -744,7 +746,7 @@ export function createScenarioServer(
         watchedEpisodes.add(1); watchedEpisodes.add(2); json({ count: 2, requested: 2 }); return;
       }
       if (url.pathname.endsWith("/show/1399/history")) {
-        json([...watchedEpisodes].map(episodeNumber => ({ id: `watch-${episodeNumber}`, seasonNumber: 1, episodeNumber, watchedDate: "2026-01-01T12:00:00.000Z" }))); return;
+        json([...watchedEpisodes].map(episodeNumber => ({ id: `watch-${episodeNumber}`, rkey: `watch-${episodeNumber}`, seasonNumber: 1, episodeNumber, watchedDate: "2026-01-01T12:00:00.000Z" }))); return;
       }
     }
 		if (url.pathname === "/shows/tmdb/1399") {
