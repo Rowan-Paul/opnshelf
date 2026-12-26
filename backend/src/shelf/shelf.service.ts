@@ -280,16 +280,17 @@ export class ShelfService {
 				ORDER BY nearest."showId", nearest."watchedDate", te."createdAt" DESC, te.id DESC)
 			)`
 			: Prisma.empty;
+		// Counts each show on the page once. Joining Watches to every group instead would
+		// reread a long-running show for each of its days.
 		const groupCounts = grouped
 			? Prisma.sql`, group_counts AS (
-				SELECT page."trackedId",
+				SELECT te."showId", ${byDay ? episodeDay : noDay} AS "localDay",
 					COUNT(DISTINCT (te."seasonNumber", te."episodeNumber"))::int AS "groupedEpisodes",
 					COUNT(*)::int AS "groupedWatches"
-				FROM page
-				JOIN "TrackedEpisode" te ON te."showId" = page."showId"
-					${byDay ? Prisma.sql`AND COALESCE(${episodeDay}, 'infinity') = COALESCE(page."localDay", 'infinity')` : Prisma.empty}
+				FROM "TrackedEpisode" te
 				WHERE te."userDid" = ${userDid}
-				GROUP BY page."trackedId"
+					AND te."showId" IN (SELECT "showId" FROM page WHERE type = 'episode')
+				GROUP BY te."showId", "localDay"
 			)`
 			: Prisma.empty;
 		// Day totals cover every filtered entry, not just this page. Undated Watches share one.
@@ -364,7 +365,12 @@ export class ShelfService {
 						LEFT JOIN episode_counts ec ON ec."showId" = shelf."showId"
 							AND ec."seasonNumber" = shelf."seasonNumber"
 							AND ec."episodeNumber" = shelf."episodeNumber"
-						${grouped ? Prisma.sql`LEFT JOIN group_counts gc ON gc."trackedId" = shelf."trackedId"` : Prisma.empty}
+						${
+							grouped
+								? Prisma.sql`LEFT JOIN group_counts gc ON gc."showId" = shelf."showId"
+							${byDay ? Prisma.sql`AND gc."localDay" IS NOT DISTINCT FROM shelf."localDay"` : Prisma.empty}`
+								: Prisma.empty
+						}
 						${withDayCounts ? Prisma.sql`LEFT JOIN day_counts dc ON dc."localDay" IS NOT DISTINCT FROM shelf."localDay"` : Prisma.empty}
 					ORDER BY ${shelfOrder}
 				`);
