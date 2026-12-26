@@ -97,6 +97,22 @@ const press = (label: string) =>
 			.props.onPress(),
 	);
 
+async function renderResult() {
+	const queryClient = new QueryClient({
+		defaultOptions: {
+			queries: { retry: retryTransientFailures, retryDelay: 1 },
+		},
+	});
+	await act(async () => {
+		view = create(
+			<QueryClientProvider client={queryClient}>
+				<PickerScreen result />
+			</QueryClientProvider>,
+		);
+	});
+	return queryClient;
+}
+
 describe("Mobile picker without a connection", () => {
 	beforeEach(async () => {
 		pick.mockReset();
@@ -114,18 +130,7 @@ describe("Mobile picker without a connection", () => {
 		["the skipped titles when nothing changed", ["First", "Second"], "First"],
 	])("keeps the skips when Look again loses its connection, then offers %s", async (_case, titles, expected) => {
 		answer("First", "Second");
-		const queryClient = new QueryClient({
-			defaultOptions: {
-				queries: { retry: retryTransientFailures, retryDelay: 1 },
-			},
-		});
-		await act(async () => {
-			view = create(
-				<QueryClientProvider client={queryClient}>
-					<PickerScreen result />
-				</QueryClientProvider>,
-			);
-		});
+		await renderResult();
 		await until("First");
 		await press("Pick again");
 		await press("Pick again");
@@ -142,6 +147,24 @@ describe("Mobile picker without a connection", () => {
 		answer(...titles);
 		await act(async () => onlineManager.setOnline(true));
 		await until(`"${expected}"`);
+		expect(text()).not.toContain("Waiting for your connection");
+	});
+
+	it("keeps the pick on screen while a refetch waits for the connection", async () => {
+		answer("First");
+		const queryClient = await renderResult();
+		await until("First");
+		onlineManager.setOnline(false);
+		await act(async () => {
+			void queryClient.invalidateQueries();
+			// The query cache tells the screen on a timer.
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		});
+		// Settings, services and the picker.
+		expect(
+			queryClient.getQueryCache().findAll({ fetchStatus: "paused" }),
+		).toHaveLength(3);
+		expect(text()).toContain("First");
 		expect(text()).not.toContain("Waiting for your connection");
 	});
 });

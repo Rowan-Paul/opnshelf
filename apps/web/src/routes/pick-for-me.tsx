@@ -229,7 +229,8 @@ export function Picker({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
-	const paused = query.fetchStatus === "paused";
+	// A pick on screen stays there while a refetch waits.
+	const waiting = query.fetchStatus === "paused" && !selection;
 	const settled = query.fetchStatus === "idle" && !query.isError;
 	const shownDataAt = useRef(0);
 	const showPick = useEffectEvent((items: WatchPickerItemDto[]) => {
@@ -263,7 +264,7 @@ export function Picker({
 			: "Enter how many minutes you have."
 		: undefined;
 	let resultStatus = "";
-	if (result && paused) {
+	if (result && waiting) {
 		resultStatus =
 			"Waiting for your connection. The search continues when you’re back online.";
 	} else if (result && !query.isError) {
@@ -433,7 +434,7 @@ export function Picker({
 					>
 						Change filters
 					</Link>
-					{query.isError && !paused && (
+					{query.isError && !waiting && (
 						<div role="alert" className="card space-y-3 p-5">
 							<p>Couldn't find suggestions. Try again.</p>
 							<button
@@ -445,7 +446,7 @@ export function Picker({
 							</button>
 						</div>
 					)}
-					{paused ? (
+					{waiting ? (
 						<div className="card space-y-3 p-6">
 							<h2 className="text-display-3">Waiting for your connection</h2>
 							<p className="text-(--foreground-muted)">

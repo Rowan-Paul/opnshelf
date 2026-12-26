@@ -258,7 +258,8 @@ function Picker({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
-	const paused = query.fetchStatus === "paused";
+	// A pick on screen stays there while a refetch waits.
+	const waiting = query.fetchStatus === "paused" && !selection;
 	const settled = query.fetchStatus === "idle" && !query.isError;
 	const shownDataAt = useRef(0);
 	const showPick = useEffectEvent((items: WatchPickerItemDto[]) => {
@@ -429,7 +430,7 @@ function Picker({
 					}
 				/>
 			)}
-			{query.isError && !paused && (
+			{query.isError && !waiting && (
 				<View accessibilityRole="alert" className="gap-3">
 					<Text>Couldn't find suggestions. Try again.</Text>
 					<Button
@@ -439,7 +440,7 @@ function Picker({
 					/>
 				</View>
 			)}
-			{paused ? (
+			{waiting ? (
 				<View
 					accessibilityLiveRegion="polite"
 					className="gap-3 rounded-xl border border-border p-4"

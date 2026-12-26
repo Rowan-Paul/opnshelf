@@ -77,6 +77,7 @@ function renderResult() {
 			<Picker userDid="did:plc:test" country="NL" savedIds={savedIds} />
 		</QueryClientProvider>,
 	);
+	return queryClient;
 }
 
 it.each([
@@ -104,6 +105,22 @@ it.each([
 	act(() => onlineManager.setOnline(true));
 	await waitFor(() => expect(title()).toBe(expected));
 	expect(screen.queryByText("Waiting for your connection")).toBeNull();
+});
+
+it("keeps the pick on screen while a refetch waits for the connection", async () => {
+	answer("First");
+	const queryClient = renderResult();
+	await waitFor(() => expect(title()).toBe("First"));
+	onlineManager.setOnline(false);
+	act(() => void queryClient.invalidateQueries());
+	await waitFor(() =>
+		expect(
+			queryClient.getQueryCache().findAll({ fetchStatus: "paused" }),
+		).toHaveLength(1),
+	);
+	expect(title()).toBe("First");
+	expect(screen.getByRole("status").textContent).toContain("Your pick: First.");
+	expect(screen.queryByText(/Waiting for your connection/)).toBeNull();
 });
 
 it("waits for the connection when a pick starts offline", async () => {
