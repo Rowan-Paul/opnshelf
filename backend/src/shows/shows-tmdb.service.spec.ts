@@ -97,6 +97,57 @@ describe("Up Next season availability", () => {
 	});
 });
 
+describe("Reads for a caller that goes through many shows", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("reads a show and a Season once each, and shares them with their pages", async () => {
+		const paths: string[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string) => {
+				const path = new URL(input).pathname.replace("/3/tv/1", "");
+				paths.push(path);
+				const body =
+					path === ""
+						? { id: 1, name: "Show", seasons: [{ season_number: 1 }] }
+						: path === "/season/1"
+							? { episodes: [{ episode_number: 1 }] }
+							: { results: [] };
+				return { ok: true, status: 200, json: async () => body };
+			}),
+		);
+		const service = new ShowsTmdbService(
+			mockEnvironment({ TMDB_API_KEY: "key" }),
+			new MemoryTmdbCacheStore(),
+		);
+
+		expect((await service.getShowSummary("1")).name).toBe("Show");
+		expect(await service.getSeasonEpisodes("1", 1)).toEqual([
+			{ episode_number: 1 },
+		]);
+		expect(paths).toEqual(["", "/season/1"]);
+
+		await service.getShowDetails("1");
+		await service.getSeasonDetails("1", 1);
+		expect(paths.slice(2)).toEqual(["/videos", "/season/1/videos"]);
+	});
+
+	it("reports a missing show and Season as not found", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) })),
+		);
+		const service = new ShowsTmdbService(
+			mockEnvironment({ TMDB_API_KEY: "key" }),
+			new MemoryTmdbCacheStore(),
+		);
+		await expect(service.getShowSummary("1")).rejects.toThrow("Show not found");
+		await expect(service.getSeasonEpisodes("1", 1)).rejects.toThrow(
+			"Season not found",
+		);
+	});
+});
+
 describe("Episode navigation", () => {
 	it.each([
 		{ episodeNumber: 4, previous: 2, next: 7 },

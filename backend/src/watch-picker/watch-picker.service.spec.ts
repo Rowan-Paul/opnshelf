@@ -3,7 +3,13 @@ import { PrismaService } from "../prisma/prisma.service";
 import { MoviesTmdbService } from "../movies/movies-tmdb.service";
 import { ShowsTmdbService } from "../shows/shows-tmdb.service";
 import { ShowProgressService } from "../shows/show-progress.service";
-import { WatchPickerService, watchingBudget } from "./watch-picker.service";
+import {
+	ENOUGH_MATCHES,
+	MAX_SCAN_MS,
+	QUICK_SCAN_MS,
+	WatchPickerService,
+	watchingBudget,
+} from "./watch-picker.service";
 
 vi.mock("../prisma/prisma.service", () => ({ PrismaService: vi.fn() }));
 
@@ -15,8 +21,8 @@ describe("Pick for me", () => {
 	};
 	const movies = { getMovieDetails: vi.fn(), getWatchProviders: vi.fn() };
 	const shows = {
-		getShowDetails: vi.fn(),
-		getSeasonDetails: vi.fn(),
+		getShowSummary: vi.fn(),
+		getSeasonEpisodes: vi.fn(),
 		getUpNextAvailability: vi.fn(),
 	};
 	const progress = { getUserUpNextPositions: vi.fn() };
@@ -54,15 +60,19 @@ describe("Pick for me", () => {
 		movies.getWatchProviders.mockResolvedValue({
 			results: { NL: { flatrate: [netflix] } },
 		});
-		shows.getShowDetails.mockResolvedValue({
+		shows.getShowSummary.mockResolvedValue({
 			name: "Show",
 			episode_run_time: [40],
 			seasons: [{ season_number: 1 }],
 			genres: [{ name: "Drama" }],
 		});
-		shows.getSeasonDetails.mockResolvedValue({
-			episodes: [episode(1), episode(2), episode(3), episode(4), episode(5)],
-		});
+		shows.getSeasonEpisodes.mockResolvedValue([
+			episode(1),
+			episode(2),
+			episode(3),
+			episode(4),
+			episode(5),
+		]);
 		shows.getUpNextAvailability.mockResolvedValue({
 			results: { NL: { flatrate: [netflix] } },
 		});
@@ -112,10 +122,10 @@ describe("Pick for me", () => {
 	it("selects episodes chronologically without reordering catalogue arrays", async () => {
 		const seasons = Object.freeze([{ season_number: 2 }, { season_number: 1 }]);
 		const episodes = Object.freeze([episode(2), episode(1)]);
-		shows.getShowDetails.mockResolvedValue({ name: "Show", seasons });
-		shows.getSeasonDetails.mockImplementation(async (_id, seasonNumber) => ({
-			episodes: seasonNumber === 1 ? episodes : [],
-		}));
+		shows.getShowSummary.mockResolvedValue({ name: "Show", seasons });
+		shows.getSeasonEpisodes.mockImplementation(async (_id, seasonNumber) =>
+			seasonNumber === 1 ? episodes : [],
+		);
 
 		const result = await service.get("did:plc:test", {
 			minutes: 180,
@@ -125,22 +135,20 @@ describe("Pick for me", () => {
 		expect(result.items[0].episodes.map((item) => item.episodeNumber)).toEqual([
 			1, 2,
 		]);
-		expect(shows.getSeasonDetails.mock.calls.map((call) => call[1])).toEqual([
+		expect(shows.getSeasonEpisodes.mock.calls.map((call) => call[1])).toEqual([
 			1, 2,
 		]);
 		expect(seasons.map((season) => season.season_number)).toEqual([2, 1]);
 		expect(episodes.map((item) => item.episode_number)).toEqual([2, 1]);
 	});
 	it("stops at a season unavailable on selected services", async () => {
-		shows.getShowDetails.mockResolvedValue({
+		shows.getShowSummary.mockResolvedValue({
 			name: "Show",
 			seasons: [{ season_number: 1 }, { season_number: 2 }],
 		});
-		shows.getSeasonDetails
-			.mockResolvedValueOnce({ episodes: [episode(1)] })
-			.mockResolvedValueOnce({
-				episodes: [{ ...episode(1), season_number: 2 }],
-			});
+		shows.getSeasonEpisodes
+			.mockResolvedValueOnce([episode(1)])
+			.mockResolvedValueOnce([{ ...episode(1), season_number: 2 }]);
 		shows.getUpNextAvailability
 			.mockResolvedValueOnce({ results: { NL: { flatrate: [netflix] } } })
 			.mockResolvedValueOnce({ results: { NL: { flatrate: [] } } });
@@ -195,12 +203,10 @@ describe("Pick for me", () => {
 		expect(providers.map((provider) => provider.provider_id)).toEqual([8, 9]);
 	});
 	it("labels fallback runtimes and stops before unaired episodes", async () => {
-		shows.getSeasonDetails.mockResolvedValue({
-			episodes: [
-				{ ...episode(1), runtime: undefined },
-				{ ...episode(2), air_date: "2999-01-01" },
-			],
-		});
+		shows.getSeasonEpisodes.mockResolvedValue([
+			{ ...episode(1), runtime: undefined },
+			{ ...episode(2), air_date: "2999-01-01" },
+		]);
 		const item = (
 			await service.get("did:plc:test", { minutes: 180, type: "show" })
 		).items[0];
@@ -232,9 +238,119 @@ describe("Pick for me", () => {
 		).toHaveLength(0);
 	});
 	it("does not silently turn catalogue failures into a smaller random pool", async () => {
-		shows.getShowDetails.mockRejectedValue(new Error("Catalogue unavailable"));
+		shows.getShowSummary.mockRejectedValue(new Error("Catalogue unavailable"));
 		await expect(service.get("did:plc:test", { minutes: 180 })).rejects.toThrow(
 			"Catalogue unavailable",
 		);
+	});
+
+	describe("with a long watchlist", () => {
+		const TOTAL = 300;
+		const watchlist = Array.from({ length: TOTAL }, (_, i) => ({
+			mediaType: "movie",
+			mediaId: String(i),
+		}));
+		const movie = {
+			title: "Movie",
+			runtime: 100,
+			release_date: "2020-01-01",
+			genres: [{ name: "Drama" }],
+		};
+		const after = <T>(ms: number, value: T) =>
+			new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+		const pick = (genre?: string, signal?: AbortSignal) =>
+			service.get("did:plc:test", { minutes: 180, genre }, signal);
+		beforeEach(() => {
+			vi.useFakeTimers();
+			prisma.list.findFirst.mockResolvedValue({ items: watchlist });
+			movies.getMovieDetails.mockImplementation(() => after(200, movie));
+		});
+		afterEach(() => {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		});
+
+		it("stops reading titles once it has enough matches", async () => {
+			const answer = pick();
+			await vi.advanceTimersByTimeAsync(QUICK_SCAN_MS);
+			const { items } = await answer;
+			expect(items.length).toBeGreaterThanOrEqual(ENOUGH_MATCHES);
+			expect(items.length).toBeLessThanOrEqual(ENOUGH_MATCHES * 2);
+			const reads = movies.getMovieDetails.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(MAX_SCAN_MS);
+			expect(movies.getMovieDetails).toHaveBeenCalledTimes(reads);
+		});
+
+		it("returns every match in watchlist order while reads are quick", async () => {
+			movies.getMovieDetails.mockResolvedValue(movie);
+			expect((await pick()).items.map((item) => item.mediaId)).toEqual(
+				watchlist.map((item) => item.mediaId),
+			);
+		});
+
+		it("gives the end of the watchlist the same chance as its start", async () => {
+			const seen = new Array<number>(TOTAL).fill(0);
+			for (let run = 0; run < 100; run++) {
+				const answer = pick();
+				await vi.advanceTimersByTimeAsync(QUICK_SCAN_MS);
+				for (const { mediaId } of (await answer).items) seen[Number(mediaId)]++;
+			}
+			const share = (from: number, to: number) =>
+				seen.slice(from, to).reduce((sum, count) => sum + count, 0) /
+				seen.reduce((sum, count) => sum + count, 0);
+			for (const third of [0, 100, 200])
+				expect(share(third, third + 100)).toBeCloseTo(1 / 3, 1);
+		});
+
+		it("never says nothing fits when it ran out of time first", async () => {
+			const rejected = expect(pick("Western")).rejects.toMatchObject({
+				status: 503,
+			});
+			await vi.advanceTimersByTimeAsync(MAX_SCAN_MS);
+			await rejected;
+			const reads = movies.getMovieDetails.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(MAX_SCAN_MS);
+			expect(movies.getMovieDetails).toHaveBeenCalledTimes(reads);
+		});
+
+		it("says nothing fits after reading every title", async () => {
+			movies.getMovieDetails.mockResolvedValue(movie);
+			expect((await pick("Western")).items).toEqual([]);
+			expect(movies.getMovieDetails).toHaveBeenCalledTimes(TOTAL);
+		});
+
+		it("returns the matches it has when a title hangs", async () => {
+			vi.spyOn(Math, "random").mockReturnValue(0.999_999);
+			movies.getMovieDetails.mockImplementation((id: string) =>
+				id === "7" ? new Promise(() => {}) : Promise.resolve(movie),
+			);
+			const answer = pick();
+			await vi.advanceTimersByTimeAsync(MAX_SCAN_MS);
+			expect((await answer).items.map((item) => item.mediaId)).toEqual([
+				"0",
+				"1",
+				"2",
+				"3",
+				"4",
+				"5",
+				"6",
+				"8",
+				"9",
+				"10",
+				"11",
+			]);
+		});
+
+		it("stops reading when the client disconnects", async () => {
+			const client = new AbortController();
+			const answer = pick(undefined, client.signal);
+			await vi.advanceTimersByTimeAsync(250);
+			client.abort();
+			await answer;
+			const reads = movies.getMovieDetails.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(MAX_SCAN_MS);
+			expect(movies.getMovieDetails).toHaveBeenCalledTimes(reads);
+			expect(reads).toBeLessThan(20);
+		});
 	});
 });

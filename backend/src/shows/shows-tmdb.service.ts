@@ -275,6 +275,44 @@ export class ShowsTmdbService {
 		return similar.json<TMDBSearchResponse>();
 	}
 
+	private fetchShow(showId: string, fresh?: boolean) {
+		return this.http.fetchCached(
+			`${this.tmdbBaseUrl}/tv/${showId}?api_key=${this.tmdbApiKey}`,
+			`tv:detail:${showId}`,
+			TMDB_DETAIL_CACHE_TTL_MS,
+			{ fresh },
+		);
+	}
+
+	private fetchSeason(showId: string, seasonNumber: number, fresh?: boolean) {
+		return this.http.fetchCached(
+			`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}?api_key=${this.tmdbApiKey}`,
+			`tv:season:detail:${showId}:${seasonNumber}`,
+			TMDB_DETAIL_CACHE_TTL_MS,
+			{ fresh },
+		);
+	}
+
+	/**
+	 * The show as TMDB returns it, in one read: no trailer, and its Seasons keep
+	 * TMDB's default posters. For callers that go through many shows.
+	 */
+	async getShowSummary(showId: string): Promise<TMDBShow> {
+		const response = await this.fetchShow(showId);
+		if (!response.ok) throw tmdbErrorForResponse(response, "Show not found");
+		return response.json<TMDBShow>();
+	}
+
+	/** A Season's episodes in one read, without its trailer and poster. */
+	async getSeasonEpisodes(
+		showId: string,
+		seasonNumber: number,
+	): Promise<TMDBEpisode[]> {
+		const response = await this.fetchSeason(showId, seasonNumber);
+		if (!response.ok) throw tmdbErrorForResponse(response, "Season not found");
+		return (await response.json<TMDBSeason>()).episodes;
+	}
+
 	/**
 	 * `fresh` reads the show itself from TMDB instead of the cache; pass it
 	 * when the result is persisted (see `TmdbHttpClient.fetchCached`). A fresh
@@ -286,12 +324,7 @@ export class ShowsTmdbService {
 		options: { fresh?: boolean } = {},
 	): Promise<TMDBShow> {
 		const [detailResponse, videosResponse] = await Promise.all([
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/tv/${showId}?api_key=${this.tmdbApiKey}`,
-				`tv:detail:${showId}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-				{ fresh: options.fresh },
-			),
+			this.fetchShow(showId, options.fresh),
 			this.http.fetchCached(
 				`${this.tmdbBaseUrl}/tv/${showId}/videos?api_key=${this.tmdbApiKey}`,
 				`tv:videos:${showId}`,
@@ -475,12 +508,7 @@ export class ShowsTmdbService {
 		options: { fresh?: boolean } = {},
 	): Promise<TMDBSeason> {
 		const [detailResponse, videosResponse] = await Promise.all([
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}?api_key=${this.tmdbApiKey}`,
-				`tv:season:detail:${showId}:${seasonNumber}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-				{ fresh: options.fresh },
-			),
+			this.fetchSeason(showId, seasonNumber, options.fresh),
 			this.http.fetchCached(
 				`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}/videos?api_key=${this.tmdbApiKey}`,
 				`tv:season:videos:${showId}:${seasonNumber}`,
