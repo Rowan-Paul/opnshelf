@@ -20,14 +20,20 @@ export function pdsRefusalStatus(error: unknown): number | undefined {
 	const seen = new Set<unknown>();
 	while (error && typeof error === "object" && !seen.has(error)) {
 		seen.add(error);
-		const { status, error: code, cause } = error as Record<string, unknown>;
+		const {
+			status,
+			error: code,
+			// WatchMigrationPdsError, for private records.
+			code: privateCode,
+			cause,
+		} = error as Record<string, unknown>;
 		if (typeof status === "number")
 			// XRPC reports a request without a usable answer as status 1 or 2.
 			return status >= 400 &&
 				status !== 401 &&
 				status !== 429 &&
 				!UNAVAILABLE.has(status) &&
-				!SESSION_ERRORS.has(String(code))
+				!SESSION_ERRORS.has(String(code ?? privateCode))
 				? status
 				: undefined;
 		error = cause;
@@ -79,7 +85,10 @@ export function accountDeletionRefusalMessage({
 }
 
 const isWholeSpace = (key: string) =>
-	PRIVATE_KEY.test(key) && key.split("/").length === 2;
+	PRIVATE_KEY.test(key) &&
+	key.split("/").length === 2 &&
+	// Deleted as one record, whatever the retired Space held.
+	!key.startsWith("xyz.opnshelf.settings/");
 
 const MIRROR_KEY = /^(site\.standard|app\.offprint)\.document/;
 const PRIVATE_KEY = /^xyz\.opnshelf\.(watches|library|notes|lists|settings)\//;

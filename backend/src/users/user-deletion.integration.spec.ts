@@ -199,6 +199,7 @@ describe.skipIf(!url)("account deletion", () => {
 			stoppedSteps?: string[];
 			deletedRecords: number;
 			totalRecords: number;
+			extraPasses?: number;
 		};
 
 	describe("blog documents", () => {
@@ -526,6 +527,59 @@ describe.skipIf(!url)("account deletion", () => {
 			expect(job.status).toBe("failed");
 			expect(job.lastError).toContain("kept appearing");
 			expect(await accountExists()).toBe(true);
+		});
+
+		it.each([
+			["one at a time", 1],
+			["a page at a time", 20],
+		])(
+			"gives up when an app keeps adding private records, %s",
+			async (_, size) => {
+				scope = SPACE_SCOPES;
+				await db.user.update({
+					where: { did },
+					data: { watchPrivacyManaged: true },
+				});
+				let next = 0;
+				const add = () => {
+					for (let i = 0; i < size; i++)
+						pds.seedPrivate(did, WATCHES, MOVIES, `again${next++}`);
+				};
+				add();
+				// Whenever the Space is empty, there is something new a moment later.
+				pds.before = ({ isPrivate }) => {
+					if (!isPrivate && pds.leftPrivate(did).length === 0) add();
+					return undefined;
+				};
+				await service.createDeletionJob(did, true);
+				const job = await runToEnd(60);
+
+				expect(job.status).toBe("failed");
+				expect(job.lastError).toContain("kept appearing");
+				expect(await accountExists()).toBe(true);
+				const { deletedRecords } = await jobData();
+				expect(deletedRecords).toBe(1);
+			},
+		);
+
+		it("deletes many private records added at once in one extra pass", async () => {
+			scope = SPACE_SCOPES;
+			await db.user.update({
+				where: { did },
+				data: { watchPrivacyManaged: true },
+			});
+			pds.seedPrivate(did, WATCHES, MOVIES, "a");
+			pds.afterDelete = ({ collection }) => {
+				if (collection !== PROFILE) return;
+				pds.afterDelete = undefined;
+				for (let i = 100; i < 350; i++)
+					pds.seedPrivate(did, WATCHES, MOVIES, `late${i}`);
+			};
+			await service.createDeletionJob(did, true);
+
+			expect((await runToEnd()).status).toBe("completed");
+			expect(pds.leftPrivate(did)).toEqual([]);
+			expect((await jobData()).extraPasses).toBe(1);
 		});
 
 		it("deletes private records added behind it", async () => {

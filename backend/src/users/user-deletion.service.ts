@@ -133,6 +133,8 @@ const BATCHED_STEPS: ReadonlySet<PdsDeletionStep> = new Set([
 	"lists",
 ]);
 
+type PrivateDeletion = "none" | "some" | "more";
+
 /** A failure on the Offprint article of a Blog Mirror, not on its document. */
 class OffprintArticleError extends Error {}
 
@@ -563,7 +565,10 @@ export class UserDeletionService {
 			);
 		}
 
-		if (!(await this.deletePrivateData(jobId, userDid, session, jobData)))
+		if (
+			(await this.deletePrivateData(jobId, userDid, session, jobData)) ===
+			"more"
+		)
 			return false;
 
 		const agent = new Agent(
@@ -608,8 +613,13 @@ export class UserDeletionService {
 
 		// The local account is deleted right after this, so look once more. The
 		// steps can have taken hours, and another app may have written meanwhile.
-		if (!(await this.deletePrivateData(jobId, userDid, session, jobData)))
+		if (
+			(await this.deletePrivateData(jobId, userDid, session, jobData)) !==
+			"none"
+		) {
+			await this.startExtraPass(jobId, jobData);
 			return false;
+		}
 		for (const step of PDS_DELETION_STEPS) {
 			if (jobData.stoppedSteps?.includes(step)) continue;
 			const { rkeys } = await this.collectStepRkeys(
@@ -622,13 +632,7 @@ export class UserDeletionService {
 				1,
 			);
 			if (!rkeys.length) continue;
-			jobData.extraPasses = (jobData.extraPasses ?? 0) + 1;
-			jobData.stepBaseline = jobData.deletedRecords;
-			await this.updateJobData(jobId, jobData, { currentStep: step });
-			if (jobData.extraPasses > MAX_EXTRA_PASSES)
-				throw new Error(
-					"Records kept appearing in your data store while Opnshelf deleted them, so your Opnshelf account was kept. Stop other apps that write to it, then try again from Settings.",
-				);
+			await this.startExtraPass(jobId, jobData, step);
 			return false;
 		}
 
@@ -638,14 +642,30 @@ export class UserDeletionService {
 		return true;
 	}
 
+	/** Go back for records that appeared behind the job, a limited number of
+	 * times: an app can write faster than this deletes. */
+	private async startExtraPass(
+		jobId: string,
+		jobData: AccountDeletionJobData,
+		step?: PdsDeletionStep,
+	): Promise<void> {
+		jobData.extraPasses = (jobData.extraPasses ?? 0) + 1;
+		jobData.stepBaseline = jobData.deletedRecords;
+		await this.updateJobData(jobId, jobData, step && { currentStep: step });
+		if (jobData.extraPasses > MAX_EXTRA_PASSES)
+			throw new Error(
+				"Records kept appearing in your data store while Opnshelf deleted them, so your Opnshelf account was kept. Stop other apps that write to it, then try again from Settings.",
+			);
+	}
+
 	/** Delete the account's private records and the retired Settings Space.
-	 * Returns false when a page was deleted and there may be more. */
+	 * Returns whether it found any, or "more" when the caller should yield first. */
 	private async deletePrivateData(
 		jobId: string,
 		userDid: string,
 		session: ATSession,
 		jobData: AccountDeletionJobData,
-	): Promise<boolean> {
+	): Promise<PrivateDeletion> {
 		const user = await this.prisma.user.findUnique({
 			where: { did: userDid },
 			select: { privateSettingsHasCopy: true, watchPrivacyManaged: true },
@@ -667,17 +687,18 @@ export class UserDeletionService {
 				privacyRepositoryConfig(scope.category, scope.listRkey ?? undefined),
 			);
 		}
-		for (const config of configs)
-			if (
-				!(await this.deletePrivateRecords(
-					jobId,
-					userDid,
-					session,
-					jobData,
-					config,
-				))
-			)
-				return false;
+		let found: PrivateDeletion = "none";
+		for (const config of configs) {
+			const result = await this.deletePrivateRecords(
+				jobId,
+				userDid,
+				session,
+				jobData,
+				config,
+			);
+			if (result === "more") return result;
+			if (result === "some") found = result;
+		}
 		const settings = "xyz.opnshelf.settings/self";
 		if (user?.privateSettingsHasCopy && !this.isRefused(jobData, settings)) {
 			// Never claim all PDS data was removed while leaving a known private copy.
@@ -693,7 +714,7 @@ export class UserDeletionService {
 				await this.rememberRefusal(jobId, jobData, settings, error);
 			}
 		}
-		return true;
+		return found;
 	}
 
 	private async deletePrivateRecords(
@@ -702,9 +723,10 @@ export class UserDeletionService {
 		session: ATSession,
 		jobData: AccountDeletionJobData,
 		config: PrivacyRepositoryConfig,
-	): Promise<boolean> {
+	): Promise<PrivateDeletion> {
 		const space = `${config.spaceType}/${config.skey}`;
-		if (this.isRefused(jobData, space)) return true;
+		if (this.isRefused(jobData, space)) return "none";
+		let found: PrivateDeletion = "none";
 		return this.watchPrivacy.withAccountLock(
 			userDid,
 			async (_tx, signal) => {
@@ -748,9 +770,13 @@ export class UserDeletionService {
 							if (refusals === PRIVATE_PAGE_SIZE) {
 								jobData.refused?.push(space);
 								await this.updateJobData(jobId, jobData);
-								return true;
+								return found;
 							}
-							if (records.length) return false;
+							if (records.length > refusals) found = "some";
+							// Release the lock after a full page. Going on after a smaller one
+							// keeps a slow writer from holding up the job forever.
+							if (found === "some" && page.records.length >= PRIVATE_PAGE_SIZE)
+								return "more";
 							cursor = page.cursor;
 						} while (cursor);
 					}
@@ -761,7 +787,7 @@ export class UserDeletionService {
 					)
 						await this.rememberRefusal(jobId, jobData, space, error);
 				}
-				return true;
+				return found;
 			},
 			{ operationName: "account-deletion.deletePrivateRecords" },
 		);
@@ -820,7 +846,9 @@ export class UserDeletionService {
 		if (jobData.stoppedSteps?.includes(step)) return true;
 
 		const { collection, rkeys, complete } =
-			step === "profile"
+			// An extra pass comes here again. List the profile then: a PDS also
+			// accepts the delete of a record that is gone, which would count twice.
+			step === "profile" && !jobData.extraPasses
 				? {
 						collection: PROFILE_COLLECTION,
 						rkeys: ["self"].filter(
@@ -907,7 +935,7 @@ export class UserDeletionService {
 			}
 			refusalsInARow = 0;
 			if (removed) jobData.rateLimitRetries = undefined;
-			// An extra pass visits the profile again: count it only if it was back.
+			// On an extra pass, count only what was really there.
 			if (removed || !jobData.extraPasses) processedInStep++;
 			jobData.deletedRecords = stepBaseline + processedInStep;
 			budget.sinceFlush++;
