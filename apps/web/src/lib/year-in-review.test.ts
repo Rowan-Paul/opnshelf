@@ -8,6 +8,7 @@ import {
 	yearInReviewCase,
 	yearInReviewCaseLines,
 	yearInReviewCaseWidth,
+	yearInReviewDaysBetween,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewPath,
@@ -108,6 +109,22 @@ describe("Year in Review helpers", () => {
 			"25 to 26 October. The longest streak, out of 14 days with a Watch.",
 		);
 		expect(streak("2026-10-30", 4)).toContain("30 October to 2 November.");
+	});
+
+	it("counts the days from the first to the last Watch", () => {
+		const on = (date: string) => ({
+			title: "",
+			path: "",
+			posterPath: null,
+			date,
+		});
+		const between = (first: string, last: string) =>
+			yearInReviewDaysBetween({ firstWatch: on(first), lastWatch: on(last) });
+		expect(between("2026-07-31", "2026-11-27")).toBe(119);
+		expect(between("2026-07-31", "2026-07-31")).toBe(0);
+		expect(yearInReviewDaysBetween({ firstWatch: null, lastWatch: null })).toBe(
+			0,
+		);
 	});
 
 	it("compares with everyone only when others watched too", () => {

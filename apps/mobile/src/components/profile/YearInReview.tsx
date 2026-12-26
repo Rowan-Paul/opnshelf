@@ -15,6 +15,7 @@ import {
 	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewDate,
+	yearInReviewDaysBetween,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewMonth,
@@ -163,7 +164,7 @@ export function YearInReview({
 							</View>
 						))}
 					</View>
-					<Bookends first={review.firstWatch} last={review.lastWatch} />
+					<Bookends review={review} />
 				</>
 			)}
 
@@ -791,57 +792,76 @@ function WhenWatched({
 	);
 }
 
-/** The first and last Watch hold the year up from both ends of one plank. */
-function Bookends({
-	first,
-	last,
-}: {
-	first: YearInReviewHighlightDto | null;
-	last: YearInReviewHighlightDto | null;
-}) {
+/** The first and last Watch hold up the days between them. */
+function Bookends({ review }: { review: YearInReviewDto }) {
 	const { plank } = useContext(LookContext);
-	const ends = [
-		{ label: "First Watch", watch: first, align: "" },
-		{ label: "Last Watch", watch: last, align: "items-end" },
-	];
+	const { width } = useWindowDimensions();
+	const { firstWatch: first, lastWatch: last } = review;
+	if (!first || !last) return null;
+	const days = yearInReviewDaysBetween(review);
+	const caption = (
+		label: string,
+		watch: YearInReviewHighlightDto,
+		align = "",
+	) => (
+		<Link href={watch.path as Href} asChild>
+			<Pressable
+				accessibilityRole="link"
+				className="w-[31%] gap-1 active:opacity-80"
+			>
+				<Ink muted className={`text-sm ${align}`}>
+					{label},{"\n"}
+					{yearInReviewDate(watch.date)}
+				</Ink>
+				<Ink className={`font-display-bold leading-5 ${align}`}>
+					{watch.title}
+				</Ink>
+			</Pressable>
+		</Link>
+	);
 	return (
 		<View className="gap-6 pb-20">
 			<View className="px-4">
 				<Heading>Bookends</Heading>
 			</View>
-			<View className="flex-row">
-				{ends.map(({ label, watch, align }) => (
-					<View key={label} className="flex-1">
-						<View
-							className={`px-4 ${align}`}
-							style={{ borderBottomWidth: PLANK, borderColor: plank }}
-						>
-							{watch ? (
-								<View className="w-[88%]">
-									<Cover title={watch} size="w500" />
-								</View>
-							) : null}
-						</View>
-						{watch ? (
-							<Link href={watch.path as Href} asChild>
-								<Pressable
-									accessibilityRole="link"
-									className={`gap-1 px-4 pt-3 active:opacity-80 ${align}`}
-								>
-									<Ink muted className={align ? "text-right" : ""}>
-										{label},{"\n"}
-										{yearInReviewDate(watch.date)}
-									</Ink>
-									<Ink
-										className={`font-display-bold text-xl leading-6 ${align ? "text-right" : ""}`}
-									>
-										{watch.title}
-									</Ink>
-								</Pressable>
-							</Link>
-						) : null}
+			<View>
+				<View
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+					className="flex-row items-end justify-between px-4"
+					style={{ borderBottomWidth: PLANK, borderColor: plank }}
+				>
+					<View className="w-[31%]">
+						<Cover title={first} size="w500" />
 					</View>
-				))}
+					{days > 0 ? (
+						// A digit is 0.65em at its widest, and stays below the covers.
+						<Digits
+							value={String(days)}
+							size={
+								(width - GUTTER * 2) *
+								Math.min(0.33 / (0.65 * String(days).length), 0.5)
+							}
+							from={0}
+						/>
+					) : null}
+					<View className="w-[31%]">
+						<Cover title={last} size="w500" />
+					</View>
+				</View>
+				<View className="flex-row justify-between px-4 pt-3">
+					{caption("First Watch", first)}
+					{days > 0 ? (
+						<Ink
+							muted
+							className="w-[31%] text-center text-sm"
+							accessibilityLabel={`${days} ${days === 1 ? "day" : "days"} from first to last`}
+						>
+							{days === 1 ? "day" : "days"} from{"\n"}first to last
+						</Ink>
+					) : null}
+					{caption("Last Watch", last, "text-right")}
+				</View>
 			</View>
 		</View>
 	);

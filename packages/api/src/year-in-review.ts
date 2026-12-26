@@ -147,6 +147,14 @@ export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 	];
 }
 
+export const yearInReviewDaysBetween = ({
+	firstWatch,
+	lastWatch,
+}: Pick<YearInReviewDto, "firstWatch" | "lastWatch">): number =>
+	firstWatch && lastWatch
+		? Temporal.PlainDate.from(firstWatch.date).until(lastWatch.date).days
+		: 0;
+
 export function yearOnOpnshelfShare(
 	review: Pick<YearInReviewDto, "utcYearWatches">,
 	everyone: Pick<YearOnOpnshelfDto, "movieWatches" | "episodeWatches">,

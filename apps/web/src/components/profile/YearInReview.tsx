@@ -15,6 +15,7 @@ import {
 	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewDate,
+	yearInReviewDaysBetween,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewMonth,
@@ -158,7 +159,7 @@ export function YearInReview({
 							))}
 						</dl>
 					</section>
-					<Bookends first={review.firstWatch} last={review.lastWatch} />
+					<Bookends review={review} />
 				</>
 			)}
 
@@ -255,10 +256,10 @@ function Opening({
 
 /** Digits that stand on the plank: the line box ends at their baseline. */
 function Digits({
-	className,
+	className = "",
 	children,
 }: {
-	className: string;
+	className?: string;
 	children: string;
 }) {
 	return (
@@ -525,41 +526,26 @@ function WhenWatched({
 	);
 }
 
-/** The first and last Watch hold the year up from both ends of one plank. */
-function Bookends({
-	first,
-	last,
-}: {
-	first: YearInReviewHighlightDto | null;
-	last: YearInReviewHighlightDto | null;
-}) {
-	const end = (
-		label: string,
-		watch: YearInReviewHighlightDto,
-		isLast = false,
-	) => (
-		<div
-			className={`flex w-[44%] flex-col sm:w-72 ${isLast ? "items-end text-right" : ""}`}
-		>
-			<div className="w-full max-w-52">
-				<Cover title={watch} size="w500" />
-			</div>
-			<div className="relative h-[3px] w-full">
-				<div
-					aria-hidden
-					className="absolute inset-y-0 -left-[100vw] w-[300vw] bg-(--plank)"
-				/>
-			</div>
-			<h3 className="mt-4 text-(--foreground-muted) text-lg">
-				{label}, {yearInReviewDate(watch.date)}
+/** The first and last Watch hold up the days between them. */
+function Bookends({ review }: { review: YearInReviewDto }) {
+	const { firstWatch: first, lastWatch: last } = review;
+	if (!first || !last) return null;
+	const days = yearInReviewDaysBetween(review);
+	const caption = (label: string, watch: YearInReviewHighlightDto) => (
+		<>
+			<h3 className="text-(--foreground-muted) sm:text-lg">
+				{label},{" "}
+				<span className="whitespace-nowrap">
+					{yearInReviewDate(watch.date)}
+				</span>
 			</h3>
 			<Link
 				to={watch.path}
-				className={`mt-1 text-balance rounded-sm font-bold font-display text-xl leading-tight hover:underline sm:text-2xl ${FOCUS}`}
+				className={`wrap-anywhere mt-1 inline-block text-balance rounded-sm font-bold font-display leading-tight hover:underline sm:text-2xl ${FOCUS}`}
 			>
 				{watch.title}
 			</Link>
-		</div>
+		</>
 	);
 	return (
 		<section className="overflow-x-clip pb-20 sm:pb-28">
@@ -567,9 +553,35 @@ function Bookends({
 				<h2 className="mb-8 font-bold font-display text-3xl sm:text-4xl">
 					Bookends
 				</h2>
-				<div className="flex items-start justify-between gap-4">
-					{first && end("First Watch", first)}
-					{last && end("Last Watch", last, true)}
+				<div className="grid grid-cols-[31%_1fr_31%] gap-x-3 sm:grid-cols-[13rem_1fr_13rem] sm:gap-x-8">
+					<Cover title={first} size="w500" />
+					<div aria-hidden className="@container self-end">
+						{days > 0 && (
+							<div
+								className="text-center font-bold font-display tracking-[-0.05em]"
+								// Up to three digits fill the width, never above the covers.
+								style={{
+									fontSize: `min(${150 / String(days).length}cqw, 25rem)`,
+								}}
+							>
+								<Digits>{String(days)}</Digits>
+							</div>
+						)}
+					</div>
+					<Cover title={last} size="w500" />
+					<div className="relative col-span-3 mb-4 h-[3px]">
+						<div className="absolute inset-y-0 -left-[100vw] w-[300vw] bg-(--plank)" />
+					</div>
+					<div>{caption("First Watch", first)}</div>
+					<p className="text-balance text-center text-(--foreground-muted) sm:text-lg">
+						{days > 0 && (
+							<>
+								<span className="sr-only">{days}</span>{" "}
+								{days === 1 ? "day" : "days"} from first to last
+							</>
+						)}
+					</p>
+					<div className="text-right">{caption("Last Watch", last)}</div>
 				</div>
 			</div>
 		</section>
