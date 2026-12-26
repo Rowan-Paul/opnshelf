@@ -131,7 +131,8 @@ export default function AddListItemsDialog({
 	};
 
 	const addMutation = useMutation({
-		mutationKey: ["lists", slug, "addItem"],
+		// A List's slug is what its User named it. Failure reports leave objects out.
+		mutationKey: ["lists", { slug }, "addItem"],
 		...listsControllerAddItemToListMutation(),
 		onSuccess: (_data, variables) => {
 			captureListChange(slug, "added", variables.body.mediaType);
@@ -146,7 +147,7 @@ export default function AddListItemsDialog({
 	});
 
 	const removeMutation = useMutation({
-		mutationKey: ["lists", slug, "removeItem"],
+		mutationKey: ["lists", { slug }, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
 			captureListChange(slug, "removed", variables.path.mediaType);

@@ -142,7 +142,7 @@ describe("Mutation failure grouping", () => {
 			"resolve",
 		]);
 		expect(show?.properties.$exception_fingerprint).toBe(
-			"MutationFailedError: shows/124101/markShowWatched failed with HTTP 500",
+			"MutationFailedError: shows/markShowWatched failed with HTTP 500",
 		);
 		expect(trakt?.properties.$exception_fingerprint).not.toBe(
 			show?.properties.$exception_fingerprint,

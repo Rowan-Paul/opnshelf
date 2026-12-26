@@ -85,6 +85,7 @@ const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 // Path templates keep parameters as `{name}`, so no identifier fills them.
 const API_OPERATION = /^[A-Z]{3,7} \/[A-Za-z0-9_/{}.-]{0,200}$/;
 const RELEASE = /^[0-9a-f]{7,40}$/;
+const KEY_STEP = /^[A-Za-z]+(-[A-Za-z]+)*$/;
 const ROUTE_SECTION = /^[a-z0-9-]{1,40}$/;
 
 function errorField(error: unknown, key: string, shape: RegExp): string | null {
@@ -111,11 +112,10 @@ function formatMutationKey(
 	key: ReadonlyArray<unknown> | undefined,
 	apiOperation: string | null,
 ): string {
-	if (!key || key.length === 0) return apiOperation ?? "unknown";
-	return key
-		.filter((part) => typeof part !== "object")
-		.map((part) => (typeof part === "string" ? part : JSON.stringify(part)))
-		.join("/");
+	const steps = (key ?? []).filter(
+		(part) => typeof part === "string" && KEY_STEP.test(part),
+	);
+	return steps.length > 0 ? steps.join("/") : (apiOperation ?? "unknown");
 }
 
 function errorName(error: unknown): string {

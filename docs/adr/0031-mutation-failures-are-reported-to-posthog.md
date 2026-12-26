@@ -114,3 +114,16 @@ being retried, which was not logged at the time.
 Saves now wait at most three seconds for that refresh, which then finishes in
 the background, and TMDB timeout and network retries are logged. A client that
 disconnects within that window can still report a failed save that succeeded.
+
+## Amendment: leave identifiers out of the reported mutation key
+
+Mutation keys contain whatever makes a mutation unique: a TMDB or note ID, a
+handle, a DID, a List slug. Since reports are fingerprinted by message, one bug
+became an issue per title, and a report could name a User or a List. The
+reported key now keeps only its steps: strings of letters, optionally joined by
+hyphens. `movies/27205/markWatched` is reported as `movies/markWatched`.
+
+A List slug can look like a step, so a mutation key wraps it in an object
+(`["lists", { slug }, "addItem"]`), which is left out. Do the same for any other
+value a User chooses. Affected issues get a new fingerprint once, so the old
+per-title issues stop receiving events and can be resolved.
