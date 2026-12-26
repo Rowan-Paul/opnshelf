@@ -11,6 +11,7 @@ import {
 	type OnModuleInit,
 	ServiceUnavailableException,
 } from "@nestjs/common";
+import { captureProductEvent } from "../analytics/capture";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
@@ -892,10 +893,28 @@ export class LetterboxdTransferService
 				include: { title: true },
 			});
 			if (!item) {
-				await this.prisma.letterboxdTransfer.updateMany({
+				const completedAt = dbNow();
+				const completed = await this.prisma.letterboxdTransfer.updateMany({
 					where: { id: transfer.id, status: "transferring", leaseUntil },
-					data: { status: "completed", completedAt: dbNow() },
+					data: { status: "completed", completedAt },
 				});
+				if (completed.count) {
+					const watches = await this.prisma.letterboxdTransferItem.count({
+						where: {
+							transferId: transfer.id,
+							kind: "watch",
+							outcome: "transferred",
+						},
+					});
+					captureProductEvent(
+						this.config,
+						transfer.userDid,
+						"letterboxd_transfer_completed",
+						{ watches_imported: watches },
+						`letterboxd_transfer_completed:${transfer.id}:${completedAt.getTime()}`,
+						completedAt,
+					);
+				}
 				return null;
 			}
 			let result: { outcome: Outcome; reason?: string };

@@ -3749,6 +3749,114 @@ export const notificationsControllerRegisterDeviceMutation = (options?: Partial<
     return mutationOptions;
 };
 
+export const discoverControllerPopularOnYourServicesQueryKey = (options?: Options<DiscoverControllerPopularOnYourServicesData>) => createQueryKey('discoverControllerPopularOnYourServices', options);
+
+/**
+ * Popular movies and shows on your Streaming Services
+ */
+export const discoverControllerPopularOnYourServicesOptions = (options?: Options<DiscoverControllerPopularOnYourServicesData>) => queryOptions<DiscoverControllerPopularOnYourServicesResponse, DefaultError, DiscoverControllerPopularOnYourServicesResponse, ReturnType<typeof discoverControllerPopularOnYourServicesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await discoverControllerPopularOnYourServices({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: discoverControllerPopularOnYourServicesQueryKey(options)
+});
+
+export const discoverControllerTrendingQueryKey = (options?: Options<DiscoverControllerTrendingData>) => createQueryKey('discoverControllerTrending', options);
+
+/**
+ * Trending movies and shows this week
+ */
+export const discoverControllerTrendingOptions = (options?: Options<DiscoverControllerTrendingData>) => queryOptions<DiscoverControllerTrendingResponse, DefaultError, DiscoverControllerTrendingResponse, ReturnType<typeof discoverControllerTrendingQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await discoverControllerTrending({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: discoverControllerTrendingQueryKey(options)
+});
+
+export const discoverControllerOnboardingQueryKey = (options?: Options<DiscoverControllerOnboardingData>) => createQueryKey('discoverControllerOnboarding', options);
+
+/**
+ * Movies and shows for the onboarding swipe deck
+ */
+export const discoverControllerOnboardingOptions = (options?: Options<DiscoverControllerOnboardingData>) => queryOptions<DiscoverControllerOnboardingResponse, DefaultError, DiscoverControllerOnboardingResponse, ReturnType<typeof discoverControllerOnboardingQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await discoverControllerOnboarding({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: discoverControllerOnboardingQueryKey(options)
+});
+
+export const discoverControllerFromFollowsQueryKey = (options?: Options<DiscoverControllerFromFollowsData>) => createQueryKey('discoverControllerFromFollows', options);
+
+/**
+ * Titles the people you follow watched or rated highly
+ */
+export const discoverControllerFromFollowsOptions = (options?: Options<DiscoverControllerFromFollowsData>) => queryOptions<DiscoverControllerFromFollowsResponse, DefaultError, DiscoverControllerFromFollowsResponse, ReturnType<typeof discoverControllerFromFollowsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await discoverControllerFromFollows({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: discoverControllerFromFollowsQueryKey(options)
+});
+
+export const discoverControllerBecauseYouWatchedQueryKey = (options?: Options<DiscoverControllerBecauseYouWatchedData>) => createQueryKey('discoverControllerBecauseYouWatched', options);
+
+/**
+ * Recommendation rows seeded from your recent watches
+ */
+export const discoverControllerBecauseYouWatchedOptions = (options?: Options<DiscoverControllerBecauseYouWatchedData>) => queryOptions<DiscoverControllerBecauseYouWatchedResponse, DefaultError, DiscoverControllerBecauseYouWatchedResponse, ReturnType<typeof discoverControllerBecauseYouWatchedQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await discoverControllerBecauseYouWatched({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: discoverControllerBecauseYouWatchedQueryKey(options)
+});
+
+export const streamingServicesControllerListQueryKey = (options?: Options<StreamingServicesControllerListData>) => createQueryKey('streamingServicesControllerList', options);
+
+/**
+ * List the Streaming Services available in a watch country, ordered by prominence
+ */
+export const streamingServicesControllerListOptions = (options?: Options<StreamingServicesControllerListData>) => queryOptions<StreamingServicesControllerListResponse, DefaultError, StreamingServicesControllerListResponse, ReturnType<typeof streamingServicesControllerListQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await streamingServicesControllerList({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: streamingServicesControllerListQueryKey(options)
+});
+
 export const checkInsControllerOwnQueryKey = (options?: Options<CheckInsControllerOwnData>) => createQueryKey('checkInsControllerOwn', options);
 
 export const checkInsControllerOwnOptions = (options?: Options<CheckInsControllerOwnData>) => queryOptions<CheckInsControllerOwnResponse, DefaultError, CheckInsControllerOwnResponse, ReturnType<typeof checkInsControllerOwnQueryKey>>({
@@ -4068,114 +4176,6 @@ export const feedbackControllerCreateFeedbackMutation = (options?: Partial<Optio
     };
     return mutationOptions;
 };
-
-export const discoverControllerPopularOnYourServicesQueryKey = (options?: Options<DiscoverControllerPopularOnYourServicesData>) => createQueryKey('discoverControllerPopularOnYourServices', options);
-
-/**
- * Popular movies and shows on your Streaming Services
- */
-export const discoverControllerPopularOnYourServicesOptions = (options?: Options<DiscoverControllerPopularOnYourServicesData>) => queryOptions<DiscoverControllerPopularOnYourServicesResponse, DefaultError, DiscoverControllerPopularOnYourServicesResponse, ReturnType<typeof discoverControllerPopularOnYourServicesQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await discoverControllerPopularOnYourServices({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: discoverControllerPopularOnYourServicesQueryKey(options)
-});
-
-export const discoverControllerTrendingQueryKey = (options?: Options<DiscoverControllerTrendingData>) => createQueryKey('discoverControllerTrending', options);
-
-/**
- * Trending movies and shows this week
- */
-export const discoverControllerTrendingOptions = (options?: Options<DiscoverControllerTrendingData>) => queryOptions<DiscoverControllerTrendingResponse, DefaultError, DiscoverControllerTrendingResponse, ReturnType<typeof discoverControllerTrendingQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await discoverControllerTrending({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: discoverControllerTrendingQueryKey(options)
-});
-
-export const discoverControllerOnboardingQueryKey = (options?: Options<DiscoverControllerOnboardingData>) => createQueryKey('discoverControllerOnboarding', options);
-
-/**
- * Movies and shows for the onboarding swipe deck
- */
-export const discoverControllerOnboardingOptions = (options?: Options<DiscoverControllerOnboardingData>) => queryOptions<DiscoverControllerOnboardingResponse, DefaultError, DiscoverControllerOnboardingResponse, ReturnType<typeof discoverControllerOnboardingQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await discoverControllerOnboarding({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: discoverControllerOnboardingQueryKey(options)
-});
-
-export const discoverControllerFromFollowsQueryKey = (options?: Options<DiscoverControllerFromFollowsData>) => createQueryKey('discoverControllerFromFollows', options);
-
-/**
- * Titles the people you follow watched or rated highly
- */
-export const discoverControllerFromFollowsOptions = (options?: Options<DiscoverControllerFromFollowsData>) => queryOptions<DiscoverControllerFromFollowsResponse, DefaultError, DiscoverControllerFromFollowsResponse, ReturnType<typeof discoverControllerFromFollowsQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await discoverControllerFromFollows({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: discoverControllerFromFollowsQueryKey(options)
-});
-
-export const discoverControllerBecauseYouWatchedQueryKey = (options?: Options<DiscoverControllerBecauseYouWatchedData>) => createQueryKey('discoverControllerBecauseYouWatched', options);
-
-/**
- * Recommendation rows seeded from your recent watches
- */
-export const discoverControllerBecauseYouWatchedOptions = (options?: Options<DiscoverControllerBecauseYouWatchedData>) => queryOptions<DiscoverControllerBecauseYouWatchedResponse, DefaultError, DiscoverControllerBecauseYouWatchedResponse, ReturnType<typeof discoverControllerBecauseYouWatchedQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await discoverControllerBecauseYouWatched({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: discoverControllerBecauseYouWatchedQueryKey(options)
-});
-
-export const streamingServicesControllerListQueryKey = (options?: Options<StreamingServicesControllerListData>) => createQueryKey('streamingServicesControllerList', options);
-
-/**
- * List the Streaming Services available in a watch country, ordered by prominence
- */
-export const streamingServicesControllerListOptions = (options?: Options<StreamingServicesControllerListData>) => queryOptions<StreamingServicesControllerListResponse, DefaultError, StreamingServicesControllerListResponse, ReturnType<typeof streamingServicesControllerListQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await streamingServicesControllerList({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: streamingServicesControllerListQueryKey(options)
-});
 
 export const featuredControllerSelectionQueryKey = (options?: Options<FeaturedControllerSelectionData>) => createQueryKey('featuredControllerSelection', options);
 

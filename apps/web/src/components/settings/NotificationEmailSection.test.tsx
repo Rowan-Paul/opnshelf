@@ -29,33 +29,23 @@ beforeEach(() => {
 });
 
 describe("email setup", () => {
-	it("shows verified email options directly during onboarding", () => {
-		render(<NotificationEmailSection onboarding />);
-		expect(screen.getByText("Sending to viewer@example.com")).toBeDefined();
-		expect(
-			screen.queryByRole("button", { name: "Send test email" }),
-		).toBeNull();
-		expect(
-			screen.getByRole("button", { name: "Use a different email" }),
-		).toBeDefined();
-	});
-	it("shows setup before verification and keeps options visible after verification", () => {
+	it("offers setup before verification and options after it", () => {
 		mocks.settings.emailVerified = false;
-		const { rerender } = render(<NotificationEmailSection onboarding />);
+		const { rerender } = render(<NotificationEmailSection />);
 		expect(
 			screen.getByRole("button", { name: "Add email address" }),
 		).toBeDefined();
 		expect(screen.queryByRole("textbox")).toBeNull();
 		mocks.settings = { ...mocks.settings, emailVerified: true };
-		rerender(<NotificationEmailSection onboarding />);
+		rerender(<NotificationEmailSection />);
 		expect(
-			screen.queryByRole("button", { name: "Send test email" }),
-		).toBeNull();
+			screen.getByRole("button", { name: "Send test email" }),
+		).toBeDefined();
 		expect(screen.getAllByRole("switch")).toHaveLength(4);
 	});
 	it("sends and confirms the code in a dialog, keeping the step when closed", async () => {
 		mocks.mutateAsync.mockResolvedValue(undefined);
-		render(<NotificationEmailSection onboarding />);
+		render(<NotificationEmailSection />);
 		fireEvent.click(
 			screen.getByRole("button", { name: "Use a different email" }),
 		);

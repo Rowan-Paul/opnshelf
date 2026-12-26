@@ -210,6 +210,8 @@ model NotificationSettings {
   emailWatchlistReleases Boolean @default(true)
   emailNewSeasons Boolean @default(true)
   emailStats Boolean @default(true)
+  // The one-time first Watch email (ADR 0062); cleared by its unsubscribe link.
+  emailOnboarding Boolean @default(true)
   nextQueueAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

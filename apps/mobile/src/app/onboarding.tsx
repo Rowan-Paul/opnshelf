@@ -203,7 +203,7 @@ export default function OnboardingScreen() {
 		if (notificationsBusy) return;
 		if (step === "notifications" && notificationStage !== "topics") {
 			setNotificationStage(
-				notificationStage === "confirmation" ? "delivery" : "topics",
+				notificationStage === "confirmation" ? "address" : "topics",
 			);
 			return;
 		}

@@ -174,6 +174,7 @@ Notes:
 | `CLOUDFLARE_API_TOKEN` | Required in production | Cloudflare Email Sending API token for notifications. |
 | `CLOUDFLARE_ACCOUNT_ID` | Required in production | Cloudflare account ID for notification delivery. |
 | `TRAKT_API_KEY` | Required in production | Trakt client ID for ongoing sync. |
+| `FIRST_WATCH_EMAIL_FROM` | Optional | Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0062). |
 | `FEEDBACK_GITHUB_TOKEN` | Optional | Optional GitHub token for feedback issues; absent configuration saves feedback only (ADR 0007). |
 | `FEEDBACK_GITHUB_REPOSITORY` | Optional | Optional owner/repository receiving feedback issues. |
 | `PDS_MAINTENANCE_MODE` | Defaulted | Pause PDS writes and authentication; true/false, 1/0, yes/no or on/off; defaults to false. |
@@ -308,6 +309,10 @@ pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
+
+Locally, the backend and Web suites use half the cores so worktrees can test at
+the same time without running out of memory. On an idle machine, `--maxWorkers=9`
+is faster for Web.
 
 In CI, the pull request's Artifacts tab (a GitHub preview feature, enabled per
 account) shows the results and any failures. It links to a browsable HTML report

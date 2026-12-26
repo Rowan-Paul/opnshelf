@@ -78,3 +78,4 @@ Numbering notes:
 | [0058-application-code-uses-temporal.md](0058-application-code-uses-temporal.md) | 0058 | Application code uses Temporal | Accepted; implemented |
 | [0059-typecheck-with-native-typescript.md](0059-typecheck-with-native-typescript.md) | 0059 | Typecheck with native TypeScript 7 | Accepted |
 | [0061-achievement-unlocks-are-stored-once.md](0061-achievement-unlocks-are-stored-once.md) | 0061 | Achievement unlocks are stored once | Accepted |
+| [0062-one-first-watch-email-is-sent-by-default.md](0062-one-first-watch-email-is-sent-by-default.md) | 0062 | One first Watch email is sent by default | Accepted |

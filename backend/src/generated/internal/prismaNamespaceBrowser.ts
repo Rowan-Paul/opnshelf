@@ -246,6 +246,7 @@ export const NotificationSettingsScalarFieldEnum = {
   emailWatchlistReleases: 'emailWatchlistReleases',
   emailNewSeasons: 'emailNewSeasons',
   emailStats: 'emailStats',
+  emailOnboarding: 'emailOnboarding',
   nextQueueAt: 'nextQueueAt',
   updatedAt: 'updatedAt'
 } as const
