@@ -1,8 +1,7 @@
 # Backfill catalogue colors
 
-No request waits for a poster. Saving a movie or show, or opening one that has no
-colors yet, queues the title when its stored palette is missing, malformed or made
-from another poster. `PosterColorsService` then downloads the posters one at a time
+No request waits for a poster. Saving or opening a movie or show queues the title
+when its stored palette is missing, malformed or made from another poster. `PosterColorsService` then downloads the posters one at a time
 and stores the palettes, normally within a second. The palette's `poster` key names
 the poster it was made from; palettes stored before that key existed are extracted
 again once.

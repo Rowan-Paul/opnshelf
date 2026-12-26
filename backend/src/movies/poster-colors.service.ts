@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	ColorExtractionService,
@@ -85,15 +86,22 @@ export class PosterColorsService {
 		const { posterPath } = row;
 		const colors = await this.extraction.extractColorsFromPoster(posterPath);
 		if (!colors) return;
-		// A save that changed the poster meanwhile has queued this title again.
+		// A save that changed the poster meanwhile has queued this title again, and
+		// a palette the backfill stored meanwhile may come from a newer algorithm.
+		const unchanged = {
+			posterPath,
+			colors: {
+				equals: (row.colors ?? Prisma.AnyNull) as Prisma.InputJsonValue,
+			},
+		};
 		if (kind === "movie")
 			await this.prisma.movie.updateMany({
-				where: { movieId: id, posterPath },
+				where: { movieId: id, ...unchanged },
 				data: { colors },
 			});
 		else
 			await this.prisma.show.updateMany({
-				where: { showId: id, posterPath },
+				where: { showId: id, ...unchanged },
 				data: { colors },
 			});
 	}

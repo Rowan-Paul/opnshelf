@@ -56,6 +56,10 @@ describe.skipIf(!url)("Poster palettes in PostgreSQL", () => {
 			? movies.upsertMovie(title)
 			: shows.upsertShow(title);
 	};
+	const read = (kind: "movie" | "show") =>
+		kind === "movie"
+			? movies.ensureMovieHasColors(String(id))
+			: shows.ensureShowHasColors(String(id));
 	const idle = () =>
 		vi.waitFor(() => expect(queue).toMatchObject({ running: false }));
 	const stored = async (kind: "movie" | "show") => {
@@ -184,7 +188,7 @@ describe.skipIf(!url)("Poster palettes in PostgreSQL", () => {
 	});
 
 	describe.each(["movie", "show"] as const)("a %s", (kind) => {
-		it("keeps its palette when the new poster fails, until the next save", async () => {
+		it("keeps its palette when the new poster fails, until it is read again", async () => {
 			await seed(kind, "/a.jpg", OUTDATED);
 			hold("/b.jpg").fail();
 			await save(kind, "/b.jpg");
@@ -195,23 +199,44 @@ describe.skipIf(!url)("Poster palettes in PostgreSQL", () => {
 			});
 
 			serve("/b.jpg");
-			await save(kind, "/b.jpg");
+			expect(await read(kind)).toEqual(OUTDATED);
 			await idle();
 			expect((await stored(kind)).colors).toEqual(await paletteOf("/b.jpg"));
 		});
 
+		it.each([
+			["no", undefined],
+			["an old", OUTDATED],
+		])(
+			"with %s palette keeps one stored during the download",
+			async (_, old) => {
+				await seed(kind, "/a.jpg", old);
+				const a = hold("/a.jpg");
+				await save(kind, "/a.jpg");
+				await a.requested;
+				const backfilled = {
+					...OUTDATED,
+					primary: "#999999",
+					poster: "/a.jpg",
+				};
+				const data = { colors: backfilled };
+				if (kind === "movie")
+					await db.movie.update({ where: { movieId: String(id) }, data });
+				else await db.show.update({ where: { showId: String(id) }, data });
+				a.finish();
+				await idle();
+				expect((await stored(kind)).colors).toEqual(backfilled);
+			},
+		);
+
 		it("is read without waiting for missing colors", async () => {
 			await seed(kind, "/a.jpg");
 			const a = hold("/a.jpg");
-			const read = () =>
-				kind === "movie"
-					? movies.ensureMovieHasColors(String(id))
-					: shows.ensureShowHasColors(String(id));
-			expect(await read()).toBeNull();
+			expect(await read(kind)).toBeNull();
 			await a.requested;
 			a.finish();
 			await idle();
-			expect(await read()).toEqual(await paletteOf("/a.jpg"));
+			expect(await read(kind)).toEqual(await paletteOf("/a.jpg"));
 		});
 	});
 });

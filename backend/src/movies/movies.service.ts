@@ -171,7 +171,7 @@ export class MoviesService {
 		return movie;
 	}
 
-	/** The stored colors. Missing ones are read in the background, for a later request. */
+	/** The stored colors. Missing or outdated ones are read in the background, for a later request. */
 	async ensureMovieHasColors(movieId: string): Promise<{
 		primary?: string;
 		secondary?: string;
@@ -190,24 +190,13 @@ export class MoviesService {
 			return null;
 		}
 
-		// If colors already exist, return them
-		const existingColors = movie.colors as {
+		this.posterColors.refresh("movie", movieId, movie.posterPath, movie.colors);
+		return movie.colors as {
 			primary?: string;
 			secondary?: string;
 			accent?: string;
 			muted?: string;
 		} | null;
-		if (existingColors?.primary) {
-			return existingColors;
-		}
-
-		this.posterColors.refresh(
-			"movie",
-			movieId,
-			movie.posterPath,
-			existingColors,
-		);
-		return existingColors;
 	}
 
 	/**

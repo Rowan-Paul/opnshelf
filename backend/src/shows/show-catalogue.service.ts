@@ -299,7 +299,7 @@ export class ShowCatalogueService {
 		});
 	}
 
-	/** The stored colors. Missing ones are read in the background, for a later request. */
+	/** The stored colors. Missing or outdated ones are read in the background, for a later request. */
 	async ensureShowHasColors(showId: string): Promise<ShowColors | null> {
 		const show = await this.prisma.show.findUnique({
 			where: { showId },
@@ -313,12 +313,7 @@ export class ShowCatalogueService {
 			return null;
 		}
 
-		const existingColors = show.colors as ShowColors | null;
-		if (existingColors?.primary) {
-			return existingColors;
-		}
-
-		this.posterColors.refresh("show", showId, show.posterPath, existingColors);
-		return existingColors;
+		this.posterColors.refresh("show", showId, show.posterPath, show.colors);
+		return show.colors as ShowColors | null;
 	}
 }

@@ -58,7 +58,7 @@ describe("PosterColorsService", () => {
 		service.refresh("movie", "1", "/a.jpg", stored);
 		await settle();
 		expect(movie.updateMany).toHaveBeenCalledWith({
-			where: { movieId: "1", posterPath: "/a.jpg" },
+			where: expect.objectContaining({ movieId: "1", posterPath: "/a.jpg" }),
 			data: { colors: NEW },
 		});
 	});
