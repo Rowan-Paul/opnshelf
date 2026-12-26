@@ -29,7 +29,9 @@ import {
 	type ContentSnapshot,
 } from "./content-privacy-projection";
 import {
+	PRIVACY_COLLECTIONS,
 	privacyRepositoryConfig,
+	type PrivacyCollection,
 	type PrivacyVisibility,
 } from "./privacy-category";
 import {
@@ -54,6 +56,21 @@ function sameSnapshot(a: ContentSnapshot, b: ContentSnapshot) {
 		a.length === b.length &&
 		b.every((r) => cids.get(`${r.collection}/${r.rkey}`) === r.cid)
 	);
+}
+/** The List a List record or List Item belongs to. */
+function listRkeyOf(record: ContentSnapshot[number]) {
+	return record.collection === "xyz.opnshelf.list"
+		? record.rkey
+		: record.value.listRkey;
+}
+function assertUnique(
+	records: readonly Pick<ContentSnapshot[number], "collection" | "rkey">[],
+) {
+	if (
+		new Set(records.map((r) => `${r.collection}/${r.rkey}`)).size !==
+		records.length
+	)
+		throw new Error("Duplicate PDS record");
 }
 function busy(error: unknown) {
 	return (
@@ -93,15 +110,21 @@ export class ContentPrivacyService {
 		confirmed: boolean,
 		listRkey?: string,
 	) {
-		const total = await this.preflight(
+		const pds = await this.authorizeChange(
 			did,
 			session,
 			category,
 			target,
 			listRkey,
 		);
-		if (total === undefined)
-			return this.coordinator.scope(did, category, listRkey);
+		if (!pds) return this.coordinator.scope(did, category, listRkey);
+		const total = (
+			await this.snapshot(
+				pds,
+				{ category, listRkey: listRkey ?? null },
+				target === "public",
+			)
+		).length;
 		return this.coordinator.start(
 			did,
 			category,
@@ -122,13 +145,31 @@ export class ContentPrivacyService {
 			select: { rkey: true },
 		});
 		const totals: Record<string, number | undefined> = {};
-		for (const list of lists)
-			totals[list.rkey] = await this.preflight(
+		const publicLists: string[] = [];
+		let publicPds: WatchMigrationPds | undefined;
+		for (const { rkey } of lists) {
+			const pds = await this.authorizeChange(
 				did,
 				session,
 				"lists",
 				target,
-				list.rkey,
+				rkey,
+			);
+			if (!pds) continue;
+			if (target === "public") {
+				// Every private List has its own Space, so there is nothing to share.
+				totals[rkey] = (
+					await this.snapshot(pds, { category: "lists", listRkey: rkey }, true)
+				).length;
+			} else {
+				publicLists.push(rkey);
+				publicPds = pds;
+			}
+		}
+		if (publicPds)
+			Object.assign(
+				totals,
+				await this.countPublicLists(publicPds, publicLists),
 			);
 		if (
 			target === "private" &&
@@ -150,7 +191,8 @@ export class ContentPrivacyService {
 			totals,
 		);
 	}
-	private async preflight(
+	/** Checks that this change may start. Returns nothing when there is no change. */
+	private async authorizeChange(
 		did: string,
 		session: unknown,
 		category: ContentCategory,
@@ -195,14 +237,48 @@ export class ContentPrivacyService {
 			)
 				throw error;
 		}
-
-		return (
-			await this.snapshot(
-				pds,
-				{ category, listRkey: listRkey ?? null },
-				target === "public",
-			)
-		).length;
+		return pds;
+	}
+	/** Public Lists share one repository, so one read counts them all. The counts
+	 * only seed the progress total: runMigration reads the repository again for
+	 * each List and never moves or skips a record because of this read. */
+	private async countPublicLists(
+		pds: WatchMigrationPds,
+		listRkeys: readonly string[],
+	): Promise<Record<string, number>> {
+		const records = new Map<
+			unknown,
+			Pick<ContentSnapshot[number], "collection" | "rkey">[]
+		>(listRkeys.map((rkey) => [rkey, []]));
+		for (const collection of PRIVACY_COLLECTIONS.lists)
+			for await (const page of this.pages(pds, collection, false))
+				for (const record of page)
+					records
+						.get(listRkeyOf(record))
+						?.push({ collection, rkey: record.rkey });
+		return Object.fromEntries(
+			listRkeys.map((rkey) => {
+				const found = records.get(rkey) ?? [];
+				assertUnique(found);
+				return [rkey, found.length];
+			}),
+		);
+	}
+	private async *pages(
+		pds: WatchMigrationPds,
+		collection: PrivacyCollection,
+		privateRepo: boolean,
+	) {
+		let cursor: string | undefined;
+		const cursors = new Set<string>();
+		do {
+			const page = await pds.list(collection, privateRepo, cursor);
+			yield page.records;
+			cursor = page.cursor;
+			if (cursor && cursors.has(cursor))
+				throw new Error("PDS repeated a cursor");
+			if (cursor) cursors.add(cursor);
+		} while (cursor);
 	}
 	private async snapshot(
 		pds: WatchMigrationPds,
@@ -213,31 +289,15 @@ export class ContentPrivacyService {
 		for (const collection of privacyRepositoryConfig(
 			categoryOf(state),
 			state.listRkey ?? undefined,
-		).collections) {
-			let cursor: string | undefined;
-			const cursors = new Set<string>();
-			do {
-				const page = await pds.list(collection, privateRepo, cursor);
-				for (const record of page.records) {
+		).collections)
+			for await (const page of this.pages(pds, collection, privateRepo))
+				for (const record of page)
 					if (
 						state.category !== "lists" ||
-						(collection === "xyz.opnshelf.list"
-							? record.rkey === state.listRkey
-							: record.value.listRkey === state.listRkey)
+						listRkeyOf(record) === state.listRkey
 					)
 						records.push(record);
-				}
-				cursor = page.cursor;
-				if (cursor && cursors.has(cursor))
-					throw new Error("PDS repeated a cursor");
-				if (cursor) cursors.add(cursor);
-			} while (cursor);
-		}
-		if (
-			new Set(records.map((r) => `${r.collection}/${r.rkey}`)).size !==
-			records.length
-		)
-			throw new Error("Duplicate PDS record");
+		assertUnique(records);
 		return records;
 	}
 	async runMigration(id: string) {

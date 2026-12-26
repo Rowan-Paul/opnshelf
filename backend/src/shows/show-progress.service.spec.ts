@@ -135,7 +135,7 @@ describe("ShowProgressService", () => {
 			expect(tmdb.getUpNextAvailability).not.toHaveBeenCalled();
 			expect(colors).not.toHaveBeenCalled();
 		});
-		it("filters flat-rate offers in the watch country before pagination and warms unfiltered reads", async () => {
+		it("filters flat-rate offers in the watch country before pagination", async () => {
 			const ids = ["1", "2", "3", "4"];
 			mockPrismaService.$queryRaw.mockResolvedValue(
 				ids.map((showId) => upNextRow(showId)),
@@ -179,11 +179,10 @@ describe("ShowProgressService", () => {
 				hasNextPage: false,
 			});
 			expect(filtered.items.map((item) => item.showId)).toEqual(["4"]);
+			expect(
+				vi.mocked(tmdb.getUpNextAvailability).mock.calls.map(([id]) => id),
+			).toEqual(ids);
 			expect(tmdb.getUpNextAvailability).toHaveBeenCalledWith("4", 2);
-			vi.mocked(tmdb.getUpNextAvailability).mockClear();
-			const unfiltered = await service.getUserUpNext("did:plc:abc123", 1, 1);
-			expect(unfiltered.total).toBe(4);
-			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(4);
 			await expect(
 				service.getUserUpNext("did:plc:abc123", 99, 2, "title", "asc"),
 			).resolves.toMatchObject({
@@ -263,6 +262,97 @@ describe("ShowProgressService", () => {
 					"mine",
 				),
 			).rejects.toThrow("TMDB offline");
+		});
+
+		it("warms a bounded part of a long queue, from the returned page on", async () => {
+			const ids = Array.from({ length: 120 }, (_, index) =>
+				String(index).padStart(3, "0"),
+			);
+			mockPrismaService.$queryRaw.mockResolvedValue(
+				ids.map((showId) => upNextRow(showId, { colors: { primary: "#1" } })),
+			);
+			const warmed = async (page: number) => {
+				vi.mocked(tmdb.getUpNextAvailability).mockClear();
+				const { total } = await service.getUserUpNext(
+					"did:plc:abc123",
+					page,
+					20,
+					"title",
+					"asc",
+				);
+				expect(total).toBe(120);
+				return vi
+					.mocked(tmdb.getUpNextAvailability)
+					.mock.calls.map(([showId]) => showId);
+			};
+
+			expect(await warmed(1)).toEqual(ids.slice(0, 50));
+			expect(await warmed(3)).toEqual(ids.slice(40, 90));
+			expect(await warmed(6)).toEqual(ids.slice(100));
+		});
+
+		it("reads a filtered queue in batches and stops at the first failure", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue(
+				Array.from({ length: 120 }, (_, index) =>
+					upNextRow(String(index), { colors: { primary: "#1" } }),
+				),
+			);
+			mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+				watchCountry: "NL",
+				streamingServiceIds: [8],
+			});
+			const offer = {
+				provider_id: 8,
+				provider_name: "Netflix",
+				logo_path: "",
+				display_priority: 1,
+			};
+			let open = 0;
+			let mostOpen = 0;
+			vi.mocked(tmdb.getUpNextAvailability).mockImplementation(
+				async (id): Promise<WatchProvidersResponse> => {
+					mostOpen = Math.max(mostOpen, ++open);
+					await new Promise((resolve) => setImmediate(resolve));
+					open--;
+					const results: WatchProvidersResponse["results"] = {};
+					if (Number(id) % 2) results.NL = { link: "", flatrate: [offer] };
+					return { id: Number(id), results };
+				},
+			);
+			const filtered = () =>
+				service.getUserUpNext(
+					"did:plc:abc123",
+					1,
+					3,
+					"lastWatched",
+					"desc",
+					undefined,
+					"mine",
+				);
+
+			const result = await filtered();
+			expect(result.total).toBe(60);
+			expect(result.items.map((item) => item.showId)).toEqual(["1", "3", "5"]);
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(120);
+			expect(mostOpen).toBe(50);
+
+			vi.mocked(tmdb.getUpNextAvailability)
+				.mockClear()
+				.mockRejectedValue(new Error("TMDB offline"));
+			await expect(filtered()).rejects.toThrow("TMDB offline");
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(50);
+		});
+
+		it("returns the unfiltered queue without waiting for availability", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([upNextRow("1")]);
+			vi.spyOn(catalogue, "ensureShowHasColors").mockResolvedValue(null);
+			vi.mocked(tmdb.getUpNextAvailability).mockReturnValue(
+				new Promise(() => {}),
+			);
+
+			await expect(
+				service.getUserUpNext("did:plc:abc123"),
+			).resolves.toMatchObject({ total: 1 });
 		});
 
 		it("ranks an undated show below a dated one even when logged later", async () => {

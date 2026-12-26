@@ -2,7 +2,9 @@ import {
 	getHttpStatus,
 	type NotificationCollectionItemDto,
 	notificationsControllerCollection,
+	recapYear,
 	type WatchRecapDto,
+	yearInReviewPath,
 } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +13,7 @@ import { Bookmark, Check } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PosterImage } from "@/components/media/PosterImage";
+import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
@@ -35,6 +38,7 @@ export default function NotificationCollectionScreen() {
 		retry: (count, error) => getHttpStatus(error) !== 404 && count < 2,
 	});
 	const collection = isAuthenticated ? query.data : undefined;
+	const reviewYear = collection?.recap ? recapYear(collection) : undefined;
 	return (
 		<ScrollView
 			className="flex-1 bg-background"
@@ -77,6 +81,14 @@ export default function NotificationCollectionScreen() {
 								Find your next watch.
 							</Text>
 						)}
+						{reviewYear && user ? (
+							<Link
+								href={yearInReviewPath(user.handle, reviewYear) as Href}
+								asChild
+							>
+								<Button label={`See and share your ${reviewYear} in Review`} />
+							</Link>
+						) : null}
 					</View>
 					{collection.recap && collection.items.length > 0 && (
 						<Text accessibilityRole="header" className="text-display-2">

@@ -316,6 +316,120 @@ describe("Open Graph image endpoint", () => {
 		).toMatchObject({ width: 1200, height: 630 });
 	});
 
+	describe("Year in Review", () => {
+		const review = {
+			year: 2026,
+			movieWatches: 2,
+			episodeWatches: 1,
+			longestStreak: 3,
+			longestStreakStart: "2026-01-02",
+			weekdayWatches: [0, 0, 0, 3, 0, 0, 0],
+			months: [
+				{
+					month: 1,
+					watches: 3,
+					titleCount: 2,
+					titles: [
+						{
+							mediaId: "1",
+							mediaType: "show",
+							title: "Show <b>",
+							watchCount: 1,
+						},
+						{
+							mediaId: "2",
+							mediaType: "movie",
+							title: "A title far too long for the spine of its own case",
+							watchCount: 2,
+						},
+					],
+				},
+			],
+			topShows: [{ title: "Show <b>", posterPath: "/poster.jpg" }],
+			topMovies: [{ title: "Movie", posterPath: "https://private.example/x" }],
+		};
+		const stubApi = (reviewResponse: () => Response) => {
+			const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
+				const url = new URL(input);
+				if (url.pathname.endsWith("/profile"))
+					return Response.json({ did: "did:plc:test", handle: "test.example" });
+				if (url.pathname.includes("/year-in-review/")) {
+					expect(url.pathname).toBe(
+						"/users/did%3Aplc%3Atest/year-in-review/2026",
+					);
+					expect(init?.credentials).toBe("omit");
+					return reviewResponse();
+				}
+				expect(url.origin).toBe("https://image.tmdb.org");
+				return new Response(null, { status: 404 });
+			});
+			vi.stubGlobal("fetch", fetch);
+			return fetch;
+		};
+		const request = (query: string) =>
+			openGraphImageResponse(
+				new Request(`https://opnshelf.xyz/api/og?${query}`, {
+					headers: { cookie: "session=must-not-forward" },
+				}),
+			);
+
+		it.each([
+			["", 1200, 630],
+			["&format=portrait", 1080, 1920],
+		])("renders the public card%s", async (format, width, height) => {
+			const fetch = stubApi(() => Response.json(review));
+			const response = await request(`handle=test.example&year=2026${format}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("cache-control")).toBe("no-store");
+			expect(
+				await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
+			).toMatchObject({ width, height, format: "png" });
+			// Profile, review and the one safe poster path.
+			expect(fetch).toHaveBeenCalledTimes(3);
+		});
+
+		it("keeps wide lettering inside its case", async () => {
+			const title = {
+				mediaType: "movie",
+				title: "W".repeat(12),
+				watchCount: 9,
+			};
+			stubApi(() =>
+				Response.json({
+					...review,
+					months: [{ titles: [{ ...title, mediaId: "3" }] }],
+				}),
+			);
+			const response = await request("handle=test.example&year=2026");
+			// Below the plank there is only wall. stats() ignores a pending extract.
+			const below = await sharp(Buffer.from(await response.arrayBuffer()))
+				.extract({ left: 0, top: 616, width: 1200, height: 14 })
+				.toBuffer();
+			const { channels } = await sharp(below).stats();
+			expect(channels.every(({ min, max }) => min === max)).toBe(true);
+		});
+
+		it("falls back to the generic image when the Watches are private", async () => {
+			stubApi(() => new Response(null, { status: 403 }));
+			const response = await request(
+				"handle=test.example&year=2026&format=portrait",
+			);
+			expect(response.status).toBe(404);
+			expect(
+				await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
+			).toMatchObject({ width: 1200, height: 630 });
+		});
+
+		it.each([
+			"handle=test.example&year=../2026",
+			"year=2026",
+		])("rejects %s before any request", async (query) => {
+			const fetch = stubApi(() => Response.json(review));
+			expect((await request(query)).status).toBe(400);
+			expect(fetch).not.toHaveBeenCalled();
+		});
+	});
+
 	it("draws an unlocked Achievement and reveals nothing about a locked or hidden one", async () => {
 		const items = [
 			{

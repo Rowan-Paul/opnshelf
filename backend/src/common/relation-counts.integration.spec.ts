@@ -43,6 +43,7 @@ describe.skipIf(!url)("Relation counts", () => {
 		...([{}, {}, {}, {}] as unknown as [never, never, never, never]),
 		new ShelfService(prisma),
 		{} as never,
+		{} as never,
 	);
 	const catalogue = new ShowCatalogueService(
 		prisma,

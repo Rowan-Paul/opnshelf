@@ -142,7 +142,9 @@ export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedE
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";
 export { formatRelativeReleaseDay, formatReleaseDay } from "./release-day";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";
+export * from "./year-in-review";
 export {
+	ACHIEVEMENT_SHELL,
 	type AchievementCase,
 	type AchievementShape,
 	achievementArtwork,

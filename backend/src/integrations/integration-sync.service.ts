@@ -117,7 +117,7 @@ const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
 // Every run holds the connection lease, which User actions also need.
 const BUSY_RUN_MS = 5_000;
 const IDLE_RUN_MS = 2 * 60_000;
-const TITLE_NOT_FOUND =
+export const TITLE_NOT_FOUND =
 	"TMDB doesn’t have the title linked to this item. Find the matching title.";
 const CONFIRM_SAME_WATCH =
 	"Confirm whether these Watches are the same viewing.";
@@ -166,7 +166,7 @@ const SOURCE_CHANGED =
 	"The source changed during an interrupted transfer. Choose which version to keep.";
 const json = (v: SyncRecord | null) =>
 	v === null ? Prisma.DbNull : (v as unknown as Prisma.InputJsonValue);
-const records = (v: unknown): SyncRecord[] =>
+export const records = (v: unknown): SyncRecord[] =>
 	Array.isArray(v)
 		? v.map(readRecord).filter((r): r is SyncRecord => r !== null)
 		: [];
@@ -349,7 +349,7 @@ export abstract class IntegrationSyncService<Credential>
 	// Check each phase boundary and per-entry loop before starting more work.
 	private activeRun?: { id: string; yieldRequested: boolean };
 
-	private throwIfYieldRequested(c: IntegrationConnection): void {
+	protected throwIfYieldRequested(c: IntegrationConnection): void {
 		if (this.activeRun?.id === c.id && this.activeRun.yieldRequested)
 			throw new SyncRunYield();
 	}
@@ -725,6 +725,10 @@ export abstract class IntegrationSyncService<Credential>
 					data: {
 						status: action === "pause" ? "paused" : "active",
 						nextRunAt: dbNow(),
+						// A reconnected Trakt account resumes here: compare it completely.
+						...(this.provider === "trakt" && action === "resume"
+							? { remoteReadAt: null }
+							: {}),
 					},
 				});
 			}
@@ -1497,7 +1501,7 @@ export abstract class IntegrationSyncService<Credential>
 		let ran: string | null = null;
 		try {
 			const candidate = await this.prisma.integrationConnection.findFirst({
-				select: { id: true, accountId: true },
+				select: { id: true, accountId: true, leaseUntil: true },
 				where: {
 					provider: this.provider,
 					status: "active",
@@ -1516,6 +1520,10 @@ export abstract class IntegrationSyncService<Credential>
 					where: { ...owned, status: "active", nextRunAt: { lte: dbNow() } },
 				});
 				if (!c) return;
+				// A lease that expired instead of being released belongs to a run that
+				// never finished. Do not let Trakt's saved history vouch for it.
+				if (this.provider === "trakt" && candidate.leaseUntil)
+					c.remoteReadAt = null;
 				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
 					await this.process(c, lease, leaseId);
@@ -1776,6 +1784,52 @@ export abstract class IntegrationSyncService<Credential>
 		return `${this.name} replaced or added a Watch for this title. Confirm whether it is the same viewing before applying the deletion.`;
 	}
 
+	/**
+	 * Read the remote side for one run. A null `remoteReadAt` asks for a complete
+	 * read; otherwise an adapter may keep saved records it can prove unchanged,
+	 * except for the kinds in `freshKinds`.
+	 */
+	protected readRemote(
+		c: IntegrationConnection,
+		token: Credential,
+		leaseId: string | undefined,
+		_freshKinds: ReadonlySet<string>,
+	): Promise<SyncRecord[]> {
+		return this.remote.snapshot(token, c, leaseId, () =>
+			this.throwIfYieldRequested(c),
+		);
+	}
+	/** Save a snapshot, unless another run took over this connection's lease. */
+	private async saveSnapshot(
+		c: IntegrationConnection,
+		remote: SyncRecord[],
+		remoteReadAt?: Date,
+	) {
+		const saved = await this.prisma.integrationConnection.updateMany({
+			where: { id: c.id, ...(c.leaseId ? { leaseId: c.leaseId } : {}) },
+			data: {
+				remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
+				...(remoteReadAt ? { remoteReadAt } : {}),
+			},
+		});
+		if (!saved.count)
+			throw new ConflictException(
+				coded("SYNC_OWNERSHIP_CHANGED", "Sync ownership changed. Try again."),
+			);
+		if (remoteReadAt) c.remoteReadAt = remoteReadAt;
+	}
+	/**
+	 * True when this run's records are too old to link, delete or overwrite one,
+	 * or, for a push, to write to the service at all.
+	 */
+	protected needsFreshRead(
+		_c: IntegrationConnection,
+		_kind: string,
+		_decision: "push" | "pull",
+	): boolean {
+		return false;
+	}
+
 	protected async process(
 		c: IntegrationConnection,
 		lease: () => Promise<void>,
@@ -1804,30 +1858,39 @@ export abstract class IntegrationSyncService<Credential>
 		let recoveredWatchIds = 0;
 		const knownLocalKeys = new Set(known.map((e) => e.localKey));
 		let localByKey = new Map(local.map((r) => [r.key, r]));
-		const mayPush =
-			c.direction !== "inbound" &&
-			(local.some((l) => enabled(c, l) && !knownLocalKeys.has(l.key)) ||
-				known.some(
-					(e) =>
-						!e.ignored &&
-						!coolingDown(e) &&
-						(!e.issue || e.resolution || e.pending) &&
-						enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
-						(e.resolution === "opnshelf" ||
-							e.resolution === "bulk-opnshelf" ||
-							e.pending ||
-							fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
-								fingerprint(readRecord(e.localBase)) ||
-							(c.direction === "outbound" && e.eligible && !e.linked)),
-				));
+		// Record kinds this run may write to the service or link for the first time.
+		const freshKinds = new Set<string>();
+		for (const l of local)
+			if (
+				!freshKinds.has(l.kind) &&
+				!knownLocalKeys.has(l.key) &&
+				enabled(c, l) &&
+				(c.direction !== "inbound" || this.needsFreshRead(c, l.kind, "pull"))
+			)
+				freshKinds.add(l.kind);
+		if (c.direction !== "inbound") {
+			for (const e of known)
+				if (
+					!freshKinds.has(e.kind) &&
+					!e.ignored &&
+					!coolingDown(e) &&
+					(!e.issue || e.resolution || e.pending) &&
+					enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
+					(e.resolution === "opnshelf" ||
+						e.resolution === "bulk-opnshelf" ||
+						e.pending ||
+						fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
+							fingerprint(readRecord(e.localBase)) ||
+						(c.direction === "outbound" && e.eligible && !e.linked))
+				)
+					freshKinds.add(e.kind);
+		}
 		if (
-			mayPush ||
+			freshKinds.size ||
 			!c.remoteReadAt ||
 			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
 		) {
-			remote = await this.remote.snapshot(token, c, leaseId, () =>
-				this.throwIfYieldRequested(c),
-			);
+			remote = await this.readRemote(c, token, leaseId, freshKinds);
 			await lease();
 			this.throwIfYieldRequested(c);
 			local = await this.publicWatchOperation(c, async () => {
@@ -1842,8 +1905,18 @@ export abstract class IntegrationSyncService<Credential>
 					),
 				);
 			});
+			// Added while a saved history was being reused: linking it to a remote
+			// record that may be gone would later delete it. The next run handles it.
+			local = local.filter(
+				(l) =>
+					knownLocalKeys.has(l.key) || !this.needsFreshRead(c, l.kind, "push"),
+			);
 			localByKey = new Map(local.map((r) => [r.key, r]));
-			if (this.provider === "trakt" && c.watches)
+			if (
+				this.provider === "trakt" &&
+				c.watches &&
+				!this.needsFreshRead(c, "watch", "push")
+			)
 				recoveredWatchIds = await this.recoverTraktWatchIds(
 					c,
 					known,
@@ -1851,14 +1924,7 @@ export abstract class IntegrationSyncService<Credential>
 					remote,
 					lease,
 				);
-			await this.prisma.integrationConnection.update({
-				select: { id: true },
-				where: { id: c.id },
-				data: {
-					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
-					remoteReadAt: dbNow(),
-				},
-			});
+			await this.saveSnapshot(c, remote, dbNow());
 		}
 		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
@@ -1950,6 +2016,7 @@ export abstract class IntegrationSyncService<Credential>
 		// so clients can show how far a large catch-up has come.
 		let stopped = false;
 		let remaining = 0;
+		let freshReadNeeded = false;
 		for (const entry of entries) {
 			this.throwIfYieldRequested(c);
 			if (!enabled(c, { kind: entry.kind as SyncRecord["kind"] })) continue;
@@ -2098,8 +2165,31 @@ export abstract class IntegrationSyncService<Credential>
 					(!entry.linked ||
 						fingerprint(l) !== fingerprint(base.localBase) ||
 						fingerprint(r) !== fingerprint(base.remoteBase))
-				)
-					await this.complete(entry, l, r);
+				) {
+					if (this.needsFreshRead(c, entry.kind, "pull")) {
+						freshReadNeeded = true;
+						stopped = true;
+						remaining++;
+					} else await this.complete(entry, l, r);
+				}
+				continue;
+			}
+			// A reused read may miss a remote change. Only a remote record that never
+			// had a local copy is safe to import from it. Restoring one the User
+			// deleted, and anything else, waits for the complete read of the next run.
+			const firstImport =
+				decision === "pull" &&
+				!l &&
+				!entry.linked &&
+				!entry.localKey &&
+				!resolution &&
+				// An interrupted import may have been written and then deleted. Its
+				// issue only describes the last attempt, so it cannot rule that out.
+				!entry.pending;
+			if (!firstImport && this.needsFreshRead(c, entry.kind, decision)) {
+				freshReadNeeded = true;
+				stopped = true;
+				remaining++;
 				continue;
 			}
 			await lease();
@@ -2258,6 +2348,7 @@ export abstract class IntegrationSyncService<Credential>
 				nextRunAt: dbDateFromNow(
 					writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS,
 				),
+				...(freshReadNeeded ? { remoteReadAt: null } : {}),
 				remaining,
 				// Do not invent a start time for a backlog already present at rollout.
 				catchUpStartedAt: remaining
@@ -2599,13 +2690,7 @@ export abstract class IntegrationSyncService<Credential>
 			);
 		if (!desired && previous && refreshed.some((r) => r.key === previous.key))
 			throw new Error(`${this.name} has not confirmed this removal yet.`);
-		await this.prisma.integrationConnection.update({
-			select: { id: true },
-			where: { id: c.id },
-			data: {
-				remoteSnapshot: refreshed as unknown as Prisma.InputJsonValue,
-			},
-		});
+		await this.saveSnapshot(c, refreshed);
 		await this.complete(
 			entry,
 			desired && isListRecord(desired) ? local : desired,

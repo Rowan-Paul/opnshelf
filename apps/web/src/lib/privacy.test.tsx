@@ -43,7 +43,7 @@ async function setup() {
 		),
 	});
 	await waitFor(() => expect(hook.result.current.query.isSuccess).toBe(true));
-	return hook;
+	return { ...hook, client };
 }
 describe("Lists visibility scope", () => {
 	it("uses one bulk request for the existing Lists and their default", async () => {
@@ -157,5 +157,22 @@ describe("privacy acceptance reconciliation", () => {
 				}),
 			).rejects.toMatchObject({ statusCode: 409 });
 		});
+	});
+	it("refreshes the profile and Year in Review after a change", async () => {
+		const { result, client } = await setup();
+		mocks.change.mockResolvedValue({ data: status });
+		const keys = [
+			"usersControllerGetPublicProfile",
+			"yearInReviewControllerGetYearInReview",
+		].map((_id) => [{ _id }]);
+		for (const key of keys) client.setQueryData(key, {});
+		await act(() =>
+			result.current.mutation.mutateAsync({
+				kind: "change",
+				body: { category: "watches", visibility: "private" },
+			}),
+		);
+		for (const key of keys)
+			expect(client.getQueryState(key)?.isInvalidated).toBe(true);
 	});
 });

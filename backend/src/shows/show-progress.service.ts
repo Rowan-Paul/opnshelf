@@ -7,8 +7,19 @@ import {
 } from "./show-catalogue.service";
 import { clampPage, clampPageSize, paginateItems } from "../common/pagination";
 import { watchDateOrderBy } from "../common/watch-ordering";
-import { ShowsTmdbService } from "./shows-tmdb.service";
+import {
+	ShowsTmdbService,
+	type WatchProvidersResponse,
+} from "./shows-tmdb.service";
 import { dbDateOf, dbNow, epochMs } from "../common/time";
+
+/**
+ * How many availability reads one request has in the TMDB queue at a time. That
+ * queue is shared by every User and rejects what would wait over five seconds,
+ * about 160 requests (ADR 0057), so an unbounded read of a long Up Next fails
+ * itself and everyone else.
+ */
+const AVAILABILITY_BATCH_SIZE = 50;
 
 type UpNextRow = {
 	showId: string;
@@ -31,6 +42,11 @@ type UpNextRow = {
 	firstAirDate: Date | null;
 	overview: string | null;
 	colors: unknown;
+};
+
+type UpNextPosition = {
+	showId: string;
+	nextEpisode: { seasonNumber: number };
 };
 
 type WatchlistReleaseItem = {
@@ -169,6 +185,13 @@ export class ShowProgressService {
 			clampPage(page),
 			clampPageSize(pageSize, 50),
 		);
+		if (!services) {
+			// From this page on, so paging through the queue warms the rest of it.
+			const start = (pagination.page - 1) * pagination.pageSize;
+			this.warmAvailability(
+				matchingItems.slice(start, start + AVAILABILITY_BATCH_SIZE),
+			);
+		}
 		const pagedItems = pagination.items.map(
 			({ isUndated: _isUndated, ...item }) => item,
 		);
@@ -185,12 +208,7 @@ export class ShowProgressService {
 
 	/** Complete next-episode positions for internal consumers, without page decoration. */
 	async getUserUpNextPositions(userDid: string) {
-		const items = await this.loadUserUpNext(
-			userDid,
-			undefined,
-			undefined,
-			false,
-		);
+		const items = await this.loadUserUpNext(userDid);
 		return items.map(({ showId, nextEpisode }) => ({
 			showId,
 			nextEpisode: {
@@ -204,7 +222,6 @@ export class ShowProgressService {
 		userDid: string,
 		showIdFilter?: string,
 		services?: string,
-		warmAvailability = true,
 	) {
 		const now = dbNow();
 		const showFilter = showIdFilter
@@ -322,43 +339,53 @@ export class ShowProgressService {
 			},
 		}));
 
-		// Warm the same season/show keys on ordinary loads. Only a filtered
-		// request depends on availability, so a TMDB outage cannot hide the queue.
-		const availability = Promise.allSettled(
-			(services || warmAvailability ? items : []).map((item) =>
-				this.tmdb.getUpNextAvailability(
-					item.showId,
-					item.nextEpisode.seasonNumber,
-				),
-			),
-		);
-		let matchingItems = items;
-		if (services) {
-			const settings = await this.prisma.user.findUniqueOrThrow({
+		if (!services) return items;
+
+		const [settings, availability] = await Promise.all([
+			this.prisma.user.findUniqueOrThrow({
 				where: { did: userDid },
 				select: { watchCountry: true, streamingServiceIds: true },
-			});
-			const serviceIds =
-				services === "mine"
-					? settings.streamingServiceIds
-					: services.split(",").map(Number);
-			const results = await availability;
-			matchingItems = items.filter((_item, index) => {
-				const result = results[index];
-				if (result.status === "rejected") throw result.reason;
-				return result.value.results[settings.watchCountry]?.flatrate?.some(
-					(service) => serviceIds.includes(service.provider_id),
-				);
-			});
-		} else if (warmAvailability) {
-			void availability.then((results) => {
-				if (results.some((result) => result.status === "rejected")) {
-					this.logger.warn("Could not warm some Up Next availability reads");
-				}
-			});
-		}
+			}),
+			this.readAvailability(items),
+		]);
+		const serviceIds =
+			services === "mine"
+				? settings.streamingServiceIds
+				: services.split(",").map(Number);
+		return items.filter((_item, index) =>
+			availability[index].results[settings.watchCountry]?.flatrate?.some(
+				(service) => serviceIds.includes(service.provider_id),
+			),
+		);
+	}
 
-		return matchingItems;
+	/** Availability per item, in order. Rejects on the first failed read. */
+	private async readAvailability(items: UpNextPosition[]) {
+		const availability: WatchProvidersResponse[] = [];
+		for (let i = 0; i < items.length; i += AVAILABILITY_BATCH_SIZE) {
+			const batch = items.slice(i, i + AVAILABILITY_BATCH_SIZE);
+			availability.push(
+				...(await Promise.all(
+					batch.map((item) =>
+						this.tmdb.getUpNextAvailability(
+							item.showId,
+							item.nextEpisode.seasonNumber,
+						),
+					),
+				)),
+			);
+		}
+		return availability;
+	}
+
+	/**
+	 * Caches what a filtered request will read. Not awaited: only a filtered
+	 * request depends on availability, so a TMDB outage cannot hide the queue.
+	 */
+	private warmAvailability(items: UpNextPosition[]) {
+		this.readAvailability(items).catch(() => {
+			this.logger.warn("Could not warm some Up Next availability reads");
+		});
 	}
 
 	async getUserReleaseCalendar(

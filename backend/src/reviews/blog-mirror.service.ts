@@ -30,7 +30,7 @@ import {
 } from "./review-presentation";
 import { nowIso } from "../common/time";
 
-const OFFPRINT_ARTICLE_COLLECTION = "app.offprint.document.article";
+export const OFFPRINT_ARTICLE_COLLECTION = "app.offprint.document.article";
 
 export type PublicationService = "leaflet" | "offprint" | "pckt" | "unknown";
 

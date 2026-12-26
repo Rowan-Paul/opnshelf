@@ -12,7 +12,8 @@ import {
 } from "react";
 import { useAuth } from "@/lib/auth-context";
 
-const MAX_BATCH_SIZE = 50;
+/** The most shows the API accepts in one progress request. */
+export const SHOW_PROGRESS_BATCH_SIZE = 50;
 
 export type ShowProgressQuery = {
 	data: ShowProgressBatchResponseDto | undefined;
@@ -22,13 +23,13 @@ export type ShowProgressQuery = {
 
 const ShowProgressScopeContext = createContext<ShowProgressQuery | null>(null);
 
-function canonicalShowIds(showIds: Array<string | number>) {
+function canonicalShowIds(showIds: ReadonlyArray<string | number>) {
 	return [...new Set(showIds.map(String))].sort();
 }
 
 /** Fetches a known visible set; TanStack Query remains the only progress cache. */
 export function useShowProgress(
-	showIds: Array<string | number>,
+	showIds: ReadonlyArray<string | number>,
 ): ShowProgressQuery {
 	const { isAuthenticated, user } = useAuth();
 	const viewerDid = isAuthenticated ? user?.did : undefined;
@@ -37,9 +38,12 @@ export function useShowProgress(
 	const batches = useMemo(
 		() =>
 			Array.from(
-				{ length: Math.ceil(ids.length / MAX_BATCH_SIZE) },
+				{ length: Math.ceil(ids.length / SHOW_PROGRESS_BATCH_SIZE) },
 				(_, index) =>
-					ids.slice(index * MAX_BATCH_SIZE, (index + 1) * MAX_BATCH_SIZE),
+					ids.slice(
+						index * SHOW_PROGRESS_BATCH_SIZE,
+						(index + 1) * SHOW_PROGRESS_BATCH_SIZE,
+					),
 			),
 		[ids],
 	);
@@ -72,7 +76,7 @@ export function ShowProgressScope({
 	showIds,
 	children,
 }: {
-	showIds: Array<string | number>;
+	showIds: ReadonlyArray<string | number>;
 	children: ReactNode;
 }) {
 	const progress = useShowProgress(showIds);

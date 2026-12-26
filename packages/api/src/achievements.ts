@@ -144,6 +144,12 @@ const ARTWORK: Record<string, Artwork> = {
 	},
 };
 
+export const ACHIEVEMENT_COVERS = Object.values(ARTWORK).map(
+	({ cover, ink }) => ({ cover, ink }),
+);
+
+export const ACHIEVEMENT_SHELL = "#334155";
+
 export function achievementArtwork(achievement: string, tierIndex: number) {
 	const { cover, ink, draw } = Object.hasOwn(ARTWORK, achievement)
 		? ARTWORK[achievement]

@@ -25,7 +25,9 @@ as rate limited instead. Concurrent readers of one key share its failure as
 well as its result.
 
 Movie and person pages read everything they need with one
-`append_to_response` request.
+`append_to_response` request. A show's Season posters are read the same way, up
+to 20 Seasons per request, and cached per Season. TMDB does not document
+appending `season/N/images`, so a Season whose block is missing is read alone.
 
 The pacer lives in process, like the limits in ADR 0025: production runs one
 backend replica.
@@ -39,3 +41,7 @@ backend replica.
 - A second replica doubles the rate; move the pacer to Redis before adding one.
 - The movie and person cache keys changed, so the first reads after the deploy
   miss the cache.
+- One request must not fill the queue by itself. Up Next reads streaming
+  availability at most 50 Shows at a time, and an unfiltered view warms at most
+  50 Shows. The first filtered view of a long, uncached queue is slow instead of
+  failing.

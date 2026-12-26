@@ -6,8 +6,13 @@ export interface ColorPalette {
 	secondary: string;
 	accent: string;
 	muted: string;
+	/** Path of the poster these colors were read from. */
+	poster: string;
 	[key: string]: string;
 }
+
+/** Covers connecting and the whole body: saving a title waits for this download. */
+const POSTER_TIMEOUT_MS = 5_000;
 
 @Injectable()
 export class ColorExtractionService {
@@ -24,7 +29,15 @@ export class ColorExtractionService {
 
 		try {
 			const imageUrl = `${this.tmdbImageBaseUrl}w342${posterPath}`;
-			const image = await Jimp.read(imageUrl);
+			// Jimp.read(url) offers no way to abort a stalled download.
+			const response = await fetch(imageUrl, {
+				signal: AbortSignal.timeout(POSTER_TIMEOUT_MS),
+			});
+			if (!response.ok) {
+				await response.body?.cancel();
+				throw new Error(`HTTP status ${response.status} for ${imageUrl}`);
+			}
+			const image = await Jimp.read(await response.arrayBuffer());
 
 			// Resize for performance
 			image.resize({ w: 100, h: 150 });
@@ -139,6 +152,7 @@ export class ColorExtractionService {
 				secondary: this.rgbToHex(normalizedPalette.secondary),
 				accent: this.rgbToHex(normalizedPalette.accent),
 				muted: this.rgbToHex(normalizedPalette.muted),
+				poster: posterPath,
 			};
 		} catch (error) {
 			this.logger.error(
