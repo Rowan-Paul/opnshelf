@@ -28,7 +28,7 @@ export function initializeApiClient(): void {
 
 /** How long a storage write may hold up its caller and the next write. */
 const WRITE_TIMEOUT_MS = 5_000;
-const DELETE_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
+const RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
 
 /** Counts changes of the token in use, so a slow read never undoes a newer one. */
 let tokenChanges = 0;
@@ -76,7 +76,7 @@ function writeInOrder(
 	return write;
 }
 
-/** Makes storage hold the token in use. A delete that fails is tried again. */
+/** Makes storage hold the token in use, or none. A write that fails is retried. */
 async function syncStorage(attempt = 0): Promise<void> {
 	const request = requests;
 	const isCurrent = () => request === requests;
@@ -84,10 +84,10 @@ async function syncStorage(attempt = 0): Promise<void> {
 		await writeInOrder(getSessionToken, isCurrent);
 	} catch {
 		console.error("Failed to update the stored session");
-		const delay = DELETE_RETRY_DELAYS_MS[attempt];
+		const delay = RETRY_DELAYS_MS[attempt];
 		if (delay === undefined) return;
 		setTimeout(() => {
-			if (isCurrent() && !getSessionToken()) void syncStorage(attempt + 1);
+			if (isCurrent()) void syncStorage(attempt + 1);
 		}, delay);
 	}
 }

@@ -201,6 +201,19 @@ export async function syncAuthorizedPush(
 	await registerAuthorizedToken(expectedGeneration, devicePushToken);
 }
 
+/**
+ * The backend removes a device by account, so when the same account signed back in
+ * the removal can take its new registration too. One that is still on its way may
+ * arrive before the removal, so it does not count either.
+ */
+function registerAgain(): void {
+	if (!activeUserDid || (!registered && !tokenRegistration)) return;
+	tokenRegistration = null;
+	registerAuthorizedToken(generation).catch((error) =>
+		console.warn("Could not register push again", error),
+	);
+}
+
 /** Removes this install for the session that signs out, not a newer one. */
 export async function removeCurrentPushDevice(
 	sessionToken: string,
@@ -212,11 +225,15 @@ export async function removeCurrentPushDevice(
 	]);
 	const token = await SecureStore.getItemAsync(REGISTERED_TOKEN_KEY);
 	if (!token) return;
-	await notificationsControllerRemoveDevice({
-		body: { token },
-		headers: { Authorization: `Bearer ${sessionToken}` },
-		throwOnError: true,
-	});
+	try {
+		await notificationsControllerRemoveDevice({
+			body: { token },
+			headers: { Authorization: `Bearer ${sessionToken}` },
+			throwOnError: true,
+		});
+	} finally {
+		registerAgain();
+	}
 	// An account that signed in meanwhile needs it for its own sign-out.
 	if (!activeUserDid) await SecureStore.deleteItemAsync(REGISTERED_TOKEN_KEY);
 }

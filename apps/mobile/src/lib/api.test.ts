@@ -295,6 +295,24 @@ describe("session storage that is slow, stuck or refuses", () => {
 		await expect(loadSessionToken()).resolves.toBe(nextSession);
 	});
 
+	it("retries putting the session in use back after an old delete landed", async () => {
+		held.add(null);
+		endSession();
+		await wait(WRITE_TIMEOUT_MS);
+		await saveSessionToken(nextSession);
+		vi.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(
+			new Error("locked"),
+		);
+		await land(null);
+		expect(disk).toBeNull();
+		await wait(1_000);
+
+		expect(client.token).toBe(nextSession);
+		expect(disk).toBe(nextSession);
+		await restart();
+		await expect(loadSessionToken()).resolves.toBe(nextSession);
+	});
+
 	it("gives up on a save that hangs, and ignores it when it lands later", async () => {
 		held.add(nextSession);
 		const outcome = expect(saveSessionToken(nextSession)).rejects.toThrow(

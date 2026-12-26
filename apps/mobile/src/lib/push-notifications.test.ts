@@ -218,4 +218,46 @@ describe("push registration", () => {
 		);
 		expect(mocks.deleteStored).not.toHaveBeenCalled();
 	});
+
+	describe("when the same account signs back in during the clean-up", () => {
+		/** The new registration has finished, or is still on its way. */
+		const signBackIn = async (finished: boolean) => {
+			let finishRemoval!: () => void;
+			mocks.remove.mockReturnValue(
+				new Promise((resolve) => {
+					finishRemoval = () => resolve({});
+				}),
+			);
+			setPushUser("did:plc:alice");
+			const removing = removeCurrentPushDevice("session-a");
+			await vi.waitFor(() => expect(mocks.remove).toHaveBeenCalled());
+			setPushUser("did:plc:alice");
+			if (!finished) mocks.register.mockReturnValueOnce(new Promise(() => {}));
+			const syncing = syncAuthorizedPush();
+			if (finished) await syncing;
+			await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledOnce());
+			return { removing, finishRemoval };
+		};
+
+		it.each([
+			true,
+			false,
+		])("registers again after the removal (first one finished: %s)", async (finished) => {
+			const { removing, finishRemoval } = await signBackIn(finished);
+			finishRemoval();
+			await removing;
+			await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(2));
+			await vi.waitFor(() => expect(isCurrentPushRegistered()).toBe(true));
+		});
+
+		it("does not fail the sign-out when that registration fails", async () => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			const { removing, finishRemoval } = await signBackIn(true);
+			mocks.register.mockRejectedValueOnce(new Error("offline"));
+			finishRemoval();
+			await expect(removing).resolves.toBeUndefined();
+			await vi.waitFor(() => expect(isCurrentPushRegistered()).toBe(false));
+			warn.mockRestore();
+		});
+	});
 });
