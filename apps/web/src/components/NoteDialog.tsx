@@ -108,11 +108,15 @@ export function NoteDialog({
 		);
 	};
 
+	// A closed dialog stays on screen until its animation ends. Nothing typed or
+	// pressed then belongs to an opening.
+	const canEdit = open && submitted === null;
+
 	// Saving an empty text deletes the note. "Replace saved note" must not do that
 	// to one the User has only just seen; Delete is there for it.
 	const canSave =
 		isKnown &&
-		!submitted &&
+		canEdit &&
 		!isPending &&
 		!(newerNote !== null && !content.trim());
 
@@ -194,7 +198,7 @@ export function NoteDialog({
 					<textarea
 						value={content}
 						onChange={(e) => setContent(e.target.value)}
-						readOnly={submitted !== null}
+						readOnly={!canEdit}
 						placeholder="Write your thoughts about this..."
 						className="input min-h-[140px] w-full resize-none text-sm"
 						maxLength={5000}
@@ -248,7 +252,7 @@ export function NoteDialog({
 							<button
 								type="button"
 								onClick={handleDelete}
-								disabled={isPending}
+								disabled={!canEdit || isPending}
 								className="btn btn-ghost btn-sm gap-1 text-destructive hover:text-destructive"
 							>
 								{deleteMutation.isPending && (

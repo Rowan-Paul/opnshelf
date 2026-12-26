@@ -162,3 +162,34 @@ it("locks the text while its own save runs, not one from an earlier opening", as
 	await openDialog();
 	expect(textarea().readOnly).toBe(false);
 });
+
+// A browser keeps a closed dialog on screen until its animation ends.
+it("takes no second save while the dialog animates closed", async () => {
+	const computed = window.getComputedStyle.bind(window);
+	const spy = vi
+		.spyOn(window, "getComputedStyle")
+		.mockImplementation((element, pseudo) => {
+			const style = computed(element, pseudo);
+			return new Proxy(style, {
+				get: (target, key) =>
+					key === "animationName"
+						? (element.getAttribute("data-state") ?? "none")
+						: Reflect.get(target, key),
+			});
+		});
+	try {
+		await openDialog();
+		await type("Edited");
+		await save();
+		await step(() => mocks.upsert.calls[0].resolve({ content: "Edited" }));
+		await waitFor(() =>
+			expect(screen.getByRole("dialog").dataset.state).toBe("closed"),
+		);
+		expect(textarea().readOnly).toBe(true);
+		expect(saveButton().disabled).toBe(true);
+		await save();
+		expect(mocks.upsert.calls).toHaveLength(1);
+	} finally {
+		spy.mockRestore();
+	}
+});
