@@ -496,6 +496,40 @@ export function integrationMissingConfirmation(name: string) {
 	return `I checked ${name} and confirmed this item is missing.`;
 }
 
+export function integrationConnectionStatus(
+	integration: Pick<IntegrationDefinition, "connect">,
+	status: Pick<SyncStatusDto, "status" | "lastError" | "rateLimited">,
+	needsSetup: boolean,
+): { label: string; tone: "success" | "warning" | "muted" } {
+	if (needsSetup)
+		return {
+			label: "Choose what to sync to finish setting up.",
+			tone: "muted",
+		};
+	const troubled = Boolean(status.lastError || status.rateLimited);
+	switch (status.status) {
+		case "preparing":
+			return {
+				label: "Comparing your history. You can leave this screen.",
+				tone: troubled ? "warning" : "success",
+			};
+		case "active":
+			return { label: "Sync is on", tone: troubled ? "warning" : "success" };
+		case "paused":
+			return { label: "Sync is paused", tone: "muted" };
+		case "reconnect":
+			return { label: "Reconnect to continue", tone: "warning" };
+		default:
+			return {
+				label:
+					integration.connect === "oauth"
+						? "No account connected"
+						: "Not set up yet",
+				tone: "muted",
+			};
+	}
+}
+
 export function integrationStatusLabel(status: SyncStatusDto | undefined) {
 	if (!status || status.status === "disconnected") return "Not connected";
 	if (status.status === "reconnect") return "Reconnect to continue";

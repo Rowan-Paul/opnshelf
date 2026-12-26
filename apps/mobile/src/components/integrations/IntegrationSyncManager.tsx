@@ -10,6 +10,7 @@ import {
 	type IntegrationResolveDto,
 	integrationActionLabel,
 	integrationConnectionCopy,
+	integrationConnectionStatus,
 	integrationDirections,
 	integrationIssueRecovery,
 	integrationKey,
@@ -28,11 +29,12 @@ import {
 	TRAKT_SCOPE_COPY,
 	TRAKT_SYNC_SCOPES,
 	traktError,
+	traktHistoryProgress,
 	traktRecordTitle,
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
-import { epochMs, formatInstant, NUMERIC_DATE_TIME } from "@opnshelf/api/time";
+import { epochMs, formatInstant } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
 	useMutation,
@@ -42,8 +44,14 @@ import {
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, X } from "lucide-react-native";
-import { useState } from "react";
+import {
+	AlertTriangle,
+	ArrowLeft,
+	ArrowLeftRight,
+	ArrowRight,
+	X,
+} from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import {
 	Modal,
 	Pressable,
@@ -77,6 +85,27 @@ function displayValue(value: string) {
 
 const card = "gap-4 rounded-2xl border border-border bg-card p-4";
 const copy = "text-sm leading-5 text-muted-foreground";
+const statusDot = {
+	success: "bg-success",
+	warning: "bg-warning",
+	muted: "bg-muted-foreground",
+};
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<View className="flex-row gap-3">
+			<Text className="w-24 text-muted-foreground text-sm leading-5">
+				{label}
+			</Text>
+			<Text
+				selectable
+				className="flex-1 font-medium text-foreground text-sm leading-5"
+			>
+				{children}
+			</Text>
+		</View>
+	);
+}
 
 function Action({
 	label,
@@ -134,14 +163,18 @@ export function IntegrationSyncManager({
 	connectionFailed = false,
 	embedded = false,
 	issuesOnly = false,
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connectionFailed?: boolean;
 	embedded?: boolean;
 	issuesOnly?: boolean;
+	/** Opens the ignored items straight away; only with `issuesOnly`. */
+	showIgnored?: boolean;
 }) {
 	const { id, name } = definition;
 	const rootKey = integrationKey(definition);
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
 	const refresh = () => queryClient.invalidateQueries({ queryKey: rootKey });
@@ -221,7 +254,13 @@ export function IntegrationSyncManager({
 	const connected =
 		data.status !== "disconnected" && data.status !== "reconnect";
 	if (issuesOnly)
-		return <SyncIssues integration={integration} connected={connected} />;
+		return (
+			<SyncIssues
+				integration={integration}
+				connected={connected}
+				showIgnored={showIgnored}
+			/>
+		);
 	// The failed return stays in the URL; anything done here since supersedes it.
 	const signInFailed =
 		connectionFailed && !connect.isSuccess && !action.isSuccess;
@@ -233,31 +272,43 @@ export function IntegrationSyncManager({
 		!data.listPublicationConsent &&
 		!data.contentPublicationConsent &&
 		!data.lastSuccessAt;
+	const connection = integrationConnectionStatus(integration, data, needsSetup);
+	const stateMessage = integrationStateMessage(data, name);
+	// The Trakt progress panel already says a running transfer is under way.
+	const progressCoversState =
+		id === "trakt" &&
+		data.syncState === "running" &&
+		traktHistoryProgress(data)?.remaining !== undefined;
+	const attention = Boolean(data.username) && data.needsAttention > 0;
+	const onlyIgnored =
+		Boolean(data.username) && !data.needsAttention && data.ignored > 0;
 	return (
 		<View className="gap-5">
 			<View className={embedded ? "gap-4" : card}>
-				{integration.summary && (
+				<View className="flex-row items-center gap-3">
+					<IntegrationMark id={id} size={40} />
+					<View className="flex-1 gap-1">
+						<Text
+							selectable
+							accessibilityRole="header"
+							className="font-semibold text-foreground text-lg"
+						>
+							{words.heading}
+						</Text>
+						<View className="flex-row items-center gap-2">
+							<View
+								className={`size-2 rounded-full ${statusDot[connection.tone]}`}
+							/>
+							<Text className={`flex-1 ${copy}`}>
+								{words.handle ? `${words.handle} · ` : ""}
+								{connection.label}
+							</Text>
+						</View>
+					</View>
+				</View>
+				{(!connected || needsSetup) && integration.summary && (
 					<Text className={copy}>{integration.summary}</Text>
 				)}
-				<Text selectable className="font-semibold text-foreground text-lg">
-					{words.heading}
-				</Text>
-				<Text className={copy}>
-					{words.handle ? `${words.handle} · ` : ""}
-					{needsSetup
-						? "Choose what to sync to finish setting up."
-						: data.status === "preparing"
-							? "Comparing your history. You can leave this screen."
-							: data.status === "active"
-								? "Sync is on"
-								: data.status === "paused"
-									? "Sync is paused"
-									: data.status === "reconnect"
-										? "Reconnect to continue"
-										: integration.connect === "oauth"
-											? "No account connected"
-											: "Not set up yet"}
-				</Text>
 				{connected && integration.writeGrant && data.writeAccess && (
 					<WriteAccess
 						integration={integration}
@@ -281,66 +332,7 @@ export function IntegrationSyncManager({
 						disabled={connect.isPending}
 						onPress={() => connect.mutate({ platform: "mobile" })}
 					/>
-				) : !needsSetup ? (
-					<>
-						<View className="flex-row flex-wrap gap-2">
-							<Text className="rounded-lg bg-background-subtle px-3 py-2 font-medium text-foreground text-sm">
-								{
-									integrationDirections(integration).find(
-										(choice) => choice.value === data.direction,
-									)?.label
-								}
-							</Text>
-							<Text className="rounded-lg bg-background-subtle px-3 py-2 text-foreground text-sm">
-								{integrationRecords(integration)
-									.filter(({ value }) => data[value])
-									.map(({ label }) => label)
-									.join(", ")}
-							</Text>
-						</View>
-						<Text selectable className={copy}>
-							{data.lastSuccessAt
-								? `Last successful check: ${formatInstant(data.lastSuccessAt, undefined, NUMERIC_DATE_TIME)}`
-								: "No successful sync yet."}{" "}
-							{integration.checkCopy}
-						</Text>
-						<View className="flex-row flex-wrap gap-2">
-							<Action label="Sync settings" onPress={() => setEditing(true)} />
-							{(
-								[
-									"sync",
-									["active", "preparing"].includes(data.status)
-										? "pause"
-										: "resume",
-								] as const
-							)
-								.filter(
-									(choice) =>
-										choice !== "sync" ||
-										!["running", "queued", "waiting"].includes(
-											data.syncState ?? "",
-										),
-								)
-								.map((choice) => (
-									<Action
-										key={choice}
-										disabled={action.isPending && action.variables === choice}
-										label={
-											action.isPending && action.variables === choice
-												? "Saving…"
-												: choice === "sync"
-													? integrationActionLabel(data, name)
-													: choice === "pause"
-														? "Pause"
-														: "Resume"
-										}
-										onPress={() => action.mutate(choice)}
-									/>
-								))}
-							<Action label={words.stop} onPress={() => setDisconnect(true)} />
-						</View>
-					</>
-				) : integration.connect === "oauth" ? (
+				) : needsSetup && integration.connect === "oauth" ? (
 					<Action label={words.stop} onPress={() => setDisconnect(true)} />
 				) : null}
 				{disconnect && (
@@ -387,9 +379,9 @@ export function IntegrationSyncManager({
 						checkedAt={status.dataUpdatedAt}
 					/>
 				)}
-				{integrationStateMessage(data, name) && (
+				{stateMessage && !progressCoversState && (
 					<Text accessibilityLiveRegion="polite" className={copy}>
-						{integrationStateMessage(data, name)}
+						{stateMessage}
 					</Text>
 				)}
 				{((action.isPending && isIntegrationSyncBusy(action.failureReason)) ||
@@ -429,6 +421,125 @@ export function IntegrationSyncManager({
 					onCancel={editing ? () => setEditing(false) : undefined}
 				/>
 			)}
+			{attention && (
+				<View className={card}>
+					<View className="flex-row items-center gap-3">
+						<AlertTriangle color={colors.warning} size={20} />
+						<Text
+							accessibilityRole="header"
+							className="flex-1 font-semibold text-foreground text-lg"
+						>
+							Needs attention
+						</Text>
+					</View>
+					<Text className={copy}>
+						{`${data.needsAttention.toLocaleString("en")} ${data.needsAttention === 1 ? "item" : "items"} to review${data.ignored > 0 ? ` · ${data.ignored.toLocaleString("en")} ignored` : ""}. Other records keep syncing.`}
+					</Text>
+					<Link
+						href={{
+							pathname: "/integrations/[provider]/attention",
+							params: { provider: id },
+						}}
+						asChild
+					>
+						<Pressable
+							accessibilityRole="button"
+							className="min-h-11 justify-center rounded-xl border border-primary bg-primary px-4 py-3"
+						>
+							<Text className="text-center font-medium text-primary-foreground">
+								Review items
+							</Text>
+						</Pressable>
+					</Link>
+				</View>
+			)}
+			{data.configured && connected && !needsSetup && (
+				<View className={embedded ? "gap-4 border-border border-t pt-4" : card}>
+					<Text
+						accessibilityRole="header"
+						className="font-semibold text-foreground text-lg"
+					>
+						What syncs
+					</Text>
+					<View className="gap-3">
+						<Detail label="Direction">
+							{
+								integrationDirections(integration).find(
+									(choice) => choice.value === data.direction,
+								)?.label
+							}
+						</Detail>
+						<Detail label="Records">
+							{integrationRecords(integration)
+								.filter(({ value }) => data[value])
+								.map(({ label }) => label)
+								.join(", ")}
+						</Detail>
+						<Detail label="Last synced">
+							{data.lastSuccessAt
+								? displayValue(data.lastSuccessAt)
+								: "No successful sync yet"}
+						</Detail>
+					</View>
+					<Text className="text-muted-foreground text-xs leading-4">
+						{integration.checkCopy}
+					</Text>
+					<View className="flex-row flex-wrap gap-2">
+						<Action label="Sync settings" onPress={() => setEditing(true)} />
+						{(
+							[
+								"sync",
+								["active", "preparing"].includes(data.status)
+									? "pause"
+									: "resume",
+							] as const
+						)
+							.filter(
+								(choice) =>
+									choice !== "sync" ||
+									!["running", "queued", "waiting"].includes(
+										data.syncState ?? "",
+									),
+							)
+							.map((choice) => (
+								<Action
+									key={choice}
+									disabled={action.isPending && action.variables === choice}
+									label={
+										action.isPending && action.variables === choice
+											? "Saving…"
+											: choice === "sync"
+												? integrationActionLabel(data, name)
+												: choice === "pause"
+													? "Pause"
+													: "Resume"
+									}
+									onPress={() => action.mutate(choice)}
+								/>
+							))}
+					</View>
+					<Pressable
+						accessibilityRole="button"
+						onPress={() => setDisconnect(true)}
+						className="min-h-11 justify-center border-border border-t pt-3"
+					>
+						<Text className="font-medium text-destructive text-sm">
+							{words.stop}
+						</Text>
+					</Pressable>
+				</View>
+			)}
+			{onlyIgnored && (
+				<Link
+					href={{
+						pathname: "/integrations/[provider]/attention",
+						params: { provider: id, view: "ignored" },
+					}}
+					className="px-4 py-3 text-muted-foreground text-sm underline"
+				>
+					{`View ${data.ignored.toLocaleString("en")} ignored ${data.ignored === 1 ? "item" : "items"}`}
+				</Link>
+			)}
 			{editing && (
 				<Modal
 					visible
@@ -461,28 +572,6 @@ export function IntegrationSyncManager({
 					</ScrollView>
 				</Modal>
 			)}
-			{data.username &&
-				(connected || data.needsAttention > 0 || data.ignored > 0) && (
-					<View className={card}>
-						<Text className="font-semibold text-foreground text-lg">
-							Needs attention
-						</Text>
-						<Text className={copy}>
-							{data.needsAttention}{" "}
-							{data.needsAttention === 1 ? "item" : "items"} to review ·{" "}
-							{data.ignored} ignored. Other records keep syncing.
-						</Text>
-						<Link
-							href={{
-								pathname: "/integrations/[provider]/attention",
-								params: { provider: id },
-							}}
-							className="font-semibold text-accent-text"
-						>
-							Review items →
-						</Link>
-					</View>
-				)}
 		</View>
 	);
 }
@@ -913,13 +1002,15 @@ function SyncIssues({
 	integration,
 	connected,
 	view = "attention",
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connected: boolean;
 	view?: "attention" | "ignored";
+	showIgnored?: boolean;
 }) {
 	const rootKey = integrationKey(integration);
-	const [ignoredOpen, setIgnoredOpen] = useState(false);
+	const [ignoredOpen, setIgnoredOpen] = useState(showIgnored);
 	const insets = useSafeAreaInsets();
 	const [page, setPage] = useState(1);
 	const result = useQuery({
