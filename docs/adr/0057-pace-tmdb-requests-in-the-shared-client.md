@@ -25,7 +25,9 @@ as rate limited instead. Concurrent readers of one key share its failure as
 well as its result.
 
 Movie and person pages read everything they need with one
-`append_to_response` request.
+`append_to_response` request. A show's Season posters are read the same way, up
+to 20 Seasons per request, and cached per Season. TMDB does not document
+appending `season/N/images`, so a Season whose block is missing is read alone.
 
 The pacer lives in process, like the limits in ADR 0025: production runs one
 backend replica.
