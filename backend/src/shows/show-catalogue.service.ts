@@ -27,9 +27,17 @@ type SeasonCounts = {
 const STALE_MS = 24 * 60 * 60 * 1000;
 /** How long a finished sync is trusted when TMDB's own counts disagree. */
 const MISMATCH_HOLD_MS = 60 * 60 * 1000;
-/** Shortest gap between syncs for an Episode that TMDB did not list either. */
-const UNKNOWN_EPISODE_RETRY_MS = 60 * 1000;
+/** Shortest gap between syncs for the same Episode that TMDB does not list. */
+const MISSING_EPISODE_RETRY_MS = 60 * 1000;
 const MAX_MISMATCH_HOLDS = 2000;
+const MAX_MISSING_EPISODES = 50;
+
+type MismatchHold = {
+	counts: string;
+	syncedAt: number;
+	/** Requested Episodes this sync did not find, as `season:episode`. */
+	missing: Set<string>;
+};
 
 function isCatalogueComplete(seasons: SeasonCounts[]): boolean {
 	return (
@@ -69,10 +77,7 @@ export class ShowCatalogueService {
 	 * gives the same answer until TMDB is edited, so it waits. In process only: a
 	 * restart costs one extra sync per Show.
 	 */
-	private readonly mismatchHolds = new Map<
-		string,
-		{ counts: string; syncedAt: number }
-	>();
+	private readonly mismatchHolds = new Map<string, MismatchHold>();
 
 	constructor(
 		private prisma: PrismaService,
@@ -127,15 +132,13 @@ export class ShowCatalogueService {
 		showId: string,
 		options: { force?: boolean; episodes?: EpisodeRef[] } = {},
 	): Promise<void> {
-		const running = this.runningSyncs.get(showId);
-		if (running) return running;
 		if (!options.force && !(await this.needsSync(showId, options.episodes))) {
 			return;
 		}
 
 		let sync = this.runningSyncs.get(showId);
 		if (!sync) {
-			sync = this.syncFromTmdb(showId).finally(() =>
+			sync = this.syncAndHold(showId, options.episodes).finally(() =>
 				this.runningSyncs.delete(showId),
 			);
 			this.runningSyncs.set(showId, sync);
@@ -157,17 +160,22 @@ export class ShowCatalogueService {
 		if (!hold || hold.counts !== countsKey(seasons)) return true;
 		const age = nowMs() - hold.syncedAt;
 		if (age >= MISMATCH_HOLD_MS) return true;
-		if (age < UNKNOWN_EPISODE_RETRY_MS) return false;
-		return this.hasUnstoredEpisode(showId, episodes);
+		const missing = await this.findMissingEpisodes(showId, episodes);
+		return age < MISSING_EPISODE_RETRY_MS
+			? missing.some((episode) => !hold.missing.has(episode))
+			: missing.length > 0;
 	}
 
-	/** Specials (Season 0) are never stored, so they are no reason to sync. */
-	private async hasUnstoredEpisode(
+	/**
+	 * The requested Episodes that are not stored, as `season:episode`. Specials
+	 * (Season 0) are never stored, so they are no reason to sync.
+	 */
+	private async findMissingEpisodes(
 		showId: string,
 		episodes: EpisodeRef[],
-	): Promise<boolean> {
+	): Promise<string[]> {
 		const wanted = episodes.filter((episode) => episode.seasonNumber > 0);
-		if (wanted.length === 0) return false;
+		if (wanted.length === 0) return [];
 		const stored = await this.prisma.episode.findMany({
 			where: {
 				showId,
@@ -178,9 +186,9 @@ export class ShowCatalogueService {
 		const known = new Set(
 			stored.map((e) => `${e.seasonNumber}:${e.episodeNumber}`),
 		);
-		return wanted.some(
-			(e) => !known.has(`${e.seasonNumber}:${e.episodeNumber}`),
-		);
+		return wanted
+			.map((e) => `${e.seasonNumber}:${e.episodeNumber}`)
+			.filter((episode) => !known.has(episode));
 	}
 
 	private getSeasonCounts(showId: string) {
@@ -195,10 +203,21 @@ export class ShowCatalogueService {
 		});
 	}
 
-	private async holdMismatch(showId: string): Promise<void> {
-		const seasons = await this.getSeasonCounts(showId);
+	private async syncAndHold(
+		showId: string,
+		episodes: EpisodeRef[] = [],
+	): Promise<void> {
+		// Only a complete sync sets the hold again, so a failed one is retried.
+		const previous = this.mismatchHolds.get(showId);
 		this.mismatchHolds.delete(showId);
+		await this.syncFromTmdb(showId);
+
+		const seasons = await this.getSeasonCounts(showId);
 		if (isCatalogueComplete(seasons)) return;
+		const missing = new Set([
+			...(previous?.missing ?? []),
+			...(await this.findMissingEpisodes(showId, episodes)),
+		]);
 		if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
 			const oldest = this.mismatchHolds.keys().next().value;
 			if (oldest !== undefined) this.mismatchHolds.delete(oldest);
@@ -206,6 +225,7 @@ export class ShowCatalogueService {
 		this.mismatchHolds.set(showId, {
 			counts: countsKey(seasons),
 			syncedAt: nowMs(),
+			missing: new Set([...missing].slice(-MAX_MISSING_EPISODES)),
 		});
 	}
 
@@ -335,7 +355,6 @@ export class ShowCatalogueService {
 				`Could not synchronize seasons ${failedSeasonNumbers.join(", ")} for show ${showId}`,
 			);
 		}
-		await this.holdMismatch(showId);
 	}
 
 	async getEpisodeContextLocal(

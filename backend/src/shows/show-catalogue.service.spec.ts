@@ -395,16 +395,50 @@ describe("ShowCatalogueService", () => {
 			expect(getShow).toHaveBeenCalledTimes(2);
 		});
 
-		it("looks up an Episode that is not stored, at most once a minute", async () => {
-			const unstored = { episodes: [{ seasonNumber: 1, episodeNumber: 2 }] };
-			await service.syncShowMetadata("123", saved);
-			later(60_000);
-			await service.syncShowMetadata("123", saved);
-			expect(getShow).toHaveBeenCalledTimes(1);
+		const unstored = (episodeNumber: number) => ({
+			episodes: [{ seasonNumber: 1, episodeNumber }],
+		});
 
-			await service.syncShowMetadata("123", unstored);
-			await service.syncShowMetadata("123", unstored);
+		it("looks up each missing Episode at once, and again after a minute", async () => {
+			await service.syncShowMetadata("123", saved);
+			await service.syncShowMetadata("123", unstored(2));
 			expect(getShow).toHaveBeenCalledTimes(2);
+			await service.syncShowMetadata("123", unstored(3));
+			expect(getShow).toHaveBeenCalledTimes(3);
+
+			later(59_999);
+			await service.syncShowMetadata("123", unstored(2));
+			await service.syncShowMetadata("123", unstored(3));
+			expect(getShow).toHaveBeenCalledTimes(3);
+
+			later(1);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(3);
+			await service.syncShowMetadata("123", unstored(2));
+			expect(getShow).toHaveBeenCalledTimes(4);
+		});
+
+		it("retries when looking up a missing Episode fails partly", async () => {
+			await service.syncShowMetadata("123", saved);
+			getSeason.mockRejectedValueOnce(new Error("TMDB is down"));
+			await expect(
+				service.syncShowMetadata("123", unstored(2)),
+			).rejects.toThrow("Could not synchronize seasons 1");
+
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(3);
+		});
+
+		it("remembers a bounded number of missing Episodes", async () => {
+			for (let episode = 2; episode <= 52; episode++) {
+				await service.syncShowMetadata("123", unstored(episode));
+			}
+			expect(getShow).toHaveBeenCalledTimes(51);
+			await service.syncShowMetadata("123", unstored(52));
+			expect(getShow).toHaveBeenCalledTimes(51);
+			// The oldest was forgotten, so it is looked up again.
+			await service.syncShowMetadata("123", unstored(2));
+			expect(getShow).toHaveBeenCalledTimes(52);
 		});
 
 		it("does not look up specials, which are never stored", async () => {
@@ -428,6 +462,7 @@ describe("ShowCatalogueService", () => {
 		const together = [1, 2].map(() => service.syncShowMetadata("123"));
 		await vi.waitFor(() => expect(getShow).toHaveBeenCalled());
 		const late = service.syncShowMetadata("123");
+		await new Promise(setImmediate);
 		fail(new Error("TMDB is down"));
 
 		const results = await Promise.allSettled([...together, late]);
