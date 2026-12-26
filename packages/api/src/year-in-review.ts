@@ -141,10 +141,25 @@ const streakDays = (start: string, days: number) => {
 	return `${from} to ${formatDay(last.toString())}`;
 };
 
+export const yearInReviewStreak = ({
+	longestStreak,
+	longestStreakStart,
+}: Pick<
+	YearInReviewDto,
+	"longestStreak" | "longestStreakStart"
+>): YearInReviewFact | undefined =>
+	longestStreak > 1 && longestStreakStart
+		? {
+				headline: `${longestStreak} days in a row`,
+				detail: streakDays(longestStreakStart, longestStreak),
+			}
+		: undefined;
+
 export function yearInReviewFacts(
 	review: YearInReviewDto,
 	who: YearInReviewWho,
 ): YearInReviewFact[] {
+	const streak = yearInReviewStreak(review);
 	const active = `watched something on ${plural(review.activeDays, "day")}`;
 	return [
 		...(review.busiestDay && review.busiestDay.count > 1
@@ -156,14 +171,10 @@ export function yearInReviewFacts(
 				]
 			: []),
 		{
-			headline:
-				review.longestStreak === 1
-					? "One day at a time"
-					: `${review.longestStreak} days in a row`,
-			detail:
-				review.longestStreak > 1 && review.longestStreakStart
-					? `Longest streak: ${streakDays(review.longestStreakStart, review.longestStreak)}. ${who.subject} ${active} in total.`
-					: `No streaks, but ${who.inline} ${active}.`,
+			headline: streak?.headline ?? "One day at a time",
+			detail: streak
+				? `Longest streak: ${streak.detail}. ${who.subject} ${active} in total.`
+				: `No streaks, but ${who.inline} ${active}.`,
 		},
 	];
 }

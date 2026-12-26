@@ -322,6 +322,8 @@ describe("Open Graph image endpoint", () => {
 			movieWatches: 2,
 			episodeWatches: 1,
 			longestStreak: 3,
+			longestStreakStart: "2026-01-02",
+			weekdayWatches: [0, 0, 0, 3, 0, 0, 0],
 			months: [
 				{
 					month: 1,

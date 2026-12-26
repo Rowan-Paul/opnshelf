@@ -14,8 +14,11 @@ import {
 	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewLook,
+	yearInReviewMonthChart,
 	yearInReviewPath,
+	yearInReviewStreak,
 	yearInReviewSummary,
+	yearInReviewWeekdayChart,
 } from "@opnshelf/api";
 import sharp from "sharp";
 import { env } from "#/env";
@@ -46,11 +49,12 @@ async function textImage(
 	size: number,
 	color: string,
 	bold = false,
+	font = "DejaVu Sans",
 ) {
 	const { data, info } = await sharp({
 		text: {
 			text: `<span foreground="${color}">${escapeXml(value.slice(0, 180))}</span>`,
-			font: `DejaVu Sans ${bold ? "Bold " : ""}${size}`,
+			font: `${font} ${bold ? "Bold " : ""}${size}`,
 			width,
 			dpi: 72,
 			wrap: "word-char",
@@ -240,6 +244,8 @@ type YearImage = {
 	split: boolean;
 	text: { top: number; size: number; height: number };
 	shelf: { planks: number[]; height: number };
+	/** Where the month chart stands; the year's habits come below it. */
+	chartPlank?: number;
 	linkTop?: number;
 };
 
@@ -261,22 +267,25 @@ const YEAR_IMAGES: Record<"wide" | "portrait", YearImage> = {
 		height: 1920,
 		margin: 80,
 		logoTop: 64,
-		digits: 340,
-		planks: [526, 902],
+		digits: 296,
+		planks: [466, 790],
 		split: true,
-		text: { top: 962, size: 54, height: 140 },
-		shelf: { planks: [1412, 1706], height: 250 },
-		linkTop: 1806,
+		text: { top: 842, size: 54, height: 130 },
+		shelf: { planks: [1236], height: 210 },
+		chartPlank: 1586,
+		linkTop: 1836,
 	},
 };
 
+/** The app's own font, which the Docker image installs. DejaVu fills in for other scripts. */
+const YEAR_FONT = "Timeless Sans, DejaVu Sans";
 const PLANK = 5;
 const COVER_GAP = 26;
 
 /** Digits cut to their ink, so they stand on a plank in whichever font drew them. */
 async function digitsImage(value: string, height: number, color: string) {
 	const ink = await sharp(
-		await textImage(value, 2000, 2000, height * 1.4, color, true),
+		await textImage(value, 2000, 2000, height * 1.4, color, true, YEAR_FONT),
 	)
 		.trim()
 		.png()
@@ -288,7 +297,7 @@ async function digitsImage(value: string, height: number, color: string) {
 	return { input: data, width: info.width };
 }
 
-/** Bold DejaVu's average advance, as a share of the font size. */
+/** Bold lettering's average advance in the wider DejaVu, as a share of the font size. */
 const ADVANCE = 0.68;
 
 /** The largest lettering for a spine: one to three lines, cut short only at the end. */
@@ -395,7 +404,53 @@ function shelfSvg(review: YearInReviewDto, image: YearImage) {
 		.join("");
 }
 
-/** The opening of the Year in Review page as an image, above a shelf of its titles. */
+/** Watches per month on a plank, with the favourite weekday and the streak below. */
+function habitsSvg(
+	review: YearInReviewDto,
+	{ width, margin }: YearImage,
+	plank: number,
+) {
+	const { ink, muted, plank: line } = yearInReviewLook(review.year);
+	const months = yearInReviewMonthChart(review);
+	if (!months) return "";
+	const text = (
+		x: number,
+		y: number,
+		size: number,
+		value: string,
+		attributes = `fill="${muted}"`,
+	) =>
+		`<text x="${x}" y="${y}" font-size="${size}" ${attributes}>${escapeXml(value)}</text>`;
+	const headline = `font-weight="bold" fill="${ink}"`;
+	const step = (width - margin * 2) / months.bars.length;
+	const bars = months.bars.map(({ tick, watches, share }, index) => {
+		const middle = margin + step * (index + 0.5);
+		const height = Math.max(3, share * 150);
+		return `${
+			watches
+				? `<rect x="${middle - step / 2 + 4}" y="${plank - height}" width="${step - 8}" height="${height}" rx="3" fill="${ink}" fill-opacity="${share === 1 ? 1 : 0.5}"/>
+	${text(middle, plank - height - 10, 22, String(watches), `text-anchor="middle" fill="${ink}"`)}`
+				: ""
+		}${text(middle, plank + 34, 22, tick, `text-anchor="middle" fill="${muted}"`)}`;
+	});
+	const weekdays = yearInReviewWeekdayChart(review);
+	const habits = [
+		weekdays && { headline: weekdays.headline, detail: "Most popular day" },
+		yearInReviewStreak(review),
+	].filter((habit) => !!habit);
+	return `${text(margin, plank - 262, 48, months.headline, headline)}
+	${text(margin, plank - 220, 26, months.detail)}
+	<rect y="${plank}" width="${width}" height="${PLANK}" fill="${line}"/>
+	${bars.join("")}
+	${habits
+		.map((habit, index) => {
+			const x = margin + index * step * 6;
+			return `${text(x, plank + 122, 48, habit.headline, headline)}${text(x, plank + 164, 26, habit.detail)}`;
+		})
+		.join("")}`;
+}
+
+/** The Year in Review page as an image: its opening, its shelf and, with room, its habits. */
 export async function renderYearInReviewImage(
 	review: YearInReviewDto,
 	owner: { name: string; handle: string },
@@ -441,11 +496,12 @@ export async function renderYearInReviewImage(
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
 	<rect width="${width}" height="${height}" fill="${wall}"/>
 	${[...image.planks, ...image.shelf.planks].map((y) => `<rect y="${y}" width="${width}" height="${PLANK}" fill="${plank}"/>`).join("")}
-	<g font-family="DejaVu Sans, sans-serif">
+	<g font-family="${YEAR_FONT}, sans-serif">
 	<rect x="${margin}" y="${image.logoTop}" width="52" height="52" rx="12" fill="${BACKGROUND}"/>
 	<g transform="translate(${margin + 4} ${image.logoTop + 4}) scale(.172)">${LOGO}</g>
 	<text x="${margin + 68}" y="${image.logoTop + 37}" font-size="30" font-weight="bold" fill="${ink}">Opnshelf</text>
 	${shelfSvg(review, image)}
+	${image.chartPlank ? habitsSvg(review, image, image.chartPlank) : ""}
 	</g></svg>`;
 	const site = new URL(env.VITE_SITE_URL || "https://opnshelf.xyz").host;
 	return sharp(Buffer.from(svg))
@@ -459,6 +515,7 @@ export async function renderYearInReviewImage(
 					image.text.size,
 					ink,
 					true,
+					YEAR_FONT,
 				),
 				left: margin,
 				top: image.text.top,
@@ -472,6 +529,8 @@ export async function renderYearInReviewImage(
 								40,
 								27,
 								muted,
+								false,
+								YEAR_FONT,
 							),
 							left: margin,
 							top: image.linkTop,
