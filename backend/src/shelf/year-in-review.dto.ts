@@ -84,6 +84,13 @@ export class YearInReviewDto {
 	@ApiProperty({ description: "Longest run of consecutive days in the year" })
 	longestStreak!: number;
 	@ApiProperty({
+		type: String,
+		format: "date",
+		nullable: true,
+		description: "First day of that run; the earliest run on a tie",
+	})
+	longestStreakStart!: string | null;
+	@ApiProperty({
 		type: ShelfActivityBucketDto,
 		nullable: true,
 		description: "Day with the most Watches; the earliest one on a tie",

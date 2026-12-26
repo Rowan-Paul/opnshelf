@@ -55,6 +55,7 @@ const review: YearInReviewDto = {
 	showCount: 1,
 	activeDays: 2,
 	longestStreak: 1,
+	longestStreakStart: "2026-02-02",
 	busiestDay: { date: "2026-02-02", count: 3 },
 	months: [{ month: 2, watches: 3, titleCount: 4, titles: [{ ...show }] }],
 	weekdayWatches: [3, 0, 0, 1, 0, 0, 0],

@@ -92,6 +92,7 @@ export function buildYearInReview(
 
 	let busiestDay: YearInReviewDto["busiestDay"] = null;
 	let longestStreak = 0;
+	let longestStreakStart: string | null = null;
 	let streak = 0;
 	let previous: Temporal.PlainDate | undefined;
 	for (const [date, count] of [...countsByDay].sort(([a], [b]) =>
@@ -99,7 +100,10 @@ export function buildYearInReview(
 	)) {
 		const day = Temporal.PlainDate.from(date);
 		streak = previous?.add({ days: 1 }).equals(day) ? streak + 1 : 1;
-		longestStreak = Math.max(longestStreak, streak);
+		if (streak > longestStreak) {
+			longestStreak = streak;
+			longestStreakStart = day.subtract({ days: streak - 1 }).toString();
+		}
 		previous = day;
 		if (!busiestDay || count > busiestDay.count) busiestDay = { date, count };
 	}
@@ -125,6 +129,7 @@ export function buildYearInReview(
 		showCount: shows.length,
 		activeDays: countsByDay.size,
 		longestStreak,
+		longestStreakStart,
 		busiestDay,
 		months,
 		weekdayWatches,

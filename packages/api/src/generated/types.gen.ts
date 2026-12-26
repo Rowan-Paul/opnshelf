@@ -2499,6 +2499,10 @@ export type YearInReviewDto = {
      */
     longestStreak: number;
     /**
+     * First day of that run; the earliest run on a tie
+     */
+    longestStreakStart: string | null;
+    /**
      * Day with the most Watches; the earliest one on a tie
      */
     busiestDay: ShelfActivityBucketDto | null;

@@ -104,6 +104,14 @@ export const YEAR_IN_REVIEW_WEEKDAYS = [
 	"Sunday",
 ] as const;
 
+const streakDays = (start: string, days: number) => {
+	const first = Temporal.PlainDate.from(start);
+	const last = first.add({ days: days - 1 });
+	const from =
+		first.month === last.month ? String(first.day) : formatDay(start);
+	return `${from} to ${formatDay(last.toString())}`;
+};
+
 export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 	const watches = review.movieWatches + review.episodeWatches;
 	const most = Math.max(...review.weekdayWatches);
@@ -122,7 +130,11 @@ export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 				review.longestStreak === 1
 					? "One day at a time"
 					: `${review.longestStreak} days in a row`,
-			detail: `The longest streak, out of ${plural(review.activeDays, "day")} with a Watch.`,
+			detail: `${
+				review.longestStreak > 1 && review.longestStreakStart
+					? `${streakDays(review.longestStreakStart, review.longestStreak)}. `
+					: ""
+			}The longest streak, out of ${plural(review.activeDays, "day")} with a Watch.`,
 		},
 		...(weekday && most > 0
 			? [

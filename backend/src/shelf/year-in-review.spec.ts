@@ -40,6 +40,7 @@ describe("buildYearInReview", () => {
 			showCount: 2,
 			activeDays: 4,
 			longestStreak: 3,
+			longestStreakStart: "2026-01-31",
 			busiestDay: { date: "2026-02-02", count: 2 },
 			// Saturday 31 January, Sunday 1 February, Monday twice, Sunday 10 May.
 			weekdayWatches: [2, 0, 0, 0, 0, 1, 2],
@@ -138,6 +139,7 @@ describe("buildYearInReview", () => {
 			showCount: 0,
 			activeDays: 0,
 			longestStreak: 0,
+			longestStreakStart: null,
 			busiestDay: null,
 			months: [],
 			weekdayWatches: Array(7).fill(0),

@@ -96,6 +96,20 @@ describe("Year in Review helpers", () => {
 		]);
 	});
 
+	it("says which days the longest streak covered", () => {
+		const streak = (longestStreakStart: string, longestStreak: number) =>
+			yearInReviewFacts({
+				activeDays: 14,
+				longestStreak,
+				longestStreakStart,
+				weekdayWatches: [],
+			} as unknown as YearInReviewDto)[0]?.detail;
+		expect(streak("2026-10-25", 2)).toBe(
+			"25 to 26 October. The longest streak, out of 14 days with a Watch.",
+		);
+		expect(streak("2026-10-30", 4)).toContain("30 October to 2 November.");
+	});
+
 	it("compares with everyone only when others watched too", () => {
 		const own = { utcYearWatches: 10 };
 		const share = (episodeWatches: number) =>

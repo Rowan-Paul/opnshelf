@@ -13463,6 +13463,12 @@
             "type": "number",
             "description": "Longest run of consecutive days in the year"
           },
+          "longestStreakStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day of that run; the earliest run on a tie"
+          },
           "busiestDay": {
             "nullable": true,
             "description": "Day with the most Watches; the earliest one on a tie",
@@ -13529,6 +13535,7 @@
           "showCount",
           "activeDays",
           "longestStreak",
+          "longestStreakStart",
           "busiestDay",
           "months",
           "weekdayWatches",
