@@ -75,6 +75,7 @@ async function api(input: RequestInfo | URL, init?: RequestInit) {
 		watchlist = watchlist.filter((id) => !path.endsWith(`/${id}`));
 		return Response.json({});
 	}
+	if (path.includes("achievements")) return new Response(null, { status: 404 });
 	if (path.startsWith("/users/") && path.includes("owner.test")) {
 		return Response.json({ did, handle: "owner.test", watchesPublic: true });
 	}
