@@ -145,6 +145,20 @@ it("leaves the browser's retry policy alone", () => {
 	expect(queries).not.toHaveProperty("retryDelay");
 });
 
+it("puts no deadline on the browser's API calls", async () => {
+	side = "client";
+	vi.resetModules();
+	const api = await import("@opnshelf/api");
+	(await import("./api")).setupApiClient();
+	const calls = vi.fn(hang);
+	vi.stubGlobal("fetch", calls);
+	void api.moviesControllerGetMovieDetails({ path: { movieId: "42" } });
+	await vi.advanceTimersByTimeAsync(SSR_API_DEADLINE_MS);
+	expect(calls).toHaveBeenCalledTimes(1);
+	expect(calls.mock.calls[0][0].signal.aborted).toBe(false);
+	expect(vi.getTimerCount()).toBe(0);
+});
+
 describe("a page without its main content", () => {
 	const request = () =>
 		new Request("https://opnshelf.xyz/people/7/name", {

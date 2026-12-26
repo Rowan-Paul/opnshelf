@@ -3,11 +3,12 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 
 /**
- * Longest one API call may hold up a server render. The API retries a failing
- * TMDB itself (`TMDB_MAX_RETRIES`, about 1.5 s of backoff plus four answers),
- * so the limit leaves room for that budget to run out first.
+ * Longest one API call may hold up a server render. A healthy answer can take
+ * the API's whole TMDB queue (`TMDB_MAX_QUEUE_MS`, 5 s) plus one slow attempt
+ * (`TMDB_TIMEOUT_MS`, 10 s). It does not cover the API's retries after a slow
+ * attempt; by then the visitor is better off with an error page.
  */
-export const SSR_API_DEADLINE_MS = 8_000;
+export const SSR_API_DEADLINE_MS = 15_000;
 
 /** Long enough to outlive a dropped connection, too short for a visitor to notice. */
 export const SSR_RETRY_DELAY_MS = 250;
