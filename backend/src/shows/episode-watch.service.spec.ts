@@ -51,7 +51,7 @@ vi.mock("../lexicons/xyz/opnshelf/episode", () => ({
 	$nsid: "xyz.opnshelf.episode",
 }));
 
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { isBackground, runInBackground } from "../tmdb/tmdb-pacer";
@@ -98,8 +98,8 @@ describe("EpisodeWatchService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
@@ -121,8 +121,8 @@ describe("EpisodeWatchService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -277,9 +277,6 @@ describe("EpisodeWatchService", () => {
 					}),
 			});
 			mockPrismaService.show.upsert.mockResolvedValue({ showId: "123" });
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
 			mockPrismaService.trackedEpisode.createMany.mockResolvedValue({
 				count: episodeCount,
 			});
