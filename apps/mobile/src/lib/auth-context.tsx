@@ -139,16 +139,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// guaranteed to 401, so we skip it entirely.
 	const [isInitialized, setIsInitialized] = useState(false);
 	const [hasSessionToken, setHasSessionToken] = useState(false);
-	const [savedUser, setSavedUser] = useState<UserDto | null>(null);
+	// The saved user, with the session token it was saved for.
+	const [saved, setSaved] = useState<{ token: string; user: UserDto } | null>(
+		null,
+	);
+	const savedUser = saved?.user ?? null;
 	// Counts sign-ins and sign-outs, so a slow restore never undoes a newer one.
 	const sessionChanges = useRef(0);
 	const replaceSession = useCallback((hasToken: boolean) => {
 		sessionChanges.current += 1;
-		setSavedUser(null);
+		setSaved(null);
 		setHasSessionToken(hasToken);
+		// The session is known now, whatever the restore is still waiting for.
+		setIsInitialized(true);
 	}, []);
-	// The sign-in being stored right now; a restore waits to see whether it lands.
-	const installing = useRef<Promise<void> | null>(null);
 	// Which session the confirmed user was requested with.
 	const confirmedToken = useRef<string | null>(null);
 	const fetchMe = useCallback(
@@ -185,8 +189,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		queryFn: async (context) => {
 			const me = await fetchMe(context);
 			// A session belongs to one account. If the saved user is somebody else,
-			// trust neither and ask for a new sign-in.
-			if (me && savedUser && me.did !== savedUser.did) {
+			// trust neither and ask for a new sign-in. An answer for another token
+			// is a newer sign-in, not a mismatch.
+			if (
+				me &&
+				saved?.token === confirmedToken.current &&
+				me.did !== saved?.user.did
+			) {
 				expireSession();
 				throw new Error("The saved user does not match the session");
 			}
@@ -234,19 +243,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		void loadRecentAccounts();
 
 		const changesBefore = sessionChanges.current;
-		const finish = (token: string | null, saved: UserDto | null) => {
+		const finish = (token: string | null, user: UserDto | null) => {
 			if (!isMounted) return;
 			if (sessionChanges.current === changesBefore) {
-				setSavedUser(saved);
+				setSaved(token && user ? { token, user } : null);
 				setHasSessionToken(!!token);
 			}
 			setIsInitialized(true);
 		};
 		const restore = async () => {
 			const token = await loadSessionToken();
-			const saved = token ? await loadSavedUser(token) : null;
-			await installing.current?.catch(() => undefined);
-			finish(token, saved);
+			finish(token, token ? await loadSavedUser(token) : null);
 		};
 		void restore().catch(() => {
 			console.error("Failed to restore the persisted session");
@@ -322,15 +329,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// Replaces the session. The caches go after the token is stored, so nothing
 	// requested under the previous session is left for the new one to join.
 	const installSession = useCallback(
-		(token: string) => {
-			const install = async () => {
-				await saveSessionToken(token);
-				isExpiringSession.current = false;
-				await resetIdentityCache();
-				replaceSession(true);
-			};
-			installing.current = install();
-			return installing.current;
+		async (token: string) => {
+			await saveSessionToken(token);
+			isExpiringSession.current = false;
+			await resetIdentityCache();
+			replaceSession(true);
 		},
 		[replaceSession, resetIdentityCache],
 	);
@@ -594,7 +597,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			void saveConfirmedUser(token, confirmedUser);
 		// The placeholder has done its work. Left in state, clearing it during a
 		// later re-authorization would re-render the tabs away.
-		setSavedUser(null);
+		setSaved(null);
 	}, [confirmedUser]);
 
 	const value: AuthContextType = {

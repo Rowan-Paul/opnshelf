@@ -96,6 +96,19 @@ describe("saveSessionToken", () => {
 		expect(forgetSavedUserMock).toHaveBeenCalledOnce();
 	});
 
+	it.each([
+		testSession,
+		null,
+	])("does not wait for that wipe once the token is in use (%s)", async (token) => {
+		forgetSavedUserMock.mockReturnValueOnce(new Promise(() => {}));
+		const outcome = await Promise.race([
+			saveSessionToken(token).then(() => "saved"),
+			new Promise((resolve) => setTimeout(() => resolve("waiting"), 20)),
+		]);
+		expect(outcome).toBe("saved");
+		expect(client.token).toBe(token);
+	});
+
 	it("persists a session before applying it in memory", async () => {
 		vi.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
 

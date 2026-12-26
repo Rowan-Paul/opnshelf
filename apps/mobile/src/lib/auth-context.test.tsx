@@ -1226,11 +1226,37 @@ describe("launch with a stored session", () => {
 			});
 			await advance(1);
 
-			expect(answers.map(({ token }) => token)).toEqual(["next-session"]);
+			expect(answers.at(-1)?.token).toBe("next-session");
 			expect(harness.auth.user).toEqual(nextUser);
 			expect(mocks.saveConfirmedUser.mock.calls).toEqual([
 				["next-session", nextUser],
 			]);
+			harness.unmount();
+		});
+
+		it.each([
+			"the restore",
+			"a sign-in",
+		])("leaves the loading state when %s hangs and another sign-in succeeds", async (hanging) => {
+			const harness = await renderAuth();
+			if (hanging === "a sign-in") {
+				await act(async () => {
+					void harness.auth.completeSession("hanging-session");
+					await vi.advanceTimersByTimeAsync(1);
+					finishRestore(savedTestUser);
+					await vi.advanceTimersByTimeAsync(1);
+				});
+			}
+			await act(async () => {
+				void harness.auth.completeSession("next-session");
+				await vi.advanceTimersByTimeAsync(1);
+				finishSave();
+				await vi.advanceTimersByTimeAsync(1);
+				answers.at(-1)?.send(nextUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(nextUser);
+			expect(harness.auth.isLoading).toBe(false);
 			harness.unmount();
 		});
 
@@ -1245,6 +1271,13 @@ describe("launch with a stored session", () => {
 				await vi.advanceTimersByTimeAsync(1);
 			});
 			expect(harness.auth.user).toEqual(savedTestUser);
+			// Its own check goes on as if nothing happened.
+			await act(async () => {
+				answers.at(-1)?.send(testUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(answers.map(({ token }) => token)).toEqual(["test-session"]);
+			expect(harness.auth.user).toEqual(testUser);
 			harness.unmount();
 		});
 
@@ -1271,6 +1304,39 @@ describe("launch with a stored session", () => {
 			expect(harness.auth.user).toEqual(nextUser);
 			harness.unmount();
 		});
+	});
+
+	it("keeps a new session when an old retry goes out with its token", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockRejectedValueOnce(offline);
+		const harness = await renderAuth();
+		await advance(1);
+
+		let finishSave!: () => void;
+		mocks.saveSessionToken.mockImplementation((token) => {
+			mocks.getSessionToken.mockReturnValue(token);
+			if (!token) return Promise.resolve();
+			return new Promise<void>((resolve) => {
+				finishSave = resolve;
+			});
+		});
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		let done: Promise<unknown> | undefined;
+		await act(async () => {
+			done = harness.auth.completeSession("next-session");
+			await vi.advanceTimersByTimeAsync(1_001);
+		});
+		expect(mocks.authControllerMe).toHaveBeenCalledTimes(2);
+		expect(mocks.saveSessionToken.mock.calls).toEqual([["next-session"]]);
+		await act(async () => {
+			finishSave();
+			await done;
+			await vi.advanceTimersByTimeAsync(1);
+		});
+		expect(mocks.saveSessionToken.mock.calls).toEqual([["next-session"]]);
+		expect(mocks.routerReplace).not.toHaveBeenCalled();
+		expect(harness.auth.user).toEqual(nextUser);
+		harness.unmount();
 	});
 
 	it("never saves the old user for a session that is just being stored", async () => {

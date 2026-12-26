@@ -60,5 +60,7 @@ export async function saveSessionToken(token: string | null): Promise<void> {
 		setSessionToken(null);
 	}
 	tokenChanges += 1;
-	await forgetSavedUser();
+	// Not awaited: the new token is in use, so callers must drop the previous
+	// session's queries now. The wipe is queued ahead of any later save.
+	void forgetSavedUser();
 }
