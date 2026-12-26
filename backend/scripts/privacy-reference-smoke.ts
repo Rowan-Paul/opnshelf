@@ -15,7 +15,11 @@ import {
 	includesOAuthCapabilities,
 	includesWatchSpaceGrant,
 } from "../src/auth/oauth-scopes";
-import { WatchMigrationPds } from "../src/privacy/watch-migration-pds";
+import { isAtprotoRecordMissingError } from "../src/common/atproto-record-errors";
+import {
+	WatchMigrationPds,
+	type WatchOAuthSession,
+} from "../src/privacy/watch-migration-pds";
 import {
 	PRIVACY_CATEGORIES,
 	privacyRepositoryConfig,
@@ -88,7 +92,7 @@ async function main() {
 			if (oauth && key && jwk) {
 				const encode = (value: unknown) =>
 					Buffer.from(JSON.stringify(value)).toString("base64url");
-				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: init?.method ?? "GET", htu: url.origin + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
+				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: (init?.method ?? "GET").toUpperCase(), htu: url.origin + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
 				headers.set(
 					"DPoP",
 					`${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`,
@@ -112,6 +116,13 @@ async function main() {
 		}
 		throw new Error("Reference DPoP retry limit exceeded");
 	};
+	await checkBatchDelete({
+		did,
+		getTokenInfo: async () => ({
+			scope: oauth?.scope ?? privacyRepositoryConfig("watches").scope,
+		}),
+		fetchHandler: authenticatedFetch,
+	});
 	for (const category of PRIVACY_CATEGORIES) {
 		const config = privacyRepositoryConfig(
 			category,
@@ -206,6 +217,57 @@ async function main() {
 				`PASS reference ${collection}: copy, verify, private put/get/applyWrites, publish, standard delete`,
 			);
 		}
+	}
+}
+/** Removing a season or show relies on a delete batch being applied whole or not
+ * at all, and on deleting a missing record alone counting as success. */
+async function checkBatchDelete(session: WatchOAuthSession) {
+	const { did } = session;
+	const collection = "xyz.opnshelf.episode";
+	const keys = Array.from({ length: 200 }, (_, i) => `batch-${i}`);
+	const deletes = (rkeys: string[]) => ({
+		repo: did,
+		writes: rkeys.map((rkey) => ({
+			$type: "com.atproto.repo.applyWrites#delete" as const,
+			collection,
+			rkey,
+		})),
+	});
+	const pds = new WatchMigrationPds(did, session);
+	await pds.assertPrivate();
+	for (const visibility of ["public", "private"] as const) {
+		await watchOperation.run(
+			{ did, visibility, signal: AbortSignal.timeout(60000) },
+			async () => {
+				const { repo } = createWatchAgent(session).com.atproto;
+				await repo.applyWrites({
+					repo: did,
+					validate: false,
+					writes: keys.map((rkey) => ({
+						$type: "com.atproto.repo.applyWrites#create" as const,
+						collection,
+						rkey,
+						value: { $type: collection, test: "disposable" },
+					})),
+				});
+				await assert.rejects(
+					repo.applyWrites(deletes([...keys.slice(1), "batch-missing"])),
+				);
+				for (const rkey of [keys[1], keys[199]])
+					await repo.getRecord({ repo: did, collection, rkey });
+				await repo.applyWrites(deletes(keys));
+				const left = await pds.list(collection, visibility === "private");
+				assert.equal(left.records.length, 0);
+				await repo
+					.deleteRecord({ repo: did, collection, rkey: keys[0] })
+					.catch((error: unknown) =>
+						assert(isAtprotoRecordMissingError(error), String(error)),
+					);
+			},
+		);
+		console.log(
+			`PASS reference ${visibility} batch delete: 200 at once, all or nothing, missing is success`,
+		);
 	}
 }
 if (process.argv.includes("--scope")) {

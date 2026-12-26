@@ -92,6 +92,66 @@ describe("coordinated Watch repository", () => {
 			writes: [{ $type: "com.atproto.space.applyWrites#update", rkey: "key" }],
 		});
 	});
+	it("accepts private batch deletes, whose results carry no URI or CID", async () => {
+		const { session, calls } = fixture();
+		const results = ["a", "b"].map(() => ({
+			$type: "com.atproto.space.applyWrites#deleteResult",
+		}));
+		const respond = session.fetchHandler;
+		session.fetchHandler = async (path, init) => {
+			const response = await respond(path, init);
+			return path.includes("applyWrites")
+				? Response.json({ results })
+				: response;
+		};
+		await watchOperation.run(
+			{ did, visibility: "private", signal: new AbortController().signal },
+			() =>
+				createWatchAgent(session).com.atproto.repo.applyWrites({
+					repo: did,
+					writes: ["a", "b"].map((rkey) => ({
+						$type: "com.atproto.repo.applyWrites#delete" as const,
+						collection,
+						rkey,
+					})),
+				}),
+		);
+		const write = calls.find((call) => call.path.endsWith("applyWrites"));
+		expect(write?.body?.writes).toEqual(
+			["a", "b"].map((rkey) => ({
+				$type: "com.atproto.space.applyWrites#delete",
+				collection,
+				rkey,
+			})),
+		);
+	});
+	it("still rejects a private create or update result without a URI and CID", async () => {
+		const { session } = fixture();
+		const respond = session.fetchHandler;
+		session.fetchHandler = async (path, init) => {
+			const response = await respond(path, init);
+			return path.includes("applyWrites")
+				? Response.json({ results: [{}] })
+				: response;
+		};
+		await watchOperation.run(
+			{ did, visibility: "private", signal: new AbortController().signal },
+			() =>
+				expect(
+					createWatchAgent(session).com.atproto.repo.applyWrites({
+						repo: did,
+						writes: [
+							{
+								$type: "com.atproto.repo.applyWrites#update",
+								collection,
+								rkey: "key",
+								value: { $type: collection },
+							},
+						],
+					}),
+				).rejects.toThrow("Invalid private Watch response"),
+		);
+	});
 	it("stops both repository paths after the account lock signal aborts", async () => {
 		for (const visibility of ["public", "private"] as const) {
 			const { session, calls } = fixture();

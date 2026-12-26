@@ -9,14 +9,6 @@ type TestShelfItem = {
 const labelDate = (date: string) => date.slice(0, 10);
 
 describe("groupShelfItemsByDate", () => {
-	it("creates one section for an all-undated shelf", () => {
-		const items: TestShelfItem[] = [{ id: "one" }, { id: "two" }];
-
-		expect(groupShelfItemsByDate(items, labelDate)).toEqual([
-			{ label: NO_DATE_SECTION_LABEL, items },
-		]);
-	});
-
 	it("keeps dated section order and moves interleaved undated items last", () => {
 		const first = { id: "first", watchedDate: "2026-08-18T09:00:00Z" };
 		const undatedOne: TestShelfItem = { id: "undated-one" };

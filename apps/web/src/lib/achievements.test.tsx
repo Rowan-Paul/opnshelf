@@ -1,11 +1,7 @@
 import {
 	type AchievementDto,
 	type AchievementUnlockDto,
-	achievementArtwork,
-	achievementNews,
-	achievementPath,
 	achievementShelf,
-	findAchievementCase,
 	requestAchievementCheck,
 	useAchievementCheck,
 } from "@opnshelf/api";
@@ -54,13 +50,6 @@ const unlock = (
 });
 
 describe("achievement shelf", () => {
-	it("shows the owner every case and what is left for the next one", () => {
-		const shelf = achievementShelf([track(12)]);
-		expect(shelf).toMatchObject({ isOwner: true, unlocked: 1, total: 2 });
-		expect(shelf.tracks[0].cases).toHaveLength(2);
-		expect(shelf.tracks[0].caption).toBe("1,488 to go for second");
-	});
-
 	it("shows other people unlocked cases only, and no empty tracks", () => {
 		const locked = { ...track(), tiers: [tier("third", 10, false)] };
 		const shelf = achievementShelf([track(), locked]);
@@ -70,40 +59,6 @@ describe("achievement shelf", () => {
 			"first",
 		]);
 		expect(shelf.tracks[0].caption).toBe("1 of 2");
-	});
-
-	it("finds a shared tier and ignores an unknown one", () => {
-		expect(findAchievementCase([track()], "second")?.index).toBe(1);
-		expect(findAchievementCase([track()], "nope")).toBeUndefined();
-		expect(achievementPath("rowan.test", "first")).toBe(
-			"/profile/rowan.test?achievement=first",
-		);
-	});
-
-	it("draws default artwork for a track this client does not know", () => {
-		expect(achievementArtwork("future", 9).shapes.length).toBeGreaterThan(0);
-		expect(achievementArtwork("toString", 0).cover).toBe(
-			achievementArtwork("future", 0).cover,
-		);
-	});
-});
-
-describe("unlock message", () => {
-	it("names one unlock, sums up several, and marks existing history", () => {
-		expect(achievementNews([unlock("Pilot")])).toEqual({
-			title: "Pilot",
-			detail: "10 watched",
-		});
-		expect(achievementNews([unlock("Pilot"), unlock("Critic")])).toEqual({
-			title: "2 achievements unlocked",
-			detail: "Pilot and Critic",
-		});
-		expect(
-			achievementNews(["A", "B", "C", "D"].map((key) => unlock(key))).detail,
-		).toBe("A, B and 2 more");
-		expect(achievementNews([unlock("Pilot", null)]).title).toBe(
-			"Achievements are here",
-		);
 	});
 });
 

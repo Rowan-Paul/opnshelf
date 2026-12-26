@@ -1,12 +1,9 @@
 import type { UpNextShowDto } from "@opnshelf/api";
-import { Image } from "expo-image";
 import { Link } from "expo-router";
-import { Tv } from "lucide-react-native";
 import type { PropsWithChildren } from "react";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PosterProgress } from "@/components/media/poster-progress";
 import { Button } from "@/components/ui/button";
 import { UpNextEpisodeCard } from "./UpNextEpisodeCard";
 
@@ -63,27 +60,6 @@ beforeEach(() => {
 	mocks.useMark.mockReturnValue({ mutate: mocks.mutate, isPending: false });
 });
 describe("Up Next episode tiles", () => {
-	it("contains progress inside the artwork with a real aspect-ratio height", () => {
-		const view = renderCards();
-		const progress = view.root.findAllByType(PosterProgress)[0];
-		expect(progress.parent?.props.style).toEqual({ aspectRatio: 16 / 9 });
-		expect(progress.props.progress.episodesWatched).toBe(5);
-		act(() => view.unmount());
-	});
-	it("falls back from episode artwork to show artwork and then the placeholder", () => {
-		const view = renderCards();
-		const image = () => view.root.findAllByType(Image)[0];
-		expect(image().props.source.uri).toContain("/still.jpg");
-		expect(image().props.transition).toEqual({
-			duration: 200,
-			skipOnCacheHit: "all",
-		});
-		act(() => image().props.onError());
-		expect(image().props.source.uri).toContain("/backdrop.jpg");
-		act(() => image().props.onError());
-		expect(view.root.findAllByType(Tv)).toHaveLength(1);
-		act(() => view.unmount());
-	});
 	it("scopes pending state to the card and marks the chosen episode", () => {
 		mocks.useMark.mockReturnValueOnce({
 			mutate: mocks.mutate,

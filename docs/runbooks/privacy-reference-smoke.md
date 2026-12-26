@@ -12,7 +12,9 @@ The reference server and its OAuth implementation are unmodified. The check runs
 PAR, loads the consent page, signs in through its CSRF-protected provider API,
 verifies declined consent, exchanges a PKCE code, and uses DPoP-bound access tokens
 for Public → Private → Public operations across all six collections. Production
-capability parsing must accept the actual issued owner-qualified scopes. Tokens
+capability parsing must accept the actual issued owner-qualified scopes. It also
+deletes 200 Episode Watches in one `applyWrites`, public and private, and confirms
+that one missing record rejects the whole batch without deleting any. Tokens
 and signing keys remain in memory/stdin and are never printed. Containers and
 synthetic storage are removed on completion or interruption. No personal account,
 public relay, hosted database or production namespace is used.

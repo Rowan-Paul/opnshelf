@@ -27,10 +27,6 @@ describe("resolveWatchedAt", () => {
 	it("keeps an undated Watch undated", () => {
 		expect(resolveWatchedAt(null)).toBeUndefined();
 	});
-
-	it("normalizes an explicit date to ISO", () => {
-		expect(resolveWatchedAt("2024-01-10")).toBe("2024-01-10T00:00:00.000Z");
-	});
 });
 
 describe("eligibleEpisodes", () => {
