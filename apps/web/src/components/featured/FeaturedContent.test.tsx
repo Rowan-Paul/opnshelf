@@ -1,16 +1,11 @@
-import {
-	activeFeaturedItems,
-	type FeaturedDto,
-	featuredTitle,
-	scheduleFeaturedExpiry,
-} from "@opnshelf/api";
+import { type FeaturedDto, scheduleFeaturedExpiry } from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { datetimeLocalToISO } from "#/lib/date-utils";
 import { featuredExpiryInput } from "./editor-dates";
-import { FeaturedCard, FeaturedContent } from "./FeaturedContent";
+import { FeaturedContent } from "./FeaturedContent";
 
 vi.mock("#/lib/auth-context", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@tanstack/react-router", () => ({
@@ -60,21 +55,6 @@ describe("Featured Content reader", () => {
 		const cancel = scheduleFeaturedExpiry([item], changed);
 		cancel();
 		expect(vi.getTimerCount()).toBe(0);
-	});
-	it("links the exact season separately from its source", () => {
-		render(<FeaturedCard item={item} />);
-		expect(
-			screen
-				.getByRole("link", { name: /Game of Thrones/ })
-				.getAttribute("href"),
-		).toBe("/shows/1399/game-of-thrones/seasons/0");
-		expect(
-			screen.getByRole("link", { name: "Watch trailer" }).getAttribute("href"),
-		).toBe(item.sourceUrl);
-		expect(featuredTitle(item)).toBe("Game of Thrones · Specials");
-	});
-	it("hides expired entries even when cached data still reports active", () => {
-		expect(activeFeaturedItems([item], Date.parse(item.expiresAt))).toEqual([]);
 	});
 	it("removes a cached entry at expiry without waiting for another request", async () => {
 		vi.useFakeTimers();

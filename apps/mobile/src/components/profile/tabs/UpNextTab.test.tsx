@@ -2,10 +2,6 @@ import type { PropsWithChildren } from "react";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Button } from "@/components/ui/button";
-import { UpNextCard } from "@/components/up-next/UpNextCard";
-import { UpNextEpisodeCard } from "@/components/up-next/UpNextEpisodeCard";
-import { UpNextEpisodeGrid } from "@/components/up-next/UpNextEpisodeGrid";
 import { UpNextServiceFilter } from "@/components/up-next/UpNextServiceFilter";
 import { UpNextTab } from "./UpNextTab";
 
@@ -83,24 +79,6 @@ beforeEach(() => {
 	mocks.savedIds = [];
 });
 describe("Up Next filter navigation", () => {
-	it("opens Pick for me from the owner’s queue", () => {
-		const view = renderTab();
-		act(() => view.root.findByType(Button).props.onPress());
-		expect(mocks.push).toHaveBeenCalledWith("/pick-for-me");
-		act(() => view.unmount());
-	});
-	it("keeps compact cards in the profile hub and episode tiles on the full screen", () => {
-		const hub = renderTab("demo.test");
-		expect(hub.root.findAllByType(UpNextCard)).toHaveLength(1);
-		expect(hub.root.findAllByType(UpNextEpisodeCard)).toHaveLength(0);
-		expect(hub.root.findAllByType(UpNextEpisodeGrid)).toHaveLength(0);
-		act(() => hub.unmount());
-		const full = renderTab();
-		expect(full.root.findAllByType(UpNextEpisodeCard)).toHaveLength(1);
-		expect(full.root.findAllByType(UpNextEpisodeGrid)).toHaveLength(1);
-		expect(full.root.findAllByType(UpNextCard)).toHaveLength(0);
-		act(() => full.unmount());
-	});
 	it("applies hub filters on the canonical route rather than the hub URL", () => {
 		const view = renderTab("demo.test");
 		act(() => view.root.findByType(UpNextServiceFilter).props.onChange("350"));

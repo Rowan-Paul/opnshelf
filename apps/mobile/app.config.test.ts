@@ -9,15 +9,8 @@ import config from "./app.config";
  * the v1.4.1 release red. Re-adding web here breaks that upload again.
  */
 describe("expo config platforms", () => {
-	it("is set, so an export cannot fall back to every platform", () => {
-		expect(config.platforms).toBeDefined();
-	});
 
-	it("excludes web, whose plain sourcemap fails the PostHog upload", () => {
-		expect(config.platforms).not.toContain("web");
-	});
-
-	it("still targets both native clients", () => {
+	it("targets only the native clients", () => {
 		expect(config.platforms).toEqual(["ios", "android"]);
 	});
 });

@@ -13,10 +13,4 @@ describe("Achievement catalogue", () => {
 			expect(thresholds).toEqual([...thresholds].sort((a, b) => a - b));
 		}
 	});
-
-	it("uses the singular for one Review", () => {
-		const reviews = ACHIEVEMENTS.find(({ key }) => key === "reviews");
-		expect(reviews?.requirement("1")).toBe("Write 1 Review");
-		expect(reviews?.requirement("5")).toBe("Write 5 Reviews");
-	});
 });

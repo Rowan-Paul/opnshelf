@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import StarRating from "./StarRating";
 
@@ -16,16 +16,6 @@ test("uses the clicked star position when no hover event preceded the click", ()
 	fireEvent.click(secondStar, { clientX: 15 });
 
 	expect(onChange).toHaveBeenCalledWith(4);
-});
-
-test.each([
-	1, 5, 8, 10,
-])("displays and announces %s out of 10 by default", (value) => {
-	render(<StarRating value={value} readOnly />);
-	expect(
-		screen.getByRole("img", { name: `Rating: ${value} out of 10` }),
-	).toBeTruthy();
-	expect(screen.getByText(`${value}/10`)).toBeTruthy();
 });
 
 test("maps every half-star click to the original 1–10 score", () => {

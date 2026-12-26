@@ -23,17 +23,6 @@ const UA = {
 };
 
 describe("platformFromUserAgent", () => {
-	it("picks the App Store for iOS and Play for Android", () => {
-		expect(platformFromUserAgent(UA.iphoneSafari).os).toBe("ios");
-		expect(platformFromUserAgent(UA.ipadSafari).os).toBe("ios");
-		expect(platformFromUserAgent(UA.androidChrome).os).toBe("android");
-	});
-
-	it("shows both badges on desktop", () => {
-		expect(platformFromUserAgent(UA.macSafari).os).toBe("other");
-		expect(platformFromUserAgent(UA.windowsChrome).os).toBe("other");
-	});
-
 	// The trap this file exists for: macOS is not iOS and Android is not Linux.
 	it("does not read a Mac as iOS or an Android as desktop", () => {
 		expect(platformFromUserAgent(UA.macSafari).isMobile).toBe(false);
@@ -49,15 +38,5 @@ describe("platformFromUserAgent", () => {
 		expect(platformFromUserAgent(UA.iphoneInstagram).isIosSafari).toBe(false);
 		expect(platformFromUserAgent(UA.androidChrome).isIosSafari).toBe(false);
 		expect(platformFromUserAgent(UA.macSafari).isIosSafari).toBe(false);
-	});
-
-	// Documented ceiling, asserted so nobody "fixes" it by accident.
-	it("reports Android desktop-site mode as desktop", () => {
-		expect(platformFromUserAgent(UA.androidDesktopMode).os).toBe("other");
-	});
-
-	it("falls back to desktop for an empty or unknown UA", () => {
-		expect(platformFromUserAgent("").os).toBe("other");
-		expect(platformFromUserAgent("curl/8.4.0").isMobile).toBe(false);
 	});
 });

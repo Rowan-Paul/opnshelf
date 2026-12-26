@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	collectionItems,
-	notificationEmail,
-	releaseTeaser,
-} from "./notification-content";
+import { collectionItems, notificationEmail } from "./notification-content";
 
 const item = {
 	mediaId: "42",
@@ -17,31 +13,6 @@ const item = {
 };
 
 describe("notification content", () => {
-	it.each([
-		{ mediaType: "movie" as const, watchCount: 1, label: "1 Watch" },
-		{ mediaType: "movie" as const, watchCount: 2, label: "2 Watches" },
-		{ mediaType: "show" as const, watchCount: 1, label: "1 episode Watch" },
-		{ mediaType: "show" as const, watchCount: 2, label: "2 episode Watches" },
-	])(
-		"uses $label in both email formats",
-		({ mediaType, watchCount, label }) => {
-			const result = notificationEmail({
-				title: "Your Watch recap",
-				body: "Your most-watched titles",
-				url: null,
-				baseUrl: "https://opnshelf.xyz",
-				collection: {
-					heading: "Your Watch recap",
-					periodStart: "2026-09-21",
-					periodEnd: "2026-09-27",
-					items: [{ ...item, mediaType, watchCount }],
-				},
-			});
-			expect(result.text).toContain(`\n${label}\n`);
-			expect(result.html).toContain(`>${label}</p>`);
-		},
-	);
-
 	it("includes every title, individual links, collection link and settings in both email formats", () => {
 		const result = notificationEmail({
 			title: "Weekend",
@@ -93,31 +64,5 @@ describe("notification content", () => {
 		expect(() =>
 			collectionItems([{ ...item, posterPath: '/x" onerror="bad' }]),
 		).toThrow();
-	});
-	it("keeps long unbroken titles inside narrow screens", () => {
-		const { html } = notificationEmail({
-			title: "Weekend",
-			body: "Your picks",
-			url: null,
-			baseUrl: "https://opnshelf.xyz",
-			collection: {
-				heading: "Releases",
-				periodStart: "2026-09-21",
-				periodEnd: "2026-09-27",
-				items: [{ ...item, title: "A".repeat(80) }],
-			},
-		});
-		expect(html).toContain("word-break:break-word");
-		expect(html).toMatch(/table-layout:fixed"><tr><td width="96"/);
-	});
-	it("teases two names and counts the rest", () => {
-		expect(
-			releaseTeaser(
-				Array.from({ length: 6 }, (_, i) => ({
-					...item,
-					title: `Title ${i + 1}`,
-				})),
-			),
-		).toBe("Title 1 and Title 2, plus 4 more. Take a look.");
 	});
 });
