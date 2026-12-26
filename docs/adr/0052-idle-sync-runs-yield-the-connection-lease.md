@@ -95,3 +95,41 @@ failures, unreadable bodies and 408/5xx responses are a provider outage that
 stops the run, matching the PDS behavior above. Authenticated repository
 requests and session restoration time out after thirty seconds for the same
 reason.
+
+## Unchanged Trakt history is not read again (2026-12-26)
+
+Every fifteen minutes Trakt Sync read the complete Watch history, at 1.1 seconds
+per page of 100, even when nothing had changed. A history of 60,000 Watches holds
+the lease for about eleven minutes, and connections run one at a time, so every
+other Trakt User waited for it.
+
+A refresh now keeps the saved Watches when Trakt's own signals say they are
+unchanged. The evidence differs per record type:
+
+- **Watches: reused.** Trakt's API contract says to
+  [compare the activity dates before syncing](https://github.com/trakt/trakt-api/blob/master/projects/api/src/contracts/sync/index.ts)
+  to avoid fetching data that has not changed. Asked how to detect removed plays, a
+  Trakt maintainer [answered with `episodes.watched_at`](https://github.com/trakt/trakt-api/discussions/411).
+  The contract has no request that edits a play; dates change by removing and adding
+  one, and a rewatch is an added play. Because no page states the removal rule for
+  movies or for edits made on Trakt's own site, the refresh also compares the total
+  and the newest page.
+- **Ratings, Lists, watchlist, Favorites, Notes, Library Items, Reviews: always read.**
+  Trakt confirms that watchlist and Favorites additions and removals move their
+  dates ([#1038](https://github.com/trakt/trakt-api/issues/1038)), but not note or
+  order changes, which Sync also transfers. For the other types nothing is documented
+  about removals or edits.
+
+A reused history can still miss a change Trakt did not report, so it may only
+import a Trakt Watch that never had an Opnshelf copy. Sending a Watch to Trakt,
+linking a Watch the User added, restoring a Watch the User deleted, and changing or
+deleting an existing Watch on either side need a complete read: before a write to
+Trakt in the same run, otherwise at most fifteen minutes old, as before. Without
+one the run stops and the next run reads everything. A complete read also happens
+at least daily and after anything that leaves the saved state in doubt; the
+[runbook](../runbooks/trakt-sync.md#unchanged-watch-history-december-26) lists the
+cases.
+
+The proof is stored in the existing provider-owned `remoteFeed` column. A change
+that Trakt does not report, on a Watch outside the newest page and without changing
+the total, can take up to a day to arrive instead of fifteen minutes.
