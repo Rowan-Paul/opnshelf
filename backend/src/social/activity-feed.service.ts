@@ -1,5 +1,6 @@
 import { publicWatchOwner } from "../privacy/watch-access";
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
 	FollowedActivityFeedDto,
@@ -14,8 +15,10 @@ import {
 	toFollowedWatcherItem,
 } from "./activity-feed.mapping";
 import {
+	type ActivityWindow,
 	followedActivityFeedQuery,
-	followedActivityGroupCountQuery,
+	followedActivityGroupsQuery,
+	followedActivityWindowQuery,
 	movieWatchersQuery,
 	type ShowWatcherScope,
 	showWatchersQuery,
@@ -71,27 +74,16 @@ export class ActivityFeedService {
 				})
 			: null;
 		const timezone = groupEpisodes ? (viewer?.timezone ?? "UTC") : undefined;
-		const total = timezone
-			? Number(
-					(
-						await this.prisma.$queryRaw<{ total: number }[]>(
-							followedActivityGroupCountQuery(followedDids, timezone),
-						)
-					)[0]?.total ?? 0,
+		const { rows, pagination } = timezone
+			? await this.loadGroupedRows(
+					followedDids,
+					safePage,
+					safePageSize,
+					timezone,
 				)
-			: await this.countActivities(followedDids);
-		const pagination = getPaginationMeta(total, safePage, safePageSize);
+			: await this.loadRows(followedDids, safePage, safePageSize);
+		if (rows.length === 0) return { ...pagination, items: [] };
 
-		if (total === 0) return { ...pagination, items: [] };
-
-		const rows = await this.prisma.$queryRaw<FollowedActivityRow[]>(
-			followedActivityFeedQuery(
-				followedDids,
-				(pagination.page - 1) * safePageSize,
-				safePageSize,
-				timezone,
-			),
-		);
 		const actorMap = await this.users.buildSocialActorMap(
 			rows.map((row) => row.actorDid),
 		);
@@ -115,6 +107,72 @@ export class ActivityFeedService {
 				);
 		}
 		return { ...pagination, items: [...groups.values()] };
+	}
+
+	private async loadRows(
+		followedDids: string[],
+		page: number,
+		pageSize: number,
+	) {
+		const total = await this.countActivities(followedDids);
+		const pagination = getPaginationMeta(total, page, pageSize);
+		const rows =
+			total === 0
+				? []
+				: await this.prisma.$queryRaw<FollowedActivityRow[]>(
+						followedActivityFeedQuery(
+							followedDids,
+							(pagination.page - 1) * pageSize,
+							pageSize,
+						),
+					);
+		return { rows, pagination };
+	}
+
+	private async loadGroupedRows(
+		followedDids: string[],
+		page: number,
+		pageSize: number,
+		timezone: string,
+	) {
+		// Both reads share one snapshot. A bundle that gains a Watch between them
+		// would otherwise move out of the range and vanish from its page.
+		return this.prisma.$transaction(
+			async (tx) => {
+				const [window] = await tx.$queryRaw<ActivityWindow[]>(
+					followedActivityWindowQuery(
+						followedDids,
+						Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
+						pageSize,
+						timezone,
+					),
+				);
+				const pagination = getPaginationMeta(
+					window?.total ?? 0,
+					page,
+					pageSize,
+				);
+				if (!window?.newest || !window.oldest) return { rows: [], pagination };
+
+				const rows = await tx.$queryRaw<FollowedActivityRow[]>(
+					followedActivityGroupsQuery(
+						followedDids,
+						{ newest: window.newest, oldest: window.oldest },
+						(pagination.page - 1) * pageSize - window.skipped,
+						pageSize,
+						timezone,
+					),
+				);
+				return { rows, pagination };
+			},
+			{
+				isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+				// Wait for a connection as long as the pool does, and let a slow
+				// database answer late instead of failing at Prisma's 5 seconds.
+				maxWait: 5_000,
+				timeout: 30_000,
+			},
+		);
 	}
 
 	private async countActivities(followedDids: string[]): Promise<number> {
