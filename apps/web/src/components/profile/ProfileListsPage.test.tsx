@@ -72,6 +72,7 @@ vi.mock("@tanstack/react-router", () => ({
 		<span>{children}</span>
 	),
 	useNavigate: () => vi.fn(),
+	useElementScrollRestoration: () => undefined,
 	useLocation: () => ({ pathname: "/", href: "/", state: {} }),
 }));
 vi.mock("#/lib/auth-context", () => ({
@@ -85,7 +86,9 @@ vi.mock("../../components/ActionableMediaCard", () => ({
 	default: () => null,
 }));
 vi.mock("#/lib/hooks", () => ({
-	ShowProgressScope: ({ children }: { children: React.ReactNode }) => children,
+	ShowProgressProvider: ({ children }: { children: React.ReactNode }) =>
+		children,
+	useShowProgressBatches: (batches: unknown[]) => batches,
 }));
 afterEach(() => {
 	cleanup();
