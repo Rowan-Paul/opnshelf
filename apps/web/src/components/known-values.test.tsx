@@ -2,6 +2,7 @@ import { client } from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { step as race } from "#/test/async-races";
 import FeedItemActions from "./FeedItemActions";
@@ -38,7 +39,10 @@ beforeEach(() => {
 	vi.stubGlobal(
 		"fetch",
 		(request: Request) =>
-			new Promise<Response>((resolve) => {
+			new Promise<Response>((resolve, reject) => {
+				request.signal.addEventListener("abort", () =>
+					reject(request.signal.reason),
+				);
 				requests.push({
 					path: new URL(request.url).pathname,
 					method: request.method,
@@ -322,4 +326,28 @@ it("does not delete a newly seen note when the draft is empty", async () => {
 	});
 	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
 	expect(button("Delete").disabled).toBe(false);
+});
+
+it("gives up on a save that never answers, and lets the next one through", async () => {
+	const deadline = new AbortController();
+	vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+	const writes = () => requests.filter((r) => r.method !== "GET");
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer(null));
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "My draft" } }),
+	);
+	await click("Save");
+	expect(button("Save").disabled).toBe(true);
+
+	await step(() => deadline.abort(new DOMException("", "TimeoutError")));
+	expect(toast.error).toHaveBeenCalledWith(
+		"Saving took too long. Check that it was saved before you try again.",
+	);
+	// The write may have landed, so the note is read again. The text stays.
+	expect(reads("/notes")).toHaveLength(2);
+	await step(() => last("/notes").answer(null));
+	expect(textarea().value).toBe("My draft");
+	await click("Save");
+	expect(writes()).toHaveLength(2);
 });

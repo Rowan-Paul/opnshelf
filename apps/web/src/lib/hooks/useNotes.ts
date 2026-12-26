@@ -4,6 +4,7 @@ import {
 	notesControllerGetNoteQueryKey,
 	notesControllerGetUserNotesQueryKey,
 	notesControllerUpsertNoteMutation,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import {
 	hashKey,
@@ -109,8 +110,9 @@ export function useUpsertNote({
 		// key keeps its answer out of that episode's cache.
 		mutationKey: ["notes", "upsert", ...noteKey],
 		// Writes for one note take turns, so a late answer cannot undo a newer one.
+		// The deadline keeps one that never answers from blocking the rest.
 		scope: { id: hashKey(noteKey) },
-		...notesControllerUpsertNoteMutation(),
+		...withWriteDeadline(notesControllerUpsertNoteMutation()),
 		onSuccess: (saved) => {
 			toast.success("Note saved");
 			// The refetch below can fail, and must not leave the old note behind.
@@ -122,6 +124,8 @@ export function useUpsertNote({
 			toast.error(
 				error instanceof Error ? error.message : "Failed to save note",
 			);
+			// The write may still have landed, so read what is there now.
+			queryClient.invalidateQueries({ queryKey: noteKey });
 		},
 	});
 }
@@ -161,7 +165,7 @@ export function useDeleteNote({
 	return useMutation({
 		mutationKey: ["notes", "delete", ...noteKey],
 		scope: { id: hashKey(noteKey) },
-		...notesControllerDeleteNoteMutation(),
+		...withWriteDeadline(notesControllerDeleteNoteMutation()),
 		onSuccess: () => {
 			toast.success("Note deleted");
 			queryClient.setQueryData(noteKey, null);
@@ -172,6 +176,7 @@ export function useDeleteNote({
 			toast.error(
 				error instanceof Error ? error.message : "Failed to delete note",
 			);
+			queryClient.invalidateQueries({ queryKey: noteKey });
 		},
 	});
 }

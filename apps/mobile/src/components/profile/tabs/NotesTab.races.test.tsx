@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@opnshelf/api", () => ({
+	getErrorMessage: (_error: unknown, fallback: string) => fallback,
+	withWriteDeadline: (options: unknown) => options,
 	notesControllerDeleteNoteMutation: () => ({ mutationFn: vi.fn() }),
 	notesControllerGetNoteQueryKey: () => ["notes", "item"],
 	notesControllerUpsertNoteMutation: () => ({ mutationFn: mocks.upsert.fn }),

@@ -100,9 +100,17 @@ vi.mock("@/components/ui/bottom-sheet-modal", async () => {
 vi.mock("@/components/ui/keyboard-sheet-modal", () => ({
 	KeyboardSheetModal: ({
 		visible,
+		onRequestClose,
 		children,
-	}: PropsWithChildren<{ visible: boolean }>) =>
-		visible ? createElement("Sheet", null, children) : null,
+	}: PropsWithChildren<{ visible: boolean; onRequestClose: () => void }>) =>
+		visible
+			? createElement(
+					"Sheet",
+					null,
+					createElement("Editor-close", { onPress: onRequestClose }),
+					children,
+				)
+			: null,
 }));
 vi.mock("@/components/ui/button", () => ({
 	Button: ({ label, ...props }: { label: string }) =>
@@ -378,6 +386,35 @@ describe.each([
 		await open();
 		await tap("Edit note");
 		expect(input()?.value).toBe("First");
+	});
+
+	it("keeps the note editor and its text until the save has worked", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("My draft"));
+		await tap("Save");
+		await step(() => writes()[0].fail());
+		expect(input()?.value).toBe("My draft");
+
+		await tap("Save");
+		await step(() => writes()[1].answer({ id: "n1", content: "My draft" }));
+		expect(input()).toBeUndefined();
+	});
+
+	it("leaves a reopened note editor alone when the earlier save finishes", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("My draft"));
+		await tap("Save");
+		await step(() => all("Editor-close")[0]?.props.onPress());
+		await open();
+		await tap("Add note");
+		await step(() => writes()[0].answer({ id: "n1", content: "My draft" }));
+		expect(input()).toBeDefined();
 	});
 
 	it("keeps the read going through a quick close and reopen", async () => {

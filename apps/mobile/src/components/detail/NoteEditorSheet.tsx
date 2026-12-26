@@ -1,5 +1,6 @@
 import { useNoteDraft } from "@opnshelf/api";
 import { Trash2, X } from "lucide-react-native";
+import { useEffect, useRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,9 @@ interface NoteEditorSheetProps {
 	initialContent?: string;
 	/** Whether the sheet is editing an existing note (vs. writing a new one). */
 	isEditing?: boolean;
-	onSave: (content: string) => void;
+	/** Return whether the note was saved to have the sheet close itself then, and
+	 *  keep the text otherwise. Without a result the caller closes it. */
+	onSave: ((content: string) => void) | ((content: string) => Promise<boolean>);
 	/** Provided only when editing — deletes the note being edited. */
 	onDelete?: () => void;
 	isSaving?: boolean;
@@ -56,6 +59,21 @@ export function NoteEditorSheet({
 	// its layout classes to a style object (Uniwind className only works on
 	// RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
+
+	// Every open and close starts a new opening. A save that finishes in a later
+	// one, or after the sheet moved to another title, leaves the sheet alone.
+	const opening = useRef(0);
+	useEffect(() => {
+		if (!visible) return;
+		return () => {
+			opening.current += 1;
+		};
+	}, [visible]);
+	const handleSave = async () => {
+		const token = opening.current;
+		const saved = await onSave(content);
+		if (saved === true && opening.current === token) onDismiss();
+	};
 
 	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
 
@@ -133,7 +151,7 @@ export function NoteEditorSheet({
 						loadingLabel="Saving…"
 						loading={isSaving}
 						disabled={!canSave}
-						onPress={() => onSave(content)}
+						onPress={() => void handleSave()}
 					/>
 				</View>
 			</KeyboardAvoidingView>
