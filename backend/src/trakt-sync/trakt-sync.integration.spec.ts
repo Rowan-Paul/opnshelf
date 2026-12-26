@@ -3057,14 +3057,16 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 	let trakt: FakeTrakt;
 	let service: TraktSyncService;
 	let local: SyncRecord[];
-	let onLocalRead: (() => void) | undefined;
+	let onLocalRead: (() => void | Promise<void>) | undefined;
+	let localReads = 0;
 	const localApi = {
 		snapshot: async (
 			_did: string,
 			_options: unknown,
 			kinds?: ReadonlySet<string>,
 		) => {
-			onLocalRead?.();
+			localReads++;
+			await onLocalRead?.();
 			return structuredClone(local.filter((r) => !kinds || kinds.has(r.kind)));
 		},
 		confirmDeleted: async () => undefined,
@@ -3713,5 +3715,282 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		await update({ remoteReadAt: ago(16 * 60_000) });
 		await run();
 		expect(trakt.historyPages).toBe(3);
+	});
+
+	describe("when nothing changed since the last run", () => {
+		const watchRow = (rkey: string) => ({
+			rkey,
+			uri: `at://${userDid}/xyz.opnshelf.movie/${rkey}`,
+			cid: "fixture",
+			userDid,
+			movieId: `${owner.prefix}-movie`,
+		});
+		const editRating = (tx: Pick<PrismaClient, "$executeRaw"> = db) =>
+			tx.$executeRaw`UPDATE "Rating" SET rating = rating + 1 WHERE "userDid" = ${userDid}`;
+		/** Run once more; true when it read the User's records instead of skipping. */
+		async function runReads() {
+			localReads = 0;
+			await run();
+			return localReads > 0;
+		}
+
+		beforeEach(async () => {
+			await db.movie.create({
+				data: { movieId: `${owner.prefix}-movie`, title: "Fixture" },
+			});
+			await db.trackedMovie.createMany({
+				data: [watchRow("one"), watchRow("two")],
+			});
+			await db.rating.create({
+				data: {
+					rkey: "rating",
+					uri: `at://${userDid}/xyz.opnshelf.rating/rating`,
+					cid: "fixture",
+					userDid,
+					mediaType: "movie",
+					mediaId: "7",
+					rating: 5,
+				},
+			});
+			await run();
+			await run();
+			expect(await runReads()).toBe(false);
+		});
+		afterEach(() =>
+			db.movie.deleteMany({ where: { movieId: `${owner.prefix}-movie` } }),
+		);
+
+		it("finishes the run without reading anything, exactly as a run that found nothing", async () => {
+			await update({ lastSuccessAt: ago(HOUR) });
+			expect(await runReads()).toBe(false);
+			expect(trakt.requests).toEqual([]);
+			const c = await connection();
+			expect(c).toMatchObject({
+				status: "active",
+				lastError: null,
+				remaining: 0,
+				leaseId: null,
+				leaseUntil: null,
+			});
+			expect(c.lastSuccessAt?.getTime()).toBeGreaterThan(Date.now() - 60_000);
+			const wait = c.nextRunAt.getTime() - Date.now();
+			expect(wait).toBeGreaterThan(60_000);
+			expect(wait).toBeLessThanOrEqual(2 * 60_000);
+		});
+
+		it.each<[string, () => Promise<unknown>]>([
+			[
+				"a new Watch",
+				() => db.trackedMovie.create({ data: watchRow("three") }),
+			],
+			[
+				"a deleted Watch",
+				() => db.trackedMovie.deleteMany({ where: { userDid, rkey: "one" } }),
+			],
+			[
+				"a Watch replaced by one with an older timestamp",
+				async () => {
+					await db.trackedMovie.deleteMany({ where: { userDid, rkey: "one" } });
+					await db.trackedMovie.create({
+						data: { ...watchRow("three"), updatedAt: ago(24 * HOUR) },
+					});
+				},
+			],
+			["an edit that leaves updatedAt alone", () => editRating()],
+			["another direction", () => update({ direction: "inbound" })],
+			["another username", () => update({ username: "renamed" })],
+			["new credentials", () => update({ accessToken: "reconnected" })],
+			["an earlier error", () => update({ lastError: "Trakt was down." })],
+			["Sync now", () => service.action(userDid, "sync")],
+			[
+				"a run whose process died",
+				() => update({ leaseId: "gone", leaseUntil: ago(60_000) }),
+			],
+			["a restart", async () => restart()],
+		])("reads everything after %s", async (_name, change) => {
+			await change();
+			expect(await runReads()).toBe(true);
+		});
+
+		it.each<[string, () => Promise<unknown>]>([
+			[
+				"the Shelf became private",
+				() =>
+					db.user.update({
+						where: { did: userDid },
+						data: { watchVisibility: "private" },
+					}),
+			],
+			[
+				"account deletion started",
+				() =>
+					db.backgroundJob.create({
+						data: { userDid, type: "account_deletion" },
+					}),
+			],
+		])("still stops when %s", async (_name, change) => {
+			await change();
+			await run();
+			expect((await connection()).lastError).not.toBeNull();
+		});
+
+		it.each([
+			["exactly 15 minutes ago", 15 * 60_000, true],
+			["in the future", -60_000, false],
+		])(
+			"reads everything when the last remote read is %s",
+			async (_when, ms, asksTrakt) => {
+				const readAt = (await connection()).remoteReadAt?.getTime();
+				if (!readAt) throw new Error("Missing remote read");
+				// Move the clock, not the saved time, which would differ by itself.
+				const clock = vi
+					.spyOn(Temporal.Now, "instant")
+					.mockReturnValue(Temporal.Instant.fromEpochMilliseconds(readAt + ms));
+				try {
+					expect(await runReads()).toBe(true);
+					expect(trakt.requests.length > 0).toBe(asksTrakt);
+				} finally {
+					clock.mockRestore();
+				}
+			},
+		);
+
+		it.each([
+			["needs attention", { issue: "Choose which watch date to keep." }],
+			["is ignored", { ignored: true }],
+		])("keeps reading while an item %s", async (_state, data) => {
+			await db.integrationEntry.updateMany({
+				where: ownedEntries(userDid, { remoteKey: "watch:1" }),
+				data,
+			});
+			// The first run sees the edit itself; the others only the item's state.
+			for (let i = 0; i < 3; i++) expect(await runReads()).toBe(true);
+		});
+
+		/** Run once, with a User action that needs the lease arriving during the check for changes. */
+		async function runInterrupted() {
+			const query = db.$queryRaw.bind(db) as (...args: unknown[]) => unknown;
+			let busy = false;
+			const check = vi.spyOn(db, "$queryRaw").mockImplementationOnce((async (
+				...args: unknown[]
+			) => {
+				await service.action(userDid, "pause").catch((error) => {
+					busy = isSyncBusy(error);
+				});
+				return query(...args);
+			}) as never);
+			try {
+				const reads = await runReads();
+				expect(busy).toBe(true);
+				return reads;
+			} finally {
+				check.mockRestore();
+			}
+		}
+
+		it("yields to a User action that arrives while it checks for changes", async () => {
+			await editRating();
+			expect(await runInterrupted()).toBe(false);
+			const c = await connection();
+			expect(c).toMatchObject({ leaseId: null, lastError: null });
+			const wait = c.nextRunAt.getTime() - Date.now();
+			expect(wait).toBeGreaterThan(0);
+			expect(wait).toBeLessThanOrEqual(5_000);
+			// The yield was for that action only: the next run is complete again.
+			expect(await runReads()).toBe(true);
+			await service.action(userDid, "pause");
+			expect((await connection()).status).toBe("paused");
+		});
+
+		it("keeps a yield from hiding that the previous run died", async () => {
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			await runInterrupted();
+			expect((await connection()).remoteFeed).toMatchObject({ settled: false });
+			expect(await runReads()).toBe(true);
+		});
+
+		it("tells other processes when a run that recovered from a crash yields", async () => {
+			// A recent complete read, which a yield alone does not invalidate, reused once.
+			await service.action(userDid, "sync");
+			await run();
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			expect((await connection()).remoteFeed).toMatchObject({ nextPage: 3 });
+			expect(await runReads()).toBe(false);
+			const remembering = service;
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			restart();
+			await runInterrupted();
+			service = remembering;
+			expect(await runReads()).toBe(true);
+			// Everything is read, so comparing older pages starts over.
+			expect(trakt.historyPages).toBe(3);
+			const c = await connection();
+			expect(c.remoteReadAt).not.toBeNull();
+			expect(c.remoteFeed).toMatchObject({ settled: true });
+			expect(c.remoteFeed).not.toHaveProperty("nextPage");
+		});
+
+		it("neither loses nor advances the next history page to compare", async () => {
+			const refreshed: string[] = [];
+			for (let i = 0; i < 3; i++) {
+				await update({ remoteReadAt: ago(16 * 60_000) });
+				expect(await runReads()).toBe(true);
+				expect(trakt.historyPages).toBe(REUSED);
+				refreshed.push(trakt.requests[2]);
+				const { remoteFeed } = await connection();
+				expect(remoteFeed).toHaveProperty("nextPage");
+				for (let skipped = 0; skipped < 3; skipped++) {
+					expect(await runReads()).toBe(false);
+					expect(trakt.requests).toEqual([]);
+				}
+				expect((await connection()).remoteFeed).toEqual(remoteFeed);
+			}
+			// Each refresh continues where the one before the skipped runs stopped.
+			const pages = refreshed.map((path) => /page=(\d+)/.exec(path)?.[1]);
+			expect(["2,3,2", "3,2,3"]).toContain(pages.join());
+		});
+
+		it("keeps reading while Lists, which are not in the database, are synced", async () => {
+			await service.configure(userDid, {
+				...settings,
+				lists: true,
+				listPublicationConsent: true,
+			});
+			for (let i = 0; i < 3; i++) await run();
+			expect((await connection()).lastError).toBeNull();
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(true);
+		});
+
+		it("notices an edit that was still uncommitted during the last run", async () => {
+			let reads: boolean[] = [];
+			await db.$transaction(async (tx) => {
+				await editRating(tx);
+				reads = [await runReads(), await runReads()];
+			});
+			expect(reads).toEqual([false, false]);
+			expect(await runReads()).toBe(true);
+		});
+
+		it("notices an edit made while a complete run was reading", async () => {
+			await update({ remoteReadAt: null });
+			onLocalRead = async () => {
+				onLocalRead = undefined;
+				await editRating();
+			};
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(false);
+		});
+
+		it("reads everything when the check for changes fails", async () => {
+			const query = vi
+				.spyOn(db, "$queryRaw")
+				.mockRejectedValueOnce(new Error("unsupported") as never);
+			expect(await runReads()).toBe(true);
+			expect((await connection()).lastError).toBeNull();
+			query.mockRestore();
+		});
 	});
 });

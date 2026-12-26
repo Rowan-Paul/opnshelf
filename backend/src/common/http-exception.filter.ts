@@ -96,6 +96,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 				message: exception.message,
 				error: "Not Found",
 			};
+		} else if (isBodyTooLarge(exception)) {
+			status = HttpStatus.PAYLOAD_TOO_LARGE;
+			body = {
+				statusCode: status,
+				message: "The request is too large.",
+				error: "Payload Too Large",
+			};
 		} else if (exception instanceof HttpException) {
 			status = exception.getStatus();
 			const res = exception.getResponse();
@@ -156,6 +163,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
 		response.setHeader("Cache-Control", "private, no-store");
 		response.status(status).json(body);
 	}
+}
+
+/** What body-parser throws past its size limit; Nest passes it on unmapped. */
+function isBodyTooLarge(exception: unknown) {
+	return (
+		exception instanceof Error &&
+		"type" in exception &&
+		exception.type === "entity.too.large"
+	);
 }
 
 function movieUpstreamCategory(error: TmdbServiceError) {

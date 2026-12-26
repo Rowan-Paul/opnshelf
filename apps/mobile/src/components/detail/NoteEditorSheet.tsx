@@ -1,5 +1,6 @@
 import { useNoteDraft } from "@opnshelf/api";
 import { Trash2, X } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,9 @@ interface NoteEditorSheetProps {
 	initialContent?: string;
 	/** Whether the sheet is editing an existing note (vs. writing a new one). */
 	isEditing?: boolean;
-	onSave: (content: string) => void;
+	/** Resolves to whether the note was saved: the sheet then closes itself, and
+	 *  keeps the text otherwise. */
+	onSave: (content: string) => Promise<boolean>;
 	/** Provided only when editing — deletes the note being edited. */
 	onDelete?: () => void;
 	isSaving?: boolean;
@@ -57,7 +60,42 @@ export function NoteEditorSheet({
 	// RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
 
-	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
+	// Every open and close starts a new opening. A save that finishes in a later
+	// one, or after the sheet moved to another title, leaves the sheet alone.
+	const opening = useRef(0);
+	// Closing would drop anything typed after the press, so the text is locked
+	// from the press until this opening's save fails. `isSaving` comes too late for
+	// that, and for a second press in the same render.
+	const [submitted, setSubmitted] = useState(false);
+	const sending = useRef(false);
+	// A closed sheet stays on screen until the keyboard has hidden. Nothing typed
+	// or pressed then belongs to an opening.
+	const canEdit = visible && !submitted;
+	useEffect(() => {
+		if (!visible) return;
+		return () => {
+			opening.current += 1;
+			sending.current = false;
+			setSubmitted(false);
+		};
+	}, [visible]);
+	const handleSave = async () => {
+		if (!visible || sending.current) return;
+		sending.current = true;
+		setSubmitted(true);
+		const token = opening.current;
+		const saved = await onSave(content).catch(() => false);
+		if (opening.current !== token) return;
+		if (saved) {
+			onDismiss();
+			return;
+		}
+		sending.current = false;
+		setSubmitted(false);
+	};
+
+	const canSave =
+		content.trim().length > 0 && canEdit && !isSaving && !isDeleting;
 
 	return (
 		<KeyboardSheetModal visible={visible} onRequestClose={onDismiss}>
@@ -79,6 +117,7 @@ export function NoteEditorSheet({
 						className="min-h-36"
 						value={content}
 						onChangeText={setContent}
+						editable={canEdit}
 						placeholder="Your thoughts about this title…"
 						maxLength={20000}
 					/>
@@ -133,7 +172,7 @@ export function NoteEditorSheet({
 						loadingLabel="Saving…"
 						loading={isSaving}
 						disabled={!canSave}
-						onPress={() => onSave(content)}
+						onPress={() => void handleSave()}
 					/>
 				</View>
 			</KeyboardAvoidingView>

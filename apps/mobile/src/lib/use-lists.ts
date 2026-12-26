@@ -1,9 +1,11 @@
 import {
 	getErrorMessage,
 	getHttpStatus,
+	isListOrderChanged,
 	isMutationCurrent,
 	type ListItemRef,
 	type ListMembershipDto,
+	listReorderErrorMessage,
 	listsControllerAddItemToListMutation,
 	listsControllerCreateListMutation,
 	listsControllerDeleteListMutation,
@@ -289,8 +291,11 @@ export function useReorderListItems(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to save order")),
+		onError: (error) => {
+			// The screen reloads the List and explains this one itself.
+			if (!isListOrderChanged(error))
+				toast.error(listReorderErrorMessage(error));
+		},
 	});
 }
 

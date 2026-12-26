@@ -62,6 +62,7 @@ import {
 	validateList,
 	type ListValue,
 } from "./list-value";
+import { type ConnectionState, IdleRuns, REMOTE_READ_MS } from "./idle-runs";
 import type { LocalSyncRecords } from "./local-records.service";
 import { INTEGRATION_PROVIDERS, type IntegrationProviderId } from "./providers";
 import { prioritizeRecentTraktWatches } from "./recent-trakt-watches";
@@ -345,6 +346,7 @@ export abstract class IntegrationSyncService<Credential>
 	protected readonly logger = new Logger(this.constructor.name);
 	private timer?: NodeJS.Timeout;
 	private busy = false;
+	private readonly idleRuns: IdleRuns;
 	// One tick runs per provider in this process. A failed interactive lease
 	// claim asks that run to finish its current operation, then release the lease.
 	// Check each phase boundary and per-entry loop before starting more work.
@@ -406,7 +408,9 @@ export abstract class IntegrationSyncService<Credential>
 		protected readonly local: LocalSyncRecords,
 		protected readonly config: BackendEnv,
 		protected readonly watchLocks: WatchAccountLock,
-	) {}
+	) {
+		this.idleRuns = new IdleRuns(prisma);
+	}
 	onModuleInit() {
 		if (this.config.NODE_ENV !== "test")
 			this.timer = setInterval(
@@ -1498,6 +1502,7 @@ export abstract class IntegrationSyncService<Credential>
 			}
 		} finally {
 			this.busy = false;
+			this.idleRuns.prune();
 		}
 	}
 	/** Run the connection that has waited longest; returns its id, or null when none is due. */
@@ -1519,24 +1524,55 @@ export abstract class IntegrationSyncService<Credential>
 			ran = candidate.id;
 			await this.locked(candidate, async (lease, leaseId) => {
 				const owned = { id: candidate.id, leaseId };
+				const due = { ...owned, status: "active", nextRunAt: { lte: dbNow() } };
+				// Before the check for changes: a User action it blocks must be able to
+				// ask for the lease, or it would wait for the complete run that may follow.
+				const activeRun = { id: candidate.id, yieldRequested: false };
+				this.activeRun = activeRun;
+				// A lease that expired instead of being released belongs to a run that
+				// never finished. Do not let Trakt's saved history vouch for it. Save that
+				// before this run can yield: another process may remember the old read.
+				if (this.provider === "trakt" && candidate.leaseUntil)
+					await this.prisma.integrationConnection.updateMany({
+						where: owned,
+						data: { remoteReadAt: null },
+					});
+				const state = await this.prisma.integrationConnection.findUnique({
+					where: due,
+					omit: { remoteSnapshot: true, remoteFeed: true },
+				});
+				if (!state) return;
+				const finishYield = () =>
+					this.prisma.integrationConnection.updateMany({
+						where: owned,
+						data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
+					});
+				const signature = await this.idleSignature(state);
+				// After an expired lease, process() yields and records that it was unfinished.
+				if (activeRun.yieldRequested && !candidate.leaseUntil) {
+					await finishYield();
+					return;
+				}
+				// An expired lease belongs to a run that never finished: run completely.
+				if (
+					!candidate.leaseUntil &&
+					this.idleRuns.unchanged(state, signature) &&
+					(await this.finishIdleRun(state, due))
+				)
+					return;
+				this.idleRuns.forget(state.id);
 				// Claiming a lease does not make the pre-claim snapshot current.
 				const c = await this.prisma.integrationConnection.findUnique({
-					where: { ...owned, status: "active", nextRunAt: { lte: dbNow() } },
+					where: due,
 				});
 				if (!c) return;
-				// A lease that expired instead of being released belongs to a run that
-				// never finished. Do not let Trakt's saved history vouch for it.
-				if (this.provider === "trakt" && candidate.leaseUntil)
-					c.remoteReadAt = null;
-				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
-					await this.process(c, lease, leaseId);
+					const idle = await this.process(c, lease, leaseId);
+					if (idle && signature)
+						this.idleRuns.remember(c.id, signature, c.remoteReadAt);
 				} catch (caught) {
 					if (caught instanceof SyncRunYield) {
-						await this.prisma.integrationConnection.updateMany({
-							where: owned,
-							data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
-						});
+						await finishYield();
 						return;
 					}
 					const error = integrationFailure(caught);
@@ -1643,6 +1679,32 @@ export abstract class IntegrationSyncService<Credential>
 			this.activeRun = undefined;
 		}
 		return ran;
+	}
+	/** What this run is about to read, or null when it can be neither skipped nor remembered. */
+	private async idleSignature(state: ConnectionState) {
+		try {
+			return await this.idleRuns.signature(state);
+		} catch {
+			// Only an optimisation: without a signature the run reads everything.
+			this.logger.warn(
+				`${this.name} Sync could not check for changes; running completely.`,
+			);
+			return null;
+		}
+	}
+	/** Finish like a run that found nothing to do, without reading the records again. */
+	private async finishIdleRun(
+		state: ConnectionState,
+		due: Prisma.IntegrationConnectionWhereUniqueInput,
+	) {
+		const finished = await this.prisma.integrationConnection.updateMany({
+			where: { ...due, remoteReadAt: state.remoteReadAt },
+			data: {
+				lastSuccessAt: dbNow(),
+				nextRunAt: dbDateFromNow(IDLE_RUN_MS),
+			},
+		});
+		return finished.count > 0;
 	}
 	protected async publicWatchOperation<T>(
 		c: IntegrationConnection,
@@ -1834,11 +1896,12 @@ export abstract class IntegrationSyncService<Credential>
 		return false;
 	}
 
+	/** Returns whether the run had nothing to do and left nothing waiting. */
 	protected async process(
 		c: IntegrationConnection,
 		lease: () => Promise<void>,
 		leaseId?: string,
-	) {
+	): Promise<boolean> {
 		const startedAtRun = nowMs();
 		let remote = records(c.remoteSnapshot);
 		// Account reads and transfers share the privacy barrier, but slow
@@ -1860,6 +1923,7 @@ export abstract class IntegrationSyncService<Credential>
 			where: { connectionId: c.id },
 		});
 		let recoveredWatchIds = 0;
+		let postponed = false;
 		const knownLocalKeys = new Set(known.map((e) => e.localKey));
 		let localByKey = new Map(local.map((r) => [r.key, r]));
 		// Record kinds this run may write to the service or link for the first time.
@@ -1892,7 +1956,7 @@ export abstract class IntegrationSyncService<Credential>
 		if (
 			freshKinds.size ||
 			!c.remoteReadAt ||
-			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
+			c.remoteReadAt.getTime() <= nowMs() - REMOTE_READ_MS
 		) {
 			remote = await this.readRemote(c, token, leaseId, freshKinds);
 			await lease();
@@ -1911,10 +1975,12 @@ export abstract class IntegrationSyncService<Credential>
 			});
 			// Added while a saved history was being reused: linking it to a remote
 			// record that may be gone would later delete it. The next run handles it.
+			const read = local.length;
 			local = local.filter(
 				(l) =>
 					knownLocalKeys.has(l.key) || !this.needsFreshRead(c, l.kind, "push"),
 			);
+			postponed = local.length < read;
 			localByKey = new Map(local.map((r) => [r.key, r]));
 			if (
 				this.provider === "trakt" &&
@@ -1979,13 +2045,13 @@ export abstract class IntegrationSyncService<Credential>
 					catchUpStartedAt: null,
 				},
 			});
-			if (!prepared.count) return;
+			if (!prepared.count) return false;
 			captureProductEvent(this.config, c.userDid, "integration_sync_prepared", {
 				provider: this.provider,
 				direction: c.direction,
 				duration_ms: nowMs() - startedAtRun,
 			});
-			return;
+			return false;
 		}
 
 		const entries = await this.prisma.integrationEntry.findMany({
@@ -2367,8 +2433,15 @@ export abstract class IntegrationSyncService<Credential>
 					: 0,
 			},
 		});
-		if (!published.count) return;
-		if (!isProductAnalyticsEnabled(this.config)) return;
+		if (!published.count) return false;
+		// Links written by this run change the next signature, so they need no check.
+		const idle =
+			!writes &&
+			!remaining &&
+			!postponed &&
+			!freshReadNeeded &&
+			!freshKinds.size;
+		if (!isProductAnalyticsEnabled(this.config)) return idle;
 		const needsAttention = await this.prisma.integrationEntry
 			.count({
 				where: {
@@ -2419,6 +2492,7 @@ export abstract class IntegrationSyncService<Credential>
 				"integration_sync_recovered",
 				{ provider: this.provider },
 			);
+		return idle;
 	}
 	protected issue(id: string, issue: string) {
 		return this.prisma.integrationEntry.update({
