@@ -9,7 +9,12 @@ const require = createRequire(new URL("../backend/package.json", import.meta.url
 const { NodeOAuthClient } = require("@atproto/oauth-client-node");
 const handle = "rowanpaul.opnshelf.social";
 
-const records = await resolveTxt(`_atproto.${handle}`).catch(() => []);
+// Only a definite "no record" counts. After a timeout, the client's own lookup
+// could still find a DNS proof and hide a broken HTTPS fetch.
+const records = await resolveTxt(`_atproto.${handle}`).catch((error) => {
+	if (error.code === "ENODATA" || error.code === "ENOTFOUND") return [];
+	throw error;
+});
 assert(
 	!records.some((chunks) => chunks.join("").startsWith("did=")),
 	`${handle} has a DNS proof, so it no longer tests HTTPS resolution`,
