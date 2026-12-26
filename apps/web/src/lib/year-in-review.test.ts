@@ -1,11 +1,13 @@
 import {
 	defaultReviewYear,
+	invalidateYearInReviewQueries,
 	neighbouringReviewYears,
 	recapYear,
 	yearInReviewCardPath,
 	yearInReviewPath,
 	yearInReviewSummary,
 } from "@opnshelf/api";
+import { QueryClient } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -48,5 +50,16 @@ describe("Year in Review helpers", () => {
 		expect(yearInReviewSummary({ movieWatches: 1, episodeWatches: 2 })).toBe(
 			"1 movie and 2 episodes",
 		);
+	});
+
+	it("refreshes only Year in Review after a Rating change", async () => {
+		const client = new QueryClient();
+		const review = [{ _id: "yearInReviewControllerGetYearInReview" }];
+		const shelf = [{ _id: "shelfControllerGetUserShelf" }];
+		client.setQueryData(review, {});
+		client.setQueryData(shelf, {});
+		await invalidateYearInReviewQueries(client);
+		expect(client.getQueryState(review)?.isInvalidated).toBe(true);
+		expect(client.getQueryState(shelf)?.isInvalidated).toBe(false);
 	});
 });

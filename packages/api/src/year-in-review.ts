@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import type { YearInReviewDto } from "./generated/types.gen";
 
@@ -50,3 +51,10 @@ export function neighbouringReviewYears(
 		next: review.years.filter((year) => year > review.year).at(-1),
 	};
 }
+
+export const invalidateYearInReviewQueries = (queryClient: QueryClient) =>
+	queryClient.invalidateQueries({
+		predicate: ({ queryKey }) =>
+			(queryKey[0] as { _id?: unknown } | undefined)?._id ===
+			"yearInReviewControllerGetYearInReview",
+	});

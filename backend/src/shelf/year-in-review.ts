@@ -2,6 +2,7 @@ import { instantOf, isTimeZone } from "../common/time";
 import { buildWatchRecap, type Watch } from "../notifications/watch-recap";
 import type {
 	YearInReviewDto,
+	YearInReviewHighlightDto,
 	YearInReviewTitleDto,
 } from "./year-in-review.dto";
 
@@ -32,13 +33,22 @@ export function buildYearInReview(
 				}),
 			);
 
+	const dayOf = (instant: Temporal.Instant) =>
+		instant.toZonedDateTimeISO(timeZone).toPlainDate();
+	const highlight = (
+		watch: (typeof recap)["firstWatch"],
+	): YearInReviewHighlightDto | null =>
+		watch && {
+			title: watch.title,
+			path: watch.path,
+			date: dayOf(Temporal.Instant.from(watch.watchedAt)).toString(),
+		};
+
 	const countsByDay = new Map<string, number>();
 	const monthlyWatches = Array<number>(12).fill(0);
 	for (const { watchedDate } of watches) {
 		if (!watchedDate) continue;
-		const day = instantOf(watchedDate)
-			.toZonedDateTimeISO(timeZone)
-			.toPlainDate();
+		const day = dayOf(instantOf(watchedDate));
 		countsByDay.set(day.toString(), (countsByDay.get(day.toString()) ?? 0) + 1);
 		monthlyWatches[day.month - 1]++;
 	}
@@ -60,7 +70,6 @@ export function buildYearInReview(
 	const shows = titles("show");
 	return {
 		year,
-		timezone: timeZone,
 		movieWatches: recap.movieWatches,
 		episodeWatches: recap.episodeWatches,
 		showCount: shows.length,
@@ -74,7 +83,7 @@ export function buildYearInReview(
 		topMovies: titles("movie")
 			.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
 			.slice(0, TOP_TITLES),
-		firstWatch: recap.firstWatch,
-		lastWatch: recap.lastWatch,
+		firstWatch: highlight(recap.firstWatch),
+		lastWatch: highlight(recap.lastWatch),
 	};
 }

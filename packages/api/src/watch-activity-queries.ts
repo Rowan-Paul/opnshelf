@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { requestAchievementCheck } from "./achievement-check";
 
 /**
  * Operation ids of every query whose data is derived from the signed-in user's
@@ -56,6 +57,7 @@ export function isWatchActivityQueryKey(queryKey: readonly unknown[]): boolean {
  * / `onSuccess` of any mutation that changes what the user has watched.
  */
 export function invalidateWatchActivityQueries(queryClient: QueryClient) {
+	requestAchievementCheck();
 	return queryClient.invalidateQueries({
 		predicate: (query) => isWatchActivityQueryKey(query.queryKey),
 	});

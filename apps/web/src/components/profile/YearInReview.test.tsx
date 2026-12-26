@@ -30,7 +30,6 @@ afterEach(cleanup);
 const review: YearInReviewDto = {
 	year: 2026,
 	years: [2026, 2024],
-	timezone: "UTC",
 	movieWatches: 1,
 	episodeWatches: 3,
 	showCount: 1,
@@ -50,7 +49,11 @@ const review: YearInReviewDto = {
 		},
 	],
 	topMovies: [],
-	firstWatch: null,
+	firstWatch: {
+		title: "Opening Movie",
+		path: "/movies/7/x",
+		date: "2026-01-01",
+	},
 	lastWatch: null,
 };
 
@@ -68,6 +71,7 @@ describe("YearInReview", () => {
 			screen.getByRole("link", { name: "A Show" }).getAttribute("href"),
 		).toBe("/shows/9/a-show");
 		expect(screen.queryByText("Top movies")).toBeNull();
+		expect(screen.getByText("1 January")).toBeTruthy();
 	});
 
 	it("does not offer sharing while the Watches are private", () => {

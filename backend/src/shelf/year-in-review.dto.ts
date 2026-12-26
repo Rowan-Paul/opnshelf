@@ -1,5 +1,4 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { WatchRecapHighlightDto } from "../notifications/notifications.dto";
 import { ShelfActivityBucketDto } from "./shelf.dto";
 
 export class YearInReviewTitleDto {
@@ -21,6 +20,17 @@ export class YearInReviewTitleDto {
 	rating!: number | null;
 }
 
+export class YearInReviewHighlightDto {
+	@ApiProperty() title!: string;
+	@ApiProperty({ description: "Path of the title's page in both clients" })
+	path!: string;
+	@ApiProperty({
+		format: "date",
+		description: "Calendar day in the User's own timezone, which stays private",
+	})
+	date!: string;
+}
+
 export class YearInReviewDto {
 	@ApiProperty() year!: number;
 	@ApiProperty({
@@ -28,8 +38,6 @@ export class YearInReviewDto {
 		description: "Years with at least one dated Watch, newest first",
 	})
 	years!: number[];
-	@ApiProperty({ description: "Timezone the year is reckoned in" })
-	timezone!: string;
 	@ApiProperty() movieWatches!: number;
 	@ApiProperty() episodeWatches!: number;
 	@ApiProperty({ description: "Distinct shows with an episode Watch" })
@@ -59,8 +67,8 @@ export class YearInReviewDto {
 		description: "Up to five movies, by the User's Rating and then by Watches",
 	})
 	topMovies!: YearInReviewTitleDto[];
-	@ApiProperty({ type: WatchRecapHighlightDto, nullable: true })
-	firstWatch!: WatchRecapHighlightDto | null;
-	@ApiProperty({ type: WatchRecapHighlightDto, nullable: true })
-	lastWatch!: WatchRecapHighlightDto | null;
+	@ApiProperty({ type: YearInReviewHighlightDto, nullable: true })
+	firstWatch!: YearInReviewHighlightDto | null;
+	@ApiProperty({ type: YearInReviewHighlightDto, nullable: true })
+	lastWatch!: YearInReviewHighlightDto | null;
 }

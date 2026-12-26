@@ -2409,10 +2409,16 @@ export type YearInReviewTitleDto = {
     rating: number | null;
 };
 
-export type WatchRecapHighlightDto = {
+export type YearInReviewHighlightDto = {
     title: string;
+    /**
+     * Path of the title's page in both clients
+     */
     path: string;
-    watchedAt: string;
+    /**
+     * Calendar day in the User's own timezone, which stays private
+     */
+    date: string;
 };
 
 export type YearInReviewDto = {
@@ -2421,10 +2427,6 @@ export type YearInReviewDto = {
      * Years with at least one dated Watch, newest first
      */
     years: Array<number>;
-    /**
-     * Timezone the year is reckoned in
-     */
-    timezone: string;
     movieWatches: number;
     episodeWatches: number;
     /**
@@ -2455,8 +2457,8 @@ export type YearInReviewDto = {
      * Up to five movies, by the User's Rating and then by Watches
      */
     topMovies: Array<YearInReviewTitleDto>;
-    firstWatch: WatchRecapHighlightDto | null;
-    lastWatch: WatchRecapHighlightDto | null;
+    firstWatch: YearInReviewHighlightDto | null;
+    lastWatch: YearInReviewHighlightDto | null;
 };
 
 export type AtStoreReviewPromptDto = {
@@ -2829,6 +2831,12 @@ export type LetterboxdTransferConfirmDto = {
      * The transfer that was previewed, from its `id`
      */
     transferId: string;
+};
+
+export type WatchRecapHighlightDto = {
+    title: string;
+    path: string;
+    watchedAt: string;
 };
 
 export type WatchRecapDto = {
@@ -3317,6 +3325,83 @@ export type WatchPickerItemDto = {
 export type WatchPickerResponseDto = {
     items: Array<WatchPickerItemDto>;
     genres: Array<string>;
+};
+
+export type AchievementTierDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+};
+
+export type AchievementDto = {
+    /**
+     * Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.
+     */
+    key: string;
+    name: string;
+    description: string;
+    /**
+     * Current progress. Only present for the owner.
+     */
+    value?: number;
+    /**
+     * Whether other people can see this Achievement
+     */
+    public: boolean;
+    tiers: Array<AchievementTierDto>;
+};
+
+export type AchievementsDto = {
+    /**
+     * Achievements the viewer may see; hidden ones are left out
+     */
+    items: Array<AchievementDto>;
+};
+
+export type AchievementUnlockDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+    /**
+     * Key of the Achievement
+     */
+    achievement: string;
+    achievementName: string;
+    /**
+     * Place of the tier within its Achievement, from 1
+     */
+    position: number;
+    /**
+     * Whether other people can open this unlock
+     */
+    public: boolean;
+};
+
+export type AchievementCheckDto = {
+    /**
+     * Unlocks to announce now. Each unlock is returned once per account.
+     */
+    unlocks: Array<AchievementUnlockDto>;
 };
 
 export type MoviesControllerSearchMoviesData = {
@@ -7563,3 +7648,38 @@ export type WatchPickerControllerGetResponses = {
 };
 
 export type WatchPickerControllerGetResponse = WatchPickerControllerGetResponses[keyof WatchPickerControllerGetResponses];
+
+export type AchievementsControllerGetAchievementsData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/achievements';
+};
+
+export type AchievementsControllerGetAchievementsErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type AchievementsControllerGetAchievementsResponses = {
+    200: AchievementsDto;
+};
+
+export type AchievementsControllerGetAchievementsResponse = AchievementsControllerGetAchievementsResponses[keyof AchievementsControllerGetAchievementsResponses];
+
+export type AchievementsControllerCheckAchievementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/users/me/achievements/check';
+};
+
+export type AchievementsControllerCheckAchievementsResponses = {
+    200: AchievementCheckDto;
+};
+
+export type AchievementsControllerCheckAchievementsResponse = AchievementsControllerCheckAchievementsResponses[keyof AchievementsControllerCheckAchievementsResponses];

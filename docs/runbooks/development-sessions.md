@@ -124,6 +124,11 @@ requests to another server. Unknown routes fail with an explicit 404. Data is
 in memory. Ctrl-C stops only the runner's child processes. After stopping Metro,
 reconnect a retained device to its usual server before handing it back.
 
+The `achievements` scenario shows `/profile/synthetic.test` as the owner's shelf,
+`/profile/alex.test` as a visitor's, and `/profile/private.test` with a Private Shelf.
+Checks announce one unlock, then two, then history from before the feature; each
+reload runs one. `/profile/alex.test?achievement=projectionist` is a shared link.
+
 The `watch-completion` scenario starts Show 1399 with Episode 1 of its two-episode
 Season already watched. Open `/shows/1399/local-fixture-show/seasons/1` and log
 Episode 2 or mark the remaining Season watched to check completion confetti.

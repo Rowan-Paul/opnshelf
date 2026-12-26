@@ -22,6 +22,9 @@ can already be derived from a public Shelf and public Ratings. The Web App's
 `/api/og` renders both images with an anonymous read, so a private year cannot
 end up in an image, not even for its owner. Clients hide the share actions then.
 
+The response carries calendar days, never the owner's timezone or the time of a
+Watch: the page needs neither, and the timezone is a private setting.
+
 Watch time and genres are left out. Runtimes and genres are not stored, so one
 page could need hundreds of TMDB requests, which ADR 0057 paces at 30 per
 second for the whole product. Adding them means storing both on `Movie`, `Show`
@@ -36,5 +39,5 @@ the air, so Android opens the image in the browser.
 - A shared link changes when the Shelf changes, and stops working when the owner
   makes their Watches private. Images that were already saved or cached by other
   services cannot be recalled.
-- Each view reads one User's Watches for one year. Nothing is cached, like the
-  Shelf.
+- Each view reads one User's Watches for one year, plus the distinct years in
+  their dated history for the year links. Nothing is cached, like the Shelf.

@@ -1,6 +1,6 @@
 import {
 	getHttpStatus,
-	retryUnlessNotFound,
+	retryTransientFailures,
 	yearInReviewControllerGetYearInReviewOptions,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
@@ -51,10 +51,11 @@ function YearInReviewContent({
 			path: { userDid, year: Number(year) },
 		}),
 		enabled: isYear && canRead,
-		retry: retryUnlessNotFound,
+		retry: retryTransientFailures,
 	});
 
-	if (!canRead)
+	// A 403 wins over the copy read before the owner made their Watches private.
+	if (!canRead || getHttpStatus(error) === 403)
 		return (
 			<View className="px-4 pt-4 pb-12">
 				<EmptyState variant="card" icon={Lock} message="Watches are private." />

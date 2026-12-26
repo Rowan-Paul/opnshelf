@@ -133,6 +133,17 @@ The number of movie and episode Watches dated in the current calendar month in t
 **Watch Streak**:
 The current number of consecutive calendar days with at least one dated movie or episode Watch, in the Watcher's timezone. A streak ends today or yesterday, allowing today to be completed; a missed full day resets it to zero. Rewatches count, multiple Watches on one day count as one day, and Watches with **No date** do not count.
 
+**Longest Watch Streak**:
+The largest number of consecutive calendar days with at least one dated Watch, in the Watcher's timezone, ignoring future dates. Unlike **Watch Streak** it does not reset after a missed day. It is the count behind the Watch Streak **Achievement**.
+
+**Achievement**:
+A named milestone track on a User's profile with ordered **Achievement Tiers**: Movies, Episodes, Seasons, Watch Streak, Reviews and Ratings. Movies and Episodes count different titles, so rewatches add nothing. Watch-based Achievements follow the visibility of the Shelf; the ones for Reviews and Ratings are always public. Shown as a shelf of disc cases, one per tier.
+_Avoid_: Badge, trophy, award, medal
+
+**Achievement Tier**:
+One threshold within an **Achievement**, with its own name, such as Projectionist for 500 different movies. Reaching it **unlocks** it: the unlock is stored once and stays when the Watches, Reviews or Ratings behind it are removed. An unlock from history that existed before Achievements has no date.
+_Avoid_: Level, rank, stage
+
 **Most-Watched Show**:
 The show for which a user has the most logged episode-Watches (rewatches included), ties broken by most recent Watch. Shown as the personal headline stat on a profile.
 

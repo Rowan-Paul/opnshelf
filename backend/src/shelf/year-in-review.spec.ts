@@ -42,9 +42,11 @@ describe("buildYearInReview", () => {
 			longestStreak: 3,
 			busiestDay: { date: "2026-02-02", count: 2 },
 			monthlyWatches: [1, 3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-			firstWatch: { title: "Movie 1" },
-			lastWatch: { title: "Show 8 · S1 E1" },
+			firstWatch: { title: "Movie 1", date: "2026-01-31" },
+			lastWatch: { title: "Show 8 · S1 E1", date: "2026-05-10" },
 		});
+		// Anyone may read this: a timezone or time of day would say too much.
+		expect(JSON.stringify(review)).not.toMatch(/New_York|T\d\d:/);
 		expect(review.topShows.map((s) => [s.mediaId, s.watchCount])).toEqual([
 			["9", 3],
 			["8", 1],
@@ -80,7 +82,6 @@ describe("buildYearInReview", () => {
 	it("returns an empty year and survives an invalid timezone", () => {
 		expect(buildYearInReview(2025, [], new Map(), "Nope/Nowhere")).toEqual({
 			year: 2025,
-			timezone: "UTC",
 			movieWatches: 0,
 			episodeWatches: 0,
 			showCount: 0,

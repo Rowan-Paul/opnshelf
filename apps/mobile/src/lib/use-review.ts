@@ -1,11 +1,13 @@
 import {
 	type BlueskyCrossPostResultDto,
+	invalidateYearInReviewQueries,
 	type MediaReviewItemDto,
 	ratingsControllerClearRatingMutation,
 	ratingsControllerGetMediaRatingQueryKey,
 	ratingsControllerGetRatingOptions,
 	ratingsControllerGetRatingQueryKey,
 	ratingsControllerSetRatingMutation,
+	requestAchievementCheck,
 	reviewsControllerCreateReviewMutation,
 	reviewsControllerDeleteReviewMutation,
 	reviewsControllerGetMediaReviewsOptions,
@@ -144,6 +146,8 @@ export function useReview(target: ReviewTarget) {
 			}),
 		});
 		queryClient.invalidateQueries({ queryKey: mediaReviewsKey });
+		void invalidateYearInReviewQueries(queryClient);
+		requestAchievementCheck();
 	};
 
 	const setRatingMutation = useMutation({

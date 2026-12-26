@@ -386,4 +386,55 @@ describe("Open Graph image endpoint", () => {
 			expect(fetch).not.toHaveBeenCalled();
 		});
 	});
+
+	it("draws an unlocked Achievement and reveals nothing about a locked or hidden one", async () => {
+		const items = [
+			{
+				key: "movies",
+				name: "Movies",
+				public: true,
+				tiers: [
+					{
+						key: "opening-night",
+						name: "Opening Night",
+						summary: "10 different movies watched",
+						unlocked: true,
+					},
+					{ key: "regular", name: "Regular", unlocked: false },
+				],
+			},
+		];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string | URL, init?: RequestInit) => {
+				expect(init?.credentials).toBe("omit");
+				return new URL(input).pathname.endsWith("/achievements")
+					? Response.json({ items })
+					: Response.json({ did: "did:plc:test", handle: "test.example" });
+			}),
+		);
+		const load = async (tier: string) => {
+			const response = await openGraphImageResponse(
+				new Request(
+					`https://opnshelf.xyz/api/og?handle=test.example&achievement=${tier}`,
+				),
+			);
+			return {
+				status: response.status,
+				image: Buffer.from(await response.arrayBuffer()),
+			};
+		};
+		const unlocked = await load("opening-night");
+		expect(unlocked.status).toBe(200);
+		const { data, info } = await sharp(unlocked.image)
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+		const cover = (480 * info.width + 720) * info.channels;
+		expect([...data.subarray(cover, cover + 3)]).toEqual([243, 188, 0]);
+
+		const locked = await load("regular");
+		const unknown = await load("made-up");
+		expect([locked.status, unknown.status]).toEqual([404, 404]);
+		expect(locked.image.equals(unknown.image)).toBe(true);
+	});
 });

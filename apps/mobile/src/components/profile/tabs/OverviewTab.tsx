@@ -6,6 +6,7 @@ import {
 import { type Href, Link } from "expo-router";
 import { CalendarDays, ChevronRight, Lock } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
+import { AchievementShelf } from "@/components/achievements/AchievementShelf";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
 import { ProfileContentCard } from "@/components/profile/ProfileContentCard";
@@ -113,11 +114,18 @@ export function OverviewTab({
 	profile,
 	canReadWatches,
 	userDid,
+	isOwner,
+	openAchievement,
+	onCloseAchievement,
 	onNavigate,
 }: {
 	profile: PublicUserProfileDto | undefined;
 	canReadWatches: boolean;
 	userDid: string;
+	isOwner: boolean;
+	/** Tier key from a shared link. */
+	openAchievement?: string;
+	onCloseAchievement: () => void;
 	onNavigate: (tab: ProfileTab, shelfType?: "movie" | "episode") => void;
 }) {
 	const _colors = useThemeColors();
@@ -154,6 +162,16 @@ export function OverviewTab({
 
 	const reviewItems = reviews.data?.items ?? [];
 
+	// A Private Shelf still shows the ones for Reviews and Ratings.
+	const achievementShelf = profile && (
+		<AchievementShelf
+			handle={profile.handle}
+			isOwner={isOwner}
+			openTier={openAchievement}
+			onClose={onCloseAchievement}
+		/>
+	);
+
 	return (
 		<View className="gap-6 px-4 pt-4 pb-12">
 			{canReadWatches ? (
@@ -167,6 +185,8 @@ export function OverviewTab({
 						isLoading={!profile}
 					/>
 					{profile ? <YearInReviewLink handle={profile.handle} /> : null}
+
+					{achievementShelf}
 
 					<View>
 						<SectionHeader
@@ -193,7 +213,14 @@ export function OverviewTab({
 					</View>
 				</>
 			) : (
-				<EmptyState variant="card" icon={Lock} message="Watches are private." />
+				<>
+					<EmptyState
+						variant="card"
+						icon={Lock}
+						message="Watches are private."
+					/>
+					{achievementShelf}
+				</>
 			)}
 			<ListPreview
 				title="Watchlist"

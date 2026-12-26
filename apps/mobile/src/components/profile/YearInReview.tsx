@@ -54,9 +54,14 @@ export function YearInReview({
 		<View className="gap-8 px-4 pt-4 pb-12">
 			<View className="gap-4">
 				<View className="flex-row items-center justify-between">
-					<Text accessibilityRole="header" className="text-display-2">
-						{review.year} in Review
-					</Text>
+					<View className="flex-1">
+						<Text accessibilityRole="header" className="text-display-2">
+							{review.year} in Review
+						</Text>
+						<Text className="text-muted-foreground text-sm" numberOfLines={1}>
+							@{handle}
+						</Text>
+					</View>
 					<View className="flex-row">
 						<YearLink handle={handle} year={previous} direction="previous" />
 						<YearLink handle={handle} year={next} direction="next" />
@@ -109,8 +114,8 @@ export function YearInReview({
 											</Text>
 										</Link>
 										<Text className="text-muted-foreground text-sm">
-											{formatInstant(watch.watchedAt, "en-GB", {
-												timeZone: review.timezone,
+											{formatInstant(watch.date, "en-GB", {
+												timeZone: "UTC",
 												day: "numeric",
 												month: "long",
 											})}

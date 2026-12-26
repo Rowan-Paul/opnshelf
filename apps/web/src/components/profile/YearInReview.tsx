@@ -125,8 +125,8 @@ export function YearInReview({
 											{watch.title}
 										</Link>
 										<p className="text-(--foreground-muted) text-sm">
-											{formatInstant(watch.watchedAt, "en-GB", {
-												timeZone: review.timezone,
+											{formatInstant(watch.date, "en-GB", {
+												timeZone: "UTC",
 												day: "numeric",
 												month: "long",
 											})}

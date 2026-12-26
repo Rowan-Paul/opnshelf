@@ -1,6 +1,6 @@
 import {
 	getHttpStatus,
-	retryUnlessNotFound,
+	retryTransientFailures,
 	usersControllerGetPublicProfileOptions,
 	yearInReviewControllerGetYearInReviewOptions,
 	yearInReviewSummary,
@@ -68,7 +68,7 @@ export const Route = createFileRoute("/profile/$handle/year/$year")({
 
 function ProfileYearInReviewPage() {
 	const { handle, year } = Route.useParams();
-	const { user } = useAuth();
+	const { user, isLoading: isAuthLoading } = useAuth();
 	const { data: profile } = useQuery({
 		...usersControllerGetPublicProfileOptions({ path: { handle } }),
 	});
@@ -79,10 +79,13 @@ function ProfileYearInReviewPage() {
 			path: { userDid: profile?.did ?? "", year: Number(year) },
 		}),
 		enabled: !!profile && canRead,
-		retry: retryUnlessNotFound,
+		retry: retryTransientFailures,
 	});
 
-	if (profile && !canRead)
+	// Until the session check settles, a private year may still be the reader's own.
+	if (profile && !canRead && isAuthLoading) return <YearInReviewSkeleton />;
+	// A 403 wins over the copy read before the owner made their Watches private.
+	if ((profile && !canRead) || getHttpStatus(error) === 403)
 		return <PrivateNotice message="Watches are private." />;
 	if (review)
 		return (
