@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_BANNER_SCRIPT } from "./app-banner";
 import { DISMISSED_KEY } from "./prompt-state";

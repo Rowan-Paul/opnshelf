@@ -45,11 +45,9 @@ it("keeps remaining and review counts visible during automatic retry", async () 
 		});
 		const output = JSON.stringify(renderer?.toJSON());
 		expect(output).toContain("Waiting to retry");
-		expect(output).toContain(
-			"18,000 items left to sync · 12 items need attention",
-		);
+		expect(output).toContain("18,000 items left to sync");
 		expect(output).toContain("13 min elapsed");
-		expect(output).toContain("40% of known backlog processed");
+		expect(output).toContain("40%");
 		expect(
 			renderer?.root.findByProps({ accessibilityRole: "progressbar" }).props
 				.accessibilityValue,

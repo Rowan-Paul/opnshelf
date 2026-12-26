@@ -94,6 +94,22 @@ describe("notification content", () => {
 			collectionItems([{ ...item, posterPath: '/x" onerror="bad' }]),
 		).toThrow();
 	});
+	it("keeps long unbroken titles inside narrow screens", () => {
+		const { html } = notificationEmail({
+			title: "Weekend",
+			body: "Your picks",
+			url: null,
+			baseUrl: "https://opnshelf.xyz",
+			collection: {
+				heading: "Releases",
+				periodStart: "2026-09-21",
+				periodEnd: "2026-09-27",
+				items: [{ ...item, title: "A".repeat(80) }],
+			},
+		});
+		expect(html).toContain("word-break:break-word");
+		expect(html).toMatch(/table-layout:fixed"><tr><td width="96"/);
+	});
 	it("teases two names and counts the rest", () => {
 		expect(
 			releaseTeaser(

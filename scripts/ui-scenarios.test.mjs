@@ -14,6 +14,8 @@ test("issue fixtures exercise populated layouts and picker empty results without
   assert.equal((await read("/watch-picker?minutes=15")).items.length, 0);
   assert.equal((await read("/shows/user/synthetic.test/up-next")).items.length, 6);
   assert.equal((await read("/trakt-sync")).reviews, true);
+  assert.equal((await read("/integrations/trakt")).reviews, true);
+  assert.deepEqual((await read("/integrations/trakt/issues")).items, []);
  } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
@@ -190,6 +192,22 @@ test("sync review queue pages single episodes and advances after resolution", as
 	}
 });
 
+test("the import fixture reports as many items as its review queue holds", async () => {
+	const server = createScenarioServer("trakt-sync-import");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}/integrations/trakt`;
+	try {
+		const read = async (path) => (await fetch(`${base}${path}`)).json();
+		assert.equal((await read("")).needsAttention, 44);
+		assert.equal(
+			(await read("/issues?view=attention&page=1&pageSize=1")).total,
+			44,
+		);
+	} finally {
+		server.close();
+	}
+});
+
 test("watch completion fixture advances only after a Watch and resets", async () => {
  const server = createScenarioServer("watch-completion");
  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -218,6 +236,15 @@ test("notification fixtures persist the mobile sync preference without changing 
 		const saved = await (await fetch(url)).json();
 		assert.equal(saved.pushSyncErrors, false);
 		assert.equal(saved.emailVerified, true);
+
+		const post = (path, body) => fetch(url.replace("/settings", path), {
+			method: "POST", headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+		await post("/email/request", { email: "new@example.com" });
+		assert.equal((await post("/email/confirm", { code: "000000" })).status, 400);
+		await post("/email/confirm", { code: "123456" });
+		assert.equal((await (await fetch(url)).json()).email, "new@example.com");
 	} finally { await new Promise(resolve => server.close(resolve)); }
 });
 

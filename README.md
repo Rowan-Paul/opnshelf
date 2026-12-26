@@ -196,7 +196,8 @@ already-set deployment variables take precedence.
 On each Railway Server service, `TAB_URL` and `TAB_ADMIN_PASSWORD` reference that
 environment's own Tab service (`http://${{tap.RAILWAY_PRIVATE_DOMAIN}}:2480` and
 `${{tap.TAB_ADMIN_PASSWORD}}`). Do not change the Tab service's own upstream
-variable names or share Tab between environments. Deployment and Railway changes
+variable names or share Tab between environments. Staging's Tab also sets
+`TAB_RELAY_URL=https://opnshelf.social`; production must not (ADR 0021). Deployment and Railway changes
 require operator approval.
 
 `backend/.env.example` provides local setup examples. Deployed values live in
@@ -226,7 +227,11 @@ indexed from AT Protocol records, so you get test data by producing records and
 letting the ingester index them:
 
 1. `docker-compose up -d` starts a local Postgres (`opnshelf`/`opnshelf` on
-   `5432`) and a local Tab on `2480` filtered to `xyz.opnshelf.*`.
+   `5432`) and a local Tab on `2480` filtered to `xyz.opnshelf.*`. That Tab
+   follows `opnshelf.social`, so it streams live updates only for accounts
+   hosted there. An account hosted elsewhere is backfilled once, when Tab first
+   tracks it. To get later changes made outside your local stack, set
+   `TAB_RELAY_URL` in the root `.env` (see `.env.example`).
 2. Point `DATABASE_URL`, `TAB_URL` and `TAB_ADMIN_PASSWORD` in `backend/.env`
    at those containers (the Quick Start values), run `pnpm prisma:migrate`,
    then `pnpm dev`.
@@ -291,11 +296,11 @@ Each workspace's `test` script is `vitest run`. Run the whole suite, or a
 single file by passing its path to `vitest` directly:
 
 ```bash
-# Backend (picks up src/**/*.spec.ts)
+# Backend (src/**/*.spec.ts; specs without lasting side effects share a module graph)
 pnpm --filter backend run test
 pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 
-# Web (*.test.tsx under jsdom)
+# Web (*.test.ts under Node, *.test.tsx under jsdom)
 pnpm --filter web run test
 pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 

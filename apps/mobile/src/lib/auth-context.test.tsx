@@ -860,6 +860,23 @@ describe("AuthProvider", () => {
 		harness.unmount();
 	});
 
+	it("joins a sign-out that is already pending, then allows a later one", async () => {
+		mocks.loadSessionToken.mockResolvedValue("test-session");
+		mocks.getSessionToken.mockReturnValue("test-session");
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		const harness = await renderAuth();
+
+		await act(async () => {
+			await Promise.all([harness.auth.signOut(), harness.auth.signOut()]);
+		});
+		expect(mocks.authControllerLogout).toHaveBeenCalledOnce();
+		expect(mocks.routerReplace).toHaveBeenCalledOnce();
+
+		await act(async () => harness.auth.signOut());
+		expect(mocks.authControllerLogout).toHaveBeenCalledTimes(2);
+		harness.unmount();
+	});
+
 	it("finishes sign-out when push cleanup stalls", async () => {
 		mocks.loadSessionToken.mockResolvedValue("test-session");
 		mocks.getSessionToken.mockReturnValue("test-session");

@@ -177,7 +177,7 @@ A single item in the followed-users feed — a followed user's **Watch** (movie 
 _Avoid_: Event, feed post
 
 **Activity Feed**:
-The reverse-chronological stream of **Activities** from Users the authenticated user follows, optionally filtered by **Circle**. It is the primary content of **Social**; **Home** shows a short preview of the same feed. Episode Watches by the same User for the same show and calendar day in the viewer’s saved timezone form one expandable bundle, ordered by its latest Watch. Movie Watches and Reviews remain individual. Social uses Today, Yesterday, and full-date headings in that timezone. Bundles are formed before pagination so counts include the whole day; rewatches remain distinct Watches within a bundle.
+The reverse-chronological stream of **Activities** from Users the authenticated user follows, optionally filtered by **Circle**. It is the primary content of **Social**; **Home** shows a short preview of the same feed. Episode Watches by the same User for the same show and calendar day in the viewer’s saved timezone form one expandable bundle, ordered by its latest Watch. Movie Watches and Reviews remain individual. Social uses Today, Yesterday, and weekday-with-date headings in that timezone, which stay visible while scrolling; cards under them show only the time, and Home preview rows name the day themselves. Bundles are formed before pagination so counts include the whole day; rewatches remain distinct Watches within a bundle.
 
 **Person**:
 A cast or crew member sourced from TMDB — actor, director, writer, composer, etc. — not just actors. Has a TMDB person id and a detail page at `/people/{id}/{name-slug}`. A Person is **not** an opnshelf account holder; see _User_. In the ⌘K palette, Person results appear under the **Cast & Crew** heading (not "Actors", since the set includes directors and crew).
@@ -330,7 +330,7 @@ The public App Store or Google Play page for the **Mobile App**, and the destina
 _Avoid_: App page, download page (that would be a Web App route, not the store's)
 
 **Staging**:
-The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance. It shares the production PDS, so its writes are real public records (see ADR 0021).
+The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance, which follows only accounts hosted on `opnshelf.social`. It shares the production PDS, so its writes are real public records (see ADR 0021).
 _Avoid_: Test environment (suggests writes are fake — they are not), dev (that's your machine)
 
 **Update Channel**:

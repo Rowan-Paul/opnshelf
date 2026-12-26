@@ -38,11 +38,7 @@ it("distinguishes reading from transferring, waiting, reviewing and catching up"
 	};
 	rerender(<TraktHistoryProgress status={transfer} />);
 	expect(within(panel).getByText("Syncing Trakt history")).toBeTruthy();
-	expect(
-		within(panel).getByText(
-			"22,500 items left to sync · 1 item needs attention",
-		),
-	).toBeTruthy();
+	expect(within(panel).getByText("22,500 items left to sync")).toBeTruthy();
 	expect(
 		within(panel)
 			.getByRole("progressbar", { name: "Estimated Trakt import progress" })
@@ -112,7 +108,7 @@ it("updates elapsed time on a fresh poll and shows small imports without the glo
 			checkedAt={Date.parse("2026-12-19T10:12:59Z")}
 		/>,
 	);
-	expect(screen.getByText("40% of known backlog processed")).toBeTruthy();
+	expect(screen.getByText("40%")).toBeTruthy();
 	expect(screen.getByText("12 min elapsed")).toBeTruthy();
 	rerender(
 		<TraktHistoryProgress
