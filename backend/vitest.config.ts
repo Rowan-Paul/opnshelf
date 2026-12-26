@@ -66,6 +66,10 @@ export default defineConfig({
 		}),
 		globals: true,
 		environment: "node",
+		// These limits only need to catch a hang. Vitest's five seconds also
+		// fails correct tests when several checkouts test at once.
+		testTimeout: 60_000,
+		hookTimeout: 60_000,
 		projects: [
 			{
 				extends: true,

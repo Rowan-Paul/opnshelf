@@ -189,7 +189,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter "./apps/web" exec tsc --noEmit
+        run: pnpm --filter "./apps/web" run typecheck
 
       - name: Test
         id: test
@@ -274,7 +274,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter backend exec tsc --noEmit
+        run: pnpm --filter backend run typecheck
 
       - name: Apply migrations to disposable test database
         run: pnpm --filter backend exec prisma migrate deploy
@@ -323,7 +323,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter mobile exec tsc --noEmit
+        run: pnpm --filter mobile run typecheck
 
       - name: Test
         id: test
@@ -361,6 +361,12 @@ jobs:
 
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
+
+      # New worktrees use the committed client without generating it.
+      - name: Check Prisma client drift
+        run: |
+          git add --intent-to-add backend/src/generated
+          git diff --exit-code -- backend/src/generated
 
       - name: Generate API artifacts
         run: pnpm generate:api

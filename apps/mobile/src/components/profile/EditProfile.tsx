@@ -118,8 +118,8 @@ export function EditProfile({ user }: { user: UserDto }) {
 					</Pressable>
 				</View>
 				<Text className="text-muted-foreground text-xs leading-5">
-					We automatically detect your Bluesky and Tangled profiles. Toggle to
-					control visibility.
+					We find your Bluesky and Tangled accounts automatically. Links you
+					turn on are shown on your Opnshelf profile.
 				</Text>
 
 				<SocialLinkRow
@@ -183,6 +183,7 @@ function SocialLinkRow({
 				)}
 			</View>
 			<Switch
+				accessibilityLabel={`Show ${name} link on your profile`}
 				value={value}
 				onValueChange={onValueChange}
 				disabled={disabled}

@@ -1,7 +1,5 @@
 import {
 	integrationNames,
-	notificationsControllerConfirmEmailMutation,
-	notificationsControllerRequestEmailMutation,
 	notificationsControllerSettingsOptions,
 	notificationsControllerTestNotificationMutation,
 	notificationsControllerUpdateSettingsMutation,
@@ -12,10 +10,10 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Switch, View } from "react-native";
+import { NotificationEmailSheet } from "@/components/settings/NotificationEmailSheet";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import {
 	invalidatePushRegistration,
@@ -60,9 +58,6 @@ export function NotificationPreferences({
 	const [emailExpanded, setEmailExpanded] = useState(false);
 	const toast = useToast();
 	const queryClient = useQueryClient();
-	const [emailInput, setEmailInput] = useState("");
-	const [code, setCode] = useState("");
-	const [awaitingCode, setAwaitingCode] = useState(false);
 	const [pushGranted, setPushGranted] = useState(false);
 	const pushRegistered = useSyncExternalStore(
 		subscribeToPushRegistration,
@@ -105,14 +100,6 @@ export function NotificationPreferences({
 	const update = useMutation({
 		mutationKey: ["notifications", "settings", "update"],
 		...notificationsControllerUpdateSettingsMutation(),
-	});
-	const requestEmail = useMutation({
-		mutationKey: ["notifications", "email", "request"],
-		...notificationsControllerRequestEmailMutation(),
-	});
-	const confirmEmail = useMutation({
-		mutationKey: ["notifications", "email", "confirm"],
-		...notificationsControllerConfirmEmailMutation(),
 	});
 
 	useEffect(() => {
@@ -185,32 +172,6 @@ export function NotificationPreferences({
 		} finally {
 			pushInFlight.current = false;
 			setPushPending(false);
-		}
-	};
-
-	const sendCode = async () => {
-		try {
-			await requestEmail.mutateAsync({ body: { email: emailInput.trim() } });
-			setAwaitingCode(true);
-			toast.success("Confirmation code sent");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not send the code",
-			);
-		}
-	};
-
-	const verifyCode = async () => {
-		try {
-			await confirmEmail.mutateAsync({ body: { code: code.trim() } });
-			setAwaitingCode(false);
-			setCode("");
-			await refresh();
-			toast.success("Email confirmed");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not confirm email",
-			);
 		}
 	};
 
@@ -323,94 +284,20 @@ export function NotificationPreferences({
 					/>
 				)}
 				{(!onboarding || emailExpanded || !settings.emailVerified) && (
-					<>
-						<View className="flex-row flex-wrap gap-2">
-							{settings.emailVerified && (
-								<Button
-									label="Send test email"
-									size="sm"
-									variant="secondary"
-									disabled={testNotification.isPending}
-									onPress={() => void sendTest("email")}
-								/>
-							)}
-							{settings.emailVerified && !emailInput && !awaitingCode && (
-								<Button
-									label="Use a different email"
-									size="sm"
-									variant="secondary"
-									onPress={() => setEmailInput(settings.email ?? "")}
-								/>
-							)}
-						</View>
-						{!awaitingCode ? (
-							<View className="gap-2">
-								{(!settings.emailVerified || !settings.email || emailInput) && (
-									<TextField
-										label="Email address"
-										value={emailInput}
-										onChangeText={setEmailInput}
-										keyboardType="email-address"
-										autoCapitalize="none"
-										autoComplete="email"
-									/>
-								)}
-								{emailInput.trim() && (
-									<Button
-										label={
-											settings.emailVerified
-												? "Change email address"
-												: "Send confirmation code"
-										}
-										size="sm"
-										variant="secondary"
-										loading={requestEmail.isPending}
-										loadingLabel="Sending code…"
-										onPress={() => void sendCode()}
-										className="self-start"
-									/>
-								)}
-							</View>
-						) : (
-							<View className="gap-2">
-								<TextField
-									label="Six-digit code"
-									value={code}
-									onChangeText={setCode}
-									keyboardType="number-pad"
-									maxLength={6}
-								/>
-								<Button
-									label="Confirm email"
-									size="sm"
-									loading={confirmEmail.isPending}
-									loadingLabel="Confirming email…"
-									disabled={code.length !== 6}
-									onPress={() => void verifyCode()}
-									className="self-start"
-								/>
-								<View className="flex-row flex-wrap gap-2">
-									<Button
-										label="Resend code"
-										size="sm"
-										variant="secondary"
-										loading={requestEmail.isPending}
-										loadingLabel="Resending code…"
-										onPress={() => void sendCode()}
-									/>
-									<Button
-										label="Change email address"
-										size="sm"
-										variant="secondary"
-										onPress={() => {
-											setCode("");
-											setAwaitingCode(false);
-										}}
-									/>
-								</View>
-							</View>
+					<View className="flex-row flex-wrap gap-2">
+						{settings.emailVerified && (
+							<Button
+								label="Send test email"
+								size="sm"
+								variant="secondary"
+								disabled={testNotification.isPending}
+								onPress={() => void sendTest("email")}
+							/>
 						)}
-					</>
+						<NotificationEmailSheet
+							verifiedEmail={(settings.emailVerified && settings.email) || null}
+						/>
+					</View>
 				)}
 			</View>
 

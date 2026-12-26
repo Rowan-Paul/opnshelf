@@ -18,6 +18,7 @@ import {
 	ProviderButtons,
 	useProviderSignIn,
 } from "@/components/ProviderButtons";
+import { isStaging, StagingNotice } from "@/components/StagingNotice";
 import { Button } from "@/components/ui/button";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
@@ -154,6 +155,8 @@ export default function LoginScreen() {
 					</View>
 				</View>
 
+				{isStaging() && <StagingNotice />}
+
 				{reason === "session_expired" && (
 					<View className="rounded-lg border border-border bg-muted p-4">
 						<Text className="font-semibold text-foreground">
@@ -262,7 +265,11 @@ export default function LoginScreen() {
 					<TextField
 						ref={handleInputRef}
 						label="Handle"
-						helperText="Already have a Bluesky or AT Protocol handle? That works here too."
+						helperText={
+							isStaging()
+								? undefined
+								: "Already have a Bluesky or AT Protocol handle? That works here too."
+						}
 						value={handle}
 						onChangeText={setHandle}
 						placeholder="bob.opnshelf.social"

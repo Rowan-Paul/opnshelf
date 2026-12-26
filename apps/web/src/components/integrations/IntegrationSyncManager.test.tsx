@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 	resolve: vi.fn(async (..._args: unknown[]) => ({}) as SyncStatusDto),
 	issue: false,
 	candidate: false,
+	unmatched: false,
 	issueRead: vi.fn(),
 	issuePages: 1,
 	nextPage: undefined as Promise<void> | undefined,
@@ -80,6 +81,15 @@ const issues = async (query: { view?: string; page?: number }) => {
 							episode: 2,
 							displayValue: "2020-01-01",
 						},
+						...(mocks.unmatched && {
+							opnshelf: undefined,
+							remote: {
+								title: "Fixture",
+								mediaId: null,
+								mediaType: "movie",
+								displayValue: "2020-01-01",
+							},
+						}),
 						candidates: mocks.candidate
 							? [
 									{
@@ -114,6 +124,14 @@ const integration: IntegrationDefinition = {
 		configure: (body) => mocks.configure({ body }, {}),
 		action: (action) => mocks.action({ body: { action } }, {}),
 		resolve: (id, body) => mocks.resolve({ path: { id }, body }, {}),
+		matches: async () => [
+			{
+				tmdbId: "121",
+				mediaType: "movie",
+				title: "Chosen fixture",
+				year: 2002,
+			},
+		],
 	},
 };
 function mount(connectionFailed = false, embedded = false, issuesOnly = false) {
@@ -138,6 +156,7 @@ beforeEach(() => {
 	mocks.issuePages = 1;
 	mocks.nextPage = undefined;
 	mocks.candidate = false;
+	mocks.unmatched = false;
 	mocks.ignored = false;
 	mocks.uncertain = false;
 	mocks.status = "paused";
@@ -535,6 +554,30 @@ it("explains linking before resolving a possible duplicate Watch", async () => {
 				path: { id: "one" },
 				body: { action: "link", candidateKey: "existing" },
 			},
+			expect.anything(),
+		),
+	);
+});
+
+it("names the provider's title and the chosen title before confirming a match", async () => {
+	mocks.issue = true;
+	mocks.unmatched = true;
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Find the matching title" }),
+	);
+	fireEvent.click(await screen.findByText("Chosen fixture (2002)"));
+	const dialog = await screen.findByRole("dialog", {
+		name: "Confirm sync choice",
+	});
+	expect(within(dialog).getByText("Fixture")).toBeTruthy();
+	expect(within(dialog).getByText("Chosen fixture (2002)")).toBeTruthy();
+	fireEvent.click(
+		within(dialog).getByRole("button", { name: "Confirm choice" }),
+	);
+	await waitFor(() =>
+		expect(mocks.resolve).toHaveBeenCalledWith(
+			{ path: { id: "one" }, body: { action: "match", mediaId: "121" } },
 			expect.anything(),
 		),
 	);
