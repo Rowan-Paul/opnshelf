@@ -1,6 +1,6 @@
 import { useNoteDraft } from "@opnshelf/api";
 import { Trash2, X } from "lucide-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Button } from "@/components/ui/button";
@@ -63,16 +63,30 @@ export function NoteEditorSheet({
 	// Every open and close starts a new opening. A save that finishes in a later
 	// one, or after the sheet moved to another title, leaves the sheet alone.
 	const opening = useRef(0);
+	const [submitted, setSubmitted] = useState(false);
 	useEffect(() => {
 		if (!visible) return;
 		return () => {
 			opening.current += 1;
+			setSubmitted(false);
 		};
 	}, [visible]);
+	// The sheet closes once its save works, which would drop anything typed after
+	// the press. A save from an earlier opening closes nothing, so it locks nothing.
+	const isLocked = submitted && (isSaving || isDeleting);
+	// `isSaving` arrives with the next render, too late for a second press.
+	const sending = useRef(false);
 	const handleSave = async () => {
+		if (sending.current) return;
+		sending.current = true;
+		setSubmitted(true);
 		const token = opening.current;
-		const saved = await onSave(content);
-		if (saved === true && opening.current === token) onDismiss();
+		try {
+			const saved = await onSave(content);
+			if (saved === true && opening.current === token) onDismiss();
+		} finally {
+			sending.current = false;
+		}
 	};
 
 	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
@@ -97,6 +111,7 @@ export function NoteEditorSheet({
 						className="min-h-36"
 						value={content}
 						onChangeText={setContent}
+						editable={!isLocked}
 						placeholder="Your thoughts about this title…"
 						maxLength={20000}
 					/>

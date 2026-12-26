@@ -1,6 +1,6 @@
 import { useNoteDraft } from "@opnshelf/api";
 import { Loader2, Save, StickyNote, X } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoadFailed } from "#/components/LoadFailed";
 import {
 	Dialog,
@@ -100,9 +100,19 @@ export function NoteDialog({
 
 	const startSave = useDialogOpening(open);
 
+	// The dialog closes once its write works, which would drop anything typed
+	// after the press. A write from an earlier opening closes nothing, so it locks
+	// nothing.
+	const [submitted, setSubmitted] = useState(false);
+	useEffect(() => {
+		if (!open) setSubmitted(false);
+	}, [open]);
+	const isLocked = submitted && isPending;
+
 	// A save that finishes after the dialog closed or reopened leaves it alone.
 	const closeOnSuccess = () => {
 		const isCurrent = startSave();
+		setSubmitted(true);
 		return () => {
 			if (isCurrent()) onOpenChange(false);
 			onSuccess?.();
@@ -170,6 +180,7 @@ export function NoteDialog({
 					<textarea
 						value={content}
 						onChange={(e) => setContent(e.target.value)}
+						readOnly={isLocked}
 						placeholder="Write your thoughts about this..."
 						className="input min-h-[140px] w-full resize-none text-sm"
 						maxLength={5000}

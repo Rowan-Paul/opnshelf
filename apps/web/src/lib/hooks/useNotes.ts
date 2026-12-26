@@ -126,6 +126,7 @@ export function useUpsertNote({
 			);
 			// The write may still have landed, so read what is there now.
 			queryClient.invalidateQueries({ queryKey: noteKey });
+			invalidateUserNotesQueries(queryClient, userDid);
 		},
 	});
 }
@@ -177,6 +178,7 @@ export function useDeleteNote({
 				error instanceof Error ? error.message : "Failed to delete note",
 			);
 			queryClient.invalidateQueries({ queryKey: noteKey });
+			invalidateUserNotesQueries(queryClient, userDid);
 		},
 	});
 }
