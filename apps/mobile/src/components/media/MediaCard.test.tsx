@@ -57,9 +57,6 @@ vi.mock("@/lib/use-confirm-remove-watches", () => ({
 vi.mock("@/lib/use-lists", () => ({ useListMembership: () => ({}) }));
 vi.mock("@/lib/use-note", () => ({ useNote: () => ({}) }));
 vi.mock("@/lib/use-review", () => ({ useReview: () => ({}) }));
-vi.mock("@/lib/use-retry-show-progress", () => ({
-	useRetryShowProgress: () => () => {},
-}));
 vi.mock("@/lib/use-show-progress", () => ({
 	useShowProgressForShow: mocks.progress,
 	findShowProgress: (
@@ -71,6 +68,9 @@ vi.mock("@/lib/use-watch-actions", () => ({
 	useWatchActions: () => ({ markShowWatched: mocks.markShowWatched }),
 }));
 vi.mock("@/lib/use-watch-status", () => ({ useWatchStatus: () => ({}) }));
+vi.mock("@/lib/use-retry-show-progress", () => ({
+	useRetryShowProgress: () => () => {},
+}));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 
 const progress = (state: string) => ({
