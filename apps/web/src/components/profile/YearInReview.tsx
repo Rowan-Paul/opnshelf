@@ -446,11 +446,18 @@ function Display({
 							</div>
 						</Link>
 						<div
-							className={`mt-3 flex grow flex-col sm:h-(--caption) ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
+							className={`mt-3 sm:h-(--caption) ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
 						>
+							{item.mediaType === "show" && (
+								<MonthBars
+									show={item}
+									look={yearInReviewLook(year)}
+									isLarge={index === 0}
+								/>
+							)}
 							<p
 								aria-hidden
-								className={`line-clamp-2 font-bold font-display leading-tight ${index === 0 ? "text-3xl" : "text-sm sm:text-base"}`}
+								className={`wrap-break-word line-clamp-2 font-bold font-display leading-tight ${index === 0 ? "text-3xl sm:text-2xl lg:text-3xl" : "text-sm sm:text-base"}`}
 							>
 								{item.title}
 							</p>
@@ -473,13 +480,6 @@ function Display({
 							>
 								{yearInReviewTitleDates(item, year)}
 							</p>
-							{item.mediaType === "show" && (
-								<MonthBars
-									show={item}
-									look={yearInReviewLook(year)}
-									isLarge={index === 0}
-								/>
-							)}
 						</div>
 					</li>
 				))}
@@ -512,9 +512,8 @@ function MonthBars({
 			</p>
 			<div
 				aria-hidden
-				// At the bottom of the caption, so the bars of every show stand on one line.
-				// The small ones leave room for the letters under the large one.
-				className={`mt-auto flex max-w-72 items-end pt-3 ${isLarge ? "" : "sm:pb-4"}`}
+				// Above the title, so its length never moves the bars off the line they share.
+				className="mb-3 flex max-w-72 items-start"
 			>
 				{months.map(({ month, watches, share, label }) => {
 					// The gap is padding, so the pointer never falls between two bars.
@@ -522,7 +521,9 @@ function MonthBars({
 						<span
 							className={`flex-1 text-center text-xs ${isLarge ? "px-0.5" : "px-px"}`}
 						>
-							<span className={`flex items-end ${isLarge ? "h-10" : "h-6"}`}>
+							<span
+								className={`flex items-end ${isLarge ? "h-10" : "h-6 sm:h-10"}`}
+							>
 								<span
 									className={`w-full rounded-t-[1px] ${share ? "bg-(--foreground)" : "bg-(--plank)"}`}
 									style={{ height: share ? `${20 + share * 80}%` : 3 }}
