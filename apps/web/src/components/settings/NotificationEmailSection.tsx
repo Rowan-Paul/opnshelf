@@ -1,6 +1,4 @@
 import {
-	notificationsControllerConfirmEmailMutation,
-	notificationsControllerRequestEmailMutation,
 	notificationsControllerSettingsOptions,
 	notificationsControllerTestNotificationMutation,
 	notificationsControllerUpdateSettingsMutation,
@@ -10,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import StoreBadges from "#/components/StoreBadges";
+import { NotificationEmailDialog } from "#/components/settings/NotificationEmailDialog";
 import { Switch } from "#/components/ui/switch";
 
 const CATEGORIES = [
@@ -37,9 +36,6 @@ const CATEGORIES = [
 
 export function NotificationEmailSection() {
 	const queryClient = useQueryClient();
-	const [emailInput, setEmailInput] = useState("");
-	const [code, setCode] = useState("");
-	const [awaitingCode, setAwaitingCode] = useState(false);
 	const [pendingKey, setPendingKey] = useState<
 		keyof UpdateNotificationSettingsDto | null
 	>(null);
@@ -73,14 +69,6 @@ export function NotificationEmailSection() {
 		mutationKey: ["notifications", "settings", "update"],
 		...notificationsControllerUpdateSettingsMutation(),
 	});
-	const requestEmail = useMutation({
-		mutationKey: ["notifications", "email", "request"],
-		...notificationsControllerRequestEmailMutation(),
-	});
-	const confirmEmail = useMutation({
-		mutationKey: ["notifications", "email", "confirm"],
-		...notificationsControllerConfirmEmailMutation(),
-	});
 	const refresh = () =>
 		queryClient.invalidateQueries({
 			queryKey: notificationsControllerSettingsOptions().queryKey,
@@ -102,32 +90,6 @@ export function NotificationEmailSection() {
 			);
 		} finally {
 			setPendingKey(null);
-		}
-	};
-
-	const sendCode = async () => {
-		try {
-			await requestEmail.mutateAsync({ body: { email: emailInput.trim() } });
-			setAwaitingCode(true);
-			toast.success("Confirmation code sent");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not send the code",
-			);
-		}
-	};
-
-	const verifyCode = async () => {
-		try {
-			await confirmEmail.mutateAsync({ body: { code: code.trim() } });
-			setAwaitingCode(false);
-			setCode("");
-			await refresh();
-			toast.success("Email confirmed");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not confirm email",
-			);
 		}
 	};
 
@@ -162,8 +124,8 @@ export function NotificationEmailSection() {
 								Confirm an email address to receive notifications.
 							</p>
 						)}
-						{settings.emailVerified && (
-							<div className="flex flex-wrap gap-3">
+						<div className="flex flex-wrap gap-3">
+							{settings.emailVerified && (
 								<button
 									type="button"
 									className="btn btn-secondary"
@@ -172,82 +134,13 @@ export function NotificationEmailSection() {
 								>
 									Send test email
 								</button>
-								{settings.emailVerified && !emailInput && !awaitingCode && (
-									<button
-										type="button"
-										className="btn btn-secondary"
-										onClick={() => setEmailInput(settings.email ?? "")}
-									>
-										Use a different email
-									</button>
-								)}
-							</div>
-						)}
-						{!awaitingCode ? (
-							<div className="space-y-2">
-								{(!settings.emailVerified || !settings.email || emailInput) && (
-									<input
-										type="email"
-										aria-label="Notification email address"
-										value={emailInput}
-										onChange={(event) => setEmailInput(event.target.value)}
-										className="w-full rounded-lg border border-(--border) bg-(--background) px-3 py-2"
-										placeholder="you@example.com"
-									/>
-								)}
-								{emailInput ? (
-									<button
-										type="button"
-										className="btn btn-secondary"
-										disabled={requestEmail.isPending}
-										onClick={() => void sendCode()}
-									>
-										Send confirmation code
-									</button>
-								) : null}
-							</div>
-						) : (
-							<div className="space-y-2">
-								<input
-									type="text"
-									inputMode="numeric"
-									aria-label="Six-digit confirmation code"
-									maxLength={6}
-									value={code}
-									onChange={(event) => setCode(event.target.value)}
-									className="w-full rounded-lg border border-(--border) bg-(--background) px-3 py-2"
-									placeholder="Six-digit code"
-								/>
-								<button
-									type="button"
-									className="btn btn-secondary"
-									disabled={code.length !== 6 || confirmEmail.isPending}
-									onClick={() => void verifyCode()}
-								>
-									Confirm email
-								</button>
-								<div className="flex flex-wrap gap-2">
-									<button
-										type="button"
-										className="btn btn-secondary"
-										disabled={requestEmail.isPending}
-										onClick={() => void sendCode()}
-									>
-										Resend code
-									</button>
-									<button
-										type="button"
-										className="btn btn-secondary"
-										onClick={() => {
-											setCode("");
-											setAwaitingCode(false);
-										}}
-									>
-										Change email address
-									</button>
-								</div>
-							</div>
-						)}
+							)}
+							<NotificationEmailDialog
+								verifiedEmail={
+									(settings.emailVerified && settings.email) || null
+								}
+							/>
+						</div>
 					</div>
 					<div className="space-y-4">
 						{CATEGORIES.map((category) => (

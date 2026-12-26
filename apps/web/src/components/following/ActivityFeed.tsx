@@ -1,14 +1,13 @@
 import {
 	type FollowedActivityItemDto,
-	groupActivities,
+	groupActivitiesByDay,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
-import { nowMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Activity, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
 import { ActivityCardsSkeleton } from "#/components/skeletons";
 import { WatchingActivity } from "#/components/WatchingActivity";
+import { useNow } from "#/hooks/useNow";
 import { ActivityCard } from "./ActivityCard";
 
 interface ActivityFeedProps {
@@ -40,11 +39,9 @@ export function ActivityFeed({
 	onLoadMore,
 	onRetry,
 }: ActivityFeedProps) {
-	const [now, setNow] = useState(nowMs);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(nowMs()), 60_000);
-		return () => clearInterval(timer);
-	}, []);
+	// Headings and card times must agree on the day, so they share one zone.
+	const timezone = userTimezone ?? "UTC";
+	const now = useNow();
 
 	// Check-ins come from their own request. They show above the feed's
 	// loading and error states instead of standing in for them.
@@ -126,23 +123,24 @@ export function ActivityFeed({
 	return (
 		<div className="space-y-3">
 			<WatchingActivity items={watching} following />
-			{groupActivities(activities, userTimezone ?? "UTC", now).map(
-				(group, index, groups) => (
-					<div key={group.id}>
-						{(index === 0 || groups[index - 1].day !== group.day) && (
-							<h2 className="mb-2 font-semibold text-(--foreground-muted) text-sm">
-								{group.label}
-							</h2>
-						)}
+			{groupActivitiesByDay(activities, timezone, now).map((day) => (
+				<section key={day.day} aria-label={day.label} className="space-y-3">
+					{/* Sticks under the site header (h-16). Above the cards' z-10
+					    links, below the header's z-50. */}
+					<h2 className="sticky top-16 z-20 mb-0 bg-(--background) py-2 font-semibold text-(--foreground-muted) text-sm">
+						{day.label}
+					</h2>
+					{day.groups.map((group) => (
 						<ActivityCard
+							key={group.id}
 							activity={group.items[0]}
 							episodes={group.items}
-							userTimezone={userTimezone}
+							userTimezone={timezone}
 							userTimeFormat={userTimeFormat}
 						/>
-					</div>
-				),
-			)}
+					))}
+				</section>
+			))}
 			{hasNextPage && (
 				<div className="flex justify-center pt-2">
 					<button

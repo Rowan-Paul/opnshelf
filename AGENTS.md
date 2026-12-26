@@ -54,6 +54,8 @@ Run commands from the repository root. `pnpm typecheck` and `pnpm check` cover W
 | Any date or time code | `pnpm check:temporal` (also part of `pnpm check`). Use Temporal, `backend/src/common/time.ts` or `@opnshelf/api/time`, never `Date` (ADR 0058) |
 | Docs only | No code gate unless the document changes executable examples or generated artifacts |
 
+`pnpm typecheck` and `pnpm check` reuse a pass while their inputs in `turbo.json` are unchanged, across worktrees too. Output marked `cache hit, replaying logs` is a valid result for the current files. Set `TURBO_FORCE=true` to rerun, for example after changing `node_modules` by hand. When a check starts reading files outside its workspace or files Git ignores, add them to its `inputs`.
+
 The pre-commit hook runs `pnpm typecheck` and `pnpm check` and writes nothing, so a commit fails on type, lint, or formatting errors. Formatting stays a separate manual step: run `pnpm check:write`, review the diff, then stage.
 
 The root has no test script. Select gates by affected workspace, including downstream workspaces when shared contracts change.
