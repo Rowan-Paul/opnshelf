@@ -12,6 +12,7 @@ import {
 	AccountDeletingError,
 	AccountWriteGate,
 } from "../privacy/account-write-gate";
+import { ContentPrivacyThrottle } from "../privacy/content-privacy-throttle";
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
@@ -284,6 +285,12 @@ describe.skipIf(!url)("account deletion", () => {
 			expect(pds.left(did)).toEqual([`${DOCUMENTS}/r1`, `${REVIEWS}/r1`]);
 
 			pds.refused.clear();
+			// A privacy move of this account was waiting for a request limit.
+			await new ContentPrivacyThrottle(db as PrismaService).refused(
+				did,
+				600,
+				false,
+			);
 			await service.createDeletionJob(did, true);
 			expect((await runToEnd()).status).toBe("completed");
 			expect(pds.left(did)).toEqual([]);

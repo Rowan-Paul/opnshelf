@@ -14,7 +14,8 @@ verifies declined consent, exchanges a PKCE code, and uses DPoP-bound access tok
 for Public → Private → Public operations across all six collections. Production
 capability parsing must accept the actual issued owner-qualified scopes. It also
 deletes 200 Episode Watches in one `applyWrites`, public and private, and confirms
-that one missing record rejects the whole batch without deleting any. Tokens
+that one missing record rejects the whole batch without deleting any, and moves a
+List with nine items five records at a time in both directions. Tokens
 and signing keys remain in memory/stdin and are never printed. Containers and
 synthetic storage are removed on completion or interruption. No personal account,
 public relay, hosted database or production namespace is used.

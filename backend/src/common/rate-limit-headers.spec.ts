@@ -3,6 +3,7 @@ import {
 	retryAfterSeconds,
 	rateLimitRetrySeconds,
 	rateLimitExhausted,
+	rateLimitLow,
 } from "./rate-limit-headers";
 
 afterEach(() => vi.useRealTimers());
@@ -81,3 +82,20 @@ it("uses Trakt reset metadata and ignores malformed metadata", () => {
 		);
 	}
 });
+
+it.each([
+	["3000", "599", true],
+	["3000", "0", true],
+	["3000", "600", false],
+	["3000", undefined, false],
+	[undefined, "5", false],
+	["0", "0", false],
+])(
+	"reports a nearly spent allowance (limit %s, remaining %s)",
+	(limit, remaining, low) => {
+		const headers = new Headers();
+		if (limit) headers.set("ratelimit-limit", limit);
+		if (remaining) headers.set("ratelimit-remaining", remaining);
+		expect(rateLimitLow(headers)).toBe(low);
+	},
+);

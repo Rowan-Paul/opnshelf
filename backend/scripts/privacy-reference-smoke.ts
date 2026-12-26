@@ -25,9 +25,14 @@ import {
 	privacyRepositoryConfig,
 } from "../src/privacy/privacy-category";
 import {
+	CONTENT_BATCH_SIZE,
+	moveContentBatch,
+} from "../src/privacy/content-privacy-batch";
+import {
 	createWatchAgent,
 	watchOperation,
 } from "../src/privacy/watch-operation";
+import type { WatchMoveReceipt } from "../src/privacy/watch-record-migration";
 
 async function main() {
 	const base = process.env.PRIVACY_REFERENCE_PDS_URL ?? "http://127.0.0.1:3203";
@@ -120,6 +125,14 @@ async function main() {
 		did,
 		getTokenInfo: async () => ({
 			scope: oauth?.scope ?? privacyRepositoryConfig("watches").scope,
+		}),
+		fetchHandler: authenticatedFetch,
+	});
+	await checkConcurrentMove({
+		did,
+		getTokenInfo: async () => ({
+			scope:
+				oauth?.scope ?? privacyRepositoryConfig("lists", "smoke-list").scope,
 		}),
 		fetchHandler: authenticatedFetch,
 	});
@@ -269,6 +282,67 @@ async function checkBatchDelete(session: WatchOAuthSession) {
 			`PASS reference ${visibility} batch delete: 200 at once, all or nothing, missing is success`,
 		);
 	}
+}
+/** A category change moves a List and its items in batches, with several
+ * creates and conditional deletes on one repository at the same time. */
+async function checkConcurrentMove(session: WatchOAuthSession) {
+	const { did } = session;
+	const scope = { category: "lists", listRkey: "smoke-list" };
+	const pds = new WatchMigrationPds(
+		did,
+		session,
+		undefined,
+		privacyRepositoryConfig("lists", scope.listRkey),
+	);
+	await pds.assertPrivate();
+	const list = {
+		collection: "xyz.opnshelf.list" as const,
+		rkey: scope.listRkey,
+	};
+	const items = Array.from({ length: 2 * CONTENT_BATCH_SIZE - 1 }, (_, i) => ({
+		collection: "xyz.opnshelf.list.item" as const,
+		rkey: `concurrent-${i}`,
+	}));
+	const refs = [list, ...items];
+	for (const ref of refs)
+		await pds.createPublic(ref, {
+			cid: "",
+			value: { $type: ref.collection, listRkey: scope.listRkey, key: ref.rkey },
+		});
+	const original = await Promise.all(refs.map((ref) => pds.readPublic(ref)));
+	assert(original.every(Boolean));
+	for (const target of ["private", "public"] as const) {
+		const receipts = new Map<string, WatchMoveReceipt>();
+		const journal = {
+			assertDirection: async () => undefined,
+			load: async (ref: { rkey: string }) => receipts.get(ref.rkey),
+			recordVerifiedCopy: async (receipt: WatchMoveReceipt) => {
+				receipts.set(receipt.rkey, receipt);
+			},
+		};
+		for (let i = 0; i < refs.length; i += CONTENT_BATCH_SIZE)
+			assert.deepEqual(
+				await moveContentBatch(
+					refs.slice(i, i + CONTENT_BATCH_SIZE),
+					scope,
+					target,
+					pds,
+					journal,
+				),
+				[],
+			);
+		const [from, to] =
+			target === "private"
+				? [pds.readPublic.bind(pds), pds.readPrivate.bind(pds)]
+				: [pds.readPrivate.bind(pds), pds.readPublic.bind(pds)];
+		assert.deepEqual(await Promise.all(refs.map(to)), original);
+		assert((await Promise.all(refs.map(from))).every((record) => !record));
+		console.log(
+			`PASS reference concurrent move to ${target}: ${refs.length} records, ${CONTENT_BATCH_SIZE} at a time, same CIDs`,
+		);
+	}
+	for (const [i, ref] of refs.entries())
+		await pds.deletePublic(ref, original[i]?.cid ?? "");
 }
 if (process.argv.includes("--scope")) {
 	process.stdout.write(buildOAuthScope({ watchPrivacyEnabled: true }));
