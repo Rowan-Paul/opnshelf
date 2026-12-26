@@ -414,8 +414,10 @@ function MediaCardWithActions({
 	);
 	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !ep);
 	const retryProgress = useRetryShowProgress(mediaId);
-	const isProgressLoading = !isMovie && !ep && progressQuery.isLoading;
 	const wholeShowProgress = findShowProgress(progressQuery.data, mediaId);
+	// The query can cover a whole List: another batch may load after this one.
+	const isProgressLoading =
+		!isMovie && !ep && progressQuery.isLoading && !wholeShowProgress;
 	// What this card stands for: the show, or its one Season.
 	const showProgress = isSeason
 		? wholeShowProgress?.seasons.find(

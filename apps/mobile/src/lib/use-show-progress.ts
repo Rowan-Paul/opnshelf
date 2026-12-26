@@ -60,13 +60,14 @@ export function useShowProgress(
 		})),
 	});
 	const isError = queries.some((query) => query.isError);
-	// A failed refresh keeps the progress already on screen; only a request that
-	// never loaded leaves a gap that must not pass for "nothing watched".
-	const hasGap = queries.some((query) => query.isError && !query.data);
+	// A failed refresh keeps the progress already on screen, and a failed batch
+	// keeps the others: its own shows have no item, which readers must not take
+	// for "nothing watched".
+	const isMissing = queries.every((query) => query.isError && !query.data);
 
 	return {
 		data:
-			queries.length && !hasGap
+			queries.length && !isMissing
 				? { items: queries.flatMap((query) => query.data?.items ?? []) }
 				: undefined,
 		isLoading: queries.some((query) => query.isLoading),
