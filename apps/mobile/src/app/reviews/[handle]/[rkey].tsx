@@ -124,7 +124,7 @@ export default function ReviewDetailScreen() {
 		if (!review) return;
 		// message carries the URL (Android ignores the `url` field).
 		Share.share({
-			message: webReviewUrl(review, review.author.handle, rkey),
+			message: webReviewUrl(review, review.author.did, rkey),
 			title: review.reviewTitle,
 		})
 			.then((result) => {

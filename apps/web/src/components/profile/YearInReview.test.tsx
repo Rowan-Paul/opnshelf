@@ -36,7 +36,7 @@ const show = {
 	watchCount: 3,
 	rating: null,
 };
-const owner = { handle: "a.test", displayName: "Ada" };
+const owner = { did: "did:plc:ada", handle: "a.test", displayName: "Ada" };
 const everyone: YearOnOpnshelfDto = {
 	year: 2026,
 	watchers: 12,

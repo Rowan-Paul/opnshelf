@@ -1,4 +1,5 @@
 import {
+	reviewPath,
 	reviewsControllerGetCanonicalReviewOptions,
 	slugifyName,
 } from "@opnshelf/api";
@@ -155,7 +156,7 @@ export function ReviewReaderDialog({
 								</Link>
 								{reviewUrl && (
 									<ShareButton
-										url={`${mediaHref(review)}?review=${encodeURIComponent(reviewUrl)}`}
+										url={`${mediaHref(review)}?review=${encodeURIComponent(reviewPath(review.author.did, review.rkey))}`}
 										surface="review_reader"
 									/>
 								)}

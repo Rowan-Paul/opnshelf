@@ -2289,7 +2289,7 @@
             "description": "User not found"
           }
         },
-        "summary": "Get a public user profile by handle",
+        "summary": "Get a public user profile by handle or DID",
         "tags": [
           "users"
         ]
@@ -2343,7 +2343,7 @@
             "description": "User not found"
           }
         },
-        "summary": "Get public followers for a user by handle",
+        "summary": "Get public followers for a user by handle or DID",
         "tags": [
           "users"
         ]
@@ -2397,7 +2397,7 @@
             "description": "User not found"
           }
         },
-        "summary": "Get public following for a user by handle",
+        "summary": "Get public following for a user by handle or DID",
         "tags": [
           "users"
         ]
@@ -5417,7 +5417,7 @@
             }
           }
         },
-        "summary": "Resolve the canonical public review page for {handle}/{rkey}",
+        "summary": "Resolve the canonical public review page for {handle or DID}/{rkey}",
         "tags": [
           "reviews"
         ]
@@ -12549,7 +12549,7 @@
           },
           "reviewUrl": {
             "type": "string",
-            "description": "Relative URL of the canonical public review page, e.g. /reviews/{handle}/{rkey}"
+            "description": "Relative URL of the canonical public review page, e.g. /reviews/{did}/{rkey}"
           },
           "posterPath": {
             "type": "string",

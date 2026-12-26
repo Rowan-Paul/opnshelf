@@ -2024,7 +2024,7 @@ export type MediaReviewItemDto = {
     spoiler: boolean;
     description?: string;
     /**
-     * Relative URL of the canonical public review page, e.g. /reviews/{handle}/{rkey}
+     * Relative URL of the canonical public review page, e.g. /reviews/{did}/{rkey}
      */
     reviewUrl?: string;
     /**

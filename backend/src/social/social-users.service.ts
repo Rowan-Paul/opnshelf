@@ -5,6 +5,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import { PrismaService } from "../prisma/prisma.service";
 import { Prisma } from "../generated/client";
 import { BlueskyFollowsService } from "./bluesky-follows.service";
@@ -210,10 +211,9 @@ export class SocialUsersService {
 		}
 	}
 
-	async findUserByHandle(handle: string) {
-		const normalizedHandle = normalizeHandle(handle);
+	async findUserByHandle(handleOrDid: string) {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where: userByHandleOrDid(handleOrDid),
 			select: { did: true, handle: true },
 		});
 
@@ -406,10 +406,6 @@ const watcherUserSelect = {
 	displayName: true,
 	avatar: true,
 } as const;
-
-export function normalizeHandle(handle: string) {
-	return handle.trim().replace(/^@/, "").toLowerCase();
-}
 
 export function normalizeSearchQuery(query: string) {
 	return query.trim().replace(/^@/, "").toLowerCase();

@@ -2,6 +2,7 @@ import { rebaseAvatarUrl } from "../users/avatar-url";
 import { Agent } from "@atproto/api";
 import { TID } from "@atproto/common";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import {
 	$nsid as REVIEW_COLLECTION,
 	main as reviewSchema,
@@ -74,15 +75,15 @@ export class ReviewsService {
 	}
 
 	/**
-	 * Resolve the canonical public review page (ADR-0013): `/reviews/{handle}/{rkey}`.
+	 * Resolve the canonical public review page (ADR-0013): `/reviews/{handle}/{rkey}`,
+	 * where shared links carry the DID instead of the handle (ADR 0067).
 	 * Reviews are opnshelf-owned records, so the rkey is the stable identifier —
 	 * there is no document `path` any more. Throws NotFoundException for an
-	 * unknown handle or rkey so the controller surfaces a clean 404.
+	 * unknown User or rkey so the controller surfaces a clean 404.
 	 */
-	async getCanonicalReview(handle: string, rkey: string) {
-		const normalizedHandle = handle.trim().replace(/^@/, "").toLowerCase();
+	async getCanonicalReview(handleOrDid: string, rkey: string) {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where: userByHandleOrDid(handleOrDid),
 			select: { did: true, handle: true, displayName: true, avatar: true },
 		});
 		if (!user) {
@@ -121,7 +122,7 @@ export class ReviewsService {
 				displayName: user.displayName,
 				avatar: rebaseAvatarUrl(user.avatar),
 			},
-			canonicalUrl: `${PUBLIC_SITE_ORIGIN}/reviews/${user.handle}/${review.rkey}`,
+			canonicalUrl: `${PUBLIC_SITE_ORIGIN}/reviews/${user.did}/${review.rkey}`,
 			createdAt: review.createdAt,
 			updatedAt: review.updatedAt,
 		};

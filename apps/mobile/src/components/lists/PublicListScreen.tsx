@@ -33,11 +33,10 @@ import { useThemeColors } from "@/theme/colors";
  * Read-only List screen for someone else's List, rendered by
  * `/profile/[handle]/lists/[slug]` when the viewer doesn't own it.
  *
- * The `[handle]` segment may be a real AT Protocol handle or a raw DID — the
- * profile Lists tab links here with the owner's handle, but older deep links
- * carry a DID. When it's already a DID we use it directly; otherwise we resolve
- * it to a DID via the public profile query (`usePublicProfile` is keyed by
- * handle), mirroring how the profile screen itself resolves a handle.
+ * The `[handle]` segment may be an AT Protocol handle or a DID — the profile
+ * Lists tab links here with the owner's handle, shared links carry the DID
+ * (ADR 0067). A DID loads the list right away; a handle is resolved to one via
+ * the public profile query, which also names the creator.
  *
  * Search, sort and the media filters are open to every viewer, as on Web;
  * only Reorder, Add and Edit stay on the owner screen.
@@ -56,15 +55,16 @@ export function PublicListScreen() {
 	const isDid = segment.startsWith("did:");
 	const numColumns = useMediaCardColumns();
 
-	// Only hit the profile endpoint when the segment is a handle, not a DID.
-	const profileQuery = usePublicProfile(isDid ? "" : segment);
+	const profileQuery = usePublicProfile(segment);
 	const userDid = isDid ? segment : (profileQuery.data?.did ?? "");
 
-	// "Created by you" is noise on your own list, and a raw DID from an older
-	// deep link names nobody a reader recognises. Web hides the line for the
-	// owner too, so both clients render the same card.
+	// "Created by you" is noise on your own list, and a raw DID names nobody a
+	// reader recognises, so that waits for the profile. Web hides the line for
+	// the owner too, so both clients render the same card.
 	const creator =
-		isDid || (!!user?.did && user.did === userDid) ? undefined : segment;
+		user?.did && user.did === userDid
+			? undefined
+			: (profileQuery.data?.handle ?? (isDid ? undefined : segment));
 
 	const [sort, setSort] = useState<ListSort>("position");
 	const [sortVisible, setSortVisible] = useState(false);

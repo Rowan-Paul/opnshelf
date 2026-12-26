@@ -464,7 +464,21 @@ describe("ReviewsService", () => {
 			expect(result.mediaTitle).toBe("Great Film");
 			expect(result.author.handle).toBe("alice");
 			expect(result.canonicalUrl).toBe(
-				"https://opnshelf.xyz/reviews/alice/rkey-abc",
+				`https://opnshelf.xyz/reviews/${author.did}/rkey-abc`,
+			);
+		});
+
+		it("resolves a shared link that carries the author's DID", async () => {
+			mockPrismaService.user.findUnique.mockResolvedValue(author);
+			mockPrismaService.review.findFirst.mockResolvedValue(reviewRow);
+			mockPrismaService.movie.findMany.mockResolvedValue([
+				{ movieId: "123", title: "Great Film", posterPath: "/poster.jpg" },
+			]);
+
+			await service.getCanonicalReview(author.did, "rkey-abc");
+
+			expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
+				expect.objectContaining({ where: { did: author.did } }),
 			);
 		});
 
@@ -641,7 +655,7 @@ describe("ReviewsService", () => {
 						embed: {
 							$type: "app.bsky.embed.external",
 							external: {
-								uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Falice.example%2Ftesttid123",
+								uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Fdid%3Aplc%3Aabc123%2Ftesttid123",
 								title: "Fear is the mind-killer — Dune",
 								description: "A review by @alice.example on Opnshelf.",
 							},

@@ -243,9 +243,9 @@ export function OwnListScreen() {
 	};
 
 	const handleShare = () => {
-		if (!list || !user?.handle) return;
+		if (!list || !user?.did) return;
 		Share.share({
-			message: webListUrl(user.handle, list.slug),
+			message: webListUrl(user.did, list.slug),
 			title: list.name,
 		})
 			.then((result) => {

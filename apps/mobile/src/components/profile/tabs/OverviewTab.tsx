@@ -166,6 +166,7 @@ export function OverviewTab({
 	const achievementShelf = profile && (
 		<AchievementShelf
 			handle={profile.handle}
+			did={profile.did}
 			isOwner={isOwner}
 			openTier={openAchievement}
 			onClose={onCloseAchievement}

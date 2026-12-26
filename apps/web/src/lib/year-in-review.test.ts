@@ -72,6 +72,9 @@ describe("Year in Review helpers", () => {
 
 	it("builds the shared paths and summary", () => {
 		expect(yearInReviewPath("a.test", 2026)).toBe("/profile/a.test/year/2026");
+		expect(yearInReviewPath("did:plc:a", 2026)).toBe(
+			"/profile/did:plc:a/year/2026",
+		);
 		expect(yearInReviewCardPath("a.test", 2026)).toBe(
 			"/api/og?handle=a.test&year=2026&format=portrait",
 		);

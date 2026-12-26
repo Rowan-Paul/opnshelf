@@ -432,17 +432,17 @@ export const showsControllerMarkShowWatched = <ThrowOnError extends boolean = fa
 });
 
 /**
- * Get a public user profile by handle
+ * Get a public user profile by handle or DID
  */
 export const usersControllerGetPublicProfile = <ThrowOnError extends boolean = false>(options: Options<UsersControllerGetPublicProfileData, ThrowOnError>) => (options.client ?? client).get<UsersControllerGetPublicProfileResponses, UsersControllerGetPublicProfileErrors, ThrowOnError>({ url: '/users/{handle}/profile', ...options });
 
 /**
- * Get public followers for a user by handle
+ * Get public followers for a user by handle or DID
  */
 export const usersControllerGetPublicFollowers = <ThrowOnError extends boolean = false>(options: Options<UsersControllerGetPublicFollowersData, ThrowOnError>) => (options.client ?? client).get<UsersControllerGetPublicFollowersResponses, UsersControllerGetPublicFollowersErrors, ThrowOnError>({ url: '/users/{handle}/followers', ...options });
 
 /**
- * Get public following for a user by handle
+ * Get public following for a user by handle or DID
  */
 export const usersControllerGetPublicFollowing = <ThrowOnError extends boolean = false>(options: Options<UsersControllerGetPublicFollowingData, ThrowOnError>) => (options.client ?? client).get<UsersControllerGetPublicFollowingResponses, UsersControllerGetPublicFollowingErrors, ThrowOnError>({ url: '/users/{handle}/following', ...options });
 
@@ -941,7 +941,7 @@ export const reviewsControllerGetUserReviews = <ThrowOnError extends boolean = f
 export const reviewsControllerGetMediaReviews = <ThrowOnError extends boolean = false>(options: Options<ReviewsControllerGetMediaReviewsData, ThrowOnError>) => (options.client ?? client).get<ReviewsControllerGetMediaReviewsResponses, unknown, ThrowOnError>({ url: '/reviews/media', ...options });
 
 /**
- * Resolve the canonical public review page for {handle}/{rkey}
+ * Resolve the canonical public review page for {handle or DID}/{rkey}
  */
 export const reviewsControllerGetCanonicalReview = <ThrowOnError extends boolean = false>(options: Options<ReviewsControllerGetCanonicalReviewData, ThrowOnError>) => (options.client ?? client).get<ReviewsControllerGetCanonicalReviewResponses, unknown, ThrowOnError>({ url: '/reviews/canonical/{handle}/{rkey}', ...options });
 

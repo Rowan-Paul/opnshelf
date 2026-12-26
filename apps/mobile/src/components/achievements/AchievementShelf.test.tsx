@@ -67,6 +67,7 @@ function openLink() {
 			<QueryClientProvider client={client}>
 				<AchievementShelf
 					handle="alex.test"
+					did="did:plc:alex"
 					isOwner={false}
 					openTier="regular"
 				/>
