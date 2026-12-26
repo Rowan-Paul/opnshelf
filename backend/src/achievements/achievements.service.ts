@@ -22,7 +22,10 @@ const ownerSelect = {
 	achievementsStartedAt: true,
 } satisfies Prisma.UserSelect;
 
-/** Unlocks are stored once; progress is always calculated (ADR 0061). */
+/**
+ * Unlocks are stored once and progress never is (ADR 0061). The owner's profile
+ * calculates all of it, a check only what still has a tier left to unlock.
+ */
 @Injectable()
 export class AchievementsService {
 	constructor(private readonly prisma: PrismaService) {}
