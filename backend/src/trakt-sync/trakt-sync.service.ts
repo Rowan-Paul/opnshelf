@@ -177,8 +177,9 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 	) {
 		const before = c.remoteFeed;
 		const readAt = c.remoteReadAt;
+		let idle: boolean;
 		try {
-			await super.process(c, lease, leaseId);
+			idle = await super.process(c, lease, leaseId);
 		} catch (error) {
 			// Failed, yielded or busy. The new read counts only once its snapshot is
 			// saved. An old one is not worth resuming from: read again next run.
@@ -195,6 +196,7 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 		}
 		if (c.remoteFeed !== before)
 			await this.saveHistory(c, savedHistory(c.remoteFeed), leaseId);
+		return idle;
 	}
 	private saveHistory(
 		c: IntegrationConnection,

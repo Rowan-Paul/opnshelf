@@ -133,3 +133,40 @@ cases.
 The proof is stored in the existing provider-owned `remoteFeed` column. A change
 that Trakt does not report, on a Watch outside the newest page and without changing
 the total, can take up to a day to arrive instead of fifteen minutes.
+
+## A run with nothing to do is not repeated (2026-12-26)
+
+An idle run still read every Watch, Rating and link of the account every two
+minutes to conclude that nothing had changed. For an account with 95,000 records
+that is about 299,000 rows and four seconds of CPU, during which other requests
+wait.
+
+After a run that transferred nothing and left nothing waiting, the next run first
+asks PostgreSQL for a signature of what it would read. When it equals the previous
+one, the run only records its success and schedules the next. The signature is the
+count and the sum of a 64-bit hash of `id` and `xmin` over the account's Watches,
+Ratings and links, together with the connection's settings, the owner's row and
+any privacy change or account deletion.
+
+- `xmin` is the ID of the transaction that wrote a row version. A count with the
+  latest `updatedAt` was rejected: it misses an edit that leaves `updatedAt` alone,
+  one committed after a later edit, and a replacement carrying an older timestamp.
+  Freezing keeps `xmin`, and row locks do not touch it. If maintenance ever
+  changed it, the result would be a complete run, not a missed edit.
+- The signature is taken before the reads it stands for. An edit during a run, or
+  one still uncommitted, therefore differs next time.
+- A skip never replaces a remote read: it is only allowed while the last one is less
+  than fifteen minutes old. Every connection thus still has a complete run at least
+  every fifteen minutes, which bounds the effect of a hash collision (about 1 in
+  2^64 per change) and of transaction ID reuse.
+- Only connections that sync nothing but Watches and Ratings qualify. Lists, the
+  watchlist, Favorites, Notes, Library Items and Reviews are read from the User's
+  repository, which the signature does not cover. An item in Needs attention, an
+  ignored item, an unfinished transfer, an error or an expired lease also means a
+  complete run, as does failing to compute the signature.
+
+Signatures live in the memory of the process and are dropped after fifteen
+minutes. A restart costs one complete run per connection. Two processes during a
+deploy can both hold one: whatever either of them writes changes the signature or
+`remoteReadAt`, so the other notices. An expired provider login can take up to
+fifteen minutes to show instead of two.
