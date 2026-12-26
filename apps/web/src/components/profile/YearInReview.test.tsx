@@ -74,7 +74,12 @@ const review: YearInReviewDto = {
 		posterPath: null,
 		date: "2026-01-01",
 	},
-	lastWatch: null,
+	lastWatch: {
+		title: "Closing Movie",
+		path: "/movies/8/x",
+		posterPath: null,
+		date: "2026-03-05",
+	},
 };
 
 describe("YearInReview", () => {
@@ -91,7 +96,16 @@ describe("YearInReview", () => {
 			screen.getByRole("link", { name: "A Show" }).getAttribute("href"),
 		).toBe("/shows/9/a-show");
 		expect(screen.queryByText("Top movies")).toBeNull();
-		expect(screen.getByText("First Watch, 1 January")).toBeTruthy();
+		expect(
+			screen.getByRole("heading", { name: "First Watch, 1 January" }),
+		).toBeTruthy();
+		expect(
+			screen.getByText(
+				(_, element) =>
+					element?.tagName === "P" &&
+					element.textContent === "63 days from first to last",
+			),
+		).toBeTruthy();
 	});
 
 	it("stands on its own: names the owner and links back to the profile", () => {
