@@ -10,7 +10,7 @@ import {
 	type UseInfiniteQueryResult,
 	useQuery,
 } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export const LIST_PAGE_SIZE = 30;
 
@@ -24,9 +24,10 @@ const MAX_PAGES_TO_FINISH = 1;
 
 /**
  * The view of a List both list screens read. Scrolling adds one page at a time
- * (ADR 0033). Search and Reorder need every item, so `loadAll` reads the whole
- * List in one request; paging there cost one request per 30 items, each of
- * which makes the server read the whole List for `watchedCount`.
+ * (ADR 0033). Search needs every item, so `loadAll` reads the whole List in one
+ * request; paging there cost one request per 30 items, each of which makes the
+ * server read the whole List for `watchedCount`. Reorder reads `whole` itself,
+ * because only a single response is sure to hold one consistent order.
  *
  * Once read, the whole List is what the screen shows until it closes, so
  * leaving search does not take away rows or move the scroll position.
@@ -89,13 +90,21 @@ export function usePagedList<Key extends QueryKey>(
 	const loadAllFailed =
 		loadAll && !allLoaded && (finishByPage ? pageFailed : wholeFailed);
 
-	// A failed page stops here until Retry, so an error cannot loop the request.
-	const fetchRest = finishByPage && !paged.isFetching && !paged.isError;
+	// Reaching the end is remembered, since the list reports it only once. The
+	// page waits for a running refetch: requesting it would cancel that and
+	// append it to outdated pages. After an error it waits for Retry.
+	const [atEnd, setAtEnd] = useState(false);
+	const fetchMore =
+		(finishByPage || (atEnd && !allLoaded)) &&
+		!paged.isFetching &&
+		!paged.isError;
 	// Keyed on the page reached: a fast answer can land without a render in
-	// between, so `fetchRest` alone may never change.
-	const nextPage = fetchRest ? (lastPage?.page ?? 0) + 1 : null;
+	// between, so `fetchMore` alone may never change.
+	const nextPage = fetchMore ? (lastPage?.page ?? 0) + 1 : null;
 	useEffect(() => {
-		if (nextPage) void fetchNextPage();
+		if (!nextPage) return;
+		setAtEnd(false);
+		void fetchNextPage({ cancelRefetch: false });
 	}, [nextPage, fetchNextPage]);
 
 	const items = useMemo(
@@ -116,13 +125,24 @@ export function usePagedList<Key extends QueryKey>(
 		allLoaded,
 		isLoadingAll: loadAll && !allLoaded && !loadAllFailed,
 		loadAllFailed,
+		/** The single full response, for callers that cannot use joined pages. */
+		whole: {
+			items: whole?.items,
+			isFetching: wholeQuery.isFetching,
+			isError: wholeQuery.isError,
+			// Joins a running read; a change restarts that one anyway.
+			refetch: () => void wholeQuery.refetch({ cancelRefetch: false }),
+		},
 		/** For `onEndReached`; does nothing while the rest is already loading. */
 		loadNextPage: () => {
-			if (!loadAll && !whole && paged.hasNextPage && !isFetchingNextPage)
-				void fetchNextPage();
+			if (!loadAll && !allLoaded && !isFetchingNextPage && !paged.isError)
+				setAtEnd(true);
 		},
+		/** Refresh, or after a failed next page, request that page again. */
 		refetch: () => {
-			void paged.refetch();
+			if (paged.isFetchNextPageError)
+				void fetchNextPage({ cancelRefetch: false });
+			else void paged.refetch();
 			if (whole || wholeQuery.isError) void wholeQuery.refetch();
 		},
 	};

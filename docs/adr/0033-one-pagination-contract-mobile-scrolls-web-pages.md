@@ -23,4 +23,4 @@ The **Web App** keeps its existing interaction: Shelf, Up Next and Search page b
 - Clients read `items` and `hasNextPage` from every list, TMDB-backed or not, so one `getNextPageParam` rule serves the whole Mobile App and the Web search page takes its page count straight from the server.
 - Invalidation keys for reviews and notes are path-only, so one invalidation refreshes every page size and the infinite caches on both clients.
 - `movies/user/{userDid}/paginated` and `shows/user/{userDid}/episodes` had no client callers and are removed rather than converted.
-- Mobile List search and Reorder work on every item, so they do not page: past one remaining page they read the whole List with one request that leaves out `page` and `pageSize`, as Web does. Scrolling a List stays paged.
+- Mobile List search and Reorder work on every item, so they read the whole List with one request that leaves out `page` and `pageSize`, as Web does. Search still pages when a single page is left. Reorder never uses joined pages: its draft comes from one response, and saving is refused once that response is outdated. Scrolling a List stays paged.

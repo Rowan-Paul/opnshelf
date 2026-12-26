@@ -83,6 +83,8 @@ import { useThemeColors } from "@/theme/colors";
 const itemKey = (item: MediaInListDto) =>
 	`${item.mediaType === "movie" ? "movie" : "show"}:${item.mediaId}`;
 
+const idsOf = (items: MediaInListDto[]) => items.map((item) => item.id).join();
+
 /** The signed-in user's own List: reorder, add, edit and delete. */
 export function OwnListScreen() {
 	const themeColors = useThemeColors();
@@ -117,7 +119,8 @@ export function OwnListScreen() {
 		allLoaded,
 		isLoadingAll,
 		loadNextPage,
-	} = useList(slug, sort, !!query || preparingReorder);
+		whole,
+	} = useList(slug, sort, !!query);
 	const updateList = useUpdateList();
 	const deleteList = useDeleteList();
 	const noteMutation = useUpdateListItemNote();
@@ -160,26 +163,38 @@ export function OwnListScreen() {
 	);
 
 	// Reorder mode holds its own working copy of the ordered items; committing
-	// PUTs the full id list. Entering requires every item loaded, since the
-	// endpoint wants the complete ordered id set.
+	// PUTs the full id list. The copy only ever comes from one full response,
+	// and `draftSource` remembers it: the server rejects a changed set of items,
+	// but would accept an outdated order over a newer one.
 	const [reorderMode, setReorderMode] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
+	const [draftSource, setDraftSource] = useState("");
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
-	// Enter reorder mode once the whole List is here and up to date. A working
-	// copy from before a running or failed refetch could miss a change.
+	const startDraft = useCallback((items: MediaInListDto[]) => {
+		setOrderedItems(items);
+		setDraftSource(idsOf(items));
+	}, []);
+
+	// Enter reorder mode when the read that `startReorder` asked for is in.
 	useEffect(() => {
-		if (!preparingReorder || isFetching) return;
-		if (isError) {
-			setPreparingReorder(false);
+		if (!preparingReorder || whole.isFetching) return;
+		setPreparingReorder(false);
+		if (whole.isError || !whole.items) {
 			toast.error("Couldn't load the whole list. Please try again.");
-		} else if (allLoaded) {
-			setOrderedItems(items);
-			setReorderMode(true);
-			setPreparingReorder(false);
+			return;
 		}
-	}, [preparingReorder, isError, allLoaded, isFetching, items, toast]);
+		startDraft(whole.items);
+		setReorderMode(true);
+	}, [
+		preparingReorder,
+		whole.isFetching,
+		whole.isError,
+		whole.items,
+		startDraft,
+		toast,
+	]);
 
 	const handleRemove = (item: MediaInListDto) => {
 		removeItem.mutate({
@@ -234,8 +249,8 @@ export function OwnListScreen() {
 			toast.show("Switch to Order sort to reorder", "error");
 			return;
 		}
-		if (isError) refetch();
 		setPreparingReorder(true);
+		whole.refetch();
 	};
 
 	const moveItem = (from: number, to: number) => {
@@ -249,6 +264,22 @@ export function OwnListScreen() {
 	};
 
 	const commitReorder = () => {
+		if (whole.isFetching || removeItem.isPending) {
+			toast.error("This list is still updating. Try again in a moment.");
+			return;
+		}
+		if (whole.isError || !whole.items) {
+			whole.refetch();
+			toast.error("Couldn't check this list for changes. Please try again.");
+			return;
+		}
+		if (idsOf(whole.items) !== draftSource) {
+			startDraft(whole.items);
+			toast.error(
+				"This list changed, so your new order wasn't saved. Here's the latest.",
+			);
+			return;
+		}
 		reorder.mutate(
 			{ path: { slug }, body: { ids: orderedItems.map((item) => item.id) } },
 			{ onSuccess: () => setReorderMode(false) },
@@ -258,9 +289,7 @@ export function OwnListScreen() {
 	// Back out of reorder mode; only bother confirming when the order changed.
 	const cancelReorder = () => {
 		if (reorder.isPending) return;
-		const dirty =
-			orderedItems.map((item) => item.id).join() !==
-			items.map((item) => item.id).join();
+		const dirty = idsOf(orderedItems) !== draftSource;
 		if (!dirty) {
 			setReorderMode(false);
 			return;

@@ -1,38 +1,27 @@
+import { listsControllerGetListQueryKey } from "@opnshelf/api";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { FakeListApi, json, testQueryClient } from "@/test/fake-list-api";
 import { OwnListScreen } from "./OwnListScreen";
 
-// Search and Reorder need the whole List. These pin what the screen shows
-// while it loads and when loading fails.
+// The owner's List screen on the real hooks and a fake server: search, scroll
+// loading, and Reorder when the List changes around it.
 
 const mocks = vi.hoisted(() => ({
-	list: {} as Record<string, unknown>,
-	loadAll: [] as boolean[],
-	toast: { error: vi.fn(), show: vi.fn() },
-	refetch: vi.fn(),
+	toast: { error: vi.fn(), show: vi.fn(), success: vi.fn() },
 }));
 
-vi.mock("@/lib/use-lists", () => {
-	const mutation = () => ({ mutate: vi.fn(), isPending: false });
-	return {
-		useList: (_slug: string, _sort: string, loadAll: boolean) => {
-			mocks.loadAll.push(loadAll);
-			return mocks.list;
-		},
-		useDeleteList: mutation,
-		useRemoveListItem: mutation,
-		useReorderListItems: mutation,
-		useUpdateList: mutation,
-		useUpdateListItemNote: mutation,
-	};
-});
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tanstack/react-query")>()),
-	useQuery: () => ({}),
+vi.mock("expo-haptics", () => ({
+	ImpactFeedbackStyle: {},
+	impactAsync: async () => {},
 }));
 vi.mock("expo-router", () => ({
-	Stack: { Screen: () => null },
+	Stack: {
+		Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) =>
+			options.headerRight?.() ?? null,
+	},
 	useFocusEffect: () => {},
 	useLocalSearchParams: () => ({ slug: "mine" }),
 	useRouter: () => ({}),
@@ -59,17 +48,19 @@ vi.mock("lucide-react-native", () => ({
 	Trash2: "icon",
 	X: "icon",
 }));
-vi.mock("@shopify/flash-list", () => ({
-	FlashList: (props: Record<string, ReactNode>) => (
-		<>
-			{props.ListHeaderComponent}
-			{(props.data as unknown as unknown[]).length === 0
-				? props.ListEmptyComponent
-				: null}
-			{props.ListFooterComponent}
-		</>
-	),
-}));
+vi.mock("@shopify/flash-list", async () => {
+	const { createElement } = await import("react");
+	return {
+		FlashList: (props: Record<string, ReactNode> & { data: unknown[] }) =>
+			createElement(
+				"flash-list",
+				props,
+				props.ListHeaderComponent,
+				props.data.length === 0 ? props.ListEmptyComponent : null,
+				props.ListFooterComponent,
+			),
+	};
+});
 vi.mock("@/components/AppHeader", () => ({ HeaderBackButton: () => null }));
 vi.mock("@/components/lists/AddItemsToListSheet", () => ({
 	AddItemsToListSheet: () => null,
@@ -81,7 +72,7 @@ vi.mock("@/components/lists/ListInfoCard", () => ({
 	ListInfoCard: () => null,
 }));
 vi.mock("@/components/lists/ListItemCard", () => ({
-	ListItemCard: () => null,
+	ListItemCard: "list-item",
 	getItemLabel: () => "",
 }));
 vi.mock("@/components/lists/ListSortSheet", () => ({
@@ -125,102 +116,205 @@ vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
 vi.mock("@/lib/web-url", () => ({ webListUrl: () => "" }));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 
-const items = (count: number) =>
-	Array.from({ length: count }, (_, i) => ({
-		id: `item-${i}`,
-		mediaId: `${i}`,
-		mediaType: "movie",
-		media: { title: `Movie ${i}` },
-	}));
-
+let api: FakeListApi;
+let client: QueryClient;
 let view: ReactTestRenderer;
+
 const find = (type: string) => view.root.findAllByType(type as never);
-const update = (next: Record<string, unknown>) => {
-	mocks.list = { ...mocks.list, ...next };
-	return act(async () => view.update(<OwnListScreen />));
-};
-const type = (text: string) =>
-	act(async () => find("field")[0].props.onChangeText(text));
+const grid = () => find("flash-list")[0].props;
+const shown = () => grid().data.map((item: { id: string }) => item.id);
+const draft = () =>
+	find("reorder-grid")[0]?.props.items.map((item: { id: string }) => item.id);
 const pressReorder = () =>
 	act(async () => find("reorder-icon")[0].parent?.props.onPress());
-
-beforeEach(async () => {
-	vi.clearAllMocks();
-	mocks.loadAll = [];
-	mocks.list = {
-		list: { name: "Mine", total: 300 },
-		items: items(30),
-		allLoaded: false,
-		isLoadingAll: false,
-		isFetching: false,
-		isError: false,
-		refetch: mocks.refetch,
-	};
-	await act(async () => {
-		view = create(<OwnListScreen />);
+const pressDone = () =>
+	act(async () =>
+		find("text")
+			.find((node) => node.props.children === "Done")
+			?.parent?.props.onPress(),
+	);
+const search = (text: string) =>
+	act(async () => find("field")[0].props.onChangeText(text));
+const remove = (index: number) =>
+	act(async () => {
+		const item = grid().data[index];
+		grid().renderItem({ item }).props.children.props.onRemove(item);
 	});
+const reachEnd = () => act(async () => grid().onEndReached());
+const until = (check: () => void) =>
+	act(async () => {
+		await vi.waitFor(check, { timeout: 3000 });
+	});
+const settle = () => act(() => new Promise((done) => setTimeout(done, 30)));
+const refresh = () =>
+	act(async () => {
+		void client.invalidateQueries({
+			queryKey: listsControllerGetListQueryKey({ path: { slug: "mine" } }),
+		});
+	});
+
+async function open(count: number) {
+	api = new FakeListApi(count);
+	client = testQueryClient();
+	await act(async () => {
+		view = create(
+			<QueryClientProvider client={client}>
+				<OwnListScreen />
+			</QueryClientProvider>,
+		);
+	});
+	await until(() => expect(find("flash-list")).toHaveLength(1));
+}
+async function openReorder(count: number) {
+	await open(count);
+	await pressReorder();
+	await until(() => expect(draft()).toEqual(api.ids));
+	await settle();
+}
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(() => {
+	act(() => view.unmount());
+	client.clear();
+	vi.unstubAllGlobals();
 });
-afterEach(() => act(() => view.unmount()));
+
+it("does not save a draft that still holds a removed item", async () => {
+	await open(20);
+	const finishRemoval = api.hold("remove");
+	await remove(3);
+	await pressReorder();
+	await until(() => expect(draft()).toHaveLength(20));
+	finishRemoval();
+	await until(() => expect(api.ids).toHaveLength(19));
+	await settle();
+
+	await pressDone();
+	await settle();
+	expect(api.requests).not.toContain("save");
+	expect(mocks.toast.error).toHaveBeenCalledOnce();
+	expect(draft()).toEqual(api.ids);
+	await pressDone();
+	await settle();
+	expect(api.requests).toContain("save");
+});
+
+it("does not overwrite an order that changed since the draft", async () => {
+	await openReorder(20);
+	api.ids = [...api.ids].reverse();
+	await refresh();
+	await settle();
+	await pressDone();
+	await settle();
+	expect(api.requests).not.toContain("save");
+	expect(draft()).toEqual(api.ids);
+});
+
+it("starts Reorder from a new read, not from items loaded before", async () => {
+	await open(300);
+	await search("Movie");
+	await until(() => expect(shown()).toEqual(api.ids));
+	api.ids = [...api.ids].reverse();
+	await pressReorder();
+	await until(() => expect(draft()).toEqual(api.ids));
+	expect(api.requests).toEqual(["page 1", "full", "full"]);
+});
+
+it("does not save during a refresh or after a failed one", async () => {
+	await openReorder(20);
+	const reads = api.intercept;
+	const finish = api.hold("full");
+	const finishPage = api.hold("page 1");
+	await refresh();
+	await settle();
+	await pressDone();
+	expect(api.requests).not.toContain("save");
+	expect(mocks.toast.error).toHaveBeenCalledOnce();
+	finish();
+	finishPage();
+	await settle();
+
+	api.intercept = async (name) => (name === "save" ? undefined : json({}, 429));
+	await refresh();
+	await settle();
+	await pressDone();
+	await settle();
+	expect(api.requests).not.toContain("save");
+
+	// Once the List is known to be unchanged, the same draft saves.
+	api.intercept = reads;
+	await pressDone();
+	await settle();
+	await pressDone();
+	await settle();
+	expect(api.requests).toContain("save");
+});
+
+it("does not append a page to pages that are being refreshed", async () => {
+	await open(50);
+	const finish = api.hold("page 1");
+	await remove(0);
+	await until(() =>
+		expect(api.requests.filter((r) => r === "page 1")).toHaveLength(2),
+	);
+	await reachEnd();
+	await settle();
+	finish();
+	await settle();
+	await until(() => expect(shown()).toEqual(api.ids));
+});
+
+it("waits for Retry after a failed page", async () => {
+	await open(90);
+	api.intercept = async () => json({}, 429);
+	await reachEnd();
+	await until(() => expect(find("notice")).toHaveLength(1));
+	const tried = api.requests.length;
+	await reachEnd();
+	await settle();
+	expect(api.requests).toHaveLength(tried);
+
+	api.intercept = async () => undefined;
+	await act(async () => find("notice")[0].props.onRetry());
+	await until(() => expect(shown()).toEqual(api.ids.slice(0, 60)));
+	expect(find("notice")).toHaveLength(0);
+});
 
 it("says No matches only after the whole List was searched", async () => {
-	expect(mocks.loadAll.at(-1)).toBe(false);
-	await type("Movie 299");
-	expect(mocks.loadAll.at(-1)).toBe(true);
-	await update({ isLoadingAll: true });
+	await open(300);
+	const finish = api.hold("full");
+	await search("Movie 299");
 	expect(find("empty")).toHaveLength(0);
 	expect(find("skeleton")).toHaveLength(1);
+	finish();
+	await until(() => expect(shown()).toEqual(["item-299"]));
 
-	await type("nothing like this");
-	await update({ items: items(300), allLoaded: true, isLoadingAll: false });
+	await search("nothing like this");
 	expect(find("empty")[0].props.title).toBe("No matches");
 	expect(find("skeleton")).toHaveLength(0);
-
-	await type("");
-	expect(mocks.loadAll.at(-1)).toBe(false);
+	await search("");
+	expect(shown()).toEqual(api.ids);
 });
 
-it("starts Reorder with every item, after a running refetch", async () => {
+it("says so when Reorder cannot load the List, and tries again", async () => {
+	await open(300);
+	api.intercept = async () => json({}, 429);
 	await pressReorder();
-	expect(mocks.loadAll.at(-1)).toBe(true);
-	expect(find("reorder-grid")).toHaveLength(0);
-
-	await update({ items: items(300), allLoaded: true, isFetching: true });
-	expect(find("reorder-grid")).toHaveLength(0);
-	await update({ items: items(299), isFetching: false });
-	expect(find("reorder-grid")[0].props.items).toHaveLength(299);
-});
-
-it("gives up on Reorder when the List cannot load, and tries again", async () => {
-	await pressReorder();
-	await update({ isError: true });
-	expect(mocks.toast.error).toHaveBeenCalledOnce();
-	expect(mocks.loadAll.at(-1)).toBe(false);
+	await until(() => expect(mocks.toast.error).toHaveBeenCalledOnce());
 	expect(find("spinner")).toHaveLength(0);
+	expect(draft()).toBeUndefined();
 
-	await update({ isFetching: true });
+	api.intercept = async () => undefined;
 	await pressReorder();
-	expect(mocks.refetch).toHaveBeenCalledOnce();
-	await update({
-		items: items(300),
-		allLoaded: true,
-		isError: false,
-		isFetching: false,
-	});
-	expect(find("reorder-grid")[0].props.items).toHaveLength(300);
-});
-
-it("does not start Reorder from a List whose refresh failed", async () => {
-	await update({ items: items(300), allLoaded: true, isError: true });
-	await pressReorder();
-	expect(find("reorder-grid")).toHaveLength(0);
-	expect(mocks.refetch).toHaveBeenCalledOnce();
-	expect(mocks.toast.error).toHaveBeenCalledOnce();
+	await until(() => expect(draft()).toEqual(api.ids));
 });
 
 it("cancels Reorder when the sort changes while it loads", async () => {
+	await open(300);
+	const finish = api.hold("full");
 	await pressReorder();
 	await act(async () => find("sort-sheet")[0].props.onChange("title"));
-	expect(mocks.loadAll.at(-1)).toBe(false);
-	await update({ items: items(300), allLoaded: true });
-	expect(find("reorder-grid")).toHaveLength(0);
+	finish();
+	await settle();
+	expect(draft()).toBeUndefined();
 });
