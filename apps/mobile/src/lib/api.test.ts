@@ -2,7 +2,8 @@ import * as SecureStore from "expo-secure-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSessionToken, saveSessionToken } from "./api";
 
-const { setSessionTokenMock } = vi.hoisted(() => ({
+const { forgetSavedUserMock, setSessionTokenMock } = vi.hoisted(() => ({
+	forgetSavedUserMock: vi.fn(),
 	setSessionTokenMock: vi.fn(),
 }));
 
@@ -19,6 +20,8 @@ vi.mock("expo-secure-store", () => ({
 	setItemAsync: vi.fn(),
 	deleteItemAsync: vi.fn(),
 }));
+
+vi.mock("./saved-user", () => ({ forgetSavedUser: forgetSavedUserMock }));
 
 vi.mock("./env", () => ({ env: { apiUrl: "https://api.test.invalid" } }));
 
@@ -55,6 +58,14 @@ describe("loadSessionToken", () => {
 });
 
 describe("saveSessionToken", () => {
+	it.each([
+		testSession,
+		null,
+	])("wipes the user saved for the previous session (%s)", async (token) => {
+		await saveSessionToken(token);
+		expect(forgetSavedUserMock).toHaveBeenCalledOnce();
+	});
+
 	it("persists a session before applying it in memory", async () => {
 		vi.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
 

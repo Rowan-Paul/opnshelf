@@ -6,6 +6,7 @@ import {
 import * as SecureStore from "expo-secure-store";
 import { nativeDeviceIdentity } from "./device";
 import { env } from "./env";
+import { forgetSavedUser } from "./saved-user";
 
 const SESSION_TOKEN_KEY = "opnshelf_session_token";
 
@@ -38,7 +39,10 @@ export async function loadSessionToken(): Promise<string | null> {
 	}
 }
 
-/** Persist (or clear) the session token and update the API client. */
+/**
+ * Persist (or clear) the session token and update the API client. The user saved
+ * for the previous session goes with it.
+ */
 export async function saveSessionToken(token: string | null): Promise<void> {
 	if (token) {
 		await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
@@ -47,4 +51,5 @@ export async function saveSessionToken(token: string | null): Promise<void> {
 		await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
 		setSessionToken(null);
 	}
+	await forgetSavedUser();
 }

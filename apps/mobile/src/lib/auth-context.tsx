@@ -3,14 +3,20 @@ import {
 	authControllerMe,
 	authControllerMeQueryKey,
 	authControllerRegister,
+	getHttpStatus,
 	getLoginUrl,
 	getSessionToken,
+	isUnauthorizedError,
 	type RegisterDto,
 	setOnUnauthorized,
 	type UserDto,
 } from "@opnshelf/api";
 import { nowMs } from "@opnshelf/api/time";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type QueryFunctionContext,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -38,16 +44,32 @@ import {
 	noteSignInMethod,
 	rememberAccount,
 } from "@/lib/recent-accounts";
+import { loadSavedUser, saveConfirmedUser } from "@/lib/saved-user";
+import {
+	fetchWithDeadline,
+	launchCheckRetryDelay,
+	useRetryOnForeground,
+} from "@/lib/session-check";
 import { setWidgetHandle } from "../../modules/widget-bridge";
 
 /** Where the PDS OAuth flow redirects back into the app. */
 const AUTH_REDIRECT_URL = "opnshelf://auth/complete";
 
 interface AuthContextType {
-	/** The current user, or `null` when signed out. */
+	/**
+	 * The current user, or `null` when signed out. Right after launch this can be
+	 * the saved user, until `me` confirms it.
+	 */
 	user: UserDto | null;
-	/** True while the initial session restore / `me` fetch is in flight. */
+	/**
+	 * True until the app knows who is signed in: during the session restore, and
+	 * while a session exists whose user could not be loaded yet.
+	 */
 	isLoading: boolean;
+	/** There is a session, but no attempt to load its user has succeeded yet. */
+	sessionCheckFailed: boolean;
+	/** Try to load the session's user again now instead of after the backoff. */
+	retrySessionCheck: () => Promise<unknown>;
 	/** Convenience flag derived from `user`. */
 	isAuthenticated: boolean;
 	/**
@@ -107,10 +129,11 @@ function detectTimezone(): string | undefined {
 	}
 }
 
-function isUnauthorizedApiError(error: unknown): boolean {
-	if (!error || typeof error !== "object") return false;
-	const apiError = error as Record<string, unknown>;
-	return apiError.status === 401 || apiError.statusCode === 401;
+function fetchMe(context: QueryFunctionContext): Promise<UserDto | null> {
+	return fetchWithDeadline(context, async (signal) => {
+		const { data } = await authControllerMe({ signal, throwOnError: true });
+		return data ?? null;
+	});
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -121,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// guaranteed to 401, so we skip it entirely.
 	const [isInitialized, setIsInitialized] = useState(false);
 	const [hasSessionToken, setHasSessionToken] = useState(false);
+	const [savedUser, setSavedUser] = useState<UserDto | null>(null);
 	const isExpiringSession = useRef(false);
 	const reauthorizing = useRef(false);
 	// A current-token 401 held back during re-authorization, settled when it ends.
@@ -132,38 +156,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	// Use queryKey + a manual queryFn (rather than spreading the generated
 	// `...authControllerMeOptions()`) to avoid a query-core type mismatch between
-	// the workspace and the generated client. 401s resolve to `null`.
-	const { data: user, isPending: isUserPending } = useQuery({
+	// the workspace and the generated client.
+	const {
+		data: confirmedUser,
+		error: userError,
+		errorUpdateCount: userFailures,
+		refetch: refetchUser,
+	} = useQuery({
 		queryKey: authControllerMeQueryKey(),
-		queryFn: async ({ signal }) => {
-			const { data } = await authControllerMe({ signal, throwOnError: true });
-			return data ?? null;
+		queryFn: async (context) => {
+			const me = await fetchMe(context);
+			// A session belongs to one account. If the saved user is somebody else,
+			// trust neither and ask for a new sign-in.
+			if (me && savedUser && me.did !== savedUser.did) {
+				expireSession();
+				throw new Error("The saved user does not match the session");
+			}
+			return me;
 		},
 		staleTime: 5 * 60 * 1000,
+		// Failures are retried by refetchInterval, which has no last attempt.
 		retry: false,
+		refetchInterval: launchCheckRetryDelay,
 		enabled: isInitialized && hasSessionToken,
 		refetchOnReconnect: false,
 		refetchOnWindowFocus: false,
 	});
+
+	// Only a 401 or a missing token means signed out. Any other failure says
+	// nothing about the session, so it never turns the user into a guest.
+	const sessionRejected = isUnauthorizedError(userError);
+	const user =
+		confirmedUser === undefined && !sessionRejected ? savedUser : confirmedUser;
+	const awaitingUser =
+		hasSessionToken && confirmedUser === undefined && !sessionRejected;
+	const sessionCheckFailed = awaitingUser && userFailures > 0;
+	useRetryOnForeground(sessionCheckFailed, refetchUser);
+
+	// Behind a saved user the screens start their own requests, and those give up
+	// after a few attempts. Once the API answers again, load what is missing.
+	const recovering = useRef(false);
+	useEffect(() => {
+		if (sessionCheckFailed) recovering.current = true;
+		else if (recovering.current) {
+			recovering.current = false;
+			if (!confirmedUser) return;
+			void queryClient.refetchQueries({
+				type: "active",
+				predicate: ({ state }) =>
+					state.status === "error" &&
+					(getHttpStatus(state.error) ?? 500) >= 500,
+			});
+		}
+	}, [sessionCheckFailed, confirmedUser, queryClient]);
 
 	// Restore the persisted token on mount and apply it to the API client.
 	useEffect(() => {
 		let isMounted = true;
 		void loadRecentAccounts();
 
-		void loadSessionToken().then(
-			(token) => {
-				if (!isMounted) return;
-				setHasSessionToken(!!token);
-				setIsInitialized(true);
-			},
-			() => {
-				console.error("Failed to restore the persisted session");
-				if (!isMounted) return;
-				setHasSessionToken(false);
-				setIsInitialized(true);
-			},
-		);
+		const restore = async () => {
+			const token = await loadSessionToken();
+			const saved = token ? await loadSavedUser(token) : null;
+			if (!isMounted) return;
+			setSavedUser(saved);
+			setHasSessionToken(!!token);
+			setIsInitialized(true);
+		};
+		void restore().catch(() => {
+			console.error("Failed to restore the persisted session");
+			if (!isMounted) return;
+			setHasSessionToken(false);
+			setIsInitialized(true);
+		});
 
 		return () => {
 			isMounted = false;
@@ -172,12 +237,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	const identifiedDid = useRef<string | null>(null);
 	useEffect(() => {
-		if (!user?.did) return;
-		if (identifiedDid.current && identifiedDid.current !== user.did)
+		if (!confirmedUser?.did) return;
+		if (identifiedDid.current && identifiedDid.current !== confirmedUser.did)
 			posthog?.reset();
-		identifiedDid.current = user.did;
-		posthog?.identify(user.did);
-	}, [user?.did]);
+		identifiedDid.current = confirmedUser.did;
+		posthog?.identify(confirmedUser.did);
+	}, [confirmedUser?.did]);
 
 	const resetIdentityCache = useCallback(async () => {
 		await queryClient.cancelQueries();
@@ -190,6 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
+		setSavedUser(null);
 		setHasSessionToken(false);
 	}, [resetIdentityCache]);
 
@@ -238,14 +304,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			await resetIdentityCache();
 			await saveSessionToken(sessionId);
 			isExpiringSession.current = false;
+			setSavedUser(null);
 			setHasSessionToken(true);
 			// Fetch the user immediately so callers can route on the result.
 			const fetchedUser = await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
-				queryFn: async () => {
-					const { data } = await authControllerMe({ throwOnError: true });
-					return data ?? null;
-				},
+				queryFn: fetchMe,
 				staleTime: 0,
 			});
 			return fetchedUser;
@@ -420,13 +484,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			await resetIdentityCache();
 			await saveSessionToken(data.sessionId);
 			isExpiringSession.current = false;
+			setSavedUser(null);
 			setHasSessionToken(true);
 			await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
-				queryFn: async () => {
-					const { data } = await authControllerMe({ throwOnError: true });
-					return data ?? null;
-				},
+				queryFn: fetchMe,
 				staleTime: 0,
 			});
 		},
@@ -448,7 +510,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			// Best-effort revocation: an already-invalid session is effectively
 			// revoked, and a network/5xx failure must not trap an offline user in a
 			// signed-in state — the server session expires by TTL regardless.
-			if (!isUnauthorizedApiError(error)) {
+			if (!isUnauthorizedError(error)) {
 				console.error("Failed to revoke the server session", error);
 			}
 		}
@@ -456,6 +518,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
+		setSavedUser(null);
 		setHasSessionToken(false);
 		router.replace("/login");
 	}, [resetIdentityCache]);
@@ -471,10 +534,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		return pendingSignOut.current;
 	}, [performSignOut]);
 
-	// Loading until the token is restored. If a token exists, also wait for the
-	// first `me` fetch to settle (the query is disabled — and thus not pending in
-	// a meaningful way — when there's no token, so we only gate on it then).
-	const isLoading = !isInitialized || (hasSessionToken && isUserPending);
+	// Loading until the token is restored. If a token exists, also wait until
+	// there is a user to show, saved or confirmed.
+	const isLoading = !isInitialized || (awaitingUser && !savedUser);
 
 	// Point the Home-Screen Widget at the signed-in user once auth settles.
 	// `user` flips to null on sign-out, session expiry, and account switch,
@@ -486,15 +548,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		setWidgetHandle(user?.handle ?? null);
 	}, [isLoading, user?.handle]);
 
-	// Offer this account on the login screen once its session ends, including
-	// after an explicit sign-out; the screen lets the user remove it.
 	useEffect(() => {
-		if (user) void rememberAccount(user);
-	}, [user]);
+		if (!confirmedUser) return;
+		// Offer this account on the login screen once its session ends, including
+		// after an explicit sign-out; the screen lets the user remove it.
+		void rememberAccount(confirmedUser);
+		const token = getSessionToken();
+		if (token) void saveConfirmedUser(token, confirmedUser);
+		// The placeholder has done its work. Left in state, clearing it during a
+		// later re-authorization would re-render the tabs away.
+		setSavedUser(null);
+	}, [confirmedUser]);
 
 	const value: AuthContextType = {
 		user: user ?? null,
 		isLoading,
+		sessionCheckFailed,
+		retrySessionCheck: refetchUser,
 		isAuthenticated: !!user,
 		login,
 		completeSession,
