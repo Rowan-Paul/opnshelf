@@ -140,6 +140,7 @@ export default function ShowDetailScreen() {
 								tracking={{
 									mediaType: "show",
 									showId: id,
+									title: data.name,
 									episodeCount: data.number_of_episodes,
 									progress,
 									continueTo,

@@ -83,12 +83,13 @@ export function MediaActionBar({
 			: watchActions.isMarkShowPending || watchActions.isUnmarkShowPending;
 
 	// Watches this feed item's toggle would delete, so a rewatch can warn before
-	// wiping them all (the removal itself is always mode "all").
+	// wiping them all (the removal itself is always mode "all"). A whole show has
+	// no count here, so it always asks.
 	const watchEntryCount = isMovie
 		? watchStatus.totalMovieWatches
 		: ep
 			? watchStatus.episodeWatchCount(ep.seasonNumber, ep.episodeNumber)
-			: (watchStatus.showWatchHistory?.length ?? 0);
+			: undefined;
 
 	const removeFromShelf = () => {
 		if (isMovie) watchActions.unmarkMovieWatched();

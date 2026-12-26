@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 		remainingEpisodes: 0,
 	},
 	markShowWatched: vi.fn(),
+	unmarkShowWatched: vi.fn(),
 }));
 
 afterEach(() => {
@@ -23,6 +24,7 @@ afterEach(() => {
 		remainingEpisodes: 0,
 	};
 	mocks.markShowWatched.mockReset();
+	mocks.unmarkShowWatched.mockReset();
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -46,6 +48,7 @@ vi.mock("#/lib/hooks/useWatchActions", () => ({
 		markEpisodeWatched: vi.fn(),
 		unmarkEpisodeWatched: vi.fn(),
 		markShowWatched: mocks.markShowWatched,
+		unmarkShowWatched: mocks.unmarkShowWatched,
 		isMarkShowPending: false,
 	}),
 }));
@@ -180,6 +183,27 @@ describe("ActionableMediaCard Watch count", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Mark remaining" }));
 		expect(mocks.markShowWatched).toHaveBeenCalledTimes(1);
+	});
+
+	it("asks, without a count, before removing a complete show", () => {
+		render(
+			<ActionableMediaCard id="1" title="Test Show" posterUrl="" type="show" />,
+		);
+		const remove = screen.getByRole("button", { name: /remove from shelf/i });
+
+		fireEvent.click(remove);
+		expect(mocks.unmarkShowWatched).not.toHaveBeenCalled();
+		expect(
+			screen.getByRole("dialog", { name: "Remove all watches?" }).textContent,
+		).toContain(
+			"This will remove all watches of Test Show. This action cannot be undone.",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(mocks.unmarkShowWatched).not.toHaveBeenCalled();
+
+		fireEvent.click(remove);
+		fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
+		expect(mocks.unmarkShowWatched).toHaveBeenCalledTimes(1);
 	});
 
 	it("states that episode's own count on an episode card of the same show", () => {

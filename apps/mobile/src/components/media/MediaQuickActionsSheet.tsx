@@ -199,7 +199,13 @@ export function MediaQuickActionsSheet({
 								<ActionRow
 									icon={watched ? X : Plus}
 									label={watchLabel}
-									onPress={onToggleWatched}
+									// A whole show can answer with a dialog, which iOS would
+									// dismiss together with this sheet if it opened on top.
+									onPress={
+										checkInTarget
+											? onToggleWatched
+											: () => closeThen(onToggleWatched)
+									}
 									disabled={isWatchPending || checkIn.pending}
 									primary={!watched}
 								/>

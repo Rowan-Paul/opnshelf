@@ -155,15 +155,17 @@ export default function ActionableMediaCard({
 					? episodeCount > 0
 					: isCompleteShow;
 
-	// How many Watch records unmarking would delete. For a whole show that's
-	// every episode Watch behind the card, which is what the confirm dialog
-	// needs to say.
-	const confirmEntryCount = isMovie ? movieWatchCount || 0 : episodeCount;
+	// How many Watch records unmarking would delete. Unknown for a whole show:
+	// progress counts distinct episodes, not rewatches, so the dialog always asks.
+	const confirmEntryCount = isMovie
+		? movieWatchCount || 0
+		: isEpisode
+			? episodeCount
+			: undefined;
 	// What the badge states. Only movies and episodes are Watched; a show is
 	// tracked through its episodes, so "watched N times" is not a quantity it
-	// has — `confirmEntryCount` there counts episodes, a different thing.
-	const resolvedWatchCount =
-		watchCount ?? (isMovie || isEpisode ? confirmEntryCount : undefined);
+	// has.
+	const resolvedWatchCount = watchCount ?? confirmEntryCount;
 
 	const handleMarkWatched = () => {
 		if (isMovie) {
@@ -187,7 +189,7 @@ export default function ActionableMediaCard({
 	};
 
 	const handleUnmarkWatched = () => {
-		if (confirmEntryCount > 1) {
+		if (confirmEntryCount === undefined || confirmEntryCount > 1) {
 			setConfirmRemoveOpen(true);
 			return;
 		}
@@ -200,8 +202,6 @@ export default function ActionableMediaCard({
 			episodeNumber !== undefined
 		) {
 			watchActions.unmarkEpisodeWatched(seasonNumber, episodeNumber);
-		} else {
-			watchActions.unmarkShowWatched();
 		}
 	};
 

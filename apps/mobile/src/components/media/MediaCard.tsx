@@ -455,18 +455,17 @@ function MediaCardWithActions({
 		: ep
 			? !!watchStatus.isEpisodeWatched?.(ep.seasonNumber, ep.episodeNumber)
 			: isCompleteShow;
-	// How many Watch records removal would delete. For a whole show that's every
-	// episode Watch behind the card, which is what the confirm dialog needs.
+	// How many Watch records removal would delete. Unknown for a whole show:
+	// progress counts distinct episodes, not rewatches, so the dialog always asks.
 	const removalEntryCount = isMovie
 		? watchStatus.totalMovieWatches
 		: ep
 			? watchStatus.episodeWatchCount(ep.seasonNumber, ep.episodeNumber)
-			: 0;
+			: undefined;
 	// What the badge states. Only movies and episodes are Watched; a show is
 	// tracked through its episodes, so "watched N times" is not a quantity it
-	// has — `removalEntryCount` there counts episodes, a different thing.
-	const badgeWatchCount =
-		watchCount ?? (isMovie || ep ? removalEntryCount : undefined);
+	// has.
+	const badgeWatchCount = watchCount ?? removalEntryCount;
 	const isWatchPending = isMovie
 		? watchActions.isMarkMoviePending || watchActions.isUnmarkMoviePending
 		: ep
