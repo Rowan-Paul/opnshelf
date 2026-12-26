@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronRight, Eye } from "lucide-react";
+import { useState } from "react";
+import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
 
 interface Season {
 	id: number;
@@ -32,6 +34,7 @@ export default function SeasonRow({
 	isAuthenticated,
 }: SeasonRowProps) {
 	const episodeCount = season.episode_count || 0;
+	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
 	return (
 		<div className="card overflow-hidden">
@@ -69,7 +72,7 @@ export default function SeasonRow({
 								type="button"
 								onClick={(e) => {
 									e.stopPropagation();
-									onUnmarkSeasonWatched();
+									setConfirmRemoveOpen(true);
 								}}
 								disabled={isProcessingSeason}
 								className="flex items-center gap-1.5 rounded-md bg-success/10 px-3 py-1.5 font-medium text-success text-xs transition-colors hover:bg-success/20"
@@ -116,6 +119,17 @@ export default function SeasonRow({
 					</span>
 				)}
 			</div>
+			<ConfirmRemoveDialog
+				open={confirmRemoveOpen}
+				onOpenChange={setConfirmRemoveOpen}
+				title={`Season ${season.season_number}`}
+				entryCount={undefined}
+				onConfirm={() => {
+					onUnmarkSeasonWatched();
+					setConfirmRemoveOpen(false);
+				}}
+				isPending={isProcessingSeason}
+			/>
 		</div>
 	);
 }

@@ -1,7 +1,10 @@
 import { Check, Loader2, X } from "lucide-react";
+import { useState } from "react";
+import ConfirmRemoveDialog from "#/components/ConfirmRemoveDialog";
 import { WatchDatePicker } from "#/components/WatchDatePicker";
 
 export function ProgressShelfButton({
+	title,
 	episodesWatched,
 	episodesTotal,
 	isMarkPending = false,
@@ -13,6 +16,8 @@ export function ProgressShelfButton({
 	onUnmarkWatched,
 	onMarkWatchedAt,
 }: {
+	/** Names the show or season in the remove-all-Watches confirmation. */
+	title: string;
 	episodesWatched: number;
 	episodesTotal: number;
 	isMarkPending?: boolean;
@@ -31,6 +36,8 @@ export function ProgressShelfButton({
 	 */
 	onMarkWatchedAt?: (watchedAt: string | null) => void;
 }) {
+	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+
 	if (episodesTotal <= 0) return null;
 
 	const isComplete = episodesWatched >= episodesTotal;
@@ -44,7 +51,11 @@ export function ProgressShelfButton({
 		<button
 			type="button"
 			onClick={
-				opensPicker ? undefined : isComplete ? onUnmarkWatched : onMarkWatched
+				opensPicker
+					? undefined
+					: isComplete
+						? () => setConfirmRemoveOpen(true)
+						: onMarkWatched
 			}
 			disabled={isPending}
 			className="btn btn-secondary gap-2"
@@ -67,6 +78,24 @@ export function ProgressShelfButton({
 			)}
 		</button>
 	);
+
+	if (isComplete)
+		return (
+			<>
+				{action}
+				<ConfirmRemoveDialog
+					open={confirmRemoveOpen}
+					onOpenChange={setConfirmRemoveOpen}
+					title={title}
+					entryCount={undefined}
+					onConfirm={() => {
+						onUnmarkWatched();
+						setConfirmRemoveOpen(false);
+					}}
+					isPending={isPending}
+				/>
+			</>
+		);
 
 	// A date is meaningless next to "Remove from shelf", so once every episode
 	// is watched the button goes back to marking (well, unmarking) on click.

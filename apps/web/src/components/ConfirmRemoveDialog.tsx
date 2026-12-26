@@ -11,7 +11,8 @@ interface ConfirmRemoveDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	title: string;
-	entryCount: number;
+	/** `undefined` for a whole show or season, whose exact count is unknown. */
+	entryCount: number | undefined;
 	onConfirm: () => void;
 	isPending: boolean;
 }
@@ -33,8 +34,13 @@ export default function ConfirmRemoveDialog({
 						Remove all watches?
 					</DialogTitle>
 					<DialogDescription>
-						This will remove all <strong>{entryCount}</strong> watches of{" "}
-						<strong>{title}</strong>. This action cannot be undone.
+						This will remove all{" "}
+						{entryCount !== undefined && (
+							<>
+								<strong>{entryCount}</strong>{" "}
+							</>
+						)}
+						watches of <strong>{title}</strong>. This action cannot be undone.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
