@@ -34,7 +34,9 @@ every User. Unreleased titles are left out. If TMDB fails, the email goes out wi
 Letterboxd Transfer and every Integration. A new Integration needs an entry in
 `first-watch-email.ts` and a PNG logo in `apps/web/public/integrations/`.
 
-Eligibility is checked when the email is queued and again just before sending.
+Eligibility is checked when the email is queued and again just before sending, with
+the address as it is at that moment. If the User replaced their address in between,
+the new one gets its own 24 hours.
 
 ## Measurement
 

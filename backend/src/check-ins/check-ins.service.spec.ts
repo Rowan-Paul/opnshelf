@@ -4,8 +4,11 @@ import type { MoviesService } from "../movies/movies.service";
 import type { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { ShowsService } from "../shows/shows.service";
+import { captureProductEvent } from "../analytics/capture";
+import { mockEnvironment } from "../../test/env";
 import { CheckInsService } from "./check-ins.service";
 
+vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
 const repo = vi.hoisted(() => ({ getRecord: vi.fn(), putRecord: vi.fn() }));
 vi.mock("../privacy/watch-operation", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../privacy/watch-operation")>()),
@@ -63,6 +66,7 @@ function fixture() {
 			restore: vi.fn().mockResolvedValue({ did: userDid }),
 		} as unknown as AuthService,
 		coordinator as unknown as WatchPrivacyCoordinator,
+		mockEnvironment(),
 	);
 	return { service, table, movies, shows, row, userDid };
 }
@@ -216,6 +220,23 @@ describe("Watching Check-ins", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it("reports the saved Watch once, from the run that removes the check-in", async () => {
+		const { service, table, row, userDid } = fixture();
+		vi.mocked(captureProductEvent).mockClear();
+		repo.getRecord.mockResolvedValue({
+			data: { uri: "at://watch", cid: "cid", value: {} },
+		});
+		await service.finish(userDid, row.rkey, { did: userDid });
+		table.deleteMany.mockResolvedValue({ count: 0 });
+		await service.finish(userDid, row.rkey, { did: userDid });
+		expect(captureProductEvent).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(captureProductEvent).mock.calls[0].slice(1, 4)).toEqual([
+			userDid,
+			"watch_saved",
+			{ watch_scope: "movie" },
+		]);
 	});
 
 	it("preserves the first manual completion time when a retry crosses the deadline", async () => {

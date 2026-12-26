@@ -7,8 +7,10 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
+import { captureProductEvent } from "../analytics/capture";
 import { AuthService } from "../auth/auth.service";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
+import { BackendEnv } from "../config/env.schema";
 import type { Prisma, WatchingCheckIn } from "../generated/client";
 import { MoviesService } from "../movies/movies.service";
 import { publicWatchOwner } from "../privacy/watch-access";
@@ -50,6 +52,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 		private readonly shows: ShowsService,
 		private readonly auth: AuthService,
 		private readonly coordinator: WatchPrivacyCoordinator,
+		private readonly config: BackendEnv,
 	) {}
 
 	onModuleInit() {
@@ -248,9 +251,21 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 						);
 					}
 					signal.throwIfAborted();
-					await this.prisma.watchingCheckIn.deleteMany({
+					const removed = await this.prisma.watchingCheckIn.deleteMany({
 						where: { userDid, rkey },
 					});
+					// Only the run that removed the check-in reports its Watch.
+					if (removed.count)
+						captureProductEvent(
+							this.config,
+							userDid,
+							"watch_saved",
+							{
+								watch_scope: seasonNumber == null ? "movie" : "episode",
+							},
+							`watch_saved:${userDid}:${rkey}`,
+							finishingAt,
+						);
 				}),
 			"watch.check-in.finish",
 		);

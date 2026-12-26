@@ -898,15 +898,23 @@ export class LetterboxdTransferService
 					where: { id: transfer.id, status: "transferring", leaseUntil },
 					data: { status: "completed", completedAt },
 				});
-				if (completed.count)
+				if (completed.count) {
+					const watches = await this.prisma.letterboxdTransferItem.count({
+						where: {
+							transferId: transfer.id,
+							kind: "watch",
+							outcome: "transferred",
+						},
+					});
 					captureProductEvent(
 						this.config,
 						transfer.userDid,
 						"letterboxd_transfer_completed",
-						{},
+						{ watches_imported: watches },
 						`letterboxd_transfer_completed:${transfer.id}:${completedAt.getTime()}`,
 						completedAt,
 					);
+				}
 				return null;
 			}
 			let result: { outcome: Outcome; reason?: string };

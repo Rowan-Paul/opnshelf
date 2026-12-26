@@ -774,7 +774,8 @@ describe("NotificationWorkerService", () => {
 			]);
 			prisma.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
 			prisma.notificationSettings.findFirst.mockResolvedValue({
-				userDid: settings.userDid,
+				email: settings.email,
+				emailVerifiedAt: new Date("2020-01-01T00:00:00.000Z"),
 			});
 			email.sendNotification.mockResolvedValue(undefined);
 			const title = (

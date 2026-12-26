@@ -900,13 +900,14 @@ export class NotificationWorkerService
 		});
 	}
 
-	private async canSendFirstWatchEmail(userDid: string): Promise<boolean> {
+	/** The address as it is now, not as it was when the batch was read. */
+	private async firstWatchRecipient(userDid: string) {
 		const eligible = firstWatchEligibility(this.config);
 		return (
-			!!eligible &&
-			!!(await this.prisma.notificationSettings.findFirst({
+			eligible &&
+			(await this.prisma.notificationSettings.findFirst({
 				where: { AND: [eligible, { userDid }] },
-				select: { userDid: true },
+				select: { email: true, emailVerifiedAt: true },
 			}))
 		);
 	}
@@ -964,11 +965,36 @@ export class NotificationWorkerService
 			let accepted = false;
 			try {
 				if (job.channel === "email") {
-					const settings = job.user.notificationSettings;
-					const onboarding = job.category === FIRST_WATCH_CATEGORY;
-					const enabled = onboarding
-						? await this.canSendFirstWatchEmail(job.userDid)
-						: settings?.[`email${job.category as Category}`];
+					// Read before eligibility: TMDB can be slow, and the check must be last.
+					const suggestions =
+						job.category === FIRST_WATCH_CATEGORY
+							? await this.firstWatchSuggestions()
+							: null;
+					const settings = suggestions
+						? await this.firstWatchRecipient(job.userDid)
+						: job.user.notificationSettings;
+					const enabled = suggestions
+						? !!settings
+						: job.user.notificationSettings?.[
+								`email${job.category as Category}`
+							];
+					if (suggestions && settings?.emailVerifiedAt) {
+						const due = dbDateFromMs(
+							settings.emailVerifiedAt.getTime() + FIRST_WATCH_DELAY_MS,
+						);
+						// A replaced address starts its own day; this was not an attempt.
+						if (due > dbNow()) {
+							await this.prisma.notificationDelivery.updateMany({
+								where: claim,
+								data: {
+									status: "pending",
+									attempts: job.attempts,
+									nextAttemptAt: due,
+								},
+							});
+							continue;
+						}
+					}
 					if (enabled && settings?.email && settings.emailVerifiedAt) {
 						const shared = {
 							unsubscribeUrl: unsubscribeUrl(
@@ -982,11 +1008,8 @@ export class NotificationWorkerService
 						await this.email.sendNotification({
 							to: settings.email,
 							subject: job.title,
-							...(onboarding
-								? firstWatchEmail({
-										...shared,
-										...(await this.firstWatchSuggestions()),
-									})
+							...(suggestions
+								? firstWatchEmail({ ...shared, ...suggestions })
 								: notificationEmail({
 										...shared,
 										title: job.title,
