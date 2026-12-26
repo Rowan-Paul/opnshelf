@@ -30,6 +30,8 @@ interface ActionableMediaCardProps {
 	imageLoading?: "eager" | "lazy";
 	backdropUrl?: string;
 	type: "movie" | "show";
+	/** What the card stands for, when `type` is only the title it belongs to. */
+	mediaType?: "movie" | "show" | "season" | "episode";
 	tmdbRating?: number;
 	globalRating?: number;
 	userRating?: number;
@@ -59,6 +61,7 @@ export default function ActionableMediaCard({
 	imageLoading,
 	backdropUrl,
 	type,
+	mediaType,
 	tmdbRating,
 	globalRating,
 	userRating,
@@ -73,7 +76,7 @@ export default function ActionableMediaCard({
 	size = "md",
 	fill = false,
 	layout = "poster",
-	interactive = true,
+	interactive: interactiveProp = true,
 	isWatched: isWatchedProp,
 	watchCount,
 	onRemove,
@@ -105,6 +108,13 @@ export default function ActionableMediaCard({
 	// One Season of the show in `id`: its progress and actions stay in there.
 	const isSeason = !isMovie && !isEpisode && typeof seasonNumber === "number";
 	const isShow = !isMovie && !isEpisode && !isSeason;
+	// An episode or Season whose numbers the API left out. `id` is its show's, so
+	// the card offers no actions and no progress: both would be the show's.
+	const isIncomplete =
+		mediaType === "episode"
+			? !isEpisode
+			: mediaType === "season" && seasonNumber === undefined;
+	const interactive = interactiveProp && !isIncomplete;
 	const name = isSeason ? `${title} Season ${seasonNumber}` : title;
 
 	const { listsForItem, otherLists } = useListItemStatus({
@@ -136,7 +146,10 @@ export default function ActionableMediaCard({
 		movieWatchCount,
 		episodeWatchCount,
 	} = useMediaWatchStatus(watchStatusOptions);
-	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !isEpisode);
+	const progressQuery = useShowProgressForShow(
+		mediaId,
+		!isMovie && !isEpisode && !isIncomplete,
+	);
 	const wholeShowProgress = progressQuery.data?.items.find(
 		(item) => item.showId === mediaId,
 	);

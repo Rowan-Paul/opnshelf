@@ -108,6 +108,9 @@ vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
 vi.mock("@/lib/use-lists", () => ({ useListMembership: () => ({}) }));
 vi.mock("@/lib/use-note", () => ({ useNote: () => ({}) }));
 vi.mock("@/lib/use-review", () => ({ useReview: () => ({}) }));
+vi.mock("@/lib/use-retry-show-progress", () => ({
+	useRetryShowProgress: () => () => {},
+}));
 vi.mock("@/lib/use-show-progress", () => {
 	const progress = {
 		showId: "7",

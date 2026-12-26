@@ -108,6 +108,9 @@ vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
 vi.mock("@/lib/use-lists", () => ({ useListMembership: mocks.reads }));
 vi.mock("@/lib/use-note", () => ({ useNote: mocks.reads }));
 vi.mock("@/lib/use-review", () => ({ useReview: mocks.reads }));
+vi.mock("@/lib/use-retry-show-progress", () => ({
+	useRetryShowProgress: () => () => {},
+}));
 vi.mock("@/lib/use-show-progress", () => {
 	const show = () => ({
 		showId: "7",
@@ -273,4 +276,35 @@ it("treats a special in the feed as an episode", () => {
 
 	render(<ActivityRow activity={special} now={0} />);
 	expect(text(view.root)).toContain("S0E5 - Behind the scenes");
+});
+
+// An older API, or a cached answer, leaves out the 0 of a special.
+it.each([
+	["episode", { episodeNumber: 1 }],
+	["episode", { seasonNumber: 2 }],
+	["season", {}],
+])("offers no actions on an incomplete %s item %o", (mediaType, coords) => {
+	mocks.seasons = [season("complete", 9)];
+	const incomplete = { ...item(0), seasonNumber: undefined, ...coords };
+	render(
+		<ListItemCard item={{ ...incomplete, mediaType } as MediaInListDto} />,
+	);
+	const [link, ...buttons] = all("Pressable");
+	expect(link.props.onLongPress).toBeUndefined();
+	expect(buttons).toEqual([]);
+});
+
+it("offers no actions on an incomplete episode in the feed", () => {
+	const activity = {
+		id: "a",
+		type: "episode",
+		actor: { did: "alex", handle: "alex.test" },
+		showId: "7",
+		showTitle: "Severance",
+		episodeNumber: 5,
+		activityAt: "2026-12-21T21:40:00.000Z",
+	} as FollowedActivityItemDto;
+	render(<ActivityCard activity={activity} />);
+	expect(button("Add to shelf")).toBeUndefined();
+	expect(button("On shelf")).toBeUndefined();
 });

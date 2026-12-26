@@ -27,6 +27,10 @@ import { useReview } from "@/lib/use-review";
 // against a network the test answers, and pin that nothing can be replaced
 // before the User has seen it.
 
+const marks = vi.hoisted(() => ({
+	markShowWatched: vi.fn(),
+	markSeasonWatched: vi.fn(),
+}));
 const auth = vi.hoisted(() => ({
 	user: { did: "did:plc:one" } as { did: string } | null,
 }));
@@ -143,7 +147,7 @@ vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => () => {},
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
-vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => ({}) }));
+vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => marks }));
 vi.mock("@/lib/use-watch-status", () => ({
 	useWatchStatus: () => ({ episodeWatchCount: () => 0 }),
 }));
@@ -688,4 +692,65 @@ it("answers a note save tried offline instead of holding it", async () => {
 	} finally {
 		onlineManager.setOnline(true);
 	}
+});
+
+describe.each([
+	["show", undefined],
+	["Season", 2],
+	["specials (Season 0)", 0],
+])("shelf row of a %s card", (_name, seasonNumber) => {
+	it("waits for progress, and reads it again after a failure", async () => {
+		vi.clearAllMocks();
+		const progressReads = () =>
+			reads.filter((read) => read.path === "/shows/progress");
+		await render(
+			<MediaCard
+				item={{ id: 7, type: "show", title: "Severance", seasonNumber }}
+				actions
+			/>,
+		);
+		await openCard();
+		expect(button("Shelf Loading…")?.props.disabled).toBe(true);
+		expect(button(/Add to shelf Loading/)).toBeUndefined();
+
+		await step(() => progressReads()[0].fail());
+		await tap("Couldn’t load your progress. Try again");
+		expect(progressReads()).toHaveLength(2);
+		expect(button("Shelf Loading…")?.props.disabled).toBe(true);
+		expect(marks.markShowWatched).not.toHaveBeenCalled();
+		expect(marks.markSeasonWatched).not.toHaveBeenCalled();
+
+		const unwatched = {
+			state: "unwatched",
+			episodesWatched: 0,
+			episodesTotal: 9,
+			remainingEpisodes: 9,
+			percentage: 0,
+		};
+		await step(() =>
+			progressReads()[1].answer({
+				items: [
+					{
+						...unwatched,
+						showId: "7",
+						seasons: [{ ...unwatched, seasonNumber: 2 }],
+					},
+				],
+			}),
+		);
+		const row = all("Sheet")[0].findAll(
+			(node) =>
+				(node.type as unknown) === "Pressable" &&
+				/shelf|progress/i.test(text(node)),
+		);
+		if (seasonNumber === 0) {
+			expect(row).toEqual([]);
+			return;
+		}
+		expect(row).toHaveLength(1);
+		await step(() => row[0].props.onPress());
+		if (seasonNumber)
+			expect(marks.markSeasonWatched).toHaveBeenCalledExactlyOnceWith(2);
+		else expect(marks.markShowWatched).toHaveBeenCalledOnce();
+	});
 });

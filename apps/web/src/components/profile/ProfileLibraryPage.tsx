@@ -71,6 +71,7 @@ function LibraryGrid({
 						posterUrl={getPosterUrl(item.media)}
 						backdropUrl={getBackdropUrl(item.media)}
 						type={item.mediaType === "movie" ? "movie" : "show"}
+						mediaType={item.mediaType}
 					/>
 				)}
 			</BatchedCards>

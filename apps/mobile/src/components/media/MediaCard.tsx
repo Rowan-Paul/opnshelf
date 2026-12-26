@@ -20,6 +20,7 @@ import { useConfirmRemoveWatches } from "@/lib/use-confirm-remove-watches";
 import { useListMembership } from "@/lib/use-lists";
 import { useNote } from "@/lib/use-note";
 import { useOwnedState } from "@/lib/use-owned-state";
+import { useRetryShowProgress } from "@/lib/use-retry-show-progress";
 import { useReview } from "@/lib/use-review";
 import {
 	findShowProgress,
@@ -59,6 +60,11 @@ export type MediaCardItem = {
 	 * its progress and every action to that Season.
 	 */
 	seasonNumber?: number;
+	/**
+	 * An episode or Season whose numbers the API left out. `id` is its show's, so
+	 * the card offers no actions and no progress: both would be the show's.
+	 */
+	isIncomplete?: boolean;
 	/**
 	 * Free-form label line replacing the year/rating row (e.g. "Season 2" for
 	 * season-scoped list entries). Ignored when `episode` is set.
@@ -104,9 +110,9 @@ export function MediaCard({
 	/** Spins the remove button while this card's removal is in flight. */
 	isRemoving?: boolean;
 }) {
-	if (actions)
+	if (actions && !item.isIncomplete)
 		return <MediaCardWithActions item={item} watchCount={watchCount} />;
-	if (item.type === "show" && !item.episode) {
+	if (item.type === "show" && !item.episode && !item.isIncomplete) {
 		return (
 			<ReadOnlyShowMediaCard
 				item={item}
@@ -407,6 +413,8 @@ function MediaCardWithActions({
 			: { mediaType: "show", showId: mediaId },
 	);
 	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !ep);
+	const retryProgress = useRetryShowProgress(mediaId);
+	const isProgressLoading = !isMovie && !ep && progressQuery.isLoading;
 	const wholeShowProgress = findShowProgress(progressQuery.data, mediaId);
 	// What this card stands for: the show, or its one Season.
 	const showProgress = isSeason
@@ -417,11 +425,18 @@ function MediaCardWithActions({
 	const isPartialShow = !isMovie && !ep && showProgress?.state === "partial";
 	const isCompleteShow = !isMovie && !ep && showProgress?.state === "complete";
 	// A failed refresh leaves the loaded progress usable, and so its actions.
-	// Progress has no entry for the specials (Season 0).
 	const isProgressUnavailable =
-		(progressQuery.isError && !showProgress) ||
-		(isSeason && !progressQuery.isLoading && !showProgress) ||
-		showProgress?.state === "unavailable";
+		!isMovie &&
+		!ep &&
+		!isProgressLoading &&
+		(!showProgress || showProgress.state === "unavailable");
+	// The show's progress loaded, but has no entry for this Season: the specials
+	// (Season 0). Reading it again would not help.
+	const isUntrackedSeason =
+		isSeason &&
+		!showProgress &&
+		!!wholeShowProgress &&
+		wholeShowProgress.state !== "unavailable";
 	const availableShowProgress =
 		!isMovie &&
 		!ep &&
@@ -505,7 +520,7 @@ function MediaCardWithActions({
 
 	const toggleWatched = () => {
 		if (!isAuthenticated) return;
-		if (!isMovie && !ep && isProgressUnavailable) {
+		if (isProgressUnavailable) {
 			router.push(href(item));
 			return;
 		}
@@ -553,14 +568,14 @@ function MediaCardWithActions({
 				e.stopPropagation();
 				toggleWatched();
 			}}
-			disabled={isWatchPending || (!isMovie && !ep && progressQuery.isLoading)}
+			disabled={isWatchPending || isProgressLoading}
 			accessibilityHint={
-				!isMovie && !ep && isProgressUnavailable
+				isProgressUnavailable
 					? "Opens the show to manage your shelf"
 					: undefined
 			}
 			accessibilityState={{
-				busy: isWatchPending || (!isMovie && !ep && progressQuery.isLoading),
+				busy: isWatchPending || isProgressLoading,
 				checked: watched,
 			}}
 			accessibilityLabel={
@@ -581,7 +596,7 @@ function MediaCardWithActions({
 					: "absolute top-1.5 right-1.5 size-7 items-center justify-center rounded-full bg-black/70"
 			}
 		>
-			{!isMovie && !ep && progressQuery.isLoading ? (
+			{isProgressLoading ? (
 				<View className="h-3.5 w-5 animate-pulse rounded-full bg-white/35" />
 			) : isWatchPending ? (
 				<ActivityIndicator size="small" color="#ffffff" />
@@ -611,7 +626,7 @@ function MediaCardWithActions({
 				item={item}
 				overlay={cornerToggle}
 				progress={availableShowProgress}
-				isProgressLoading={!isMovie && !ep && progressQuery.isLoading}
+				isProgressLoading={isProgressLoading}
 				onLongPress={
 					isAuthenticated
 						? () => {
@@ -653,10 +668,16 @@ function MediaCardWithActions({
 						? () => void review.refetchRating()
 						: undefined
 				}
-				onToggleWatched={() => {
-					toggleWatched();
-					setQuickVisible(false);
-				}}
+				shelfDisabled={isProgressLoading}
+				onRetryShelf={isProgressUnavailable ? retryProgress : undefined}
+				onToggleWatched={
+					isUntrackedSeason
+						? undefined
+						: () => {
+								toggleWatched();
+								setQuickVisible(false);
+							}
+				}
 				onRate={() => {
 					setQuickVisible(false);
 					setRatingVisible(true);

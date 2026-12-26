@@ -299,3 +299,22 @@ describe("ActionableMediaCard for one Season", () => {
 		expect(screen.queryByRole("button", { name: /shelf|watched/ })).toBeNull();
 	});
 });
+
+// An older API, or a cached answer, leaves out the 0 of a special.
+it.each([
+	["episode", { episodeNumber: 1 }],
+	["episode", { seasonNumber: 2 }],
+	["season", {}],
+] as const)("offers no actions on an incomplete %s item %o", (mediaType, coords) => {
+	render(
+		<ActionableMediaCard
+			id="1"
+			title="Test Show"
+			posterUrl=""
+			type="show"
+			mediaType={mediaType}
+			{...coords}
+		/>,
+	);
+	expect(screen.queryAllByRole("button")).toEqual([]);
+});

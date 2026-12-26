@@ -115,6 +115,8 @@ export function MediaQuickActionsSheet({
 	onRetryNote,
 	rateDisabled,
 	onRetryRate,
+	shelfDisabled,
+	onRetryShelf,
 	isWatchPending,
 }: {
 	visible: boolean;
@@ -123,7 +125,8 @@ export function MediaQuickActionsSheet({
 	title: string;
 	/** Whether the item is currently on the user's shelf. */
 	watched: boolean;
-	onToggleWatched: () => void;
+	/** Absent when the item's shelf state can't be known; the row is left out. */
+	onToggleWatched?: () => void;
 	onRate: () => void;
 	onAddToList: () => void;
 	onEditNote: () => void;
@@ -136,6 +139,13 @@ export function MediaQuickActionsSheet({
 	rateDisabled?: boolean;
 	/** Set when the rating could not be read; the row then reads it again. */
 	onRetryRate?: () => void;
+	/**
+	 * Holds the shelf row back until progress has loaded: until then it could
+	 * mark every remaining episode without asking.
+	 */
+	shelfDisabled?: boolean;
+	/** Set when progress could not be read; the row then reads it again. */
+	onRetryShelf?: () => void;
 	isWatchPending?: boolean;
 }) {
 	const colors = useThemeColors();
@@ -151,7 +161,11 @@ export function MediaQuickActionsSheet({
 		afterClose.current = next;
 		onDismiss();
 	};
-	const watchLabel = watched ? "Remove from shelf" : "Add to shelf";
+	const watchLabel = shelfDisabled
+		? "Shelf"
+		: watched
+			? "Remove from shelf"
+			: "Add to shelf";
 
 	return (
 		<BottomSheetModal
@@ -196,19 +210,24 @@ export function MediaQuickActionsSheet({
 							</>
 						) : (
 							<>
-								<ActionRow
-									icon={watched ? X : Plus}
-									label={watchLabel}
-									// A whole show can answer with a dialog, which iOS would
-									// dismiss together with this sheet if it opened on top.
-									onPress={
-										checkInTarget
-											? onToggleWatched
-											: () => closeThen(onToggleWatched)
-									}
-									disabled={isWatchPending || checkIn.pending}
-									primary={!watched}
-								/>
+								{onToggleWatched && (
+									<ActionRow
+										icon={watched ? X : Plus}
+										label={watchLabel}
+										// A whole show can answer with a dialog, which iOS would
+										// dismiss together with this sheet if it opened on top.
+										onPress={
+											checkInTarget
+												? onToggleWatched
+												: () => closeThen(onToggleWatched)
+										}
+										disabled={isWatchPending || checkIn.pending}
+										loading={shelfDisabled}
+										loadError="Couldn’t load your progress"
+										onRetry={onRetryShelf}
+										primary={!watched && !shelfDisabled && !onRetryShelf}
+									/>
+								)}
 								{checkInTarget && (
 									<ActionRow
 										icon={Play}

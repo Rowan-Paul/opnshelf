@@ -210,20 +210,17 @@ export function ActivityCard({
 										id={String(activity.movieId)}
 										title={activity.title || ""}
 									/>
-								) : activity.showId ? (
+								) : activity.showId &&
+									activity.seasonNumber != null &&
+									activity.episodeNumber != null ? (
 									<MediaActionBar
 										type="show"
 										id={String(activity.showId)}
 										title={activity.showTitle || ""}
-										episode={
-											activity.seasonNumber != null &&
-											activity.episodeNumber != null
-												? {
-														seasonNumber: activity.seasonNumber,
-														episodeNumber: activity.episodeNumber,
-													}
-												: undefined
-										}
+										episode={{
+											seasonNumber: activity.seasonNumber,
+											episodeNumber: activity.episodeNumber,
+										}}
 									/>
 								) : null
 							) : null}

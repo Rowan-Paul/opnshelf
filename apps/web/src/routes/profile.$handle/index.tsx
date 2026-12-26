@@ -561,6 +561,7 @@ function ListPreview({
 												: ""
 										}
 										type={item.mediaType === "movie" ? "movie" : "show"}
+										mediaType={item.mediaType}
 										interactive={isOwner}
 										watchCount={item.watchCount}
 									/>
