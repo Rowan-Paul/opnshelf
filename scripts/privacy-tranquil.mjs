@@ -174,10 +174,14 @@ try {
 	for (let i = 0; i < 60 && !ready; i++) {
 		// -h: the image first runs a temporary server that only has a socket.
 		ready =
-			spawnSync("docker", [
-				...["exec", database, "pg_isready", "-h", "127.0.0.1"],
-				...["-U", "tranquil"],
-			]).status === 0;
+			spawnSync(
+				"docker",
+				[
+					...["exec", database, "pg_isready", "-h", "127.0.0.1"],
+					...["-U", "tranquil"],
+				],
+				{ timeout: 5_000 },
+			).status === 0;
 		if (!ready) await new Promise((resolve) => setTimeout(resolve, 500));
 	}
 	assert(ready, "Disposable PostgreSQL did not become ready");

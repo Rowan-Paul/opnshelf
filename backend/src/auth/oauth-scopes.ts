@@ -92,6 +92,8 @@ export function includesWatchSpaceGrant(
 		);
 	};
 	const required = normalize(requiredScope);
+	// An unsupported required scope matches nothing, also not another one.
+	if (required === undefined) return false;
 	return scopeValues(scope).some((value) => normalize(value) === required);
 }
 

@@ -124,6 +124,11 @@ describe("Watch Spaces grant equivalence", () => {
 		expect(includesWatchSpaceGrant(granted)).toBe(true);
 		expect(includesOAuthCapabilities(granted, preferences)).toBe(true);
 	});
+	it("matches nothing when the required scope is itself unsupported", () => {
+		const required = `${WATCH_SPACE_SCOPE}&action=read`;
+		expect(includesWatchSpaceGrant("space:other.type", required)).toBe(false);
+		expect(includesWatchSpaceGrant(required, required)).toBe(false);
+	});
 	it.each([
 		"space:xyz.opnshelf.watches?collection=xyz.opnshelf.movie&manage=create",
 		`${WATCH_SPACE_SCOPE}&action=read&action=create&action=update`,
