@@ -20,9 +20,34 @@ caches were allowed to keep.
 
 `TmdbHttpClient` sends at most 30 requests per second with a burst of 10,
 across all services and including retries. A 429 holds back every request that
-has no slot yet. A request that would queue for more than five seconds fails
-as rate limited instead. Concurrent readers of one key share its failure as
+has no slot yet. A request that would queue for more than five seconds, plus the
+sixth of a second allowed for background work below, fails as rate limited
+instead. Concurrent readers of one key share its failure as
 well as its result.
+
+Visitors go first (added 26 December 2026). The pacer has two lanes under that
+one rate. Every request is a visitor's unless its caller runs inside
+`runInBackground`, so a forgotten mark costs priority and never a page.
+Background is work nobody waits for: the availability warm-up behind Up Next,
+Tab ingestion, Integration sync runs, Letterboxd transfers, and the
+notification worker with its catalogue refresh and recaps.
+
+- Background requests go out only while no visitor's request waits. They run at
+  the steady rate and leave the burst to the next visitor.
+- However busy visitors are, one background request goes out every second. The
+  visitors' limit allows for those five slots, a sixth of a second, so a burst
+  is admitted as if no background work ran. Visitors who keep the queue full
+  for longer give up one request in thirty.
+- Each lane has its own limit. At most 150 background requests wait, for ten
+  seconds at most; past either limit they fail as rate limited. They never count
+  towards the visitors' limit.
+- A visitor who needs a read that background work already started moves it, and
+  its retries, to the visitors' lane instead of sending a second one.
+- When TMDB asks for a pause longer than five seconds, waiting visitors' requests
+  fail as rate limited; shorter pauses hold them.
+
+Finishing a Check-in and retrying a List add stay in the visitors' lane: they
+are a few requests a User asked for, made while holding that User's write lock.
 
 Movie and person pages read everything they need with one
 `append_to_response` request. A show's Season posters are read the same way, up
@@ -34,8 +59,12 @@ backend replica.
 
 ## Consequences
 
-- A long burst makes uncached pages slower, by five seconds of queueing per
-  attempt at most, instead of failing them.
+- A long burst makes uncached pages slower, by about five seconds of queueing
+  per attempt at most plus any pause TMDB asks for, instead of failing them.
+- Background work, mostly the warm-ups of a few cold Up Next views, no longer
+  delays a visitor's uncached page. In return it waits while visitors are busy,
+  and gives up its reads when they stay busy for more than ten seconds. A sync
+  run waiting this way can hold its User's write lock that long.
 - Signed-in people share that queue with crawlers. Blocking or challenging
   crawlers belongs at the edge, not in this client.
 - A second replica doubles the rate; move the pacer to Redis before adding one.

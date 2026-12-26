@@ -15,7 +15,12 @@ import {
 	reviewsControllerRetryBlueskyCrossPostMutation,
 	reviewsControllerUpdateReviewMutation,
 } from "@opnshelf/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	hashKey,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Linking } from "react-native";
 import { useToast } from "@/components/ui/toast";
@@ -150,12 +155,17 @@ export function useReview(target: ReviewTarget) {
 		requestAchievementCheck();
 	};
 
+	// Rating writes for one title take turns, so a late answer cannot undo a
+	// newer one.
+	const ratingScope = { id: hashKey(ratingKey) };
 	const setRatingMutation = useMutation({
-		mutationKey: ["ratings", "set", resolvedMediaType, target.mediaId],
+		mutationKey: ["ratings", "set", ...ratingKey],
+		scope: ratingScope,
 		...ratingsControllerSetRatingMutation(),
 	});
 	const clearRatingMutation = useMutation({
-		mutationKey: ["ratings", "clear", resolvedMediaType, target.mediaId],
+		mutationKey: ["ratings", "clear", ...ratingKey],
+		scope: ratingScope,
 		...ratingsControllerClearRatingMutation(),
 	});
 	const createReviewMutation = useMutation({
@@ -361,7 +371,8 @@ export function useReview(target: ReviewTarget) {
 		isRatingError: ratingQuery.isError,
 		refetchRating: ratingQuery.refetch,
 		reviews,
-		isLoading: ratingQuery.isLoading || reviewsQuery.isLoading,
+		/** Pending rather than loading: a read paused offline has no answer yet. */
+		isLoading: enabled && (ratingQuery.isPending || reviewsQuery.isPending),
 		isReviewError: reviewsQuery.isError,
 		refetchReviews: reviewsQuery.refetch,
 		setRating,

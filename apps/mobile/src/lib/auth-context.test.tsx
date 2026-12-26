@@ -1,10 +1,19 @@
 import type { RegisterDto, UserDto } from "@opnshelf/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	QueryObserver,
+} from "@tanstack/react-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./auth-context";
 import { NoPendingHandoffError } from "./handoff-error";
+
+// React Query only polls where `window` exists, as it does in React Native.
+vi.hoisted(() => {
+	Object.assign(globalThis, { window: globalThis });
+});
 
 const mocks = vi.hoisted(() => ({
 	authControllerLogout: vi.fn(),
@@ -27,9 +36,29 @@ const mocks = vi.hoisted(() => ({
 	setOnUnauthorized: vi.fn(),
 	setWidgetHandle: vi.fn(),
 	rememberAccount: vi.fn(),
+	loadSavedUser: vi.fn(),
+	saveConfirmedUser: vi.fn(),
+	appStateListeners: new Set<(state: string) => void>(),
 }));
 
-vi.mock("@opnshelf/api", () => ({
+vi.mock("react-native", () => ({
+	AppState: {
+		addEventListener: (_: string, listener: (state: string) => void) => {
+			mocks.appStateListeners.add(listener);
+			return { remove: () => mocks.appStateListeners.delete(listener) };
+		},
+	},
+}));
+
+vi.mock("@/lib/saved-user", () => ({
+	loadSavedUser: mocks.loadSavedUser,
+	saveConfirmedUser: mocks.saveConfirmedUser,
+}));
+
+vi.mock("@opnshelf/api", async () => ({
+	...(await vi.importActual<object>(
+		"../../../../packages/api/src/http-errors",
+	)),
 	authControllerLogout: mocks.authControllerLogout,
 	authControllerMe: mocks.authControllerMe,
 	authControllerMeQueryKey: () => ["auth", "me"],
@@ -147,6 +176,7 @@ beforeEach(() => {
 	mocks.authControllerLogout.mockResolvedValue({ data: {} });
 	mocks.getSessionToken.mockReturnValue(null);
 	mocks.loadSessionToken.mockResolvedValue(null);
+	mocks.loadSavedUser.mockResolvedValue(null);
 	mocks.pendingRedemption.mockReturnValue(null);
 	mocks.saveSessionToken.mockResolvedValue(undefined);
 	mocks.authControllerMe.mockResolvedValue({ data: nextUser });
@@ -846,9 +876,9 @@ describe("AuthProvider", () => {
 
 		await act(async () => harness.auth.signOut());
 
-		expect(mocks.authControllerLogout).toHaveBeenCalledWith({
-			throwOnError: true,
-		});
+		expect(mocks.authControllerLogout).toHaveBeenCalledWith(
+			expect.objectContaining({ throwOnError: true }),
+		);
 		expect(mocks.authControllerLogout.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.saveSessionToken.mock.invocationCallOrder[0],
 		);
@@ -935,6 +965,472 @@ describe("AuthProvider", () => {
 		expect(clear).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
 
+		harness.unmount();
+	});
+});
+
+describe("launch with a stored session", () => {
+	const offline = new TypeError("Network request failed");
+	const savedTestUser = { ...testUser, handle: "test.user" } as UserDto;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		mocks.loadSessionToken.mockResolvedValue("test-session");
+		mocks.getSessionToken.mockReturnValue("test-session");
+		mocks.saveSessionToken.mockImplementation(async (token) => {
+			mocks.getSessionToken.mockReturnValue(token);
+		});
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const advance = (ms: number) =>
+		act(async () => {
+			await vi.advanceTimersByTimeAsync(ms);
+		});
+
+	it.each([
+		["no connection", offline],
+		["a 503", { statusCode: 503 }],
+		["a 429", { statusCode: 429 }],
+	])("keeps the session through %s and recovers by itself", async (_, error) => {
+		mocks.authControllerMe.mockRejectedValue(error);
+		const harness = await renderAuth();
+		await advance(0);
+
+		expect(harness.auth.sessionCheckFailed).toBe(true);
+		// Not a guest: consumers keep waiting, and the widget keeps its handle.
+		expect(harness.auth.isLoading).toBe(true);
+		expect(mocks.setWidgetHandle).not.toHaveBeenCalled();
+		expect(mocks.saveSessionToken).not.toHaveBeenCalled();
+
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		await advance(16_000);
+		expect(harness.auth.user).toEqual(testUser);
+		expect(harness.auth.isLoading).toBe(false);
+		expect(harness.auth.sessionCheckFailed).toBe(false);
+
+		const calls = mocks.authControllerMe.mock.calls.length;
+		await advance(120_000);
+		expect(mocks.authControllerMe).toHaveBeenCalledTimes(calls);
+		harness.unmount();
+	});
+
+	it("backs off while the API stays away", async () => {
+		mocks.authControllerMe.mockRejectedValue(offline);
+		const harness = await renderAuth();
+		await advance(61_000);
+		// At about 0, 1, 3, 7, 15, 30, 45 and 60 seconds.
+		expect(mocks.authControllerMe).toHaveBeenCalledTimes(8);
+		harness.unmount();
+	});
+
+	it("asks again at once when the app returns to the foreground", async () => {
+		mocks.authControllerMe.mockRejectedValue(offline);
+		const harness = await renderAuth();
+		await advance(31_000);
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		await act(async () => {
+			for (const listener of mocks.appStateListeners) listener("active");
+			await vi.advanceTimersByTimeAsync(0);
+		});
+		await advance(1);
+		expect(harness.auth.user).toEqual(testUser);
+		expect(mocks.appStateListeners.size).toBe(0);
+		harness.unmount();
+	});
+
+	it("gives a dead connection a time limit that grows", async () => {
+		const signals: AbortSignal[] = [];
+		mocks.authControllerMe.mockImplementation(
+			({ signal }: { signal: AbortSignal }) => {
+				signals.push(signal);
+				return new Promise((_, reject) => {
+					signal.addEventListener("abort", () => reject(offline));
+				});
+			},
+		);
+		const harness = await renderAuth();
+		await advance(9_999);
+		expect(harness.auth.sessionCheckFailed).toBe(false);
+		await advance(1);
+		expect(signals[0].aborted).toBe(true);
+		await advance(1);
+		expect(harness.auth.sessionCheckFailed).toBe(true);
+		await advance(1_000 + 19_990);
+		expect(signals[1].aborted).toBe(false);
+		await advance(10);
+		expect(signals[1].aborted).toBe(true);
+		harness.unmount();
+	});
+
+	it("signs out on a 401 without asking again", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockImplementation(async () => {
+			mocks.setOnUnauthorized.mock.calls.at(-1)?.[0]?.("test-session");
+			throw { statusCode: 401 };
+		});
+		const harness = await renderAuth();
+		await advance(60_000);
+		expect(mocks.authControllerMe).toHaveBeenCalledOnce();
+		expect(mocks.saveSessionToken).toHaveBeenCalledWith(null);
+		expect(harness.auth.isAuthenticated).toBe(false);
+		expect(harness.auth.isLoading).toBe(false);
+		expect(mocks.setWidgetHandle).toHaveBeenLastCalledWith(null);
+		expect(mocks.routerReplace).toHaveBeenCalledWith({
+			pathname: "/login",
+			params: { reason: "session_expired" },
+		});
+		harness.unmount();
+	});
+
+	it("starts with the saved user and swaps in the confirmed one", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		let answer!: (value: { data: UserDto }) => void;
+		mocks.authControllerMe.mockReturnValue(
+			new Promise((resolve) => {
+				answer = resolve;
+			}),
+		);
+		const harness = await renderAuth();
+		expect(harness.auth.user).toEqual(savedTestUser);
+		expect(harness.auth.isLoading).toBe(false);
+		// Only the API's answer counts as a sign-in worth remembering.
+		expect(mocks.rememberAccount).not.toHaveBeenCalled();
+		expect(mocks.saveConfirmedUser).not.toHaveBeenCalled();
+		expect(mocks.posthogIdentify).not.toHaveBeenCalled();
+
+		const onboarding = { ...savedTestUser, needsOnboarding: true };
+		answer({ data: onboarding });
+		await advance(0);
+		expect(harness.auth.user).toEqual(onboarding);
+		expect(mocks.saveConfirmedUser).toHaveBeenCalledWith(
+			"test-session",
+			onboarding,
+		);
+		harness.unmount();
+	});
+
+	it("keeps the saved user while confirmation fails", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockRejectedValue(offline);
+		const harness = await renderAuth();
+		await advance(20_000);
+		expect(harness.auth.user).toEqual(savedTestUser);
+		expect(harness.auth.isLoading).toBe(false);
+		expect(harness.auth.sessionCheckFailed).toBe(true);
+		expect(mocks.setWidgetHandle).toHaveBeenLastCalledWith("test.user");
+		harness.unmount();
+	});
+
+	it("does not let a slow restore undo a newer sign-in", async () => {
+		let restore!: (user: UserDto) => void;
+		mocks.loadSavedUser.mockReturnValue(
+			new Promise((resolve) => {
+				restore = resolve;
+			}),
+		);
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		const harness = await renderAuth();
+		await act(async () => {
+			await harness.auth.completeSession("next-session");
+		});
+		mocks.authControllerMe.mockReturnValue(new Promise(() => {}));
+		await act(async () => {
+			restore(savedTestUser);
+			await vi.advanceTimersByTimeAsync(1);
+			void harness.queryClient.resetQueries({ queryKey: ["auth", "me"] });
+			await vi.advanceTimersByTimeAsync(1);
+		});
+		expect(harness.auth.user).toBeNull();
+		expect(harness.auth.isLoading).toBe(true);
+		harness.unmount();
+	});
+
+	describe("a new sign-in while the old session is being restored", () => {
+		const signIns = [
+			[
+				"completeSession",
+				(auth: ReturnType<typeof useAuth>) =>
+					auth.completeSession("next-session"),
+			],
+			[
+				"register",
+				(auth: ReturnType<typeof useAuth>) => auth.register({} as RegisterDto),
+			],
+			[
+				"the Android handoff",
+				(auth: ReturnType<typeof useAuth>) => auth.completeHandoff("code"),
+			],
+		] as const;
+		let finishRestore: (user: UserDto) => void;
+		let finishSave: () => void;
+		let failSave: (error: Error) => void;
+		let answers: { token: string; send: (user: UserDto) => void }[];
+
+		beforeEach(() => {
+			mocks.authControllerRegister.mockResolvedValue({
+				data: { sessionId: "next-session" },
+			});
+			mocks.redeemHandoffCode.mockResolvedValue("next-session");
+			mocks.loadSavedUser.mockReturnValue(
+				new Promise((resolve) => {
+					finishRestore = resolve;
+				}),
+			);
+			mocks.saveSessionToken.mockImplementation(
+				(token) =>
+					new Promise<void>((resolve, reject) => {
+						finishSave = () => {
+							mocks.getSessionToken.mockReturnValue(token);
+							resolve();
+						};
+						failSave = reject;
+					}),
+			);
+			answers = [];
+			mocks.authControllerMe.mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						answers.push({
+							token: mocks.getSessionToken(),
+							send: (data) => resolve({ data }),
+						});
+					}),
+			);
+		});
+
+		it.each(
+			signIns,
+		)("%s never shows or saves the old account", async (_, signIn) => {
+			const harness = await renderAuth();
+			let done: Promise<unknown> | undefined;
+			await act(async () => {
+				done = signIn(harness.auth);
+				await vi.advanceTimersByTimeAsync(1);
+				// The restore ends while the new token is still being written.
+				finishRestore(savedTestUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			await act(async () => {
+				finishSave();
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			await act(async () => {
+				for (const { token, send } of answers)
+					send(token === "next-session" ? nextUser : testUser);
+				await vi.advanceTimersByTimeAsync(1);
+				await done;
+			});
+			await advance(1);
+
+			expect(answers.at(-1)?.token).toBe("next-session");
+			expect(harness.auth.user).toEqual(nextUser);
+			expect(mocks.saveConfirmedUser.mock.calls).toEqual([
+				["next-session", nextUser],
+			]);
+			harness.unmount();
+		});
+
+		it.each([
+			"the restore",
+			"a sign-in",
+		])("leaves the loading state when %s hangs and another sign-in succeeds", async (hanging) => {
+			const harness = await renderAuth();
+			if (hanging === "a sign-in") {
+				await act(async () => {
+					void harness.auth.completeSession("hanging-session");
+					await vi.advanceTimersByTimeAsync(1);
+					finishRestore(savedTestUser);
+					await vi.advanceTimersByTimeAsync(1);
+				});
+			}
+			await act(async () => {
+				void harness.auth.completeSession("next-session");
+				await vi.advanceTimersByTimeAsync(1);
+				finishSave();
+				await vi.advanceTimersByTimeAsync(1);
+				answers.at(-1)?.send(nextUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(nextUser);
+			expect(harness.auth.isLoading).toBe(false);
+			harness.unmount();
+		});
+
+		it("still restores the old session when the new one cannot be stored", async () => {
+			const harness = await renderAuth();
+			await act(async () => {
+				const done = harness.auth.completeSession("next-session");
+				await vi.advanceTimersByTimeAsync(1);
+				finishRestore(savedTestUser);
+				failSave(new Error("disk full"));
+				await expect(done).rejects.toThrow("disk full");
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(savedTestUser);
+			// Its own check goes on as if nothing happened.
+			await act(async () => {
+				answers.at(-1)?.send(testUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(answers.map(({ token }) => token)).toEqual(["test-session"]);
+			expect(harness.auth.user).toEqual(testUser);
+			harness.unmount();
+		});
+
+		it("drops an answer that was requested with another session", async () => {
+			mocks.loadSavedUser.mockResolvedValue(null);
+			const harness = await renderAuth();
+			await advance(1);
+			await act(async () => {
+				mocks.getSessionToken.mockReturnValue("next-session");
+				answers[0].send(testUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toBeNull();
+			expect(harness.auth.isLoading).toBe(true);
+			expect(mocks.saveConfirmedUser).not.toHaveBeenCalled();
+
+			// The retry asks for the session that is in use now.
+			await advance(1_001);
+			expect(answers[1].token).toBe("next-session");
+			await act(async () => {
+				answers[1].send(nextUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(nextUser);
+			harness.unmount();
+		});
+	});
+
+	it("keeps a new session when an old retry goes out with its token", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockRejectedValueOnce(offline);
+		const harness = await renderAuth();
+		await advance(1);
+
+		let finishSave!: () => void;
+		mocks.saveSessionToken.mockImplementation((token) => {
+			mocks.getSessionToken.mockReturnValue(token);
+			if (!token) return Promise.resolve();
+			return new Promise<void>((resolve) => {
+				finishSave = resolve;
+			});
+		});
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		let done: Promise<unknown> | undefined;
+		await act(async () => {
+			done = harness.auth.completeSession("next-session");
+			await vi.advanceTimersByTimeAsync(1_001);
+		});
+		expect(mocks.authControllerMe).toHaveBeenCalledTimes(2);
+		expect(mocks.saveSessionToken.mock.calls).toEqual([["next-session"]]);
+		await act(async () => {
+			finishSave();
+			await done;
+			await vi.advanceTimersByTimeAsync(1);
+		});
+		expect(mocks.saveSessionToken.mock.calls).toEqual([["next-session"]]);
+		expect(mocks.routerReplace).not.toHaveBeenCalled();
+		expect(harness.auth.user).toEqual(nextUser);
+		harness.unmount();
+	});
+
+	it("never saves the old user for a session that is just being stored", async () => {
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		const harness = await renderAuth();
+		await advance(1);
+		expect(mocks.saveConfirmedUser).toHaveBeenCalledOnce();
+
+		mocks.getSessionToken.mockReturnValue("next-session");
+		harness.queryClient.setQueryData(["auth", "me"], {
+			...testUser,
+			displayName: "Changed",
+		});
+		await advance(1);
+		expect(harness.auth.user?.displayName).toBe("Changed");
+		expect(mocks.saveConfirmedUser).toHaveBeenCalledOnce();
+		harness.unmount();
+	});
+
+	it("signs out in bounded time when the server never answers", async () => {
+		mocks.authControllerMe.mockRejectedValue(offline);
+		mocks.authControllerLogout.mockImplementation(
+			({ signal }: { signal?: AbortSignal }) =>
+				new Promise((_, reject) => {
+					signal?.addEventListener("abort", () => reject(offline));
+				}),
+		);
+		vi.spyOn(console, "error").mockImplementationOnce(() => {});
+		const harness = await renderAuth();
+		await advance(1);
+		await act(async () => {
+			void harness.auth.signOut();
+			await vi.advanceTimersByTimeAsync(5_001);
+		});
+		expect(mocks.authControllerLogout.mock.calls[0]?.[0].signal?.aborted).toBe(
+			true,
+		);
+		expect(mocks.saveSessionToken).toHaveBeenCalledWith(null);
+		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
+		expect(harness.auth.sessionCheckFailed).toBe(false);
+		harness.unmount();
+	});
+
+	it("reloads what the screens gave up on once the API answers again", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockRejectedValue(offline);
+		const harness = await renderAuth();
+		await advance(1);
+		const load = (key: string, error: unknown) => {
+			const queryFn = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(1);
+			new QueryObserver(harness.queryClient, {
+				queryKey: [key],
+				queryFn,
+				retry: false,
+			}).subscribe(() => {});
+			return queryFn;
+		};
+		const shelf = load("shelf", offline);
+		const missing = load("missing", { statusCode: 404 });
+		await advance(1);
+
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		await advance(16_000);
+		expect(shelf).toHaveBeenCalledTimes(2);
+		expect(missing).toHaveBeenCalledOnce();
+		harness.unmount();
+	});
+
+	it("ends the session when the saved user is another account", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		const harness = await renderAuth();
+		await advance(0);
+		expect(harness.auth.user).toBeNull();
+		expect(mocks.saveSessionToken).toHaveBeenCalledWith(null);
+		expect(mocks.saveConfirmedUser).not.toHaveBeenCalled();
+		harness.unmount();
+	});
+
+	it("drops the saved user on sign-out and on an account switch", async () => {
+		mocks.loadSavedUser.mockResolvedValue(savedTestUser);
+		mocks.authControllerMe.mockRejectedValue(offline);
+		const harness = await renderAuth();
+		await act(async () => {
+			await harness.auth.signOut();
+		});
+		expect(harness.auth.user).toBeNull();
+
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		await act(async () => {
+			await harness.auth.completeSession("next-session");
+		});
+		await advance(0);
+		expect(harness.auth.user).toEqual(nextUser);
 		harness.unmount();
 	});
 });

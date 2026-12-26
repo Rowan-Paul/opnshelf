@@ -11,7 +11,12 @@ import {
 } from "#/components/ui/dialog";
 import { useAuth } from "#/lib/auth-context";
 import { useDialogOpening } from "#/lib/hooks/useDialogOpening";
-import { useDeleteNote, useNote, useUpsertNote } from "#/lib/hooks/useNotes";
+import {
+	useDeleteNote,
+	useIsNoteWriting,
+	useNote,
+	useUpsertNote,
+} from "#/lib/hooks/useNotes";
 import { SubmitHotkey } from "#/lib/keyboard-shortcuts";
 
 interface NoteDialogProps {
@@ -66,7 +71,13 @@ export function NoteDialog({
 		episodeNumber,
 	});
 
-	const isPending = upsertMutation.isPending || deleteMutation.isPending;
+	const isPending = useIsNoteWriting({
+		userDid,
+		mediaType,
+		mediaId,
+		seasonNumber,
+		episodeNumber,
+	});
 
 	const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -81,6 +92,11 @@ export function NoteDialog({
 			saved: note?.content ?? "",
 			writing: isPending,
 		});
+
+	// Saving an empty text deletes the note. "Replace saved note" must not do that
+	// to one the User has only just seen; Delete is there for it.
+	const canSave =
+		isKnown && !isPending && !(newerNote !== null && !content.trim());
 
 	const startSave = useDialogOpening(open);
 
@@ -138,7 +154,7 @@ export function NoteDialog({
 			<DialogContent ref={dialogRef} className="sm:max-w-lg">
 				<SubmitHotkey
 					target={dialogRef}
-					enabled={open && isKnown && !isPending}
+					enabled={open && canSave}
 					onSubmit={handleSave}
 				/>
 				<DialogHeader>
@@ -227,7 +243,7 @@ export function NoteDialog({
 						<button
 							type="button"
 							onClick={handleSave}
-							disabled={!isKnown || isPending}
+							disabled={!canSave}
 							aria-busy={isPending}
 							className="btn btn-primary btn-sm gap-1"
 						>

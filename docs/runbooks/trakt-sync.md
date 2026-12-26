@@ -317,7 +317,9 @@ concurrency need workload measurements and a separate design for consistency.
 A refresh first asks `/sync/last_activities`. When `movies.watched_at` and
 `episodes.watched_at` equal the values stored with the last complete history read,
 and the newest history page and total still match the saved Watches, the saved
-Watches are kept and the other history pages are not requested. Ratings, Lists,
+Watches are kept. Of the older pages only the next twentieth is requested and
+compared, at least one, so each page is compared about every six hours; a page that
+differs starts a complete read in the same refresh. Ratings, Lists,
 watchlist, Favorites, Notes, Library Items and Reviews are always read, because
 Trakt does not document that removals and edits move their dates. The reasoning
 and sources are in [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#unchanged-trakt-history-is-not-read-again-2026-12-26).
@@ -347,5 +349,6 @@ A read taken within ten minutes of a history change is not reused either, becaus
 Trakt pages can lag its dates.
 
 The state is in the connection's `remoteFeed`: `activity` (the two dates), `readAt`
-(the last complete history read) and `settled` (whether it may be reused). To force
+(the last complete history read), `settled` (whether it may be reused) and
+`nextPage` (the older page to compare next). To force
 a complete read for a connection, use Sync now, or set `remoteReadAt` to null.

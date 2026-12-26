@@ -2952,6 +2952,8 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 // in the shared database, and separate files run in parallel.
 const HOUR = 60 * 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
+/** History pages in a run that keeps the saved Watches: the newest and one older. */
+const REUSED = 2;
 type Row = {
 	id: number;
 	type: "movie";
@@ -3184,6 +3186,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		expect(trakt.requests.map((path) => path.split("?")[0])).toEqual([
 			"/sync/last_activities",
 			"/sync/history",
+			"/sync/history",
 			"/sync/ratings/movies",
 			"/sync/ratings/shows",
 			"/sync/ratings/seasons",
@@ -3197,7 +3200,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		// The reuse does not make the last complete read look newer.
 		await update({ remoteReadAt: ago(16 * 60_000) });
 		await run();
-		expect(trakt.historyPages).toBe(1);
+		expect(trakt.historyPages).toBe(REUSED);
 		await age(24 * HOUR);
 		await run();
 		expect(trakt.historyPages).toBe(3);
@@ -3259,6 +3262,67 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		},
 	);
 
+	it.each<[string, (old: Row[]) => Row[]]>([
+		[
+			"gets another date",
+			(old) => old.map((r) => (r.id === 3 ? row(3, 4) : r)),
+		],
+		[
+			"is replaced by another one",
+			(old) => old.map((r) => (r.id === 3 ? row(700, 3) : r)),
+		],
+	])(
+		"finds an old Watch that %s without any sign of it, also after a restart",
+		async (_name, change) => {
+			trakt.history = change(trakt.history);
+			const pages = () =>
+				trakt.requests
+					.map((path) => /^\/sync\/history\?page=(\d+)/.exec(path)?.[1])
+					.filter(Boolean);
+			await run();
+			expect(pages()).toEqual(["1", "2"]);
+			restart();
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			// Page 3 differs, so the same run reads everything.
+			expect(pages()).toEqual(["1", "3", "1", "2", "3"]);
+			const c = await connection();
+			expect(
+				(c.remoteSnapshot as SyncRecord[]).map((r) => [r.key, r.value]).sort(),
+			).toEqual(
+				trakt.history.map((r) => [`watch:${r.id}`, r.watched_at]).sort(),
+			);
+			expect(trakt.writes).toEqual([]);
+		},
+	);
+
+	it("keeps the saved Watches when an older page reports a stale total", async () => {
+		trakt.intercept = (path) =>
+			path.startsWith("/sync/history?page=2")
+				? Response.json(trakt.history.slice(100, 200), {
+						headers: {
+							"x-pagination-item-count": "249",
+							"x-pagination-page-count": "3",
+						},
+					})
+				: undefined;
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+	});
+
+	it("starts over with the second page after the last one", async () => {
+		const compared = [];
+		for (let i = 0; i < 3; i++) {
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			expect(trakt.historyPages).toBe(REUSED);
+			compared.push(trakt.requests[2]);
+		}
+		expect(compared).toEqual(
+			[2, 3, 2].map((page) => `/sync/history?page=${page}&limit=100`),
+		);
+	});
+
 	it("never writes a Watch to Trakt from a reused history", async () => {
 		// Trakt changed an old Watch without any sign of it, and the User edits the
 		// same Watch in Opnshelf while the saved history is being reused.
@@ -3273,7 +3337,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 				);
 		};
 		await run();
-		expect(trakt.historyPages).toBe(1);
+		expect(trakt.historyPages).toBe(REUSED);
 		expect(trakt.writes).toEqual([]);
 		await run();
 		expect(trakt.historyPages).toBe(3);
@@ -3303,7 +3367,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 					});
 			};
 			await run();
-			expect(trakt.historyPages).toBe(1);
+			expect(trakt.historyPages).toBe(REUSED);
 			expect(trakt.writes).toEqual([]);
 			await run();
 			expect(trakt.historyPages).toBe(3);
@@ -3443,7 +3507,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			deleteLocally();
 			await age(HOUR);
 			await run();
-			expect(trakt.historyPages).toBe(1);
+			expect(trakt.historyPages).toBe(REUSED);
 			await run();
 			expect(trakt.historyPages).toBe(3);
 			await run();
@@ -3457,7 +3521,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			deleteLocally();
 			await age(HOUR);
 			await run();
-			expect(trakt.historyPages).toBe(1);
+			expect(trakt.historyPages).toBe(REUSED);
 			expect(titles()).not.toContain("3");
 			// Trakt is the source here, so its complete history restores the Watch.
 			await run();
@@ -3466,7 +3530,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			for (let i = 0; i < 3; i++) {
 				await age(HOUR);
 				await run();
-				expect(trakt.historyPages).toBe(1);
+				expect(trakt.historyPages).toBe(REUSED);
 			}
 			expect((await connection()).remaining).toBe(0);
 		});
@@ -3485,7 +3549,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			for (let i = 0; i < 3; i++) {
 				await age(HOUR);
 				await run();
-				expect(trakt.historyPages).toBe(1);
+				expect(trakt.historyPages).toBe(REUSED);
 			}
 			expect((await connection()).remaining).toBe(0);
 		});
@@ -3502,7 +3566,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		});
 		await age(HOUR);
 		await run();
-		expect(trakt.historyPages).toBe(1);
+		expect(trakt.historyPages).toBe(REUSED);
 		expect(watches().map((r) => r.mediaId)).toContain("3");
 	});
 
@@ -3519,7 +3583,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		const link = async () =>
 			(await db.integrationEntry.findFirstOrThrow({ where })).remoteKey;
 		await run();
-		expect(trakt.historyPages).toBe(1);
+		expect(trakt.historyPages).toBe(REUSED);
 		expect(await link()).toBe("watch:old");
 		await age(24 * HOUR);
 		await run();
@@ -3558,7 +3622,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 				).activeRun.yieldRequested = true;
 		};
 		await run();
-		expect(trakt.historyPages).toBe(1);
+		expect(trakt.historyPages).toBe(REUSED);
 		onLocalRead = undefined;
 		await run();
 		expect(trakt.historyPages).toBe(3);

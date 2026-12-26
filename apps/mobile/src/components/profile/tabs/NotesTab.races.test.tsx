@@ -136,17 +136,18 @@ it("keeps a reopened editor open when the earlier save finishes", async () => {
 	expect(keyboard.dismiss).toHaveBeenCalledOnce();
 });
 
-it("shows no error when an earlier save fails after a newer one succeeded", async () => {
+it("shows no error when an earlier save fails before a newer one succeeds", async () => {
 	await openEditor();
 	await save("Older");
 	await close();
 	await openEditor();
 	// The Save button is disabled while the earlier save is in flight…
 	expect(editor().isSaving).toBe(true);
-	// …and even a newer save that gets through supersedes it.
+	// …and even a newer save that gets through waits its turn and supersedes it.
 	await save("Newer");
-	await step(() => mocks.upsert.calls[1].resolve({}));
+	expect(mocks.upsert.calls).toHaveLength(1);
 	await step(() => mocks.upsert.calls[0].reject(new Error("Network")));
+	await step(() => mocks.upsert.calls[1].resolve({}));
 	expect(mocks.toast.error).not.toHaveBeenCalled();
 	expect(shown()).toBe(false);
 });
