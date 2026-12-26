@@ -76,3 +76,28 @@ Privacy outage while the PDS and backend are replaced. A fallback would keep two
 spellings in every request, comparison and stored URI to save that outage.
 Privacy fails on any PDS still running an alpha until that PDS upgrades.
 Staging shares the production PDS, so both backends cut over with it.
+
+Migration batch update, 2026-12-26: Library, Notes and Lists still move five
+records per batch, one migration per tick, but a batch no longer reads the whole
+source repository first, and its records move at the same time. Rereading
+everything for each five records made the work grow with the square of the
+collection.
+
+- Local rows only suggest which records to try. The mover reads each record from
+  the PDS and skips one that is missing there or belongs to another List. Only a
+  complete PDS read may conclude that the source is empty, so records Opnshelf
+  does not know still move, and the final comparison is unchanged.
+- Per record the order stays copy, verify, receipt, recheck, delete. A batch
+  waits for every started move before it ends or releases the account lock. A
+  List moves before its items, because readers of the public repository skip an
+  item whose List they do not know.
+- After an interruption the newest five receipts are finished first. That is
+  sufficient because a batch never starts before the previous one has settled.
+- A request limit (429) no longer fails the move. The wait is stored per account
+  in a job row, so it holds no lock, survives a restart and does not delay other
+  accounts. That account then moves one record at a time. After five refusals in
+  a row without one more copied record, or a wait of more than a day, its moves
+  stop and the User can retry. A batch also pauses when the PDS reports that
+  less than a fifth of its allowance is left.
+
+Watches keep their own migration service and still read the source per batch.
