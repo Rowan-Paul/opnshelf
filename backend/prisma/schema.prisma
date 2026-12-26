@@ -76,7 +76,7 @@ model User {
   privateSettingsHasCopy Boolean @default(false)
   blogIntegrationEnabled  Boolean          @default(false)
   blueskyCrossPostEnabled Boolean          @default(false)
-  // Post new check-ins to Bluesky; null until the User has been asked (ADR 0059).
+  // Post new check-ins to Bluesky; null until the User has been asked (ADR 0060).
   blueskyCheckInPosts     Boolean?
   // External Integration Access to write social.popfeed.* records (ADR 0030, ADR 0051).
   popfeedWriteEnabled     Boolean          @default(false)

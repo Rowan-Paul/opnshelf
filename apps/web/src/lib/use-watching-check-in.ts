@@ -60,7 +60,7 @@ function usePostCheckInToBluesky() {
 const blueskyPromptKey = (did?: string) =>
 	["bluesky-check-in-prompt", did] as const;
 
-/** The first-time question whether check-ins are posted to Bluesky (ADR 0059). */
+/** The first-time question whether check-ins are posted to Bluesky (ADR 0060). */
 export function useBlueskyCheckInPrompt() {
 	const { user } = useAuth();
 	const client = useQueryClient();
@@ -221,7 +221,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 	return {
 		active,
 		pending: start.isPending || finish.isPending || cancel.isPending,
-		/** Check in first, then follow the User's Bluesky preference (ADR 0059). */
+		/** Check in first, then follow the User's Bluesky preference (ADR 0060). */
 		start: async (body: StartCheckInDto) => {
 			const item = await start.mutateAsync({ body }).catch(() => undefined);
 			if (item?.blueskyPosting === "always") await postToBluesky(item.rkey);

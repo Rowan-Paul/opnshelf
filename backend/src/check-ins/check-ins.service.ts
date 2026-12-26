@@ -189,7 +189,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Post an active check-in to Bluesky once (ADR 0059). Separate from `start`,
+	 * Post an active check-in to Bluesky once (ADR 0060). Separate from `start`,
 	 * so a slow or failed post never holds up the check-in. The post reuses the
 	 * check-in's record key, so a retry rewrites it instead of adding another.
 	 */

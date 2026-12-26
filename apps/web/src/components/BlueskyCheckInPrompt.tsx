@@ -10,7 +10,7 @@ import {
 import { useBlueskyCheckInPrompt } from "#/lib/use-watching-check-in";
 
 /**
- * Asks once whether check-ins go to Bluesky (ADR 0059). Mounted at the root,
+ * Asks once whether check-ins go to Bluesky (ADR 0060). Mounted at the root,
  * because the menu that started the check-in is gone by the time it is asked.
  */
 export function BlueskyCheckInPrompt() {

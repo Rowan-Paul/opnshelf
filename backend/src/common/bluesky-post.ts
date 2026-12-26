@@ -5,7 +5,7 @@ import { safeFetch } from "./safe-fetch";
 
 /**
  * Writes an app.bsky.feed.post to the User's own repo. Shared by the Bluesky
- * Cross-posts for Reviews (ADR 0029) and Watching Check-ins (ADR 0059).
+ * Cross-posts for Reviews (ADR 0029) and Watching Check-ins (ADR 0060).
  */
 
 const BLUESKY_APP_ORIGIN = "https://bsky.app";

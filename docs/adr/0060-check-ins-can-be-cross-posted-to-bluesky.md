@@ -1,4 +1,4 @@
-# ADR 0059: Check-ins can be cross-posted to Bluesky
+# ADR 0060: Check-ins can be cross-posted to Bluesky
 
 Status: Accepted. Extends [ADR 0029](0029-review-bluesky-cross-posts-are-independent-posts.md).
 

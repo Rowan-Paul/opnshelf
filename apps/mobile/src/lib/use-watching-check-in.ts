@@ -214,7 +214,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 	return {
 		active,
 		pending: start.isPending || finish.isPending || cancel.isPending,
-		/** Check in first, then follow the User's Bluesky preference (ADR 0059). */
+		/** Check in first, then follow the User's Bluesky preference (ADR 0060). */
 		start: async (body: StartCheckInDto) => {
 			const item = await start.mutateAsync({ body }).catch(() => undefined);
 			if (item?.blueskyPosting === "always") await postToBluesky(item.rkey);
