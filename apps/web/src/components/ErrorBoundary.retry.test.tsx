@@ -66,6 +66,7 @@ async function open(path: string) {
 	});
 	render(<RouterProvider router={router} />);
 	await screen.findByRole(path === "/" ? "link" : "heading");
+	return router;
 }
 const tryAgain = () => screen.findByRole("button", { name: "Try Again" });
 const heading = (name: string) => screen.findByRole("heading", { name });
@@ -175,4 +176,53 @@ it("recovers a page that failed while rendering", async () => {
 	broken = false;
 	fireEvent.click(button);
 	await heading("Movie page");
+});
+
+it("stays busy until the loader answers after a page failed while rendering", async () => {
+	let answer: (value: string) => void = () => {};
+	loader.mockResolvedValueOnce("movie").mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				answer = resolve;
+			}),
+	);
+	let broken = true;
+	MoviePage.mockImplementation(() => {
+		if (broken) throw new Error("Render failed");
+		return <h1>Movie page</h1>;
+	});
+	await open("/search");
+	const button = await tryAgain();
+	button.focus();
+	fireEvent.click(button);
+	fireEvent.click(button);
+	await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+	// Long enough for a background reload to have resolved early.
+	await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+	const busy = screen.getByRole("button", { name: "Trying again…" });
+	expect(document.activeElement).toBe(busy);
+	fireEvent.click(busy);
+	// The old data keeps failing; only the new answer renders.
+	broken = false;
+	await act(async () => answer("movie"));
+	await heading("Movie page");
+	expect(loader).toHaveBeenCalledTimes(2);
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("main")),
+	);
+});
+
+it("leaves focus alone on a page opened during a retry", async () => {
+	loader
+		.mockRejectedValueOnce(apiDown())
+		.mockImplementation(() => new Promise(() => {}));
+	const router = await open("/search");
+	const button = await tryAgain();
+	button.focus();
+	fireEvent.click(button);
+	await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+	await act(() => router.navigate({ to: "/" }));
+	await screen.findByRole("link", { name: "Open movie" });
+	await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+	expect(document.activeElement).toBe(document.body);
 });

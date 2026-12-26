@@ -25,7 +25,7 @@ let focusedRetryPage: string | undefined;
 
 /**
  * A retry replaces the pressed button, with the page or with a new error page.
- * Keep a keyboard user in place, unless they moved on in the meantime.
+ * Keep a keyboard user in place, unless they moved focus in the meantime.
  */
 function restoreFocus() {
 	if (document.activeElement && document.activeElement !== document.body)
@@ -102,12 +102,15 @@ export function DefaultErrorComponent({ error: thrown }: ErrorComponentProps) {
 		}
 		// The boundary's own reset() only renders the route again. The router still
 		// holds the failed load, so it would throw the same error straight back.
+		const page = router.latestLocation.href;
 		retryingRouters.add(router);
 		try {
-			await router.invalidate();
+			// Without `sync`, a page that loaded but failed to render reloads in the
+			// background, and this resolves before the loaders are done.
+			await router.invalidate({ sync: true });
 		} finally {
 			retryingRouters.delete(router);
-			restoreFocus();
+			if (router.latestLocation.href === page) restoreFocus();
 		}
 	};
 
