@@ -1,12 +1,14 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-export function snapshotQuery<TData>(
+export async function cancelAndSnapshotQuery<TData>(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
 ) {
 	const find = () => queryClient.getQueryCache().find({ queryKey });
 	const query = find();
-	const data = queryClient.getQueryData<TData>(queryKey);
+	await queryClient.cancelQueries({ queryKey });
+	const data =
+		find() === query ? queryClient.getQueryData<TData>(queryKey) : undefined;
 	return {
 		data,
 		restore: () => {

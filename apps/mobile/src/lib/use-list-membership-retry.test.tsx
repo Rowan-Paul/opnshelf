@@ -200,3 +200,43 @@ it.each([
 	await act(async () => renderer.unmount());
 	client.clear();
 });
+
+it("leaves the next User's memberships alone when signing out interrupts an add", async () => {
+	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	state.add.mockRejectedValueOnce(new Error("Network"));
+	const client = new QueryClient({
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	client.setQueryData(["memberships"], before);
+	client.setQueryData(["lists"], [list]);
+	const key = listsControllerGetListMembershipsQueryKey();
+	client.setQueryData<unknown>(key, before);
+	const seen: unknown[] = [];
+	vi.spyOn(client, "cancelQueries").mockImplementationOnce(async () => {
+		client.clear();
+		client.setQueryData<unknown>(key, nextUsers);
+		client.getQueryCache().subscribe(() => seen.push(client.getQueryData(key)));
+	});
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	state.error.mockClear();
+	await act(async () => hook.toggle("watchlist", false));
+	await vi.waitFor(() => expect(state.error).toHaveBeenCalled());
+	expect(seen.length).toBeGreaterThan(0);
+	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
+	await act(async () => renderer.unmount());
+	client.clear();
+});

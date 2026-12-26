@@ -1,4 +1,5 @@
 import {
+	cancelAndSnapshotQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListItemRef,
@@ -21,7 +22,6 @@ import {
 	listsControllerUpdateListMutation,
 	listsForItem,
 	readListAddRetryOffer,
-	snapshotQuery,
 	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
@@ -364,10 +364,9 @@ export function useListMembership(target: ListMembershipTarget) {
 		memberships.find((l) => l.listSlug === slug)?.listName ?? "list";
 
 	const patchMembership = async (slug: string, isInList: boolean) => {
-		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		// The key does not name the User, so the restore skips a cache that was
-		// emptied by signing out in the meantime.
-		const snapshot = snapshotQuery<ListMembershipDto[]>(
+		// The key does not name the User. Signing out empties the cache, and from
+		// then on neither this patch nor its restore touches the next User's.
+		const snapshot = await cancelAndSnapshotQuery<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
 		);
@@ -518,9 +517,26 @@ export function useListMembership(target: ListMembershipTarget) {
 		}
 	};
 
+	const isKnown = !!membershipsQuery.data && !!userListsQuery.data;
+	const isLoadError =
+		(membershipsQuery.isError && !membershipsQuery.data) ||
+		(userListsQuery.isError && !userListsQuery.data);
+
 	return {
 		memberships,
-		isLoading: membershipsQuery.isLoading || userListsQuery.isLoading,
+		/** Still waiting for a first answer. A failed read wins, so that it can be
+		 *  tried again while the other one is still running. */
+		isLoading: enabled && !isKnown && !isLoadError,
+		/** A read failed with nothing loaded, so empty `memberships` says nothing
+		 *  about whether the user has Lists. */
+		isLoadError,
+		/** Whether both reads have answered. Until then `memberships` is empty
+		 *  either way, and a toggle would guess which way to go. */
+		isKnown,
+		refetch: () => {
+			if (membershipsQuery.isError) void membershipsQuery.refetch();
+			if (userListsQuery.isError) void userListsQuery.refetch();
+		},
 		toggle,
 		isPending: addMutation.isPending || removeMutation.isPending,
 		pendingRetry,

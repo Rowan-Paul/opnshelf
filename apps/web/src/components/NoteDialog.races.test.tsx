@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@opnshelf/api", () => ({
+vi.mock("@opnshelf/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@opnshelf/api")>()),
 	notesControllerGetNoteOptions: () => ({
 		queryKey: ["note"],
 		queryFn: () => Promise.resolve(null),

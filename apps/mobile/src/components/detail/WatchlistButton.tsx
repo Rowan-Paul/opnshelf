@@ -1,5 +1,6 @@
 import { Bookmark } from "lucide-react-native";
 import { Pressable } from "react-native";
+import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
 import { useListMembership } from "@/lib/use-lists";
 import { useThemeColors } from "@/theme/colors";
@@ -24,35 +25,54 @@ export function WatchlistButton({
 }) {
 	const colors = useThemeColors();
 	const { isAuthenticated } = useAuth();
-	const { memberships, toggle, isPending } = useListMembership({
-		mediaType,
-		mediaId,
-		seasonNumber,
-		episodeNumber,
-	});
+	const { memberships, toggle, isPending, isKnown, isLoadError, refetch } =
+		useListMembership({
+			mediaType,
+			mediaId,
+			seasonNumber,
+			episodeNumber,
+		});
 
 	if (!isAuthenticated) return null;
 
 	const isInWatchlist =
 		memberships.find((l) => l.listSlug === "watchlist")?.isInList ?? false;
 
+	// Until the read answers, a press could only guess between add and remove.
+	const isLoading = !isKnown && !isLoadError;
+	const blocked = isPending || isLoading;
+
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={
-				isInWatchlist ? "Remove from Watchlist" : "Add to Watchlist"
+				isLoadError
+					? "Couldn’t load your Watchlist. Try again"
+					: isLoading
+						? "Watchlist, loading"
+						: isInWatchlist
+							? "Remove from Watchlist"
+							: "Add to Watchlist"
 			}
-			accessibilityState={{ selected: isInWatchlist, busy: isPending }}
-			onPress={() => toggle("watchlist", isInWatchlist)}
-			disabled={isPending}
+			accessibilityState={{
+				disabled: blocked,
+				selected: isInWatchlist,
+				busy: blocked,
+			}}
+			onPress={isLoadError ? refetch : () => toggle("watchlist", isInWatchlist)}
+			disabled={blocked}
 			className="size-12 items-center justify-center rounded-lg border border-border"
-			style={{ opacity: isPending ? 0.6 : 1 }}
+			style={{ opacity: blocked ? 0.6 : 1 }}
 		>
-			<Bookmark
-				color={isInWatchlist ? colors.accent : colors.mutedForeground}
-				fill={isInWatchlist ? colors.accent : "transparent"}
-				size={20}
-			/>
+			{isLoadError ? (
+				<Text className="font-medium text-foreground text-xs">Retry</Text>
+			) : (
+				<Bookmark
+					color={isInWatchlist ? colors.accent : colors.mutedForeground}
+					fill={isInWatchlist ? colors.accent : "transparent"}
+					size={20}
+				/>
+			)}
 		</Pressable>
 	);
 }

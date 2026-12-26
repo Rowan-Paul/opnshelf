@@ -1,4 +1,5 @@
 import {
+	cancelAndSnapshotQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListMembershipDto,
@@ -9,7 +10,6 @@ import {
 	listsControllerGetUserListsQueryKey,
 	listsControllerRemoveItemFromListMutation,
 	readListAddRetryOffer,
-	snapshotQuery,
 	useListAddRetry,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -82,10 +82,9 @@ export function useListActions({
 	// Every card reads the one memberships cache, so an add or remove shows on
 	// every poster of this item at once, then settles with a refetch.
 	const applyOptimistic = async (slug: string, isInList: boolean) => {
-		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		// The key does not name the User, so the restore skips a cache that was
-		// emptied by signing out in the meantime.
-		const snapshot = snapshotQuery<ListMembershipDto[]>(
+		// The key does not name the User. Signing out empties the cache, and from
+		// then on neither this patch nor its restore touches the next User's.
+		const snapshot = await cancelAndSnapshotQuery<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
 		);

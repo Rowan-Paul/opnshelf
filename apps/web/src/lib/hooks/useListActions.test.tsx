@@ -65,3 +65,42 @@ it.each([
 	await waitFor(() => expect(result.current.isPending).toBe(false));
 	expect(queryClient.getQueryData(key)).toEqual(signsOut ? nextUsers : before);
 });
+
+it("leaves the next User's memberships alone when signing out interrupts an add", async () => {
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	client.setConfig({
+		baseUrl: "https://api.test",
+		fetch: async () => new Response("{}", { status: 500 }),
+	});
+	const queryClient = new QueryClient();
+	const key = listsControllerGetListMembershipsQueryKey();
+	const lists = listsControllerGetUserListsQueryKey();
+	const watchlist = [{ id: "l1", slug: "watchlist", name: "Watchlist" }];
+	queryClient.setQueryData<unknown>(key, before);
+	queryClient.setQueryData<unknown>(lists, watchlist);
+	const seen: unknown[] = [];
+	vi.spyOn(queryClient, "cancelQueries").mockImplementationOnce(async () => {
+		queryClient.clear();
+		queryClient.setQueryData<unknown>(key, nextUsers);
+		queryClient.setQueryData<unknown>(lists, watchlist);
+		queryClient
+			.getQueryCache()
+			.subscribe(() => seen.push(queryClient.getQueryData(key)));
+	});
+	const { result } = renderHook(
+		() => useListActions({ mediaType: "movie", mediaId: "42" }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={queryClient}>
+					{children}
+				</QueryClientProvider>
+			),
+		},
+	);
+	act(() => result.current.toggleWatchlist(false));
+	await waitFor(() => expect(result.current.isPending).toBe(true));
+	await waitFor(() => expect(result.current.isPending).toBe(false));
+	expect(seen.length).toBeGreaterThan(0);
+	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
+});
