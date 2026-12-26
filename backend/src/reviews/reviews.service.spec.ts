@@ -109,6 +109,7 @@ describe("ReviewsService", () => {
 
 	const mockPrismaService = {
 		$queryRaw: vi.fn(),
+		$transaction: vi.fn(),
 		review: {
 			findUnique: vi.fn(),
 			findFirst: vi.fn(),
@@ -116,6 +117,7 @@ describe("ReviewsService", () => {
 			count: vi.fn(),
 			create: vi.fn(),
 			update: vi.fn(),
+			updateMany: vi.fn(),
 			upsert: vi.fn(),
 			delete: vi.fn(),
 			deleteMany: vi.fn(),
@@ -166,6 +168,13 @@ describe("ReviewsService", () => {
 		mockDeleteRecord.mockReset();
 		mockListRecords.mockReset();
 		mockUploadBlob.mockReset();
+		// Blog Mirror: the Publication is still selected and the key is free.
+		mockPrismaService.$transaction.mockImplementation(
+			(run: (tx: typeof mockPrismaService) => unknown) =>
+				run(mockPrismaService),
+		);
+		mockPrismaService.$queryRaw.mockResolvedValue([{}]);
+		mockPrismaService.review.updateMany.mockResolvedValue({ count: 1 });
 
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
@@ -717,7 +726,7 @@ describe("ReviewsService", () => {
 				markdown: "Loved it.",
 			});
 
-			// review first, then the mirror document at the same rkey
+			// review first, then the mirror document
 			expect(mockPutRecord).toHaveBeenNthCalledWith(
 				1,
 				expect.objectContaining({ collection: "xyz.opnshelf.review" }),
@@ -733,16 +742,11 @@ describe("ReviewsService", () => {
 				}),
 			);
 			// pointer persisted on the Review row
-			expect(mockPrismaService.review.update).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: "review-1" },
-					data: expect.objectContaining({
-						blogDocumentUri:
-							"at://did:plc:abc123/site.standard.document/testtid123",
-						blogDocumentCid: "cid-doc",
-					}),
-				}),
-			);
+			const uri = "at://did:plc:abc123/site.standard.document/testtid123";
+			expect(mockPrismaService.review.updateMany).toHaveBeenLastCalledWith({
+				where: { id: "review-1", blogDocumentUri: uri },
+				data: { blogDocumentUri: uri, blogDocumentCid: "cid-doc" },
+			});
 		});
 
 		it("skips the blog mirror when the review opts out, even with a publication selected", async () => {

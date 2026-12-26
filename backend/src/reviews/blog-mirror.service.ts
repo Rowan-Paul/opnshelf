@@ -1,6 +1,8 @@
 import { captureProductEvent } from "../analytics/capture";
+import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import { BackendEnv } from "../config/env.schema";
 import type { Agent } from "@atproto/api";
+import { TID } from "@atproto/common";
 import { Injectable, Logger } from "@nestjs/common";
 import { main as markdownDef } from "../lexicons/at/markpub/markdown.defs";
 import {
@@ -265,15 +267,31 @@ export type MirrorableReview = {
 	seasonNumber: number;
 	episodeNumber: number;
 	createdAt: Date;
-	blogDocumentUri: string | null;
-	blogDocumentCid: string | null;
 	mirrorToBlog: boolean;
 };
 
+/**
+ * The managed mirror document of a Review. A URI without a CID is a key that
+ * was claimed for a document whose write is not confirmed.
+ */
 export type BlogMirrorPointer = {
 	blogDocumentUri: string | null;
 	blogDocumentCid: string | null;
 };
+
+/** A mirror document has its own record key: never derive it from the Review. */
+export function documentRkeyOf(documentUri: string): string {
+	return documentUri.slice(documentUri.lastIndexOf("/") + 1);
+}
+
+const NO_MIRROR: BlogMirrorPointer = {
+	blogDocumentUri: null,
+	blogDocumentCid: null,
+};
+const POINTER_SELECT = {
+	blogDocumentUri: true,
+	blogDocumentCid: true,
+} as const;
 
 /**
  * Keeps the optional standard.site Blog Mirror (ADR-0013) of a Review in sync
@@ -295,17 +313,21 @@ export class BlogMirrorService {
 	 * current desired state, best-effort:
 	 *   - publication selected + no mirror  → create the document
 	 *   - publication selected + mirror     → rewrite the document
-	 *   - no publication + mirror           → delete the document
-	 * The mirror document reuses the review's rkey (rkey uniqueness is per
-	 * collection) so we never track a second key. On failure we log and leave the
-	 * stored pointer unchanged — the mirror is secondary to the opnshelf record.
+	 *   - opted out                         → delete the document
+	 *   - disconnected or no publication    → paused, touch nothing
+	 * A document of another publication than the selected one is abandoned: it is
+	 * never written or deleted, only forgotten. On failure we log and keep the
+	 * pointer, so the next sync resumes the same document.
 	 *
-	 * Returns the pointer to persist on the Review row.
+	 * With `existingOnly` a Review without a managed mirror gets none.
+	 *
+	 * Stores the pointer on the Review row itself and returns it.
 	 */
 	async sync(
 		userDid: string,
 		agent: Agent,
 		review: MirrorableReview,
+		{ existingOnly = false } = {},
 	): Promise<BlogMirrorPointer> {
 		const user = await this.prisma.user.findUnique({
 			where: { did: userDid },
@@ -315,39 +337,51 @@ export class BlogMirrorService {
 				reviewsMirrorFormat: true,
 			},
 		});
+		// Read it here: another edit may have claimed a document since the caller
+		// loaded the Review.
+		const pointer = await this.readPointer(review.id);
 		// Disconnecting is an authorization change, not a content change. Keep any
 		// existing pointer untouched and do not write or delete external records.
-		if (user?.blogIntegrationEnabled === false) {
-			return {
-				blogDocumentUri: review.blogDocumentUri,
-				blogDocumentCid: review.blogDocumentCid,
-			};
-		}
-		// Opted out per-review, or no blog configured: ensure no mirror exists.
-		const publicationUri = review.mirrorToBlog
-			? (user?.reviewsPublicationUri ?? null)
-			: null;
+		// Without a Publication we cannot tell a managed document from an abandoned
+		// one either.
+		const publicationUri = user?.reviewsPublicationUri;
+		if (user?.blogIntegrationEnabled === false || !publicationUri)
+			return pointer;
 
+		let documentUri: string | null = null;
 		try {
-			if (!publicationUri) {
-				if (review.blogDocumentUri) {
-					await agent.com.atproto.repo.deleteRecord({
-						repo: userDid,
-						collection: DOCUMENT_COLLECTION,
-						rkey: review.rkey,
-					});
-					// A missing native article is harmless; the standard document is the
-					// durable pointer we track locally.
-					await agent.com.atproto.repo
-						.deleteRecord({
-							repo: userDid,
-							collection: OFFPRINT_ARTICLE_COLLECTION,
-							rkey: review.rkey,
-						})
-						.catch(() => undefined);
-				}
-				return { blogDocumentUri: null, blogDocumentCid: null };
+			// Opted out per-review: ensure no mirror exists.
+			if (!review.mirrorToBlog) {
+				if (!pointer.blogDocumentUri) return NO_MIRROR;
+				await this.deleteManagedDocument(
+					userDid,
+					agent,
+					pointer.blogDocumentUri,
+					publicationUri,
+				);
+				await this.storePointer(review.id, pointer.blogDocumentUri, NO_MIRROR);
+				await this.removeIfUntracked(
+					userDid,
+					agent,
+					review.id,
+					pointer.blogDocumentUri,
+					publicationUri,
+				);
+				return NO_MIRROR;
 			}
+
+			documentUri = await this.claimDocument(
+				userDid,
+				agent,
+				review.id,
+				publicationUri,
+				pointer.blogDocumentUri,
+				existingOnly,
+			);
+			// Nothing to rewrite, or the Publication changed or the Review went away
+			// in the meantime.
+			if (!documentUri) return this.readPointer(review.id);
+			const documentRkey = documentRkeyOf(documentUri);
 
 			const mediaType = review.mediaType as MediaType;
 			const seasonNumber = review.seasonNumber || undefined;
@@ -432,7 +466,7 @@ export class BlogMirrorService {
 			const response = await agent.com.atproto.repo.putRecord({
 				repo: userDid,
 				collection: DOCUMENT_COLLECTION,
-				rkey: review.rkey,
+				rkey: documentRkey,
 				record,
 				validate: false,
 			});
@@ -440,7 +474,7 @@ export class BlogMirrorService {
 				await agent.com.atproto.repo.putRecord({
 					repo: userDid,
 					collection: OFFPRINT_ARTICLE_COLLECTION,
-					rkey: review.rkey,
+					rkey: documentRkey,
 					record: {
 						$type: OFFPRINT_ARTICLE_COLLECTION,
 						document: {
@@ -452,24 +486,65 @@ export class BlogMirrorService {
 					validate: false,
 				});
 			} else {
-				await this.deleteArticlePointer(userDid, agent, review.rkey);
+				await this.deleteArticlePointer(userDid, agent, documentRkey);
 			}
 
-			captureProductEvent(this.config, userDid, "blog_mirror_synced");
-			return {
-				blogDocumentUri: response.data.uri,
+			const mirror = {
+				blogDocumentUri: documentUri,
 				blogDocumentCid: response.data.cid,
 			};
+			await this.storePointer(review.id, documentUri, mirror);
+			captureProductEvent(this.config, userDid, "blog_mirror_synced");
 		} catch (err) {
 			captureProductEvent(this.config, userDid, "blog_mirror_sync_failed");
 			this.logger.warn(
 				`Blog mirror sync failed for review ${review.rkey}`,
 				err instanceof Error ? err.stack : undefined,
 			);
-			return {
-				blogDocumentUri: review.blogDocumentUri,
-				blogDocumentCid: review.blogDocumentCid,
-			};
+		}
+		if (documentUri)
+			await this.removeIfUntracked(
+				userDid,
+				agent,
+				review.id,
+				documentUri,
+				publicationUri,
+			);
+		return this.readPointer(review.id);
+	}
+
+	/**
+	 * An opt-out and another edit of the same Review can cross: the edit writes the
+	 * document again after the opt-out deleted it. Both call this once they are
+	 * done, so whichever ends last removes a document that no pointer leads to.
+	 * After a Publication change the document is the User's and stays.
+	 */
+	private async removeIfUntracked(
+		userDid: string,
+		agent: Agent,
+		reviewId: string,
+		documentUri: string,
+		publicationUri: string,
+	): Promise<void> {
+		try {
+			const pointer = await this.readPointer(reviewId);
+			if (pointer.blogDocumentUri === documentUri) return;
+			const user = await this.prisma.user.findUnique({
+				where: { did: userDid },
+				select: { reviewsPublicationUri: true },
+			});
+			if (user?.reviewsPublicationUri !== publicationUri) return;
+			await this.deleteManagedDocument(
+				userDid,
+				agent,
+				documentUri,
+				publicationUri,
+			);
+		} catch (err) {
+			this.logger.warn(
+				"Failed to delete an untracked blog document",
+				err instanceof Error ? err.stack : undefined,
+			);
 		}
 	}
 
@@ -479,25 +554,145 @@ export class BlogMirrorService {
 	 * than surfaced.
 	 */
 	async delete(
-		repo: string,
+		userDid: string,
 		agent: Agent,
-		review: { rkey: string; blogDocumentUri: string | null },
+		review: { id: string; rkey: string },
 	): Promise<void> {
 		try {
-			if (review.blogDocumentUri) {
-				await agent.com.atproto.repo.deleteRecord({
-					repo,
-					collection: DOCUMENT_COLLECTION,
-					rkey: review.rkey,
-				});
-			}
+			const { blogDocumentUri } = await this.readPointer(review.id);
+			if (!blogDocumentUri) return;
+			const user = await this.prisma.user.findUnique({
+				where: { did: userDid },
+				select: { reviewsPublicationUri: true },
+			});
+			// Without a Publication the document may be an abandoned one.
+			if (!user?.reviewsPublicationUri) return;
+			await this.deleteManagedDocument(
+				userDid,
+				agent,
+				blogDocumentUri,
+				user.reviewsPublicationUri,
+			);
 		} catch (err) {
 			this.logger.warn(
 				`Failed to delete blog mirror for review ${review.rkey}`,
 				err instanceof Error ? err.stack : undefined,
 			);
 		}
-		await this.deleteArticlePointer(repo, agent, review.rkey);
+	}
+
+	private async readPointer(reviewId: string): Promise<BlogMirrorPointer> {
+		const review = await this.prisma.review.findUnique({
+			where: { id: reviewId },
+			select: POINTER_SELECT,
+		});
+		return review ?? NO_MIRROR;
+	}
+
+	/** Only while the Review still tracks `documentUri`: a Publication change may
+	 * have abandoned that document since. */
+	private async storePointer(
+		reviewId: string,
+		documentUri: string,
+		pointer: BlogMirrorPointer,
+	): Promise<void> {
+		await this.prisma.review.updateMany({
+			where: { id: reviewId, blogDocumentUri: documentUri },
+			data: pointer,
+		});
+	}
+
+	/**
+	 * The document to write for this Review: the managed one when it belongs to
+	 * the selected publication, otherwise a new one with a fresh record key. The
+	 * new key is stored before the document exists, so a lost answer or a crash
+	 * leaves a pointer to resume instead of an untracked document. Returns null
+	 * when the publication is no longer the selected one, or with `existingOnly`
+	 * when there is no managed document.
+	 */
+	private async claimDocument(
+		userDid: string,
+		agent: Agent,
+		reviewId: string,
+		publicationUri: string,
+		managedUri: string | null,
+		existingOnly: boolean,
+	): Promise<string | null> {
+		if (
+			managedUri &&
+			!(await this.isAbandoned(userDid, agent, managedUri, publicationUri))
+		)
+			return managedUri;
+		if (existingOnly) {
+			if (managedUri) await this.storePointer(reviewId, managedUri, NO_MIRROR);
+			return null;
+		}
+
+		const freshUri = `at://${userDid}/${DOCUMENT_COLLECTION}/${TID.nextStr()}`;
+		return this.prisma.$transaction(async (tx) => {
+			// Waits for a Publication change in progress, which clears the pointers
+			// under the same row lock, and holds off the next one.
+			const selected = await tx.$queryRaw<unknown[]>`
+				SELECT 1 FROM "User"
+				WHERE "did" = ${userDid} AND "reviewsPublicationUri" = ${publicationUri}
+				FOR SHARE`;
+			if (!selected.length) return null;
+			const { count } = await tx.review.updateMany({
+				where: { id: reviewId, blogDocumentUri: managedUri },
+				data: { blogDocumentUri: freshUri, blogDocumentCid: null },
+			});
+			if (count) return freshUri;
+			// Another edit claimed a document first: share it.
+			const current = await tx.review.findUnique({
+				where: { id: reviewId },
+				select: POINTER_SELECT,
+			});
+			return current?.blogDocumentUri ?? null;
+		});
+	}
+
+	/** Whether a tracked document belongs to another publication than the
+	 * selected one, and so is no longer Opnshelf's to change. */
+	private async isAbandoned(
+		repo: string,
+		agent: Agent,
+		documentUri: string,
+		publicationUri: string,
+	): Promise<boolean> {
+		try {
+			const { data } = await agent.com.atproto.repo.getRecord({
+				repo,
+				collection: DOCUMENT_COLLECTION,
+				rkey: documentRkeyOf(documentUri),
+			});
+			return (data.value as { site?: unknown }).site !== publicationUri;
+		} catch (err) {
+			// Claimed but never written, or removed by the User: the key is free.
+			if (isAtprotoRecordMissingError(err)) return false;
+			throw err;
+		}
+	}
+
+	private async deleteManagedDocument(
+		repo: string,
+		agent: Agent,
+		documentUri: string,
+		publicationUri: string,
+	): Promise<void> {
+		if (await this.isAbandoned(repo, agent, documentUri, publicationUri))
+			return;
+		const rkey = documentRkeyOf(documentUri);
+		// The article first: only the pointer to the document leads to it.
+		await this.deleteArticlePointer(repo, agent, rkey);
+		try {
+			await agent.com.atproto.repo.deleteRecord({
+				repo,
+				collection: DOCUMENT_COLLECTION,
+				rkey,
+			});
+		} catch (err) {
+			if (!isAtprotoRecordMissingError(err)) throw err;
+		}
 	}
 
 	private async deleteArticlePointer(

@@ -506,13 +506,7 @@ export class ReviewsService {
 		});
 
 		const mirror = await this.blogMirror.sync(userDid, agent, created);
-		let finalReview = created;
-		if (mirror.blogDocumentUri !== created.blogDocumentUri) {
-			finalReview = await this.prisma.review.update({
-				where: { id: created.id },
-				data: mirror,
-			});
-		}
+		const finalReview = { ...created, ...mirror };
 
 		let blueskyCrossPost: BlueskyCrossPostResult = {
 			status: "not_requested",
@@ -578,7 +572,7 @@ export class ReviewsService {
 			validate: false,
 		});
 
-		const mirror = await this.blogMirror.sync(userDid, agent, {
+		await this.blogMirror.sync(userDid, agent, {
 			...existing,
 			title,
 			markdown,
@@ -594,7 +588,6 @@ export class ReviewsService {
 				markdown,
 				spoiler,
 				mirrorToBlog,
-				...mirror,
 			},
 		});
 	}
@@ -630,34 +623,27 @@ export class ReviewsService {
 	}
 
 	/**
-	 * Mirror all of a user's existing reviews to their currently-configured blog
-	 * (ADR-0013). Called when the author first selects a publication so reviews
-	 * written *before* enabling the blog also appear there — not just new ones.
-	 * Reviews opted out (mirrorToBlog === false) are skipped inside the mirror
-	 * sync. Best-effort: each review syncs independently; the sync swallows its
-	 * own failures, so one bad write never aborts the rest.
+	 * Rewrite the user's managed Blog Mirrors, for example in a newly chosen
+	 * reader format (ADR-0014). Reviews without a mirror are left out: publishing
+	 * those in bulk has to be an explicit action (ADR-0013). Best-effort: each
+	 * review syncs independently; the sync swallows its own failures, so one bad
+	 * write never aborts the rest.
 	 *
 	 * ponytail: inline, one PDS write per mirrored review. Fine for the handful of
 	 * long-form reviews a user typically has; move to a queued job if someone
 	 * turns up with hundreds.
 	 */
-	async backfillBlogMirror(userDid: string, session: ATSession): Promise<void> {
+	async resyncBlogMirrors(userDid: string, session: ATSession): Promise<void> {
 		const agent = new Agent(
 			session as unknown as ConstructorParameters<typeof Agent>[0],
 		);
-		const reviews = await this.prisma.review.findMany({ where: { userDid } });
-		for (const review of reviews) {
-			const mirror = await this.blogMirror.sync(userDid, agent, review);
-			if (
-				mirror.blogDocumentUri !== review.blogDocumentUri ||
-				mirror.blogDocumentCid !== review.blogDocumentCid
-			) {
-				await this.prisma.review.update({
-					where: { id: review.id },
-					data: mirror,
-				});
-			}
-		}
+		const reviews = await this.prisma.review.findMany({
+			where: { userDid, blogDocumentUri: { not: null } },
+		});
+		for (const review of reviews)
+			await this.blogMirror.sync(userDid, agent, review, {
+				existingOnly: true,
+			});
 	}
 
 	async likeReview(userDid: string, session: ATSession, reviewId: string) {

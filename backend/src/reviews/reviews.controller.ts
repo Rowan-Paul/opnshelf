@@ -361,6 +361,7 @@ export class ReviewsController {
 		markdown: string;
 		spoiler: boolean;
 		blogDocumentUri: string | null;
+		blogDocumentCid: string | null;
 		mirrorToBlog: boolean;
 		mediaType: string;
 		mediaId: string;
@@ -375,7 +376,8 @@ export class ReviewsController {
 			reviewTitle: review.title,
 			markdown: review.markdown,
 			spoiler: review.spoiler,
-			blogDocumentUri: review.blogDocumentUri,
+			// Without a CID the document is not confirmed to exist.
+			blogDocumentUri: review.blogDocumentCid ? review.blogDocumentUri : null,
 			mirrorToBlog: review.mirrorToBlog,
 			mediaType: review.mediaType,
 			mediaId: review.mediaId,
