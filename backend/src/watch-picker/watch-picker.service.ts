@@ -65,7 +65,10 @@ export class WatchPickerService {
 		private readonly shows: ShowsTmdbService,
 		private readonly progress: ShowProgressService,
 	) {}
-	/** `disconnected` aborts when the client is gone, which ends the TMDB reads. */
+	/**
+	 * `disconnected` aborts when the client is gone: no new TMDB reads start.
+	 * Those under way finish into the cache, as other callers may share them.
+	 */
 	async get(
 		userDid: string,
 		query: WatchPickerQueryDto,
@@ -126,10 +129,12 @@ export class WatchPickerService {
 			const startedAt = nowMs();
 			// Bound fan-out rather than sending a user's entire watchlist to TMDB at once.
 			for (let offset = 0; offset < queue.length; offset += SCAN_BATCH) {
+				// Cached reads can keep the timer below from firing, so check here too.
+				const elapsed = nowMs() - startedAt;
 				if (
 					context.stop.aborted ||
-					(matches.size >= ENOUGH_MATCHES &&
-						nowMs() - startedAt >= QUICK_SCAN_MS)
+					elapsed >= MAX_SCAN_MS ||
+					(matches.size >= ENOUGH_MATCHES && elapsed >= QUICK_SCAN_MS)
 				)
 					return;
 				await Promise.all(

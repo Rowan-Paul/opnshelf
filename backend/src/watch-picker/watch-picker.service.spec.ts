@@ -313,6 +313,18 @@ describe("Pick for me", () => {
 			expect(movies.getMovieDetails).toHaveBeenCalledTimes(reads);
 		});
 
+		it("keeps to its time limit when cached reads never let a timer fire", async () => {
+			let clock = 0;
+			vi.setSystemTime(clock);
+			movies.getMovieDetails.mockImplementation(async () => {
+				clock += 100;
+				vi.setSystemTime(clock);
+				return movie;
+			});
+			await expect(pick("Western")).rejects.toMatchObject({ status: 503 });
+			expect(movies.getMovieDetails.mock.calls.length).toBeLessThan(TOTAL);
+		});
+
 		it("says nothing fits after reading every title", async () => {
 			movies.getMovieDetails.mockResolvedValue(movie);
 			expect((await pick("Western")).items).toEqual([]);
