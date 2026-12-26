@@ -185,10 +185,7 @@ export default function RootLayout() {
 						name="profile/[handle]/up-next"
 						options={{ headerShown: true }}
 					/>
-					<Stack.Screen
-						name="profile/[handle]/year/[year]"
-						options={{ headerShown: true }}
-					/>
+					<Stack.Screen name="profile/[handle]/year/[year]" />
 					<Stack.Screen
 						name="profile/[handle]/reviews"
 						options={{ headerShown: true }}

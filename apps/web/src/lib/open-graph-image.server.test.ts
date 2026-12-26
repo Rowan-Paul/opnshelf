@@ -322,7 +322,27 @@ describe("Open Graph image endpoint", () => {
 			movieWatches: 2,
 			episodeWatches: 1,
 			longestStreak: 3,
-			monthlyWatches: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			months: [
+				{
+					month: 1,
+					watches: 3,
+					titleCount: 2,
+					titles: [
+						{
+							mediaId: "1",
+							mediaType: "show",
+							title: "Show <b>",
+							watchCount: 1,
+						},
+						{
+							mediaId: "2",
+							mediaType: "movie",
+							title: "A title far too long for the spine of its own case",
+							watchCount: 2,
+						},
+					],
+				},
+			],
 			topShows: [{ title: "Show <b>", posterPath: "/poster.jpg" }],
 			topMovies: [{ title: "Movie", posterPath: "https://private.example/x" }],
 		};

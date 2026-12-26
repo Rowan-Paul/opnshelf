@@ -1,4 +1,4 @@
-import type { YearInReviewDto } from "@opnshelf/api";
+import type { YearInReviewDto, YearOnOpnshelfDto } from "@opnshelf/api";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YearInReview } from "./YearInReview";
@@ -27,6 +27,25 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 afterEach(cleanup);
 
+const show = {
+	mediaId: "9",
+	mediaType: "show" as const,
+	title: "A Show",
+	posterPath: null,
+	path: "/shows/9/a-show",
+	watchCount: 3,
+	rating: null,
+};
+const owner = { handle: "a.test", displayName: "Ada" };
+const everyone: YearOnOpnshelfDto = {
+	year: 2026,
+	watchers: 12,
+	movieWatches: 10,
+	episodeWatches: 10,
+	titleCount: 5,
+	topShows: [{ ...show, watchers: 4 }],
+	topMovies: [],
+};
 const review: YearInReviewDto = {
 	year: 2026,
 	years: [2026, 2024],
@@ -36,22 +55,14 @@ const review: YearInReviewDto = {
 	activeDays: 2,
 	longestStreak: 1,
 	busiestDay: { date: "2026-02-02", count: 3 },
-	monthlyWatches: [1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-	topShows: [
-		{
-			mediaId: "9",
-			mediaType: "show",
-			title: "A Show",
-			posterPath: null,
-			path: "/shows/9/a-show",
-			watchCount: 3,
-			rating: null,
-		},
-	],
+	months: [{ month: 2, watches: 3, titleCount: 4, titles: [{ ...show }] }],
+	weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
+	topShows: [show],
 	topMovies: [],
 	firstWatch: {
 		title: "Opening Movie",
 		path: "/movies/7/x",
+		posterPath: null,
 		date: "2026-01-01",
 	},
 	lastWatch: null,
@@ -59,7 +70,7 @@ const review: YearInReviewDto = {
 
 describe("YearInReview", () => {
 	it("offers the link, the image card and the nearest year with Watches", () => {
-		render(<YearInReview review={review} handle="a.test" canShare />);
+		render(<YearInReview review={review} owner={owner} canShare />);
 		expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
 		expect(
 			screen.getByRole("link", { name: "Image card" }).getAttribute("href"),
@@ -71,11 +82,49 @@ describe("YearInReview", () => {
 			screen.getByRole("link", { name: "A Show" }).getAttribute("href"),
 		).toBe("/shows/9/a-show");
 		expect(screen.queryByText("Top movies")).toBeNull();
-		expect(screen.getByText("1 January")).toBeTruthy();
+		expect(screen.getByText("First Watch, 1 January")).toBeTruthy();
+	});
+
+	it("stands on its own: names the owner and links back to the profile", () => {
+		render(<YearInReview review={review} owner={owner} canShare />);
+		expect(
+			screen.getByRole("heading", { level: 1, name: "Ada's 2026 in Review" }),
+		).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Ada" }).getAttribute("href")).toBe(
+			"/profile/a.test",
+		);
+	});
+
+	it("files each title under its month and says what was left out", () => {
+		render(<YearInReview review={review} owner={owner} canShare />);
+		expect(
+			screen
+				.getByRole("link", { name: "A Show: 3 episodes in February" })
+				.getAttribute("href"),
+		).toBe("/shows/9/a-show");
+		expect(screen.getByText("and 3 more")).toBeTruthy();
+	});
+
+	it("sets the year beside everyone's, without counting private Watches", () => {
+		const props = { review, owner, everyone };
+		const { rerender } = render(<YearInReview {...props} canShare />);
+		expect(
+			screen.getByText("12 people watched 10 movies and 10 episodes."),
+		).toBeTruthy();
+		expect(
+			screen.getByText("1 in every 5 of those Watches was Ada's."),
+		).toBeTruthy();
+		expect(screen.getByText("4 people, Ada too")).toBeTruthy();
+
+		rerender(<YearInReview {...props} canShare={false} />);
+		expect(screen.queryByText(/1 in every/)).toBeNull();
+
+		rerender(<YearInReview {...props} everyone={undefined} canShare />);
+		expect(screen.queryByText("Meanwhile on Opnshelf")).toBeNull();
 	});
 
 	it("does not offer sharing while the Watches are private", () => {
-		render(<YearInReview review={review} handle="a.test" canShare={false} />);
+		render(<YearInReview review={review} owner={owner} canShare={false} />);
 		expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
 		expect(screen.queryByRole("link", { name: "Image card" })).toBeNull();
 		expect(screen.getByText(/only you can see this page/)).toBeTruthy();
@@ -85,7 +134,7 @@ describe("YearInReview", () => {
 		render(
 			<YearInReview
 				review={{ ...review, year: 2025, movieWatches: 0, episodeWatches: 0 }}
-				handle="a.test"
+				owner={owner}
 				canShare
 			/>,
 		);

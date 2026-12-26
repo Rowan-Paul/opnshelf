@@ -1,25 +1,59 @@
 import {
 	neighbouringReviewYears,
 	type YearInReviewDto,
+	type YearInReviewHighlightDto,
+	type YearInReviewLook,
+	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
+	type YearOnOpnshelfDto,
+	type YearOnOpnshelfTitleDto,
+	yearInReviewCovers,
+	yearInReviewDate,
+	yearInReviewFacts,
+	yearInReviewLook,
+	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewStats,
+	yearInReviewSpine,
+	yearInReviewSpineFontSize,
+	yearInReviewSpineWidth,
+	yearInReviewSummary,
+	yearOnOpnshelfShare,
 } from "@opnshelf/api";
-import { formatInstant } from "@opnshelf/api/time";
-import { type Href, Link } from "expo-router";
+import { Image } from "expo-image";
+import { type Href, Link, router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import {
-	CalendarDays,
+	ArrowLeft,
 	ChevronLeft,
 	ChevronRight,
 	Image as ImageIcon,
+	type LucideIcon,
 	Share2,
 	Star,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { PosterImage } from "@/components/media/PosterImage";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/states";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useState,
+} from "react";
+import {
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
+import Animated, {
+	Easing,
+	useAnimatedStyle,
+	useSharedValue,
+	withDelay,
+	withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Text as SvgText } from "react-native-svg";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import { posthog } from "@/lib/posthog";
@@ -28,110 +62,365 @@ import {
 	shareYearInReviewLink,
 } from "@/lib/share-year-in-review";
 import { posterUrl } from "@/lib/tmdb";
-import { useThemeColors } from "@/theme/colors";
 
-const MONTHS = Array.from({ length: 12 }, (_, month) => {
-	const date = `2026-${String(month + 1).padStart(2, "0")}-01`;
-	const name = (style: "narrow" | "long") =>
-		formatInstant(date, "en-US", { month: style, timeZone: "UTC" });
-	return { short: name("narrow"), long: name("long") };
-});
+export type YearInReviewOwner = {
+	handle: string;
+	displayName?: string | null;
+	avatar?: string | null;
+};
+
+type Colors = Pick<YearInReviewLook, "wall" | "ink" | "muted" | "plank">;
+
+/** The year's colours replace the theme on this page, in light and dark alike. */
+const LookContext = createContext<Colors>(yearInReviewLook(0));
+
+const GUTTER = 16;
+const PLANK = 14;
+const nameOf = (owner: YearInReviewOwner) => owner.displayName || owner.handle;
 
 /** A User's Year in Review. The Web App renders the same sections in the same order. */
 export function YearInReview({
 	review,
-	handle,
+	owner,
+	everyone,
 	canShare,
 }: {
 	review: YearInReviewDto;
-	handle: string;
+	owner: YearInReviewOwner;
+	/** The same year over all public Watches; the section waits for it. */
+	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
 	canShare: boolean;
 }) {
+	const insets = useSafeAreaInsets();
+	const look = yearInReviewLook(review.year);
 	const { previous, next } = neighbouringReviewYears(review);
 	const isEmpty = review.movieWatches + review.episodeWatches === 0;
+	const otherYears = review.years.filter((year) => year !== review.year);
+	const { handle } = owner;
+
 	return (
-		<View className="gap-8 px-4 pt-4 pb-12">
-			<View className="gap-4">
-				<View className="flex-row items-center justify-between">
-					<View className="flex-1">
-						<Text accessibilityRole="header" className="text-display-2">
-							{review.year} in Review
-						</Text>
-						<Text className="text-muted-foreground text-sm" numberOfLines={1}>
-							@{handle}
-						</Text>
-					</View>
-					<View className="flex-row">
-						<YearLink handle={handle} year={previous} direction="previous" />
-						<YearLink handle={handle} year={next} direction="next" />
-					</View>
-				</View>
+		<Page look={look}>
+			<View className="flex-row items-center pr-2 pl-1">
+				<BackButton />
+				<Link href={`/profile/${encodeURIComponent(handle)}` as Href} asChild>
+					<Pressable
+						accessibilityRole="link"
+						accessibilityLabel={`${nameOf(owner)}'s profile`}
+						className="h-11 min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
+					>
+						{owner.avatar ? (
+							<Image source={{ uri: owner.avatar }} style={styles.avatar} />
+						) : null}
+						<Ink className="min-w-0 shrink font-medium" numberOfLines={1}>
+							{nameOf(owner)}
+						</Ink>
+					</Pressable>
+				</Link>
+				<YearLink handle={handle} year={previous} direction="previous" />
+				<YearLink handle={handle} year={next} direction="next" />
+			</View>
+
+			<Opening year={review.year} covers={yearInReviewCovers(review)} />
+
+			<View className="gap-6 px-4 pt-8 pb-16">
+				<Ink
+					accessibilityRole="header"
+					accessibilityLabel={`${nameOf(owner)}'s ${review.year} in Review`}
+					className="font-display-bold text-4xl leading-10"
+				>
+					{isEmpty
+						? `No dated Watches in ${review.year}.`
+						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
+				</Ink>
 				{isEmpty ? null : canShare ? (
 					<ShareActions handle={handle} year={review.year} />
 				) : (
-					<Text className="text-muted-foreground text-sm">
+					<Ink muted className="text-lg">
 						Your Watches are private, so only you can see this page.
-					</Text>
+					</Ink>
 				)}
 			</View>
 
-			{isEmpty ? (
-				<EmptyState
-					variant="card"
-					icon={CalendarDays}
-					message={`No dated Watches in ${review.year}.`}
-				/>
-			) : (
+			{isEmpty ? null : (
 				<>
-					<View className="flex-row flex-wrap gap-y-6 border-border border-y py-6">
-						{yearInReviewStats(review).map(({ label, value }) => (
-							<View key={label} className="w-1/2 gap-1" accessible>
-								<Text className="font-display-bold text-4xl">{value}</Text>
-								<Text className="text-muted-foreground text-sm">{label}</Text>
+					<Shelf months={review.months} look={look} />
+					<Display title="Most-watched shows" titles={review.topShows} />
+					<Display title="Top movies" titles={review.topMovies} />
+					<View className="gap-8 px-4 pb-20">
+						{yearInReviewFacts(review).map(({ headline, detail }) => (
+							<View key={detail} accessible className="gap-1">
+								<Ink className="font-display-bold text-4xl leading-11">
+									{headline}
+								</Ink>
+								<Ink muted className="text-lg">
+									{detail}
+								</Ink>
 							</View>
 						))}
 					</View>
-					<MonthlyWatches review={review} />
-					<TopTitles title="Most-watched shows" titles={review.topShows} />
-					<TopTitles title="Top movies" titles={review.topMovies} />
-					<View className="gap-5 border-border border-t pt-6">
-						{(
-							[
-								["First Watch", review.firstWatch],
-								["Last Watch", review.lastWatch],
-							] as const
-						).map(
-							([label, watch]) =>
-								watch && (
-									<View key={label} className="gap-1">
-										<Text className="text-muted-foreground text-sm">
-											{label}
-										</Text>
-										<Link href={watch.path as Href}>
-											<Text className="font-display-bold text-lg">
-												{watch.title}
-											</Text>
-										</Link>
-										<Text className="text-muted-foreground text-sm">
-											{formatInstant(watch.date, "en-GB", {
-												timeZone: "UTC",
-												day: "numeric",
-												month: "long",
-											})}
-										</Text>
-									</View>
-								),
-						)}
-					</View>
+					<Bookends first={review.firstWatch} last={review.lastWatch} />
 				</>
 			)}
+
+			{everyone && everyone.watchers > 0 ? (
+				<Everyone
+					everyone={everyone}
+					review={review}
+					name={nameOf(owner)}
+					look={look}
+					// A private year is not part of the public totals.
+					comparable={canShare}
+				/>
+			) : null}
+
+			<View className="flex-row flex-wrap">
+				{otherYears.map((year) => {
+					const other = yearInReviewLook(year);
+					return (
+						<Link
+							key={year}
+							href={yearInReviewPath(handle, year) as Href}
+							replace
+							asChild
+						>
+							<Pressable
+								accessibilityRole="link"
+								accessibilityLabel={`Open ${year}`}
+								className="min-w-[45%] flex-1 items-center py-10 active:opacity-80"
+								style={{ backgroundColor: other.wall }}
+							>
+								<Text
+									className="font-display-bold text-5xl leading-14"
+									style={{ color: other.ink }}
+								>
+									{year}
+								</Text>
+							</Pressable>
+						</Link>
+					);
+				})}
+			</View>
+			<View style={{ height: insets.bottom }} />
+		</Page>
+	);
+}
+
+/** One wall from edge to edge, behind the status bar too. */
+function Page({
+	look,
+	children,
+	isBusy = false,
+}: {
+	look: YearInReviewLook;
+	children: ReactNode;
+	isBusy?: boolean;
+}) {
+	const insets = useSafeAreaInsets();
+	const isInkLight = yearInReviewLook(1).ink === look.ink;
+	return (
+		<LookContext.Provider value={look}>
+			<StatusBar style={isInkLight ? "light" : "dark"} />
+			<ScrollView
+				accessibilityState={{ busy: isBusy }}
+				showsVerticalScrollIndicator={false}
+				style={{ backgroundColor: look.wall }}
+				contentContainerStyle={{ paddingTop: insets.top + 4 }}
+			>
+				{children}
+			</ScrollView>
+		</LookContext.Provider>
+	);
+}
+
+function Ink({
+	muted = false,
+	style,
+	...props
+}: React.ComponentProps<typeof Text> & { muted?: boolean }) {
+	const look = useContext(LookContext);
+	return (
+		<Text
+			style={[{ color: muted ? look.muted : look.ink }, style]}
+			{...props}
+		/>
+	);
+}
+
+function BackButton() {
+	const { ink } = useContext(LookContext);
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel="Back"
+			onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+			className="size-11 items-center justify-center active:opacity-70"
+		>
+			<ArrowLeft color={ink} size={22} />
+		</Pressable>
+	);
+}
+
+function YearLink({
+	handle,
+	year,
+	direction,
+}: {
+	handle: string;
+	year: number | undefined;
+	direction: "previous" | "next";
+}) {
+	const { ink } = useContext(LookContext);
+	if (!year) return null;
+	return (
+		// Replace, so Back leaves the review instead of stepping through years.
+		<Link href={yearInReviewPath(handle, year) as Href} replace asChild>
+			<Pressable
+				accessibilityRole="link"
+				accessibilityLabel={`${year} in Review`}
+				className="h-11 flex-row items-center gap-0.5 px-2 active:opacity-70"
+			>
+				{direction === "previous" ? (
+					<ChevronLeft color={ink} size={18} />
+				) : null}
+				<Ink className="font-medium text-sm">{year}</Ink>
+				{direction === "next" ? <ChevronRight color={ink} size={18} /> : null}
+			</Pressable>
+		</Link>
+	);
+}
+
+/** Advance widths of Timeless Sans Bold's digits and its cap height, in em. */
+const DIGIT_EM = [
+	0.687, 0.447, 0.588, 0.596, 0.688, 0.607, 0.623, 0.565, 0.626, 0.636,
+];
+const CAP_EM = 0.72;
+/** How far round digits reach past the cap height and the baseline. */
+const OVERSHOOT_EM = 0.014;
+const TRACKING_EM = -0.05;
+
+/** The year as objects on two planks, each half beside one of its covers. */
+function Opening({
+	year,
+	covers = [],
+}: {
+	year: number;
+	covers?: YearInReviewTitleDto[];
+}) {
+	const { plank } = useContext(LookContext);
+	const { width } = useWindowDimensions();
+	const digits = String(year);
+	const [left, right] = covers.filter((cover) => cover.posterPath);
+	// Two digits, a cover and the gap are 1.9em at their widest.
+	const size = Math.min((width - GUTTER * 2) / 1.9, 260);
+	const gap = size * 0.06;
+	const row = {
+		height: size * 0.82,
+		gap,
+		borderBottomWidth: PLANK,
+		borderColor: plank,
+	};
+	return (
+		<View
+			accessibilityElementsHidden
+			importantForAccessibility="no-hide-descendants"
+			className="overflow-hidden"
+		>
+			<View className="flex-row items-end justify-center" style={row}>
+				<Digits value={digits.slice(0, 2)} size={size} from={left ? 1 : 0} />
+				{left ? <FallingCover title={left} size={size} delay={350} /> : null}
+			</View>
+			<View className="flex-row items-end justify-center" style={row}>
+				{right ? <FallingCover title={right} size={size} delay={470} /> : null}
+				<Digits value={digits.slice(2)} size={size} from={right ? -1 : 0} />
+			</View>
 		</View>
 	);
 }
 
+/** Drawn as SVG: its baseline sits on the plank whatever the platform's line box. */
+function Digits({
+	value,
+	size,
+	from,
+}: {
+	value: string;
+	size: number;
+	/** The side the digits start from, in halves of a cover's width. */
+	from: -1 | 0 | 1;
+}) {
+	const { ink } = useContext(LookContext);
+	const progress = useSharedValue(0);
+	useEffect(() => {
+		progress.value = withTiming(1, {
+			duration: 600,
+			easing: Easing.bezier(0.77, 0, 0.18, 1),
+		});
+	}, [progress]);
+	const distance = from * size * 0.27;
+	const style = useAnimatedStyle(() => ({
+		transform: [{ translateX: (1 - progress.value) * distance }],
+	}));
+	let x = 0;
+	const glyphs = [...value].map((digit, index) => {
+		const at = x;
+		x += (DIGIT_EM[Number(digit)] + (index ? 0 : TRACKING_EM)) * size;
+		return { digit, at, key: `${index}-${digit}` };
+	});
+	return (
+		<Animated.View style={style}>
+			<Svg width={x} height={size * (CAP_EM + OVERSHOOT_EM * 2)}>
+				{glyphs.map(({ digit, at, key }) => (
+					<SvgText
+						key={key}
+						x={at}
+						y={size * (CAP_EM + OVERSHOOT_EM)}
+						fill={ink}
+						fontFamily="TimelessSans-Bold"
+						fontSize={size}
+					>
+						{digit}
+					</SvgText>
+				))}
+			</Svg>
+		</Animated.View>
+	);
+}
+
+function FallingCover({
+	title,
+	size,
+	delay,
+}: {
+	title: YearInReviewTitleDto;
+	size: number;
+	delay: number;
+}) {
+	const height = size * CAP_EM;
+	const progress = useSharedValue(0);
+	useEffect(() => {
+		progress.value = withDelay(
+			delay,
+			withTiming(1, { duration: 450, easing: Easing.bezier(0.3, 0, 0.3, 1) }),
+		);
+	}, [progress, delay]);
+	const style = useAnimatedStyle(() => ({
+		transform: [
+			{ translateY: (progress.value - 1) * height * 1.3 },
+			{ rotate: `${(progress.value - 1) * 8}deg` },
+		],
+	}));
+	return (
+		<Animated.View style={style}>
+			<Image
+				source={{ uri: posterUrl(title.posterPath, "w500") }}
+				style={{ height, width: (height * 2) / 3, borderRadius: 3 }}
+			/>
+		</Animated.View>
+	);
+}
+
 function ShareActions({ handle, year }: { handle: string; year: number }) {
-	const colors = useThemeColors();
 	const toast = useToast();
 	const [isOpeningCard, setIsOpeningCard] = useState(false);
 
@@ -156,102 +445,343 @@ function ShareActions({ handle, year }: { handle: string; year: number }) {
 	};
 	return (
 		<View className="flex-row gap-3">
-			<Button
-				label="Share link"
-				size="sm"
-				className="flex-1"
-				leading={<Share2 color={colors.accentForeground} size={16} />}
-				onPress={() => void shareLink()}
-			/>
-			<Button
+			<Action icon={Share2} label="Share link" onPress={shareLink} filled />
+			<Action
+				icon={ImageIcon}
 				label="Image card"
-				size="sm"
-				variant="secondary"
-				className="flex-1"
-				loading={isOpeningCard}
-				leading={<ImageIcon color={colors.foreground} size={16} />}
-				onPress={() => void openCard()}
+				onPress={openCard}
+				busy={isOpeningCard}
 			/>
 		</View>
 	);
 }
 
-function YearLink({
-	handle,
-	year,
-	direction,
+/** The app's small button in the year's colours, which no variant can know. */
+function Action({
+	icon: Icon,
+	label,
+	onPress,
+	filled = false,
+	busy = false,
 }: {
-	handle: string;
-	year: number | undefined;
-	direction: "previous" | "next";
+	icon: LucideIcon;
+	label: string;
+	onPress: () => Promise<void>;
+	filled?: boolean;
+	busy?: boolean;
 }) {
-	const colors = useThemeColors();
-	if (!year) return null;
-	const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
+	const { ink, wall } = useContext(LookContext);
+	const color = filled ? wall : ink;
 	return (
-		// Replace, so Back leaves the review instead of stepping through years.
-		<Link href={yearInReviewPath(handle, year) as Href} replace asChild>
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={label}
+			accessibilityState={{ busy, disabled: busy }}
+			disabled={busy}
+			onPress={() => void onPress()}
+			className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-md border active:opacity-80"
+			style={{
+				borderColor: ink,
+				backgroundColor: filled ? ink : wall,
+				opacity: busy ? 0.6 : 1,
+			}}
+		>
+			<Icon color={color} size={16} />
+			<Text className="font-semibold text-sm" style={{ color }}>
+				{label}
+			</Text>
+		</Pressable>
+	);
+}
+
+function Heading({ children }: { children: string }) {
+	return (
+		<Ink
+			accessibilityRole="header"
+			className="font-display-bold text-3xl leading-9"
+		>
+			{children}
+		</Ink>
+	);
+}
+
+const SPINE = { movie: 208, show: 184 };
+const ROW = 256;
+const PLANK_TOP = 224;
+
+/** Every title of the year as a case, filed by month; planks repeat per row. */
+function Shelf({
+	months,
+	look,
+}: {
+	months: YearInReviewMonthDto[];
+	look: YearInReviewLook;
+}) {
+	const [height, setHeight] = useState(ROW);
+	const rows = Array.from({ length: Math.round(height / ROW) }, (_, i) => i);
+	return (
+		<View className="pb-20">
+			<View className="mb-4 gap-2 px-4">
+				<Heading>The whole shelf</Heading>
+				<Ink muted className="text-lg">
+					Every title, filed under the month it was watched. A thicker case
+					means more Watches.
+				</Ink>
+			</View>
+			<View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+				{rows.map((row) => (
+					<View
+						key={row}
+						className="absolute inset-x-0"
+						style={{
+							top: row * ROW + PLANK_TOP,
+							height: PLANK,
+							backgroundColor: look.plank,
+						}}
+					/>
+				))}
+				<View className="flex-row flex-wrap px-4">
+					{months.map(({ month, watches, titleCount, titles }, position) =>
+						titles.map((title, index) => (
+							<View
+								key={`${month}-${title.mediaType}-${title.mediaId}`}
+								className="flex-row items-end pr-[3px]"
+								style={{ height: ROW, paddingBottom: ROW - PLANK_TOP }}
+							>
+								{index === 0 ? (
+									<View
+										accessible
+										accessibilityRole="header"
+										className={`pr-3 pb-1 ${position > 0 ? "pl-5" : ""}`}
+									>
+										<Ink className="font-display-bold text-3xl leading-9">
+											{yearInReviewMonth(month).slice(0, 3)}
+										</Ink>
+										<Ink muted className="text-sm">
+											{watches} {watches === 1 ? "Watch" : "Watches"}
+										</Ink>
+									</View>
+								) : null}
+								<Spine title={title} month={month} look={look} />
+								{index === titles.length - 1 && titleCount > titles.length ? (
+									<Ink className="w-20 pb-1 pl-2 text-sm">
+										and {titleCount - titles.length} more
+									</Ink>
+								) : null}
+							</View>
+						)),
+					)}
+				</View>
+			</View>
+		</View>
+	);
+}
+
+function Spine({
+	title,
+	month,
+	look,
+}: {
+	title: YearInReviewTitleDto;
+	month: number;
+	look: YearInReviewLook;
+}) {
+	const { fill, ink } = yearInReviewSpine(look, title);
+	const width = yearInReviewSpineWidth(title.watchCount);
+	const height = SPINE[title.mediaType];
+	const hasCount = title.watchCount > 1;
+	const length = height - (hasCount ? 46 : 24);
+	const fontSize = yearInReviewSpineFontSize(title.title, width, length);
+	const lineHeight = fontSize * 1.05;
+	return (
+		<Link href={title.path as Href} asChild>
 			<Pressable
 				accessibilityRole="link"
-				accessibilityLabel={`${year} in Review`}
-				className="size-11 items-center justify-center active:opacity-70"
+				accessibilityLabel={`${title.title}: ${watchCountLabel(title)} in ${yearInReviewMonth(month)}`}
+				className="overflow-hidden rounded-[3px] active:-translate-y-2"
+				style={{ width, height, backgroundColor: fill }}
 			>
-				<Icon color={colors.foreground} size={22} />
+				{/* Laid out flat around its own centre, then turned onto its side. */}
+				<View
+					className="absolute justify-center"
+					style={{
+						width: length,
+						height: width,
+						left: (width - length) / 2,
+						top: 12 + (length - width) / 2,
+						transform: [{ rotate: "90deg" }],
+					}}
+				>
+					<Text
+						className="font-bold"
+						allowFontScaling={false}
+						numberOfLines={Math.max(1, Math.floor((width - 6) / lineHeight))}
+						style={{ color: ink, fontSize, lineHeight }}
+					>
+						{title.title}
+					</Text>
+				</View>
+				{hasCount ? (
+					<Text
+						allowFontScaling={false}
+						className="absolute inset-x-0 bottom-2 text-center font-bold text-sm"
+						style={{ color: ink }}
+					>
+						{title.watchCount}
+					</Text>
+				) : null}
 			</Pressable>
 		</Link>
 	);
 }
 
-const BAR_HEIGHT = 104;
+const watchCountLabel = (
+	title: Pick<YearInReviewTitleDto, "mediaType" | "watchCount">,
+) =>
+	title.mediaType === "show"
+		? `${title.watchCount} ${title.watchCount === 1 ? "episode" : "episodes"}`
+		: `${title.watchCount} ${title.watchCount === 1 ? "Watch" : "Watches"}`;
 
-function MonthlyWatches({ review }: { review: YearInReviewDto }) {
-	const max = Math.max(1, ...review.monthlyWatches);
-	return (
-		<View>
-			<Text accessibilityRole="header" className="text-display-3">
-				Month by month
+function Cover({
+	title,
+	size = "w342",
+}: {
+	title: Pick<YearInReviewTitleDto, "title" | "posterPath">;
+	size?: "w342" | "w500";
+}) {
+	const { ink, wall } = useContext(LookContext);
+	const url = posterUrl(title.posterPath, size);
+	return url ? (
+		<Image source={{ uri: url }} style={styles.cover} transition={200} />
+	) : (
+		<View
+			className="items-center justify-center p-2"
+			style={[styles.cover, { backgroundColor: ink }]}
+		>
+			<Text className="text-center font-bold text-xs" style={{ color: wall }}>
+				{title.title}
 			</Text>
-			{review.busiestDay ? (
-				<Text className="mt-1 text-muted-foreground text-sm">
-					Busiest day:{" "}
-					{formatInstant(review.busiestDay.date, "en-GB", {
-						day: "numeric",
-						month: "long",
-						timeZone: "UTC",
-					})}{" "}
-					({review.busiestDay.count} watched)
-				</Text>
-			) : null}
-			<View className="mt-4 flex-row items-end gap-1.5">
-				{review.monthlyWatches.map((count, month) => (
-					<View
-						key={MONTHS[month].long}
-						accessible
-						accessibilityLabel={`${MONTHS[month].long}: ${count} watched`}
-						className="flex-1 items-center gap-1"
-					>
-						{count > 0 ? (
-							<Text
-								className="text-muted-foreground text-xs"
-								numberOfLines={1}
-								adjustsFontSizeToFit
+		</View>
+	);
+}
+
+/** Covers facing out, the first one largest: size carries the rank. */
+function Display({
+	title,
+	titles,
+}: {
+	title: string;
+	titles: YearInReviewTitleDto[];
+}) {
+	const { ink, muted, plank } = useContext(LookContext);
+	if (titles.length === 0) return null;
+	return (
+		<View className="gap-6 px-4 pb-20">
+			<Heading>{title}</Heading>
+			<View className="flex-row flex-wrap gap-y-8">
+				{titles.map((item, index) => {
+					const isFirst = index === 0;
+					return (
+						<Link key={item.mediaId} href={item.path as Href} asChild>
+							<Pressable
+								accessibilityRole="link"
+								className={`active:opacity-80 ${isFirst ? "w-full" : "w-1/4"}`}
 							>
-								{count}
-							</Text>
-						) : null}
+								<View
+									className={isFirst ? "pr-[35%]" : "px-1"}
+									style={{ borderBottomWidth: PLANK, borderColor: plank }}
+								>
+									<Cover title={item} size={isFirst ? "w500" : "w342"} />
+								</View>
+								<View className={isFirst ? "gap-1 pt-3" : "gap-0.5 px-1 pt-2"}>
+									<Ink
+										numberOfLines={2}
+										className={
+											isFirst
+												? "font-display-bold text-3xl leading-9"
+												: "font-bold text-xs"
+										}
+									>
+										{item.title}
+									</Ink>
+									{item.mediaType === "movie" && item.rating ? (
+										<View
+											accessible
+											accessibilityLabel={`Rated ${item.rating} out of 10`}
+											className="flex-row items-center gap-1"
+										>
+											<Star color={ink} fill={ink} size={isFirst ? 16 : 11} />
+											<Ink muted className={isFirst ? "text-lg" : "text-xs"}>
+												{item.rating}/10
+											</Ink>
+										</View>
+									) : item.mediaType === "show" || item.watchCount > 1 ? (
+										<Text
+											className={isFirst ? "text-lg" : "text-xs"}
+											style={{ color: muted }}
+										>
+											{watchCountLabel(item)}
+										</Text>
+									) : null}
+								</View>
+							</Pressable>
+						</Link>
+					);
+				})}
+			</View>
+		</View>
+	);
+}
+
+/** The first and last Watch hold the year up from both ends of one plank. */
+function Bookends({
+	first,
+	last,
+}: {
+	first: YearInReviewHighlightDto | null;
+	last: YearInReviewHighlightDto | null;
+}) {
+	const { plank } = useContext(LookContext);
+	const ends = [
+		{ label: "First Watch", watch: first, align: "" },
+		{ label: "Last Watch", watch: last, align: "items-end" },
+	];
+	return (
+		<View className="gap-6 pb-20">
+			<View className="px-4">
+				<Heading>Bookends</Heading>
+			</View>
+			<View className="flex-row">
+				{ends.map(({ label, watch, align }) => (
+					<View key={label} className="flex-1">
 						<View
-							className={
-								count > 0
-									? "w-full rounded-sm bg-accent"
-									: "w-full rounded-sm bg-background-subtle"
-							}
-							style={{
-								height: count > 0 ? Math.max(4, (count / max) * BAR_HEIGHT) : 3,
-							}}
-						/>
-						<Text className="text-muted-foreground text-xs">
-							{MONTHS[month].short}
-						</Text>
+							className={`px-4 ${align}`}
+							style={{ borderBottomWidth: PLANK, borderColor: plank }}
+						>
+							{watch ? (
+								<View className="w-[88%]">
+									<Cover title={watch} size="w500" />
+								</View>
+							) : null}
+						</View>
+						{watch ? (
+							<Link href={watch.path as Href} asChild>
+								<Pressable
+									accessibilityRole="link"
+									className={`gap-1 px-4 pt-3 active:opacity-80 ${align}`}
+								>
+									<Ink muted className={align ? "text-right" : ""}>
+										{label},{"\n"}
+										{yearInReviewDate(watch.date)}
+									</Ink>
+									<Ink
+										className={`font-display-bold text-xl leading-6 ${align ? "text-right" : ""}`}
+									>
+										{watch.title}
+									</Ink>
+								</Pressable>
+							</Link>
+						) : null}
 					</View>
 				))}
 			</View>
@@ -259,78 +789,124 @@ function MonthlyWatches({ review }: { review: YearInReviewDto }) {
 	);
 }
 
-function TopTitles({
-	title,
-	titles,
+/** The same year for all of Opnshelf, in the owner's colours turned inside out. */
+function Everyone({
+	everyone,
+	review,
+	name,
+	look,
+	comparable,
 }: {
-	title: string;
-	titles: YearInReviewTitleDto[];
+	everyone: YearOnOpnshelfDto;
+	review: YearInReviewDto;
+	name: string;
+	look: YearInReviewLook;
+	comparable: boolean;
 }) {
-	const colors = useThemeColors();
-	if (titles.length === 0) return null;
+	const share = comparable ? yearOnOpnshelfShare(review, everyone) : undefined;
+	const own = new Set(
+		[
+			...review.months.flatMap((month) => month.titles),
+			...review.topShows,
+			...review.topMovies,
+		].map((title) => `${title.mediaType}:${title.mediaId}`),
+	);
+	const people = (count: number) =>
+		`${count.toLocaleString("en-US")} ${count === 1 ? "person" : "people"}`;
+	const caption = (title: YearOnOpnshelfTitleDto) =>
+		own.has(`${title.mediaType}:${title.mediaId}`)
+			? `${people(title.watchers)}, ${name} too`
+			: people(title.watchers);
+	const lists = [
+		{ label: "Shows with the most viewers", titles: everyone.topShows },
+		{ label: "Movies with the most viewers", titles: everyone.topMovies },
+	].filter(({ titles }) => titles.length > 0);
 	return (
-		<View className="gap-4">
-			<Text accessibilityRole="header" className="text-display-3">
-				{title}
-			</Text>
-			<View className="-mx-1.5 flex-row flex-wrap gap-y-4">
-				{titles.map((item) => (
-					<Link key={item.mediaId} href={item.path as Href} asChild>
-						<Pressable className="w-1/3 gap-1 px-1.5 active:opacity-80">
-							<View className="overflow-hidden rounded-lg">
-								<PosterImage
-									url={posterUrl(item.posterPath)}
-									className="aspect-2/3 w-full"
-								/>
-							</View>
-							<Text className="mt-1 font-medium text-sm" numberOfLines={2}>
-								{item.title}
-							</Text>
-							{item.mediaType === "show" ? (
-								<Text className="text-muted-foreground text-xs">
-									{item.watchCount}{" "}
-									{item.watchCount === 1 ? "episode" : "episodes"}
-								</Text>
-							) : item.rating ? (
-								<View className="flex-row items-center gap-1">
-									<Star color={colors.accent} fill={colors.accent} size={12} />
-									<Text
-										className="text-muted-foreground text-xs"
-										accessibilityLabel={`Rated ${item.rating} out of 10`}
+		<LookContext.Provider
+			value={{
+				wall: look.ink,
+				ink: look.wall,
+				muted: look.wall,
+				plank: look.wall,
+			}}
+		>
+			<View className="gap-6 px-4 py-16" style={{ backgroundColor: look.ink }}>
+				<Heading>Meanwhile on Opnshelf</Heading>
+				<Ink className="font-display-bold text-4xl leading-11">
+					{people(everyone.watchers)} watched {yearInReviewSummary(everyone)}.
+				</Ink>
+				{share ? (
+					<Ink className="text-xl">
+						1 in every {share.toLocaleString("en-US")} of those Watches was{" "}
+						{name}'s.
+					</Ink>
+				) : null}
+				{lists.map(({ label, titles }) => (
+					<View key={label} className="gap-4 pt-4">
+						<Ink accessibilityRole="header" className="font-bold text-xl">
+							{label}
+						</Ink>
+						<View className="flex-row">
+							{titles.map((title) => (
+								<Link key={title.mediaId} href={title.path as Href} asChild>
+									<Pressable
+										accessibilityRole="link"
+										className="w-1/3 active:opacity-80"
 									>
-										{item.rating}/10
-									</Text>
-								</View>
-							) : item.watchCount > 1 ? (
-								<Text className="text-muted-foreground text-xs">
-									{item.watchCount} Watches
-								</Text>
-							) : null}
-						</Pressable>
-					</Link>
+										<View
+											className="px-1.5"
+											style={{
+												borderBottomWidth: PLANK,
+												borderColor: look.wall,
+											}}
+										>
+											<Cover title={title} />
+										</View>
+										<View className="gap-1 px-1.5 pt-3">
+											<Ink className="font-bold text-sm" numberOfLines={2}>
+												{title.title}
+											</Ink>
+											<Ink className="text-xs">{caption(title)}</Ink>
+										</View>
+									</Pressable>
+								</Link>
+							))}
+						</View>
+					</View>
 				))}
+				<Ink>Only public Watches count here.</Ink>
 			</View>
-		</View>
+		</LookContext.Provider>
 	);
 }
 
-export function YearInReviewSkeleton() {
+export function YearInReviewSkeleton({ year }: { year: number }) {
+	const look = yearInReviewLook(Number.isNaN(year) ? 0 : year);
 	return (
-		<View className="gap-8 px-4 pt-4 pb-12">
-			<View className="gap-4">
-				<View className="h-10 w-56 rounded bg-background-subtle" />
-				<View className="h-10 w-full rounded bg-background-subtle" />
+		<Page look={look} isBusy>
+			<View className="h-11 px-1">
+				<BackButton />
 			</View>
-			<View className="h-56 w-full rounded bg-background-subtle" />
-			<View className="h-40 w-full rounded bg-background-subtle" />
-			<View className="flex-row gap-3">
-				{[1, 2, 3].map((i) => (
+			<Opening year={year} />
+			<View className="gap-4 px-4 pt-8 opacity-60">
+				{(["w-full", "w-4/5", "w-2/5"] as const).map((width) => (
 					<View
-						key={i}
-						className="aspect-2/3 flex-1 rounded-lg bg-background-subtle"
+						key={width}
+						className={`h-9 rounded ${width}`}
+						style={{ backgroundColor: look.plank }}
 					/>
 				))}
 			</View>
-		</View>
+		</Page>
 	);
 }
+
+const styles = StyleSheet.create({
+	avatar: { width: 32, height: 32, borderRadius: 16 },
+	cover: {
+		width: "100%",
+		aspectRatio: 2 / 3,
+		borderTopLeftRadius: 4,
+		borderTopRightRadius: 4,
+	},
+});

@@ -898,3 +898,39 @@ html[data-app-os="ios"] .app-banner-android,
 html:not([data-app-os="ios"]) .app-banner-ios {
   display: none;
 }
+
+/* ==========================================================================
+   Year in Review
+   ========================================================================== */
+
+/* The digits stand closed and part for the covers that drop between them. */
+@keyframes year-part-left {
+  from { transform: translateX(var(--year-gap)); }
+}
+
+@keyframes year-part-right {
+  from { transform: translateX(calc(var(--year-gap) * -1)); }
+}
+
+@keyframes year-cover-drop {
+  from { transform: translateY(-130%) rotate(-8deg); }
+  70% { transform: translateY(0) rotate(2deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .year-part-left {
+    animation: year-part-left 600ms cubic-bezier(0.77, 0, 0.18, 1) backwards;
+  }
+
+  .year-part-right {
+    animation: year-part-right 600ms cubic-bezier(0.77, 0, 0.18, 1) backwards;
+  }
+
+  .year-cover-drop {
+    animation: year-cover-drop 550ms cubic-bezier(0.3, 0, 0.3, 1) 350ms backwards;
+  }
+
+  .year-cover-drop + .year-cover-drop {
+    animation-delay: 470ms;
+  }
+}

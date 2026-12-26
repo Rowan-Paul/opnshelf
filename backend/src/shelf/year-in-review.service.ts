@@ -6,7 +6,7 @@ import { buildYearInReview } from "./year-in-review";
 import type { YearInReviewDto } from "./year-in-review.dto";
 
 /** Film's first year; also keeps the year inside what a PlainDate accepts. */
-const FIRST_YEAR = 1888;
+export const FIRST_YEAR = 1888;
 
 @Injectable()
 export class YearInReviewService {

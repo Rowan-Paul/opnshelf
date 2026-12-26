@@ -5957,6 +5957,40 @@
         ]
       }
     },
+    "/year-on-opnshelf/{year}": {
+      "get": {
+        "operationId": "YearOnOpnshelfController_getYearOnOpnshelf",
+        "parameters": [
+          {
+            "name": "year",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearOnOpnshelfDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Future year"
+          }
+        },
+        "summary": "Get a year's totals over all public Watches",
+        "tags": [
+          "shelf"
+        ]
+      }
+    },
     "/at-store-review/prompt": {
       "get": {
         "operationId": "AtStoreReviewsController_getPrompt",
@@ -13273,6 +13307,36 @@
           "rating"
         ]
       },
+      "YearInReviewMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "watches": {
+            "type": "number"
+          },
+          "titleCount": {
+            "type": "number",
+            "description": "Distinct titles, including those left out"
+          },
+          "titles": {
+            "description": "The month's most-watched titles in the order they were first watched; watchCount covers the month",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearInReviewTitleDto"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "watches",
+          "titleCount",
+          "titles"
+        ]
+      },
       "YearInReviewHighlightDto": {
         "type": "object",
         "properties": {
@@ -13283,6 +13347,10 @@
             "type": "string",
             "description": "Path of the title's page in both clients"
           },
+          "posterPath": {
+            "type": "string",
+            "nullable": true
+          },
           "date": {
             "type": "string",
             "format": "date",
@@ -13292,6 +13360,7 @@
         "required": [
           "title",
           "path",
+          "posterPath",
           "date"
         ]
       },
@@ -13336,8 +13405,15 @@
               }
             ]
           },
-          "monthlyWatches": {
-            "description": "Watches per month, January first; always 12 entries",
+          "months": {
+            "description": "Months with at least one Watch, earliest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearInReviewMonthDto"
+            }
+          },
+          "weekdayWatches": {
+            "description": "Watches per weekday, Monday first; always 7 entries",
             "type": "array",
             "items": {
               "type": "number"
@@ -13385,11 +13461,95 @@
           "activeDays",
           "longestStreak",
           "busiestDay",
-          "monthlyWatches",
+          "months",
+          "weekdayWatches",
           "topShows",
           "topMovies",
           "firstWatch",
           "lastWatch"
+        ]
+      },
+      "YearOnOpnshelfTitleDto": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "show"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of the title's page in both clients"
+          },
+          "watchers": {
+            "type": "number",
+            "description": "Users who watched it in the year"
+          }
+        },
+        "required": [
+          "mediaId",
+          "mediaType",
+          "title",
+          "posterPath",
+          "path",
+          "watchers"
+        ]
+      },
+      "YearOnOpnshelfDto": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "number"
+          },
+          "watchers": {
+            "type": "number",
+            "description": "Users with a public Watch in the year"
+          },
+          "movieWatches": {
+            "type": "number"
+          },
+          "episodeWatches": {
+            "type": "number"
+          },
+          "titleCount": {
+            "type": "number",
+            "description": "Distinct movies and shows"
+          },
+          "topShows": {
+            "description": "Up to three shows that at least two Users watched",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearOnOpnshelfTitleDto"
+            }
+          },
+          "topMovies": {
+            "description": "Up to three movies that at least two Users watched",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearOnOpnshelfTitleDto"
+            }
+          }
+        },
+        "required": [
+          "year",
+          "watchers",
+          "movieWatches",
+          "episodeWatches",
+          "titleCount",
+          "topShows",
+          "topMovies"
         ]
       },
       "AtStoreReviewPromptDto": {

@@ -3,9 +3,16 @@ import {
 	invalidateYearInReviewQueries,
 	neighbouringReviewYears,
 	recapYear,
+	type YearInReviewDto,
 	yearInReviewCardPath,
+	yearInReviewFacts,
+	yearInReviewLook,
 	yearInReviewPath,
+	yearInReviewSpine,
+	yearInReviewSpineFontSize,
+	yearInReviewSpineWidth,
 	yearInReviewSummary,
+	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
@@ -49,6 +56,84 @@ describe("Year in Review helpers", () => {
 		);
 		expect(yearInReviewSummary({ movieWatches: 1, episodeWatches: 2 })).toBe(
 			"1 movie and 2 episodes",
+		);
+		expect(yearInReviewSummary({ movieWatches: 0, episodeWatches: 9 })).toBe(
+			"9 episodes",
+		);
+	});
+
+	it("tells the year's days as facts, and leaves out what an empty year lacks", () => {
+		const review = {
+			movieWatches: 1,
+			episodeWatches: 3,
+			activeDays: 2,
+			longestStreak: 1,
+			busiestDay: { date: "2026-02-02", count: 3 },
+			weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
+		} as YearInReviewDto;
+		expect(yearInReviewFacts(review)).toEqual([
+			{ headline: "2 February", detail: "The busiest day, with 3 Watches." },
+			{
+				headline: "One day at a time",
+				detail: "The longest streak, out of 2 days with a Watch.",
+			},
+			{
+				headline: "Mondays",
+				detail: "The day that saw the most: 3 of 4 Watches.",
+			},
+		]);
+	});
+
+	it("compares with everyone only when others watched too", () => {
+		const own = { movieWatches: 2, episodeWatches: 8 };
+		const share = (episodeWatches: number) =>
+			yearOnOpnshelfShare(own, { movieWatches: 0, episodeWatches });
+		expect(share(52)).toBe(5);
+		expect(share(10)).toBeUndefined();
+		// The totals are cached, so they can trail behind the Shelf.
+		expect(share(4)).toBeUndefined();
+		expect(
+			yearOnOpnshelfShare({ movieWatches: 0, episodeWatches: 0 }, own),
+		).toBeUndefined();
+	});
+
+	it("gives neighbouring years their own look, readable everywhere", () => {
+		const luminance = (hex: string) => {
+			const [r, g, b] = [1, 3, 5].map((at) => {
+				const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+				return value <= 0.04045
+					? value / 12.92
+					: ((value + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		};
+		const contrast = (a: string, b: string) => {
+			const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+			return (high + 0.05) / (low + 0.05);
+		};
+		for (const year of [2021, 2022, 2023, 2024, 2025, 2026]) {
+			const look = yearInReviewLook(year);
+			expect(look.wall).not.toBe(yearInReviewLook(year + 1).wall);
+			for (const [text, surface] of [
+				[look.ink, look.wall],
+				[look.muted, look.wall],
+				...look.spines.map(({ fill, ink }) => [ink, fill]),
+			])
+				expect(
+					contrast(text, surface),
+					`${year}: ${text} on ${surface}`,
+				).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it("keeps a title's colour, and grows the case and its lettering", () => {
+		const look = yearInReviewLook(2026);
+		const title = { mediaType: "show", mediaId: "84958" } as const;
+		expect(yearInReviewSpine(look, title)).toBe(yearInReviewSpine(look, title));
+		expect(yearInReviewSpineWidth(1)).toBeLessThan(yearInReviewSpineWidth(9));
+		expect(yearInReviewSpineWidth(900)).toBe(yearInReviewSpineWidth(400));
+		expect(yearInReviewSpineFontSize("Loki", 60, 140)).toBeGreaterThan(
+			yearInReviewSpineFontSize("The Falcon and the Winter Soldier", 60, 140),
 		);
 	});
 

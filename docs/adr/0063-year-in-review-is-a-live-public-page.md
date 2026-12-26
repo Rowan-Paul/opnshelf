@@ -25,6 +25,24 @@ end up in an image, not even for its owner. Clients hide the share actions then.
 The response carries calendar days, never the owner's timezone or the time of a
 Watch: the page needs neither, and the timezone is a private setting.
 
+The page stands on its own. It keeps the profile's URL but not its header and
+tabs, and Mobile draws its own top bar. It opens with the year itself and shows
+every title as a case on a shelf, filed by month: the thickness of a case is the
+number of Watches that month. A month sends at most 24 titles and the count of
+the rest. Each year has its own colours, picked by year from a fixed set in
+`packages/api/src/year-in-review.ts`; both clients and both images use it. They
+are artwork like Achievement covers, the same in light and dark, not tokens.
+
+Below the User's own year stands **Year on Opnshelf**: how many Users watched
+how much in that year, and the titles with the most viewers. It reads public
+Watches only, through the same owner check as every other public read. A total
+over everyone would give private Watches away: subtract the public Shelves and
+what remains is private, which on a small product can be one person. For the same
+reason a private year is never compared with the total, and a title needs two
+viewers before it is ranked. The endpoint takes no User and has a UTC year. One
+result per year is kept in memory for ten minutes, because every review of that
+year asks for the same three aggregates.
+
 Watch time and genres are left out. Runtimes and genres are not stored, so one
 page could need hundreds of TMDB requests, which ADR 0057 paces at 30 per
 second for the whole product. Adding them means storing both on `Movie`, `Show`
@@ -40,4 +58,7 @@ the air, so Android opens the image in the browser.
   makes their Watches private. Images that were already saved or cached by other
   services cannot be recalled.
 - Each view reads one User's Watches for one year, plus the distinct years in
-  their dated history for the year links. Nothing is cached, like the Shelf.
+  their dated history for the year links. That part is not cached, like the
+  Shelf.
+- Watches made private stay in the Year on Opnshelf totals for up to ten minutes,
+  plus the ten minutes a browser may keep them. They are only a number there.

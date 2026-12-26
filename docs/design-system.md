@@ -56,6 +56,12 @@ Achievement covers are artwork, like posters: their colours live in
 `packages/api/src/achievements.ts`, look the same in both themes and are not tokens.
 Do not use them for interface elements.
 
+The colours of a **Year in Review** are artwork too. They live in
+`packages/api/src/year-in-review.ts`, differ per year and look the same in both
+themes. On Web the page points the theme's own tokens at them, focus ring
+included, so buttons and links keep their shared definitions. A new set needs
+4.5:1 for every text on its surface; `year-in-review.test.ts` checks that.
+
 ## Changing a token or a shared component
 
 1. Make the change in `styles.css`, and in `global.css` when Mobile has the

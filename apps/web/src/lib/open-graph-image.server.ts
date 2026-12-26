@@ -8,7 +8,12 @@ import {
 	type PublicUserProfileDto,
 	type ShelfResponseDto,
 	type YearInReviewDto,
+	type YearInReviewTitleDto,
+	yearInReviewCovers,
+	yearInReviewLook,
 	yearInReviewPath,
+	yearInReviewSpine,
+	yearInReviewSpineWidth,
 	yearInReviewSummary,
 } from "@opnshelf/api";
 import sharp from "sharp";
@@ -222,99 +227,234 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 		.toBuffer();
 }
 
-const PORTRAIT = { width: 1080, height: 1920, margin: 80 };
+type YearImage = {
+	width: number;
+	height: number;
+	margin: number;
+	logoTop: number;
+	/** Height of the digits and the covers beside them, and where they stand. */
+	digits: number;
+	planks: number[];
+	/** Digits in one row with both covers in between, or a row for each half. */
+	split: boolean;
+	text: { top: number; size: number; height: number };
+	shelf: { planks: number[]; height: number };
+	linkTop?: number;
+};
 
-/** The six titles a card shows: the year's shows and movies, alternating. */
-function yearTitles(review: YearInReviewDto, count: number) {
-	const titles = [];
-	for (let i = 0; i < 5; i++)
-		for (const title of [review.topShows[i], review.topMovies[i]])
-			if (title) titles.push(title);
-	return titles.slice(0, count);
+const YEAR_IMAGES: Record<"wide" | "portrait", YearImage> = {
+	wide: {
+		width: 1200,
+		height: 630,
+		margin: 56,
+		logoTop: 30,
+		digits: 196,
+		planks: [296],
+		split: false,
+		text: { top: 334, size: 42, height: 104 },
+		shelf: { planks: [598], height: 136 },
+	},
+	/** Sized for stories and phone screens. */
+	portrait: {
+		width: 1080,
+		height: 1920,
+		margin: 80,
+		logoTop: 64,
+		digits: 340,
+		planks: [526, 902],
+		split: true,
+		text: { top: 962, size: 54, height: 140 },
+		shelf: { planks: [1412, 1706], height: 250 },
+		linkTop: 1806,
+	},
+};
+
+const PLANK = 16;
+const COVER_GAP = 26;
+
+/** Digits cut to their ink, so they stand on a plank in whichever font drew them. */
+async function digitsImage(value: string, height: number, color: string) {
+	const ink = await sharp(
+		await textImage(value, 2000, 2000, height * 1.4, color, true),
+	)
+		.trim()
+		.png()
+		.toBuffer();
+	const { data, info } = await sharp(ink)
+		.resize({ height })
+		.png()
+		.toBuffer({ resolveWithObject: true });
+	return { input: data, width: info.width };
 }
 
-/** The portrait Year in Review card, sized for stories and phone screens. */
-export async function renderYearInReviewCard(
-	review: YearInReviewDto,
-	owner: { name: string; handle: string },
-) {
-	const { width, height, margin } = PORTRAIT;
-	const inner = width - margin * 2;
-	const gap = 28;
-	const posterWidth = Math.floor((inner - gap * 2) / 3);
-	const posterHeight = Math.floor(posterWidth * 1.5);
-	const titles = yearTitles(review, 6);
-	const tiles = await Promise.all(
-		titles.map(async (title, index) => {
-			const left = margin + (index % 3) * (posterWidth + gap);
-			const top = 706 + Math.floor(index / 3) * (posterHeight + gap);
-			const poster = await posterImage(
-				title.posterPath,
-				"w342",
-				posterWidth,
-				posterHeight,
-			);
-			return {
-				input:
-					poster ??
-					(await textImage(
-						title.title,
-						posterWidth - 32,
-						posterHeight - 48,
-						28,
-						"#CBD5E1",
-					)),
-				left: poster ? left : left + 16,
-				top: poster ? top : top + 24,
-				tile: { left, top },
-			};
-		}),
+/** Bold DejaVu's average advance, as a share of the font size. */
+const ADVANCE = 0.68;
+
+/** The largest lettering for a spine: one to three lines, cut short only at the end. */
+function spineText(title: string, width: number, room: number) {
+	const words = title.split(" ");
+	const layouts = [1, 2, 3].map((count) => {
+		const target = title.length / count;
+		const lines = [""];
+		for (const word of words) {
+			const line = lines[lines.length - 1] ?? "";
+			if (line && lines.length < count && line.length + word.length > target)
+				lines.push(word);
+			else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+		}
+		const longest = Math.max(...lines.map((line) => line.length));
+		return {
+			lines,
+			size: Math.min((width * 0.74) / lines.length, room / (longest * ADVANCE)),
+		};
+	});
+	const best = layouts.reduce((a, b) => (b.size > a.size ? b : a));
+	const size = Math.max(11, best.size);
+	const fits = Math.floor(room / (size * ADVANCE) + 0.01);
+	return {
+		size,
+		lines: best.lines
+			.slice(0, Math.max(1, Math.floor(width / (size * 1.1))))
+			.map((line) =>
+				line.length > fits
+					? `${line.slice(0, Math.max(1, fits - 1)).trimEnd()}…`
+					: line,
+			),
+	};
+}
+
+/** One case per title of the year, most-watched first, while the planks have room. */
+function shelfSvg(review: YearInReviewDto, image: YearImage) {
+	const look = yearInReviewLook(review.year);
+	const titles = new Map<string, YearInReviewTitleDto>();
+	for (const title of review.months.flatMap((month) => month.titles)) {
+		const key = `${title.mediaType}:${title.mediaId}`;
+		const watchCount = title.watchCount + (titles.get(key)?.watchCount ?? 0);
+		titles.set(key, { ...title, watchCount });
+	}
+	const cases = [...titles.values()].sort(
+		(a, b) => b.watchCount - a.watchCount,
 	);
-	const stats = [
-		[review.movieWatches, "Movie Watches"],
-		[review.episodeWatches, "Episode Watches"],
-		[review.longestStreak, "Days in a row"],
-	] as const;
-	const column = inner / 3;
-	const barWidth = (inner - 11 * 14) / 12;
-	const max = Math.max(1, ...review.monthlyWatches);
-	const bars = review.monthlyWatches
-		.map((count, month) => {
-			const barHeight = count ? Math.max(8, (count / max) * 104) : 4;
-			return `<rect x="${margin + month * (barWidth + 14)}" y="${1758 - barHeight}" width="${barWidth}" height="${barHeight}" rx="6" fill="${count ? "#F3BC00" : "#1E293B"}"/><text x="${margin + month * (barWidth + 14) + barWidth / 2}" y="1792" font-size="22" fill="#CBD5E1" text-anchor="middle">${"JFMAMJJASOND"[month]}</text>`;
+	const right = image.width - image.margin;
+	const units = cases.reduce(
+		(sum, title) => sum + yearInReviewSpineWidth(title.watchCount),
+		0,
+	);
+	// A quiet year gets thicker cases, so the planks still look like a shelf.
+	const room = (right - image.margin) * image.shelf.planks.length * 0.85;
+	const scale = Math.min(2.6, Math.max(1.3, room / Math.max(1, units)));
+	return image.shelf.planks
+		.map((plank) => {
+			let x = image.margin;
+			let row = "";
+			for (;;) {
+				const title = cases[0];
+				const width = title && yearInReviewSpineWidth(title.watchCount) * scale;
+				if (!title || x + width > right) return row;
+				cases.shift();
+				const height =
+					image.shelf.height * (title.mediaType === "movie" ? 1 : 0.88);
+				const { fill, ink } = yearInReviewSpine(look, title);
+				const { lines, size } = spineText(title.title, width, height - 28);
+				const top = plank - height;
+				row += `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" fill="${fill}"/>`;
+				lines.forEach((line, index) => {
+					const baseline =
+						x +
+						width / 2 +
+						((lines.length - 1) / 2 - index) * size * 1.1 -
+						size * 0.36;
+					row += `<text transform="translate(${baseline} ${top + 14}) rotate(90)" font-size="${size}" font-weight="bold" fill="${ink}">${escapeXml(line)}</text>`;
+				});
+				x += width + 4;
+			}
 		})
 		.join("");
+}
+
+/** The opening of the Year in Review page as an image, above a shelf of its titles. */
+export async function renderYearInReviewImage(
+	review: YearInReviewDto,
+	owner: { name: string; handle: string },
+	format: keyof typeof YEAR_IMAGES,
+) {
+	const image = YEAR_IMAGES[format];
+	const { width, height, margin, digits: size } = image;
+	const { wall, ink, muted, plank } = yearInReviewLook(review.year);
+	const coverWidth = Math.round((size * 2) / 3);
+	const [first, second, ...covers] = await Promise.all([
+		digitsImage(String(review.year).slice(0, 2), size, ink),
+		digitsImage(String(review.year).slice(2), size, ink),
+		...yearInReviewCovers(review)
+			.slice(0, 2)
+			.map(async ({ posterPath }) => {
+				const input = await posterImage(posterPath, "w500", coverWidth, size);
+				return input && { input, width: coverWidth };
+			}),
+	]);
+	const [left, right] = covers;
+	const rows = image.split
+		? [
+				[first, left],
+				[right, second],
+			]
+		: [[first, left, right, second]];
+	const standing = rows.flatMap((row, index) => {
+		const items = row.filter((item) => !!item);
+		const total =
+			items.reduce((sum, item) => sum + item.width, 0) +
+			COVER_GAP * (items.length - 1);
+		let x = Math.round((width - total) / 2);
+		return items.map((item) => {
+			const at = {
+				input: item.input,
+				left: Math.max(0, x),
+				top: (image.planks[index] ?? 0) - size,
+			};
+			x += item.width + COVER_GAP;
+			return at;
+		});
+	});
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-	<rect width="${width}" height="${height}" fill="${BACKGROUND}"/>
-	<g transform="translate(66 76) scale(.3)">${LOGO}</g>
-	<g font-family="DejaVu Sans, sans-serif" fill="#F8FAFC">
-	<text x="156" y="130" font-size="38" font-weight="bold">Opnshelf</text>
-	<text x="${margin - 8}" y="420" font-size="200" font-weight="bold">${review.year}</text>
-	<text x="${margin}" y="488" font-size="52" fill="#F3BC00" font-weight="bold">in Review</text>
-	${stats.map(([value, label], i) => `<text x="${margin + i * column}" y="612" font-size="68" font-weight="bold">${value}</text><text x="${margin + i * column}" y="656" font-size="27" fill="#CBD5E1">${label}</text>`).join("")}
-	${tiles.map(({ tile }) => `<rect x="${tile.left}" y="${tile.top}" width="${posterWidth}" height="${posterHeight}" rx="8" fill="#1E293B"/>`).join("")}
-	${bars}
+	<rect width="${width}" height="${height}" fill="${wall}"/>
+	${[...image.planks, ...image.shelf.planks].map((y) => `<rect y="${y}" width="${width}" height="${PLANK}" fill="${plank}"/>`).join("")}
+	<g font-family="DejaVu Sans, sans-serif">
+	<rect x="${margin}" y="${image.logoTop}" width="52" height="52" rx="12" fill="${BACKGROUND}"/>
+	<g transform="translate(${margin + 4} ${image.logoTop + 4}) scale(.172)">${LOGO}</g>
+	<text x="${margin + 68}" y="${image.logoTop + 37}" font-size="30" font-weight="bold" fill="${ink}">Opnshelf</text>
+	${shelfSvg(review, image)}
 	</g></svg>`;
 	const site = new URL(env.VITE_SITE_URL || "https://opnshelf.xyz").host;
 	return sharp(Buffer.from(svg))
 		.composite([
-			{
-				input: await textImage(owner.name, inner, 64, 44, "#F8FAFC", true),
-				left: margin,
-				top: 186,
-			},
+			...standing,
 			{
 				input: await textImage(
-					`${site}${yearInReviewPath(owner.handle, review.year)}`,
-					inner,
-					40,
-					26,
-					"#CBD5E1",
+					`${owner.name} watched ${yearInReviewSummary(review)}.`,
+					width - margin * 2,
+					image.text.height,
+					image.text.size,
+					ink,
+					true,
 				),
 				left: margin,
-				top: 1832,
+				top: image.text.top,
 			},
-			...tiles.map(({ input, left, top }) => ({ input, left, top })),
+			...(image.linkTop
+				? [
+						{
+							input: await textImage(
+								`${site}${yearInReviewPath(owner.handle, review.year)}`,
+								width - margin * 2,
+								40,
+								27,
+								muted,
+							),
+							left: margin,
+							top: image.linkTop,
+						},
+					]
+				: []),
 		])
 		.png()
 		.toBuffer();
@@ -348,7 +488,7 @@ export async function openGraphImageResponse(request: Request) {
 	)
 		return new Response("Invalid image parameters", { status: 400 });
 	let card: SharingCard | undefined;
-	let portrait: Buffer | undefined;
+	let yearImage: Buffer | undefined;
 	let status = 200;
 	try {
 		if (release) {
@@ -411,18 +551,11 @@ export async function openGraphImageResponse(request: Request) {
 				const review = await publicJson<YearInReviewDto>(
 					`/users/${encodeURIComponent(profile.did)}/year-in-review/${year}`,
 				);
-				if (params.get("format") === "portrait")
-					portrait = await renderYearInReviewCard(review, {
-						name: owner,
-						handle: profile.handle,
-					});
-				else
-					card = {
-						title: `${year} in Review`,
-						subtitle: `by ${owner}`,
-						footer: yearInReviewSummary(review),
-						items: yearTitles(review, 8),
-					};
+				yearImage = await renderYearInReviewImage(
+					review,
+					{ name: owner, handle: profile.handle },
+					params.get("format") === "portrait" ? "portrait" : "wide",
+				);
 			} else {
 				card = {
 					title: params.get("view") === "shelf" ? `${owner}'s Shelf` : owner,
@@ -461,7 +594,8 @@ export async function openGraphImageResponse(request: Request) {
 				: 503;
 	}
 	const image =
-		portrait ?? (await renderOpenGraphImage(status === 200 ? card : undefined));
+		yearImage ??
+		(await renderOpenGraphImage(status === 200 ? card : undefined));
 	return new Response(new Uint8Array(image), {
 		status,
 		headers: {

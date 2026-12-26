@@ -26,6 +26,10 @@ vi.mock("@opnshelf/api", async (importOriginal) => {
 			queryKey: api.yearInReviewControllerGetYearInReviewQueryKey(options),
 			queryFn: mocks.getReview,
 		}),
+		yearOnOpnshelfControllerGetYearOnOpnshelfOptions: () => ({
+			queryKey: ["everyone"],
+			queryFn: async () => ({ watchers: 0 }),
+		}),
 	};
 });
 vi.mock("#/lib/auth-context", () => ({ useAuth: () => mocks.auth }));
@@ -34,7 +38,14 @@ vi.mock("#/components/profile/YearInReview", () => ({
 	YearInReviewSkeleton: () => <p>Loading</p>,
 }));
 
-import { Route } from "./profile.$handle/year.$year";
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	Link: ({ children }: { children: React.ReactNode }) => (
+		<span>{children}</span>
+	),
+}));
+
+import { Route } from "./profile.$handle_.year.$year";
 
 function renderPage() {
 	const queryClient = new QueryClient();

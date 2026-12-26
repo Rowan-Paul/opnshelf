@@ -1,143 +1,190 @@
 import {
 	neighbouringReviewYears,
 	type YearInReviewDto,
+	type YearInReviewHighlightDto,
+	type YearInReviewLook,
+	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
+	type YearOnOpnshelfDto,
+	type YearOnOpnshelfTitleDto,
 	yearInReviewCardPath,
+	yearInReviewCovers,
+	yearInReviewDate,
+	yearInReviewFacts,
+	yearInReviewLook,
+	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewStats,
+	yearInReviewSpine,
+	yearInReviewSpineFontSize,
+	yearInReviewSpineWidth,
+	yearInReviewSummary,
+	yearOnOpnshelfShare,
 } from "@opnshelf/api";
-import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
-import {
-	CalendarDays,
-	ChevronLeft,
-	ChevronRight,
-	Download,
-	Star,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Star } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { UserAvatar } from "#/components/following/UserAvatar";
 import { ShareButton } from "#/components/ShareButton";
 import { posthog } from "#/integrations/posthog/provider";
 
-const MONTHS = Array.from({ length: 12 }, (_, month) => {
-	const date = `2026-${String(month + 1).padStart(2, "0")}-01`;
-	const name = (style: "narrow" | "long") =>
-		formatInstant(date, "en-US", { month: style, timeZone: "UTC" });
-	return { short: name("narrow"), long: name("long") };
-});
+export type YearInReviewOwner = {
+	handle: string;
+	displayName?: string | null;
+	avatar?: unknown;
+};
+
+const nameOf = (owner: YearInReviewOwner) => owner.displayName || owner.handle;
+
+/** Re-points the theme's tokens at one year's colours, focus ring included. */
+const paint = (wall: string, ink: string, muted: string, plank: string) =>
+	({
+		"--background": wall,
+		"--background-elevated": wall,
+		"--background-subtle": plank,
+		"--foreground": ink,
+		"--foreground-muted": muted,
+		"--border": ink,
+		"--border-strong": ink,
+		"--ring": ink,
+		"--plank": plank,
+	}) as CSSProperties;
+
+const lookStyle = ({ wall, ink, muted, plank }: YearInReviewLook) =>
+	paint(wall, ink, muted, plank);
+
+const FOCUS =
+	"focus-visible:outline-2 focus-visible:outline-(--ring) focus-visible:outline-offset-2";
 
 /** A User's Year in Review. Mobile renders the same sections in the same order. */
 export function YearInReview({
 	review,
-	handle,
+	owner,
+	everyone,
 	canShare,
 }: {
 	review: YearInReviewDto;
-	handle: string;
+	owner: YearInReviewOwner;
+	/** The same year over all public Watches; the section waits for it. */
+	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
 	canShare: boolean;
 }) {
+	const { handle } = owner;
 	const { previous, next } = neighbouringReviewYears(review);
 	const isEmpty = review.movieWatches + review.episodeWatches === 0;
+	const look = yearInReviewLook(review.year);
+	const otherYears = review.years.filter((year) => year !== review.year);
 
 	return (
-		<div className="space-y-8">
-			<header className="flex flex-wrap items-center justify-between gap-4">
-				<div className="flex items-center gap-2">
+		<article
+			style={lookStyle(look)}
+			className="overflow-x-clip bg-(--background) text-(--foreground)"
+		>
+			<div className="container-app flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
+				<Link
+					to="/profile/$handle"
+					params={{ handle }}
+					className={`mr-auto flex min-w-0 items-center gap-2.5 rounded-md font-medium hover:underline ${FOCUS}`}
+				>
+					<UserAvatar src={owner.avatar} alt="" size="sm" />
+					<span className="truncate">{nameOf(owner)}</span>
+				</Link>
+				<div className="flex items-center gap-1">
 					<YearLink handle={handle} year={previous} direction="previous" />
-					<h2 className="text-display-2">{review.year} in Review</h2>
 					<YearLink handle={handle} year={next} direction="next" />
 				</div>
-				{!isEmpty &&
-					(canShare ? (
-						<div className="flex gap-2">
-							<a
-								href={yearInReviewCardPath(handle, review.year)}
-								download={`opnshelf-${review.year}-in-review.png`}
-								onClick={() =>
-									posthog.capture("year_in_review_card_opened", {
-										year: review.year,
-									})
-								}
-								className="btn btn-secondary btn-sm gap-1.5"
-							>
-								<Download className="size-3.5" />
-								Image card
-							</a>
-							<ShareButton
-								url={yearInReviewPath(handle, review.year)}
-								surface="year_in_review"
-							/>
-						</div>
-					) : (
-						<p className="text-(--foreground-muted) text-sm">
-							Your Watches are private, so only you can see this page.
-						</p>
-					))}
-			</header>
+				{!isEmpty && canShare && (
+					<div className="flex gap-2">
+						<a
+							href={yearInReviewCardPath(handle, review.year)}
+							download={`opnshelf-${review.year}-in-review.png`}
+							onClick={() =>
+								posthog.capture("year_in_review_card_opened", {
+									year: review.year,
+								})
+							}
+							className="btn btn-secondary btn-sm gap-1.5"
+						>
+							<Download className="size-3.5" />
+							Image card
+						</a>
+						<ShareButton
+							url={yearInReviewPath(handle, review.year)}
+							surface="year_in_review"
+						/>
+					</div>
+				)}
+			</div>
 
-			{isEmpty ? (
-				<div className="card flex flex-col items-center gap-3 p-8 text-center">
-					<CalendarDays
-						aria-hidden
-						className="size-10 text-(--foreground-muted)"
-					/>
-					<p className="text-(--foreground-muted)">
-						No dated Watches in {review.year}.
+			<h1 className="sr-only">
+				{nameOf(owner)}'s {review.year} in Review
+			</h1>
+			<Opening year={review.year} covers={yearInReviewCovers(review)} />
+
+			<div className="container-app pt-8 pb-16 sm:pt-12 sm:pb-24">
+				<p className="max-w-[22ch] text-balance font-bold font-display text-4xl leading-[1.08] sm:max-w-[26ch] sm:text-6xl">
+					{isEmpty
+						? `No dated Watches in ${review.year}.`
+						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
+				</p>
+				{!isEmpty && !canShare && (
+					<p className="mt-5 text-(--foreground-muted) text-lg">
+						Your Watches are private, so only you can see this page.
 					</p>
-				</div>
-			) : (
+				)}
+			</div>
+
+			{!isEmpty && (
 				<>
-					<dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-(--border) border-y py-6 sm:grid-cols-3 lg:grid-cols-5">
-						{yearInReviewStats(review).map(({ label, value }) => (
-							<div key={label} className="flex flex-col-reverse justify-end">
-								<dt className="mt-1 text-(--foreground-muted) text-sm">
-									{label}
-								</dt>
-								<dd className="font-bold font-display text-4xl tabular-nums">
-									{value}
-								</dd>
-							</div>
-						))}
-					</dl>
-
-					<MonthlyWatches review={review} />
-
-					<TopTitles title="Most-watched shows" titles={review.topShows} />
-					<TopTitles title="Top movies" titles={review.topMovies} />
-
-					<section className="grid gap-6 border-(--border) border-t pt-6 sm:grid-cols-2">
-						{(
-							[
-								["First Watch", review.firstWatch],
-								["Last Watch", review.lastWatch],
-							] as const
-						).map(
-							([label, watch]) =>
-								watch && (
-									<div key={label} className="space-y-1">
-										<h3 className="text-(--foreground-muted) text-sm">
-											{label}
-										</h3>
-										<Link
-											to={watch.path}
-											className="font-bold font-display text-lg underline-offset-4 hover:underline"
-										>
-											{watch.title}
-										</Link>
-										<p className="text-(--foreground-muted) text-sm">
-											{formatInstant(watch.date, "en-GB", {
-												timeZone: "UTC",
-												day: "numeric",
-												month: "long",
-											})}
-										</p>
-									</div>
-								),
-						)}
+					<Shelf months={review.months} look={look} />
+					<Display title="Most-watched shows" titles={review.topShows} />
+					<Display title="Top movies" titles={review.topMovies} />
+					<section className="container-app pb-20 sm:pb-28">
+						<h2 className="sr-only">Days</h2>
+						<dl className="grid gap-10 md:grid-cols-3">
+							{yearInReviewFacts(review).map(({ headline, detail }) => (
+								<div key={detail}>
+									<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
+										{headline}
+									</dt>
+									<dd className="mt-2 max-w-[28ch] text-pretty text-(--foreground-muted) text-lg">
+										{detail}
+									</dd>
+								</div>
+							))}
+						</dl>
 					</section>
+					<Bookends first={review.firstWatch} last={review.lastWatch} />
 				</>
 			)}
-		</div>
+
+			{everyone && everyone.watchers > 0 && (
+				<Everyone
+					everyone={everyone}
+					review={review}
+					name={nameOf(owner)}
+					look={look}
+					// A private year is not part of the public totals.
+					comparable={canShare}
+				/>
+			)}
+
+			{otherYears.length > 0 && (
+				<nav aria-label="Other years" className="flex flex-wrap">
+					{otherYears.map((year) => (
+						<Link
+							key={year}
+							to="/profile/$handle/year/$year"
+							params={{ handle, year: String(year) }}
+							style={lookStyle(yearInReviewLook(year))}
+							className={`flex-1 basis-44 bg-(--background) px-6 py-10 text-center font-bold font-display text-(--foreground) text-5xl hover:underline focus-visible:-outline-offset-4 ${FOCUS}`}
+						>
+							{year}
+						</Link>
+					))}
+				</nav>
+			)}
+		</article>
 	);
 }
 
@@ -151,76 +198,215 @@ function YearLink({
 	direction: "previous" | "next";
 }) {
 	if (!year) return null;
-	const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
 	return (
 		<Link
 			to="/profile/$handle/year/$year"
 			params={{ handle, year: String(year) }}
 			aria-label={`${year} in Review`}
-			title={String(year)}
-			className="btn btn-ghost size-9 p-0"
+			className="btn btn-ghost btn-sm gap-1 tabular-nums"
 		>
-			<Icon className="size-5" />
+			{direction === "previous" && <ChevronLeft className="size-4" />}
+			{year}
+			{direction === "next" && <ChevronRight className="size-4" />}
 		</Link>
 	);
 }
 
-function MonthlyWatches({ review }: { review: YearInReviewDto }) {
-	const max = Math.max(1, ...review.monthlyWatches);
+/** The year as objects on a plank, with two of its covers between the digits. */
+function Opening({
+	year,
+	covers = [],
+}: {
+	year: number;
+	covers?: YearInReviewTitleDto[];
+}) {
+	const digits = String(year);
+	const [left, right] = covers.filter((cover) => cover.posterPath);
+	const cover = (title: YearInReviewTitleDto | undefined) =>
+		title && (
+			<img
+				src={posterSrc(title.posterPath, "w500")}
+				alt=""
+				className="year-cover-drop aspect-[2/3] h-[0.72em] rounded-[0.015em] object-cover"
+			/>
+		);
+	const row =
+		"flex h-[0.8em] items-end justify-center gap-[0.06em] border-(--plank) border-b-[0.05em] sm:border-b-0";
 	return (
-		<section>
-			<div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-				<h3 className="text-display-3">Month by month</h3>
-				{review.busiestDay && (
-					<p className="text-(--foreground-muted) text-sm">
-						Busiest day:{" "}
-						{formatInstant(review.busiestDay.date, "en-GB", {
-							day: "numeric",
-							month: "long",
-							timeZone: "UTC",
-						})}{" "}
-						({review.busiestDay.count} watched)
-					</p>
-				)}
+		<div
+			aria-hidden
+			className="flex flex-col overflow-hidden border-(--plank) pt-4 font-bold font-display text-[50vw] leading-none tracking-[-0.06em] [--year-gap:0.3em] sm:flex-row sm:justify-center sm:gap-[0.06em] sm:border-b-[0.05em] sm:text-[min(26vw,25rem)] sm:[--year-gap:0.52em]"
+		>
+			<div className={row}>
+				<Digits className="year-part-left">{digits.slice(0, 2)}</Digits>
+				{cover(left)}
 			</div>
-			<ol className="flex gap-1.5 sm:gap-3">
-				{review.monthlyWatches.map((count, month) => (
-					<li
-						key={MONTHS[month].long}
-						className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-xs"
-					>
-						<span className="sr-only">
-							{MONTHS[month].long}: {count} watched
-						</span>
-						<div
-							aria-hidden
-							className="flex h-32 w-full flex-col items-center justify-end gap-1"
-						>
-							{count > 0 && (
-								<span className="text-(--foreground-muted) tabular-nums">
-									{count}
-								</span>
-							)}
-							<span
-								className={`w-full rounded-sm ${count > 0 ? "bg-(--accent)" : "bg-(--background-subtle)"}`}
-								// 80% leaves room for the number above the tallest bar.
-								style={{
-									height:
-										count > 0 ? `${Math.max(4, (count / max) * 80)}%` : "3px",
-								}}
-							/>
-						</div>
-						<span aria-hidden className="text-(--foreground-muted)">
-							{MONTHS[month].short}
-						</span>
-					</li>
-				))}
-			</ol>
+			<div className={row}>
+				{cover(right)}
+				<Digits className="year-part-right">{digits.slice(2)}</Digits>
+			</div>
+		</div>
+	);
+}
+
+/** Digits that stand on the plank: the line box ends at their baseline. */
+function Digits({
+	className,
+	children,
+}: {
+	className: string;
+	children: string;
+}) {
+	return (
+		<span className={`block h-[0.72em] leading-[0.72em] ${className}`}>
+			{children}
+		</span>
+	);
+}
+
+const SPINE = { movie: 208, show: 184 };
+
+/** Every title of the year as a case, filed by month; planks repeat per row. */
+function Shelf({
+	months,
+	look,
+}: {
+	months: YearInReviewMonthDto[];
+	look: YearInReviewLook;
+}) {
+	return (
+		<section className="pb-20 sm:pb-28">
+			<div className="container-app mb-8">
+				<h2 className="font-bold font-display text-3xl sm:text-4xl">
+					The whole shelf
+				</h2>
+				<p className="mt-2 max-w-[60ch] text-(--foreground-muted) text-lg">
+					Every title, filed under the month it was watched. A thicker case
+					means more Watches.
+				</p>
+			</div>
+			<div className="bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_238px,transparent_238px_256px)]">
+				<ul className="container-app flex flex-wrap gap-x-[3px]">
+					{months.map(({ month, watches, titleCount, titles }, position) =>
+						titles.map((title, index) => (
+							<li
+								key={`${month}-${title.mediaType}-${title.mediaId}`}
+								className="flex h-64 items-end gap-x-[3px] pb-8"
+							>
+								{index === 0 && (
+									<h3
+										className={`mr-3 pb-1 font-bold font-display text-3xl leading-none ${position > 0 ? "ml-6" : ""}`}
+									>
+										{yearInReviewMonth(month).slice(0, 3)}
+										<span className="mt-1.5 block font-normal font-sans text-(--foreground-muted) text-sm tracking-normal">
+											{watches} {watches === 1 ? "Watch" : "Watches"}
+										</span>
+									</h3>
+								)}
+								<Spine title={title} month={month} look={look} />
+								{index === titles.length - 1 && titleCount > titles.length && (
+									<span className="ml-2 max-w-20 pb-1 text-sm">
+										and {titleCount - titles.length} more
+									</span>
+								)}
+							</li>
+						)),
+					)}
+				</ul>
+			</div>
 		</section>
 	);
 }
 
-function TopTitles({
+function Spine({
+	title,
+	month,
+	look,
+}: {
+	title: YearInReviewTitleDto;
+	month: number;
+	look: YearInReviewLook;
+}) {
+	const { fill, ink } = yearInReviewSpine(look, title);
+	const width = yearInReviewSpineWidth(title.watchCount);
+	const height = SPINE[title.mediaType];
+	const hasCount = title.watchCount > 1;
+	const label = `${title.title}: ${watchCountLabel(title)} in ${yearInReviewMonth(month)}`;
+	return (
+		<Link
+			to={title.path}
+			aria-label={label}
+			title={label}
+			style={{ width, height, backgroundColor: fill, color: ink }}
+			className={`flex flex-col items-center justify-between overflow-hidden rounded-[3px] py-3 transition-transform duration-150 ease-out hover:-translate-y-3 focus-visible:-translate-y-3 motion-reduce:transition-none ${FOCUS}`}
+		>
+			<span
+				className="line-clamp-2 min-h-0 flex-1 overflow-hidden font-bold font-display leading-[1.05] [writing-mode:vertical-rl]"
+				style={{
+					fontSize: yearInReviewSpineFontSize(
+						title.title,
+						width,
+						height - (hasCount ? 48 : 24),
+					),
+				}}
+			>
+				{title.title}
+			</span>
+			{hasCount && (
+				<span className="pt-1 font-bold text-sm tabular-nums leading-none">
+					{title.watchCount}
+				</span>
+			)}
+		</Link>
+	);
+}
+
+const watchCountLabel = (
+	title: Pick<YearInReviewTitleDto, "mediaType" | "watchCount">,
+) =>
+	title.mediaType === "show"
+		? `${title.watchCount} ${title.watchCount === 1 ? "episode" : "episodes"}`
+		: `${title.watchCount} ${title.watchCount === 1 ? "Watch" : "Watches"}`;
+
+const posterSrc = (path: string | null, size: "w342" | "w500") =>
+	`https://image.tmdb.org/t/p/${size}${path}`;
+
+function Cover({
+	title,
+	size = "w342",
+	className = "",
+}: {
+	title: Pick<YearInReviewTitleDto, "title" | "posterPath">;
+	size?: "w342" | "w500";
+	className?: string;
+}) {
+	return title.posterPath ? (
+		<img
+			src={posterSrc(title.posterPath, size)}
+			alt=""
+			loading="lazy"
+			className={`aspect-[2/3] w-full rounded-t-[4px] object-cover ${className}`}
+		/>
+	) : (
+		<span
+			aria-hidden
+			className={`flex aspect-[2/3] w-full items-center justify-center rounded-t-[4px] bg-(--foreground) p-2 text-center font-bold text-(--background) text-sm ${className}`}
+		>
+			{title.title}
+		</span>
+	);
+}
+
+/** Covers facing out, the first one largest: size carries the rank. */
+const DISPLAY_WIDTHS = [
+	"col-span-4 sm:w-[28%]",
+	"sm:w-[22%]",
+	"sm:w-[18.5%]",
+	"sm:w-[16.5%]",
+	"sm:w-[15%]",
+];
+
+function Display({
 	title,
 	titles,
 }: {
@@ -229,42 +415,58 @@ function TopTitles({
 }) {
 	if (titles.length === 0) return null;
 	return (
-		<section>
-			<h3 className="mb-4 text-display-3">{title}</h3>
-			<ol className="grid grid-cols-3 gap-3 sm:grid-cols-5 sm:gap-4">
-				{titles.map((item) => (
-					<li key={item.mediaId} className="min-w-0">
-						<Link to={item.path} className="group block">
-							{item.posterPath ? (
-								<img
-									src={`https://image.tmdb.org/t/p/w342${item.posterPath}`}
-									alt=""
-									loading="lazy"
-									className="aspect-[2/3] w-full rounded-lg object-cover"
+		<section className="container-app pb-20 sm:pb-28">
+			<h2 className="mb-8 font-bold font-display text-3xl sm:text-4xl">
+				{title}
+			</h2>
+			<ol
+				// The plank runs on past the last cover, above the 124px of captions.
+				className="grid grid-cols-4 gap-y-8 sm:flex sm:items-end sm:after:mb-[124px] sm:after:h-3.5 sm:after:flex-1 sm:after:bg-(--plank)"
+			>
+				{titles.map((item, index) => (
+					<li
+						key={item.mediaId}
+						className={`flex flex-col ${DISPLAY_WIDTHS[index]}`}
+					>
+						<Link
+							to={item.path}
+							className={`group rounded-[4px] ${FOCUS}`}
+							aria-label={item.title}
+						>
+							<div
+								className={`border-(--plank) border-b-[14px] ${index === 0 ? "pr-[35%] sm:pr-8" : "px-1 sm:px-3"}`}
+							>
+								<Cover
+									title={item}
+									size={index === 0 ? "w500" : "w342"}
+									className="origin-bottom transition-transform duration-150 ease-out group-hover:scale-[1.03] motion-reduce:transition-none"
 								/>
-							) : (
-								<div className="aspect-[2/3] w-full rounded-lg bg-(--background-subtle)" />
-							)}
-							<p className="mt-2 line-clamp-2 font-medium text-sm group-hover:underline">
+							</div>
+						</Link>
+						<div
+							className={`mt-3 sm:h-28 ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
+						>
+							<p
+								aria-hidden
+								className={`line-clamp-2 font-bold font-display leading-tight ${index === 0 ? "text-3xl" : "text-sm sm:text-base"}`}
+							>
 								{item.title}
 							</p>
-						</Link>
-						<p className="flex items-center gap-1 text-(--foreground-muted) text-xs">
-							{item.mediaType === "show" ? (
-								`${item.watchCount} ${item.watchCount === 1 ? "episode" : "episodes"}`
-							) : item.rating ? (
-								<>
-									<Star
-										aria-hidden
-										className="size-3 fill-(--accent) text-(--accent)"
-									/>
-									<span className="sr-only">Rated</span>
-									{item.rating}/10
-								</>
-							) : (
-								item.watchCount > 1 && `${item.watchCount} Watches`
-							)}
-						</p>
+							<p
+								className={`mt-1 text-(--foreground-muted) ${index === 0 ? "text-lg" : "text-sm"}`}
+							>
+								{item.mediaType === "movie" && item.rating ? (
+									<span className="inline-flex items-center gap-1">
+										<Star aria-hidden className="size-[1em] fill-current" />
+										<span className="sr-only">Rated</span>
+										{item.rating}/10
+									</span>
+								) : (
+									(item.mediaType === "show" || item.watchCount > 1) &&
+									watchCountLabel(item)
+								)}
+							</p>
+						</div>
 					</li>
 				))}
 			</ol>
@@ -272,22 +474,175 @@ function TopTitles({
 	);
 }
 
-export function YearInReviewSkeleton() {
-	const pulse = "animate-pulse rounded bg-(--background-subtle)";
+/** The first and last Watch hold the year up from both ends of one plank. */
+function Bookends({
+	first,
+	last,
+}: {
+	first: YearInReviewHighlightDto | null;
+	last: YearInReviewHighlightDto | null;
+}) {
+	const end = (
+		label: string,
+		watch: YearInReviewHighlightDto,
+		isLast = false,
+	) => (
+		<div
+			className={`flex w-[44%] flex-col sm:w-72 ${isLast ? "items-end text-right" : ""}`}
+		>
+			<div className="w-full max-w-52">
+				<Cover title={watch} size="w500" />
+			</div>
+			<div className="relative h-3.5 w-full">
+				<div
+					aria-hidden
+					className="absolute inset-y-0 -left-[100vw] w-[300vw] bg-(--plank)"
+				/>
+			</div>
+			<h3 className="mt-4 text-(--foreground-muted) text-lg">
+				{label}, {yearInReviewDate(watch.date)}
+			</h3>
+			<Link
+				to={watch.path}
+				className={`mt-1 text-balance rounded-sm font-bold font-display text-xl leading-tight hover:underline sm:text-2xl ${FOCUS}`}
+			>
+				{watch.title}
+			</Link>
+		</div>
+	);
 	return (
-		<div className="space-y-8" aria-busy="true">
-			<div className={`h-10 w-64 ${pulse}`} />
-			<div className="grid grid-cols-2 gap-6 border-(--border) border-y py-6 sm:grid-cols-3 lg:grid-cols-5">
-				{[1, 2, 3, 4, 5].map((i) => (
-					<div key={i} className={`h-16 ${pulse}`} />
-				))}
+		<section className="overflow-x-clip pb-20 sm:pb-28">
+			<div className="container-app">
+				<h2 className="mb-8 font-bold font-display text-3xl sm:text-4xl">
+					Bookends
+				</h2>
+				<div className="flex items-start justify-between gap-4">
+					{first && end("First Watch", first)}
+					{last && end("Last Watch", last, true)}
+				</div>
 			</div>
-			<div className={`h-44 ${pulse}`} />
-			<div className="grid grid-cols-3 gap-3 sm:grid-cols-5 sm:gap-4">
-				{[1, 2, 3, 4, 5].map((i) => (
-					<div key={i} className={`aspect-[2/3] ${pulse}`} />
-				))}
+		</section>
+	);
+}
+
+/** The same year for all of Opnshelf, in the owner's colours turned inside out. */
+function Everyone({
+	everyone,
+	review,
+	name,
+	look,
+	comparable,
+}: {
+	everyone: YearOnOpnshelfDto;
+	review: YearInReviewDto;
+	name: string;
+	look: YearInReviewLook;
+	comparable: boolean;
+}) {
+	const share = comparable ? yearOnOpnshelfShare(review, everyone) : undefined;
+	const own = new Set(
+		[
+			...review.months.flatMap((month) => month.titles),
+			...review.topShows,
+			...review.topMovies,
+		].map((title) => `${title.mediaType}:${title.mediaId}`),
+	);
+	const people = (count: number) =>
+		`${count.toLocaleString("en-US")} ${count === 1 ? "person" : "people"}`;
+	return (
+		<section
+			style={paint(look.ink, look.wall, look.wall, look.wall)}
+			className="bg-(--background) py-16 text-(--foreground) sm:py-24"
+		>
+			<div className="container-app">
+				<h2 className="font-bold font-display text-3xl sm:text-4xl">
+					Meanwhile on Opnshelf
+				</h2>
+				<p className="mt-6 max-w-[30ch] text-balance font-bold font-display text-4xl leading-[1.1] sm:text-6xl">
+					{people(everyone.watchers)} watched {yearInReviewSummary(everyone)}.
+				</p>
+				{share && (
+					<p className="mt-5 text-xl sm:text-2xl">
+						1 in every {share.toLocaleString("en-US")} of those Watches was{" "}
+						{name}'s.
+					</p>
+				)}
+				<div className="mt-12 grid gap-12 lg:grid-cols-2">
+					{(
+						[
+							["Shows with the most viewers", everyone.topShows],
+							["Movies with the most viewers", everyone.topMovies],
+						] as const
+					).map(
+						([label, titles]) =>
+							titles.length > 0 && (
+								<div key={label}>
+									<h3 className="mb-4 font-bold text-xl">{label}</h3>
+									<EveryoneTitles
+										titles={titles}
+										people={people}
+										own={own}
+										name={name}
+									/>
+								</div>
+							),
+					)}
+				</div>
+				<p className="mt-10">Only public Watches count here.</p>
 			</div>
+		</section>
+	);
+}
+
+function EveryoneTitles({
+	titles,
+	people,
+	own,
+	name,
+}: {
+	titles: YearOnOpnshelfTitleDto[];
+	people: (count: number) => string;
+	own: ReadonlySet<string>;
+	name: string;
+}): ReactNode {
+	return (
+		<ol className="grid grid-cols-3">
+			{titles.map((title) => (
+				<li key={title.mediaId}>
+					<Link
+						to={title.path}
+						className={`group block rounded-[4px] ${FOCUS}`}
+					>
+						<div className="border-(--plank) border-b-[14px] px-1.5 sm:px-3">
+							<Cover title={title} />
+						</div>
+						<p className="mt-3 line-clamp-2 px-1.5 font-bold font-display leading-tight group-hover:underline sm:px-3">
+							{title.title}
+						</p>
+					</Link>
+					<p className="mt-1 px-1.5 text-sm sm:px-3">
+						{people(title.watchers)}
+						{own.has(`${title.mediaType}:${title.mediaId}`) && `, ${name} too`}
+					</p>
+				</li>
+			))}
+		</ol>
+	);
+}
+
+export function YearInReviewSkeleton({ year }: { year: number }) {
+	return (
+		<div
+			aria-busy="true"
+			style={lookStyle(yearInReviewLook(year))}
+			className="overflow-x-clip bg-(--background) pt-16 text-(--foreground)"
+		>
+			<Opening year={year} />
+			<div className="container-app animate-pulse space-y-4 pt-12 pb-24">
+				<div className="h-12 w-4/5 max-w-2xl rounded bg-(--background-subtle)" />
+				<div className="h-12 w-3/5 max-w-md rounded bg-(--background-subtle)" />
+			</div>
+			<div className="h-[512px] bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_238px,transparent_238px_256px)]" />
 		</div>
 	);
 }

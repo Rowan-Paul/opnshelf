@@ -41,10 +41,22 @@ describe("buildYearInReview", () => {
 			activeDays: 4,
 			longestStreak: 3,
 			busiestDay: { date: "2026-02-02", count: 2 },
-			monthlyWatches: [1, 3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+			// Saturday 31 January, Sunday 1 February, Monday twice, Sunday 10 May.
+			weekdayWatches: [2, 0, 0, 0, 0, 1, 2],
 			firstWatch: { title: "Movie 1", date: "2026-01-31" },
 			lastWatch: { title: "Show 8 · S1 E1", date: "2026-05-10" },
 		});
+		expect(
+			review.months.map(({ month, watches, titles }) => [
+				month,
+				watches,
+				titles.map((t) => [t.mediaId, t.watchCount]),
+			]),
+		).toEqual([
+			[1, 1, [["1", 1]]],
+			[2, 3, [["9", 3]]],
+			[5, 1, [["8", 1]]],
+		]);
 		// Anyone may read this: a timezone or time of day would say too much.
 		expect(JSON.stringify(review)).not.toMatch(/New_York|T\d\d:/);
 		expect(review.topShows.map((s) => [s.mediaId, s.watchCount])).toEqual([
@@ -79,6 +91,40 @@ describe("buildYearInReview", () => {
 		expect(review.topMovies[0].rating).toBe(10);
 	});
 
+	it("keeps a month's most-watched titles, in the order they were started", () => {
+		const watches = Array.from({ length: 30 }, (_, i) =>
+			movie(`m${i}`, `2026-03-01T${String(i % 24).padStart(2, "0")}:00:00Z`),
+		);
+		const review = buildYearInReview(
+			2026,
+			[
+				movie("last", "2026-03-31T10:00:00Z"),
+				movie("last", "2026-03-31T20:00:00Z"),
+				...watches,
+			],
+			new Map(),
+			"UTC",
+		);
+		const [march] = review.months;
+		expect(march).toMatchObject({ watches: 32, titleCount: 31 });
+		expect(march.titles).toHaveLength(24);
+		expect(march.titles[0].mediaId).toBe("m0");
+		expect(march.titles.at(-1)).toMatchObject({
+			mediaId: "last",
+			watchCount: 2,
+		});
+	});
+
+	it("gives the first and last Watch the title's poster", () => {
+		const review = buildYearInReview(
+			2026,
+			[{ ...episode("9", "2026-02-01T18:00:00Z"), posterPath: "/nine.jpg" }],
+			new Map(),
+			"UTC",
+		);
+		expect(review.firstWatch?.posterPath).toBe("/nine.jpg");
+	});
+
 	it("returns an empty year and survives an invalid timezone", () => {
 		expect(buildYearInReview(2025, [], new Map(), "Nope/Nowhere")).toEqual({
 			year: 2025,
@@ -88,7 +134,8 @@ describe("buildYearInReview", () => {
 			activeDays: 0,
 			longestStreak: 0,
 			busiestDay: null,
-			monthlyWatches: Array(12).fill(0),
+			months: [],
+			weekdayWatches: Array(7).fill(0),
 			topShows: [],
 			topMovies: [],
 			firstWatch: null,

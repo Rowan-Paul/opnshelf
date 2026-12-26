@@ -24,11 +24,25 @@ export class YearInReviewHighlightDto {
 	@ApiProperty() title!: string;
 	@ApiProperty({ description: "Path of the title's page in both clients" })
 	path!: string;
+	@ApiProperty({ type: String, nullable: true }) posterPath!: string | null;
 	@ApiProperty({
 		format: "date",
 		description: "Calendar day in the User's own timezone, which stays private",
 	})
 	date!: string;
+}
+
+export class YearInReviewMonthDto {
+	@ApiProperty({ minimum: 1, maximum: 12 }) month!: number;
+	@ApiProperty() watches!: number;
+	@ApiProperty({ description: "Distinct titles, including those left out" })
+	titleCount!: number;
+	@ApiProperty({
+		type: [YearInReviewTitleDto],
+		description:
+			"The month's most-watched titles in the order they were first watched; watchCount covers the month",
+	})
+	titles!: YearInReviewTitleDto[];
 }
 
 export class YearInReviewDto {
@@ -53,10 +67,15 @@ export class YearInReviewDto {
 	})
 	busiestDay!: ShelfActivityBucketDto | null;
 	@ApiProperty({
-		type: [Number],
-		description: "Watches per month, January first; always 12 entries",
+		type: [YearInReviewMonthDto],
+		description: "Months with at least one Watch, earliest first",
 	})
-	monthlyWatches!: number[];
+	months!: YearInReviewMonthDto[];
+	@ApiProperty({
+		type: [Number],
+		description: "Watches per weekday, Monday first; always 7 entries",
+	})
+	weekdayWatches!: number[];
 	@ApiProperty({
 		type: [YearInReviewTitleDto],
 		description: "Up to five shows with the most episode Watches",
@@ -71,4 +90,35 @@ export class YearInReviewDto {
 	firstWatch!: YearInReviewHighlightDto | null;
 	@ApiProperty({ type: YearInReviewHighlightDto, nullable: true })
 	lastWatch!: YearInReviewHighlightDto | null;
+}
+
+export class YearOnOpnshelfTitleDto {
+	@ApiProperty() mediaId!: string;
+	@ApiProperty({ enum: ["movie", "show"] }) mediaType!: "movie" | "show";
+	@ApiProperty() title!: string;
+	@ApiProperty({ type: String, nullable: true }) posterPath!: string | null;
+	@ApiProperty({ description: "Path of the title's page in both clients" })
+	path!: string;
+	@ApiProperty({ description: "Users who watched it in the year" })
+	watchers!: number;
+}
+
+export class YearOnOpnshelfDto {
+	@ApiProperty() year!: number;
+	@ApiProperty({ description: "Users with a public Watch in the year" })
+	watchers!: number;
+	@ApiProperty() movieWatches!: number;
+	@ApiProperty() episodeWatches!: number;
+	@ApiProperty({ description: "Distinct movies and shows" })
+	titleCount!: number;
+	@ApiProperty({
+		type: [YearOnOpnshelfTitleDto],
+		description: "Up to three shows that at least two Users watched",
+	})
+	topShows!: YearOnOpnshelfTitleDto[];
+	@ApiProperty({
+		type: [YearOnOpnshelfTitleDto],
+		description: "Up to three movies that at least two Users watched",
+	})
+	topMovies!: YearOnOpnshelfTitleDto[];
 }
