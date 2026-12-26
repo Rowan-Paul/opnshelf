@@ -13,6 +13,7 @@ import {
 	readListAddRetryOffer,
 	settlePatch,
 	useListAddRetry,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -158,7 +159,7 @@ export function useListActions({
 	// whoever uses the app next, so every callback stops there.
 	const addToListMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, mediaId],
-		...listsControllerAddItemToListMutation(),
+		...withWriteDeadline(listsControllerAddItemToListMutation()),
 		onMutate: (variables) => applyOptimistic(variables, true),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
@@ -226,7 +227,7 @@ export function useListActions({
 
 	const removeFromListMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, mediaId],
-		...listsControllerRemoveItemFromListMutation(),
+		...withWriteDeadline(listsControllerRemoveItemFromListMutation()),
 		onMutate: (variables) => applyOptimistic(variables, false),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;

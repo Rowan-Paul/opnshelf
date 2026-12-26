@@ -65,6 +65,7 @@ export async function patchQueryForMutation<TData extends object>(
 	await queryClient.cancelQueries({ queryKey });
 	const now = read();
 	if (before === undefined || now === undefined) return { restore: () => {} };
+	if (!isMutationCurrent(queryClient, variables)) return { restore: () => {} };
 	const shown = stackOf(now);
 	const isSameRead =
 		now === before ||

@@ -11,7 +11,11 @@ import {
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 import { createReportingMutationCache } from "./report-mutation-failure";
-import { useListMembership } from "./use-lists";
+import {
+	useAddListItem,
+	useListMembership,
+	useRemoveListItem,
+} from "./use-lists";
 
 const state = vi.hoisted(() => ({
 	add: vi.fn(),
@@ -54,6 +58,9 @@ vi.mock("@opnshelf/api", async (importOriginal) => {
 	return {
 		...api,
 		listsControllerAddItemToListMutation: () => ({ mutationFn: state.add }),
+		listsControllerRemoveItemFromListMutation: () => ({
+			mutationFn: state.add,
+		}),
 		listsControllerGetListMembershipsOptions: () => ({
 			queryKey: api.listsControllerGetListMembershipsQueryKey(),
 			queryFn: state.read,
@@ -370,6 +377,61 @@ it.each([
 	expect(state.captureException).not.toHaveBeenCalled();
 	expect(state.success).not.toHaveBeenCalled();
 	expect(state.error).not.toHaveBeenCalled();
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+it.each([
+	["add", "works", "signs out"],
+	["add", "fails", "signs out"],
+	["remove", "works", "signs out"],
+	["remove", "fails", "signs out"],
+	["add", "works", "stays"],
+	["remove", "fails", "stays"],
+])("a List screen's %s that %s says something only when the User %s", async (action, outcome, user) => {
+	let settle!: () => void;
+	state.add.mockImplementation(
+		() =>
+			new Promise((resolve, reject) => {
+				settle = () =>
+					outcome === "works" ? resolve({}) : reject(new Error("Network"));
+			}),
+	);
+	const client = new QueryClient();
+	let press!: () => void;
+	function Fixture() {
+		const add = useAddListItem("heist");
+		const remove = useRemoveListItem("heist");
+		press = () =>
+			action === "add"
+				? add.mutate({
+						path: { slug: "heist" },
+						body: { mediaType: "movie", mediaId: "42" },
+					})
+				: remove.mutate({
+						path: { slug: "heist", mediaType: "movie", mediaId: "42" },
+					});
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	await act(async () => press());
+	state.success.mockClear();
+	state.error.mockClear();
+	if (user === "signs out") client.clear();
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	await act(async () => settle());
+	const stays = user === "stays";
+	const works = outcome === "works";
+	expect(state.success).toHaveBeenCalledTimes(stays && works ? 1 : 0);
+	expect(state.error).toHaveBeenCalledTimes(stays && !works ? 1 : 0);
+	expect(invalidate.mock.calls.length > 0).toBe(stays && works);
 	await act(async () => renderer.unmount());
 	client.clear();
 });

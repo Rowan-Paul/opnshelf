@@ -28,6 +28,7 @@ import {
 	settlePatch,
 	useListAddRetry,
 	withMembership,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import {
 	useInfiniteQuery,
@@ -206,6 +207,7 @@ export function useRemoveListItem(slug: string) {
 		mutationKey: ["lists", slug, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "removed", variables.path.mediaType);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
@@ -219,8 +221,10 @@ export function useRemoveListItem(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to remove from list")),
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			toast.error(errorMessage(error, "Failed to remove from list"));
+		},
 	});
 }
 
@@ -233,6 +237,7 @@ export function useAddListItem(slug: string) {
 		mutationKey: ["lists", slug, "addItem"],
 		...listsControllerAddItemToListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "added", variables.body.mediaType);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
@@ -246,8 +251,10 @@ export function useAddListItem(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to add to list")),
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			toast.error(errorMessage(error, "Failed to add to list"));
+		},
 	});
 }
 
@@ -438,7 +445,7 @@ export function useListMembership(target: ListMembershipTarget) {
 	// whoever uses the app next, so every callback stops there.
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
-		...listsControllerAddItemToListMutation(),
+		...withWriteDeadline(listsControllerAddItemToListMutation()),
 		onMutate: (variables) => patchMembership(variables, true),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
@@ -502,7 +509,7 @@ export function useListMembership(target: ListMembershipTarget) {
 
 	const removeMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, target.mediaId],
-		...listsControllerRemoveItemFromListMutation(),
+		...withWriteDeadline(listsControllerRemoveItemFromListMutation()),
 		onMutate: (variables) => patchMembership(variables, false),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;

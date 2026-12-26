@@ -168,8 +168,11 @@ function renderHeld(queryClient: QueryClient) {
 	client.setConfig({
 		baseUrl: "https://api.test",
 		fetch: (input) =>
-			new Promise((resolve) => {
+			new Promise((resolve, reject) => {
 				const request = input as Request;
+				request.signal.addEventListener("abort", () =>
+					reject(request.signal.reason),
+				);
 				const steps = new URL(request.url).pathname.split("/");
 				const name = steps.at(-1) === "accept" ? "accept" : (steps[2] ?? "");
 				answer[name] = (status, body = {}) =>
@@ -260,6 +263,45 @@ it("reads memberships again when two overlapping adds are answered together", as
 		answer.favorites(200);
 	});
 	await waitFor(() => expect(lists.read).toHaveBeenCalled());
+	lists.stop();
+});
+
+it("reads memberships again when one of two overlapping adds never answers", async () => {
+	const deadline = new AbortController();
+	const timeout = vi
+		.spyOn(AbortSignal, "timeout")
+		.mockReturnValueOnce(deadline.signal);
+	const queryClient = new QueryClient();
+	const { result, answer } = renderHeld(queryClient);
+	const lists = showMemberships(queryClient);
+	act(() => {
+		result.current.toggleWatchlist(false);
+		result.current.toggleFavorites(false);
+	});
+	await waitFor(() => expect(Object.keys(answer)).toHaveLength(2));
+	act(() => answer.favorites(200));
+	await settled();
+	expect(lists.read).not.toHaveBeenCalled();
+	act(() => deadline.abort());
+	await waitFor(() => expect(lists.read).toHaveBeenCalledOnce());
+	timeout.mockRestore();
+	lists.stop();
+});
+
+it("leaves the same memberships alone when signing out while an add cancels the read", async () => {
+	const queryClient = new QueryClient();
+	const { result } = renderHeld(queryClient);
+	const lists = showMemberships(queryClient);
+	const userLists = listsControllerGetUserListsQueryKey();
+	const summaries = queryClient.getQueryData(userLists);
+	vi.spyOn(queryClient, "cancelQueries").mockImplementationOnce(async () => {
+		queryClient.clear();
+		queryClient.setQueryData<unknown>(lists.key, lists.saved);
+		queryClient.setQueryData<unknown>(userLists, summaries);
+	});
+	act(() => result.current.toggleWatchlist(false));
+	await settled();
+	expect(queryClient.getQueryData(lists.key)).toEqual(lists.saved);
 	lists.stop();
 });
 
