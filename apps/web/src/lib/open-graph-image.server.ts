@@ -1,4 +1,5 @@
 import {
+	ACHIEVEMENT_SHELL,
 	type AchievementCase,
 	type AchievementsDto,
 	achievementArtwork,
@@ -9,11 +10,11 @@ import {
 	type ShelfResponseDto,
 	type YearInReviewDto,
 	type YearInReviewTitleDto,
+	yearInReviewCase,
+	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewLook,
 	yearInReviewPath,
-	yearInReviewSpine,
-	yearInReviewSpineWidth,
 	yearInReviewSummary,
 } from "@opnshelf/api";
 import sharp from "sharp";
@@ -269,7 +270,7 @@ const YEAR_IMAGES: Record<"wide" | "portrait", YearImage> = {
 	},
 };
 
-const PLANK = 16;
+const PLANK = 5;
 const COVER_GAP = 26;
 
 /** Digits cut to their ink, so they stand on a plank in whichever font drew them. */
@@ -291,7 +292,12 @@ async function digitsImage(value: string, height: number, color: string) {
 const ADVANCE = 0.68;
 
 /** The largest lettering for a spine: one to three lines, cut short only at the end. */
-function spineText(title: string, width: number, room: number) {
+function spineText(
+	title: string,
+	width: number,
+	room: number,
+	largest: number,
+) {
 	const words = title.split(" ");
 	const layouts = [1, 2, 3].map((count) => {
 		const target = title.length / count;
@@ -309,7 +315,7 @@ function spineText(title: string, width: number, room: number) {
 		};
 	});
 	const best = layouts.reduce((a, b) => (b.size > a.size ? b : a));
-	const size = Math.max(11, best.size);
+	const size = Math.min(largest, Math.max(11, best.size));
 	const fits = Math.floor(room / (size * ADVANCE) + 0.01);
 	return {
 		size,
@@ -325,7 +331,6 @@ function spineText(title: string, width: number, room: number) {
 
 /** One case per title of the year, most-watched first, while the planks have room. */
 function shelfSvg(review: YearInReviewDto, image: YearImage) {
-	const look = yearInReviewLook(review.year);
 	const titles = new Map<string, YearInReviewTitleDto>();
 	for (const title of review.months.flatMap((month) => month.titles)) {
 		const key = `${title.mediaType}:${title.mediaId}`;
@@ -337,7 +342,7 @@ function shelfSvg(review: YearInReviewDto, image: YearImage) {
 	);
 	const right = image.width - image.margin;
 	const units = cases.reduce(
-		(sum, title) => sum + yearInReviewSpineWidth(title.watchCount),
+		(sum, title) => sum + yearInReviewCaseWidth(title.watchCount),
 		0,
 	);
 	// A quiet year gets thicker cases, so the planks still look like a shelf.
@@ -349,24 +354,41 @@ function shelfSvg(review: YearInReviewDto, image: YearImage) {
 			let row = "";
 			for (;;) {
 				const title = cases[0];
-				const width = title && yearInReviewSpineWidth(title.watchCount) * scale;
+				const width = title && yearInReviewCaseWidth(title.watchCount) * scale;
 				if (!title || x + width > right) return row;
 				cases.shift();
-				const height =
-					image.shelf.height * (title.mediaType === "movie" ? 1 : 0.88);
-				const { fill, ink } = yearInReviewSpine(look, title);
-				const { lines, size } = spineText(title.title, width, height - 28);
-				const top = plank - height;
-				// A nested svg clips lettering that runs wider than the average advance.
-				row += `<svg x="${x}" y="${top}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="4" fill="${fill}"/>`;
+				const { height } = image.shelf;
+				const { cover, ink } = yearInReviewCase(title);
+				// The page's case, in proportion to its height.
+				const unit = height / 162;
+				const edge = 3 * unit;
+				const band = edge + 13 * unit;
+				const ring = 9 * unit;
+				const middle = width / 2;
+				const ringTop = height - edge - 6 * unit - ring * 2;
+				const start = band + 8 * unit;
+				const { lines, size } = spineText(
+					title.title,
+					width - edge * 2,
+					ringTop - 6 * unit - start,
+					15 * unit,
+				);
+				const inner = `x="${edge}" y="${edge}" width="${width - edge * 2}"`;
+				row += `<svg x="${x}" y="${plank - height}" width="${width}" height="${height}">
+	<rect width="${width}" height="${height}" rx="${5 * unit}" fill="${ACHIEVEMENT_SHELL}"/>
+	<rect ${inner} height="${height - edge * 2}" rx="${2 * unit}" fill="${cover}"/>
+	<rect ${inner} height="${band - edge}" fill="#fff" fill-opacity=".3"/>
+	<circle cx="${middle}" cy="${ringTop + ring}" r="${ring}" fill="none" stroke="${ink}" stroke-width="${unit}"/>
+	<text x="${middle}" y="${ringTop + ring * 1.36}" font-size="${title.watchCount > 99 ? ring * 0.8 : ring}" font-weight="bold" text-anchor="middle" fill="${ink}">${title.watchCount}</text>
+	<svg width="${width}" height="${ringTop - 2 * unit}">`;
 				lines.forEach((line, index) => {
 					const baseline =
-						width / 2 +
+						middle +
 						((lines.length - 1) / 2 - index) * size * 1.1 -
 						size * 0.36;
-					row += `<text transform="translate(${baseline} 14) rotate(90)" font-size="${size}" font-weight="bold" fill="${ink}">${escapeXml(line)}</text>`;
+					row += `<text transform="translate(${baseline} ${start}) rotate(90)" font-size="${size}" font-weight="bold" fill="${ink}">${escapeXml(line)}</text>`;
 				});
-				row += "</svg>";
+				row += "</svg></svg>";
 				x += width + 4;
 			}
 		})

@@ -28,7 +28,8 @@ Watch: the page needs neither, and the timezone is a private setting.
 The page stands on its own. It keeps the profile's URL but not its header and
 tabs, and Mobile draws its own top bar. It opens with the year itself and shows
 every title as a case on a shelf, filed by month: the thickness of a case is the
-number of Watches that month. A month sends at most 24 titles and the count of
+number of Watches that month. The cases are the disc cases of the Achievements
+shelf, in the same six cover colours. A month sends at most 24 titles and the count of
 the rest. Each year has its own colours, picked by year from a fixed set in
 `packages/api/src/year-in-review.ts`; both clients and both images use it. They
 are artwork like Achievement covers, the same in light and dark, not tokens.

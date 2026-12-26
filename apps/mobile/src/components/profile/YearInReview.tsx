@@ -1,5 +1,7 @@
 import {
+	ACHIEVEMENT_SHELL,
 	neighbouringReviewYears,
+	YEAR_IN_REVIEW_CASE_LINE,
 	type YearInReviewDto,
 	type YearInReviewHighlightDto,
 	type YearInReviewLook,
@@ -7,15 +9,15 @@ import {
 	type YearInReviewTitleDto,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
+	yearInReviewCase,
+	yearInReviewCaseLines,
+	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewDate,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewSpine,
-	yearInReviewSpineFontSize,
-	yearInReviewSpineWidth,
 	yearInReviewSummary,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
@@ -75,7 +77,7 @@ type Colors = Pick<YearInReviewLook, "wall" | "ink" | "muted" | "plank">;
 const LookContext = createContext<Colors>(yearInReviewLook(0));
 
 const GUTTER = 16;
-const PLANK = 14;
+const PLANK = 3;
 const nameOf = (owner: YearInReviewOwner) => owner.displayName || owner.handle;
 
 /** A User's Year in Review. The Web App renders the same sections in the same order. */
@@ -143,7 +145,7 @@ export function YearInReview({
 
 			{isEmpty ? null : (
 				<>
-					<Shelf months={review.months} look={look} />
+					<Shelf months={review.months} />
 					<Display title="Most-watched shows" titles={review.topShows} />
 					<Display title="Top movies" titles={review.topMovies} />
 					<View className="gap-8 px-4 pb-20">
@@ -504,18 +506,16 @@ function Heading({ children }: { children: string }) {
 	);
 }
 
-const SPINE = { movie: 208, show: 184 };
+/** An Achievement's disc case, taller and as thick as its Watches. */
+const CASE_HEIGHT = 200;
+/** Room for the title between the band and the number, before it is rotated. */
+const TITLE_LENGTH = 144;
 const ROW = 256;
 const PLANK_TOP = 224;
 
 /** Every title of the year as a case, filed by month; planks repeat per row. */
-function Shelf({
-	months,
-	look,
-}: {
-	months: YearInReviewMonthDto[];
-	look: YearInReviewLook;
-}) {
+function Shelf({ months }: { months: YearInReviewMonthDto[] }) {
+	const { plank } = useContext(LookContext);
 	const [height, setHeight] = useState(ROW);
 	const rows = Array.from({ length: Math.round(height / ROW) }, (_, i) => i);
 	return (
@@ -535,7 +535,7 @@ function Shelf({
 						style={{
 							top: row * ROW + PLANK_TOP,
 							height: PLANK,
-							backgroundColor: look.plank,
+							backgroundColor: plank,
 						}}
 					/>
 				))}
@@ -561,7 +561,7 @@ function Shelf({
 										</Ink>
 									</View>
 								) : null}
-								<Spine title={title} month={month} look={look} />
+								<Spine title={title} month={month} />
 								{index === titles.length - 1 && titleCount > titles.length ? (
 									<Ink className="w-20 pb-1 pl-2 text-sm">
 										and {titleCount - titles.length} more
@@ -579,56 +579,67 @@ function Shelf({
 function Spine({
 	title,
 	month,
-	look,
 }: {
 	title: YearInReviewTitleDto;
 	month: number;
-	look: YearInReviewLook;
 }) {
-	const { fill, ink } = yearInReviewSpine(look, title);
-	const width = yearInReviewSpineWidth(title.watchCount);
-	const height = SPINE[title.mediaType];
-	const hasCount = title.watchCount > 1;
-	const length = height - (hasCount ? 46 : 24);
-	const fontSize = yearInReviewSpineFontSize(title.title, width, length);
-	const lineHeight = fontSize * 1.05;
+	const { cover, ink } = yearInReviewCase(title);
+	const width = yearInReviewCaseWidth(title.watchCount);
 	return (
 		<Link href={title.path as Href} asChild>
 			<Pressable
 				accessibilityRole="link"
 				accessibilityLabel={`${title.title}: ${watchCountLabel(title)} in ${yearInReviewMonth(month)}`}
-				className="overflow-hidden rounded-[3px] active:-translate-y-2"
-				style={{ width, height, backgroundColor: fill }}
+				className="active:-translate-y-2"
+				style={{
+					width,
+					height: CASE_HEIGHT,
+					padding: 3,
+					borderRadius: 5,
+					backgroundColor: ACHIEVEMENT_SHELL,
+				}}
 			>
-				{/* Laid out flat around its own centre, then turned onto its side. */}
 				<View
-					className="absolute justify-center"
-					style={{
-						width: length,
-						height: width,
-						left: (width - length) / 2,
-						top: 12 + (length - width) / 2,
-						transform: [{ rotate: "90deg" }],
-					}}
+					className="flex-1 items-center overflow-hidden rounded-[2px] pb-1.5"
+					style={{ backgroundColor: cover }}
 				>
-					<Text
-						className="font-bold"
-						allowFontScaling={false}
-						numberOfLines={Math.max(1, Math.floor((width - 6) / lineHeight))}
-						style={{ color: ink, fontSize, lineHeight }}
+					<View className="h-[13px] w-full bg-white/30" />
+					{/* Laid out flat around its own centre, then turned onto its side. */}
+					<View className="flex-1 items-center justify-center">
+						<View
+							className="absolute"
+							style={{
+								width: TITLE_LENGTH,
+								transform: [{ rotate: "90deg" }],
+							}}
+						>
+							<Text
+								className="text-center font-semibold"
+								allowFontScaling={false}
+								numberOfLines={yearInReviewCaseLines(width)}
+								style={{
+									color: ink,
+									fontSize: 12,
+									lineHeight: YEAR_IN_REVIEW_CASE_LINE,
+								}}
+							>
+								{title.title}
+							</Text>
+						</View>
+					</View>
+					<View
+						className="h-[17px] min-w-[17px] items-center justify-center rounded-full border px-[3px]"
+						style={{ borderColor: ink }}
 					>
-						{title.title}
-					</Text>
+						<Text
+							className="font-semibold"
+							allowFontScaling={false}
+							style={{ color: ink, fontSize: 10, lineHeight: 13 }}
+						>
+							{title.watchCount}
+						</Text>
+					</View>
 				</View>
-				{hasCount ? (
-					<Text
-						allowFontScaling={false}
-						className="absolute inset-x-0 bottom-2 text-center font-bold text-sm"
-						style={{ color: ink }}
-					>
-						{title.watchCount}
-					</Text>
-				) : null}
 			</Pressable>
 		</Link>
 	);

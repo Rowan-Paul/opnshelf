@@ -144,6 +144,7 @@ export { formatRelativeReleaseDay, formatReleaseDay } from "./release-day";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";
 export * from "./year-in-review";
 export {
+	ACHIEVEMENT_SHELL,
 	type AchievementCase,
 	type AchievementShape,
 	achievementArtwork,

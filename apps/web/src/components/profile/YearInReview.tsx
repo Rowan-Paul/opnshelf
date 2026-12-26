@@ -1,4 +1,5 @@
 import {
+	ACHIEVEMENT_SHELL,
 	neighbouringReviewYears,
 	type YearInReviewDto,
 	type YearInReviewHighlightDto,
@@ -8,15 +9,15 @@ import {
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
 	yearInReviewCardPath,
+	yearInReviewCase,
+	yearInReviewCaseLines,
+	yearInReviewCaseWidth,
 	yearInReviewCovers,
 	yearInReviewDate,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewSpine,
-	yearInReviewSpineFontSize,
-	yearInReviewSpineWidth,
 	yearInReviewSummary,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
@@ -136,7 +137,7 @@ export function YearInReview({
 
 			{!isEmpty && (
 				<>
-					<Shelf months={review.months} look={look} />
+					<Shelf months={review.months} />
 					<Display title="Most-watched shows" titles={review.topShows} />
 					<Display title="Top movies" titles={review.topMovies} />
 					<section className="container-app pb-20 sm:pb-28">
@@ -231,11 +232,11 @@ function Opening({
 			/>
 		);
 	const row =
-		"flex h-[0.8em] items-end justify-center gap-[0.06em] border-(--plank) border-b-[0.05em] sm:border-b-0";
+		"flex h-[0.8em] items-end justify-center gap-[0.06em] border-(--plank) border-b-[3px] sm:border-b-0";
 	return (
 		<div
 			aria-hidden
-			className="flex flex-col overflow-hidden border-(--plank) pt-4 font-bold font-display text-[50vw] leading-none tracking-[-0.06em] [--year-gap:0.3em] sm:flex-row sm:justify-center sm:gap-[0.06em] sm:border-b-[0.05em] sm:text-[min(26vw,25rem)] sm:[--year-gap:0.52em]"
+			className="flex flex-col overflow-hidden border-(--plank) pt-4 font-bold font-display text-[50vw] leading-none tracking-[-0.06em] [--year-gap:0.3em] sm:flex-row sm:justify-center sm:gap-[0.06em] sm:border-b-[3px] sm:text-[min(26vw,25rem)] sm:[--year-gap:0.52em]"
 		>
 			<div className={row}>
 				<Digits className="year-part-left">{digits.slice(0, 2)}</Digits>
@@ -264,16 +265,8 @@ function Digits({
 	);
 }
 
-const SPINE = { movie: 208, show: 184 };
-
 /** Every title of the year as a case, filed by month; planks repeat per row. */
-function Shelf({
-	months,
-	look,
-}: {
-	months: YearInReviewMonthDto[];
-	look: YearInReviewLook;
-}) {
+function Shelf({ months }: { months: YearInReviewMonthDto[] }) {
 	return (
 		<section className="pb-20 sm:pb-28">
 			<div className="container-app mb-8">
@@ -285,7 +278,7 @@ function Shelf({
 					means more Watches.
 				</p>
 			</div>
-			<div className="bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_238px,transparent_238px_256px)]">
+			<div className="bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_227px,transparent_227px_256px)]">
 				<ul className="container-app flex flex-wrap gap-x-[3px]">
 					{months.map(({ month, watches, titleCount, titles }, position) =>
 						titles.map((title, index) => (
@@ -303,7 +296,7 @@ function Shelf({
 										</span>
 									</h3>
 								)}
-								<Spine title={title} month={month} look={look} />
+								<Spine title={title} month={month} />
 								{index === titles.length - 1 && titleCount > titles.length && (
 									<span className="ml-2 max-w-20 pb-1 text-sm">
 										and {titleCount - titles.length} more
@@ -321,42 +314,34 @@ function Shelf({
 function Spine({
 	title,
 	month,
-	look,
 }: {
 	title: YearInReviewTitleDto;
 	month: number;
-	look: YearInReviewLook;
 }) {
-	const { fill, ink } = yearInReviewSpine(look, title);
-	const width = yearInReviewSpineWidth(title.watchCount);
-	const height = SPINE[title.mediaType];
-	const hasCount = title.watchCount > 1;
+	const { cover, ink } = yearInReviewCase(title);
+	const width = yearInReviewCaseWidth(title.watchCount);
 	const label = `${title.title}: ${watchCountLabel(title)} in ${yearInReviewMonth(month)}`;
 	return (
 		<Link
 			to={title.path}
 			aria-label={label}
 			title={label}
-			style={{ width, height, backgroundColor: fill, color: ink }}
-			className={`flex flex-col items-center justify-between overflow-hidden rounded-[3px] py-3 transition-transform duration-150 ease-out hover:-translate-y-3 focus-visible:-translate-y-3 motion-reduce:transition-none ${FOCUS}`}
+			style={
+				{
+					width,
+					"--shell": ACHIEVEMENT_SHELL,
+					"--cover": cover,
+					"--ink": ink,
+				} as CSSProperties
+			}
+			className="achievement-case year-case"
 		>
-			<span
-				className="line-clamp-2 min-h-0 flex-1 overflow-hidden font-bold font-display leading-[1.05] [writing-mode:vertical-rl]"
-				style={{
-					fontSize: yearInReviewSpineFontSize(
-						title.title,
-						width,
-						height - (hasCount ? 48 : 24),
-					),
-				}}
-			>
-				{title.title}
+			<span className="achievement-insert">
+				<b style={{ WebkitLineClamp: yearInReviewCaseLines(width) }}>
+					{title.title}
+				</b>
+				<em>{title.watchCount}</em>
 			</span>
-			{hasCount && (
-				<span className="pt-1 font-bold text-sm tabular-nums leading-none">
-					{title.watchCount}
-				</span>
-			)}
 		</Link>
 	);
 }
@@ -421,7 +406,7 @@ function Display({
 			</h2>
 			<ol
 				// The plank runs on past the last cover, above the 124px of captions.
-				className="grid grid-cols-4 gap-y-8 sm:flex sm:items-end sm:after:mb-[124px] sm:after:h-3.5 sm:after:flex-1 sm:after:bg-(--plank)"
+				className="grid grid-cols-4 gap-y-8 sm:flex sm:items-end sm:after:mb-[124px] sm:after:h-[3px] sm:after:flex-1 sm:after:bg-(--plank)"
 			>
 				{titles.map((item, index) => (
 					<li
@@ -434,7 +419,7 @@ function Display({
 							aria-label={item.title}
 						>
 							<div
-								className={`border-(--plank) border-b-[14px] ${index === 0 ? "pr-[35%] sm:pr-8" : "px-1 sm:px-3"}`}
+								className={`border-(--plank) border-b-[3px] ${index === 0 ? "pr-[35%] sm:pr-8" : "px-1 sm:px-3"}`}
 							>
 								<Cover
 									title={item}
@@ -493,7 +478,7 @@ function Bookends({
 			<div className="w-full max-w-52">
 				<Cover title={watch} size="w500" />
 			</div>
-			<div className="relative h-3.5 w-full">
+			<div className="relative h-[3px] w-full">
 				<div
 					aria-hidden
 					className="absolute inset-y-0 -left-[100vw] w-[300vw] bg-(--plank)"
@@ -616,7 +601,7 @@ function EveryoneTitles({
 						to={title.path}
 						className={`group block rounded-[4px] ${FOCUS}`}
 					>
-						<div className="border-(--plank) border-b-[14px] px-1.5 sm:px-3">
+						<div className="border-(--plank) border-b-[3px] px-1.5 sm:px-3">
 							<Cover title={title} />
 						</div>
 						<p className="mt-3 line-clamp-2 px-1.5 font-bold font-display leading-tight group-hover:underline sm:px-3">
@@ -645,7 +630,7 @@ export function YearInReviewSkeleton({ year }: { year: number }) {
 				<div className="h-12 w-4/5 max-w-2xl rounded bg-(--background-subtle)" />
 				<div className="h-12 w-3/5 max-w-md rounded bg-(--background-subtle)" />
 			</div>
-			<div className="h-[512px] bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_238px,transparent_238px_256px)]" />
+			<div className="h-[512px] bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_227px,transparent_227px_256px)]" />
 		</div>
 	);
 }

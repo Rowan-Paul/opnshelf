@@ -903,6 +903,34 @@ html:not([data-app-os="ios"]) .app-banner-ios {
    Year in Review
    ========================================================================== */
 
+/* An Achievement's disc case, taller and as thick as its Watches. */
+.year-case {
+  flex: none;
+  max-width: none;
+  height: 200px;
+}
+
+.year-case b {
+  display: -webkit-box;
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  margin-bottom: 6px;
+  overflow: hidden;
+  line-height: 13px;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+}
+
+.year-case em {
+  width: auto;
+  min-width: 17px;
+  padding: 0 3px;
+  border-radius: 9px;
+}
+
 /* The digits stand closed and part for the covers that drop between them. */
 @keyframes year-part-left {
   from { transform: translateX(var(--year-gap)); }

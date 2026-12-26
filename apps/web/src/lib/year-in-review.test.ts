@@ -5,18 +5,30 @@ import {
 	recapYear,
 	type YearInReviewDto,
 	yearInReviewCardPath,
+	yearInReviewCase,
+	yearInReviewCaseLines,
+	yearInReviewCaseWidth,
 	yearInReviewFacts,
 	yearInReviewLook,
 	yearInReviewPath,
-	yearInReviewSpine,
-	yearInReviewSpineFontSize,
-	yearInReviewSpineWidth,
 	yearInReviewSummary,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
+
+const luminance = (hex: string) => {
+	const [r, g, b] = [1, 3, 5].map((at) => {
+		const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+		return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+	const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+	return (high + 0.05) / (low + 0.05);
+};
 
 describe("Year in Review helpers", () => {
 	it("keeps looking back at last year during January", () => {
@@ -101,26 +113,12 @@ describe("Year in Review helpers", () => {
 	});
 
 	it("gives neighbouring years their own look, readable everywhere", () => {
-		const luminance = (hex: string) => {
-			const [r, g, b] = [1, 3, 5].map((at) => {
-				const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-				return value <= 0.04045
-					? value / 12.92
-					: ((value + 0.055) / 1.055) ** 2.4;
-			});
-			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-		};
-		const contrast = (a: string, b: string) => {
-			const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-			return (high + 0.05) / (low + 0.05);
-		};
 		for (const year of [2021, 2022, 2023, 2024, 2025, 2026]) {
 			const look = yearInReviewLook(year);
 			expect(look.wall).not.toBe(yearInReviewLook(year + 1).wall);
 			for (const [text, surface] of [
 				[look.ink, look.wall],
 				[look.muted, look.wall],
-				...look.spines.map(({ fill, ink }) => [ink, fill]),
 			])
 				expect(
 					contrast(text, surface),
@@ -129,15 +127,22 @@ describe("Year in Review helpers", () => {
 		}
 	});
 
-	it("keeps a title's colour, and grows the case and its lettering", () => {
-		const look = yearInReviewLook(2026);
-		const title = { mediaType: "show", mediaId: "84958" } as const;
-		expect(yearInReviewSpine(look, title)).toBe(yearInReviewSpine(look, title));
-		expect(yearInReviewSpineWidth(1)).toBeLessThan(yearInReviewSpineWidth(9));
-		expect(yearInReviewSpineWidth(900)).toBe(yearInReviewSpineWidth(400));
-		expect(yearInReviewSpineFontSize("Loki", 60, 140)).toBeGreaterThan(
-			yearInReviewSpineFontSize("The Falcon and the Winter Soldier", 60, 140),
-		);
+	it("keeps a title's colour and readable lettering on every case", () => {
+		const titles = Array.from({ length: 60 }, (_, id) => ({
+			mediaType: "show" as const,
+			mediaId: String(id),
+		}));
+		const cases = titles.map(yearInReviewCase);
+		expect(titles.map(yearInReviewCase)).toEqual(cases);
+		expect(new Set(cases.map(({ cover }) => cover)).size).toBe(6);
+		for (const { cover, ink } of cases)
+			expect(contrast(ink, cover), cover).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it("thickens a case with its Watches, up to a limit", () => {
+		expect(yearInReviewCaseWidth(1)).toBeLessThan(yearInReviewCaseWidth(9));
+		expect(yearInReviewCaseWidth(900)).toBe(yearInReviewCaseWidth(400));
+		expect(yearInReviewCaseLines(yearInReviewCaseWidth(1))).toBe(2);
 	});
 
 	it("refreshes only Year in Review after a Rating change", async () => {
