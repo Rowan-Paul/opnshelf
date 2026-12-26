@@ -147,6 +147,9 @@ export function MediaQuickActionsSheet({
 		active?.mediaId === checkInTarget.mediaId &&
 		active.seasonNumber === (checkInTarget.seasonNumber ?? null) &&
 		active.episodeNumber === (checkInTarget.episodeNumber ?? null);
+	// Every row that opens something else waits for this sheet to be gone: iOS
+	// dismisses what is presented on top of it, and the next sheet then counts as
+	// open while nobody can see or close it.
 	const closeThen = (next: () => void) => {
 		afterClose.current = next;
 		onDismiss();
@@ -226,7 +229,7 @@ export function MediaQuickActionsSheet({
 						<ActionRow
 							icon={Star}
 							label="Rate"
-							onPress={onRate}
+							onPress={() => closeThen(onRate)}
 							loading={rateDisabled}
 							loadError="Couldn’t load your rating"
 							onRetry={onRetryRate}
@@ -234,12 +237,12 @@ export function MediaQuickActionsSheet({
 						<ActionRow
 							icon={ListPlus}
 							label="Add to list"
-							onPress={onAddToList}
+							onPress={() => closeThen(onAddToList)}
 						/>
 						<ActionRow
 							icon={hasNote ? Pencil : StickyNote}
 							label={noteDisabled ? "Note" : hasNote ? "Edit note" : "Add note"}
-							onPress={onEditNote}
+							onPress={() => closeThen(onEditNote)}
 							loading={noteDisabled}
 							loadError="Couldn’t load your note"
 							onRetry={onRetryNote}
