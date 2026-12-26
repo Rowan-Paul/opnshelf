@@ -2295,6 +2295,43 @@
         ]
       }
     },
+    "/users/{handle}/atmochi": {
+      "get": {
+        "operationId": "UsersController_getProfileAtmochi",
+        "parameters": [
+          {
+            "name": "handle",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileAtmochiDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "502": {
+            "description": "The user's PDS did not answer"
+          }
+        },
+        "summary": "Get the Atmochi a user shows, by handle or DID",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/users/{handle}/followers": {
       "get": {
         "operationId": "UsersController_getPublicFollowers",
@@ -8956,6 +8993,10 @@
             "type": "boolean",
             "description": "Whether Tangled link is shown on public profile"
           },
+          "showAtmochiOnProfile": {
+            "type": "boolean",
+            "description": "Whether the user's Atmochi is shown on public profile"
+          },
           "accountDeletion": {
             "description": "Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.",
             "nullable": true,
@@ -8979,7 +9020,8 @@
           "blueskyProfileUrl",
           "tangledProfileUrl",
           "showBlueskyOnProfile",
-          "showTangledOnProfile"
+          "showTangledOnProfile",
+          "showAtmochiOnProfile"
         ]
       },
       "BlueskyProfileStatusDto": {
@@ -10418,6 +10460,10 @@
             "type": "boolean",
             "description": "Whether Tangled link is shown on public profile"
           },
+          "showAtmochiOnProfile": {
+            "type": "boolean",
+            "description": "Whether the user's Atmochi is shown on public profile"
+          },
           "followersCount": {
             "type": "number",
             "description": "Public follower count"
@@ -10472,6 +10518,7 @@
           "tangledProfileUrl",
           "showBlueskyOnProfile",
           "showTangledOnProfile",
+          "showAtmochiOnProfile",
           "followersCount",
           "followingCount",
           "activityLast30Days",
@@ -10480,6 +10527,47 @@
           "watchedThisMonth",
           "watchStreak",
           "reviewsCount"
+        ]
+      },
+      "AtmochiDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The pet's name"
+          },
+          "url": {
+            "type": "string",
+            "description": "The owner's page on atmochi.pet"
+          },
+          "spriteSheet": {
+            "type": "string",
+            "description": "The pet as a PNG data URI, or null when it has no usable sprite sheet yet. Always 72×96: 3 columns of walk frames by 4 rows (down, left, right, up) of 24×24 frames. Column 1 stands still.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "spriteSheet"
+        ]
+      },
+      "ProfileAtmochiDto": {
+        "type": "object",
+        "properties": {
+          "atmochi": {
+            "description": "Null when the user has no Atmochi or does not show it",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AtmochiDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "atmochi"
         ]
       },
       "SocialUserCardDto": {
@@ -10727,6 +10815,10 @@
           "showTangledOnProfile": {
             "type": "boolean",
             "description": "Whether to show Tangled profile link on public profile"
+          },
+          "showAtmochiOnProfile": {
+            "type": "boolean",
+            "description": "Whether to show the user's Atmochi on public profile"
           }
         }
       },
@@ -10760,6 +10852,10 @@
           "showTangledOnProfile": {
             "type": "boolean",
             "description": "Whether Tangled link is shown on public profile"
+          },
+          "showAtmochiOnProfile": {
+            "type": "boolean",
+            "description": "Whether the user's Atmochi is shown on public profile"
           }
         },
         "required": [
@@ -10768,7 +10864,8 @@
           "blueskyProfileUrl",
           "tangledProfileUrl",
           "showBlueskyOnProfile",
-          "showTangledOnProfile"
+          "showTangledOnProfile",
+          "showAtmochiOnProfile"
         ]
       },
       "DeleteUserAccountDto": {

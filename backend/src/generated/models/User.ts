@@ -71,6 +71,7 @@ export type UserMinAggregateOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean | null
   showTangledOnProfile: boolean | null
+  showAtmochiOnProfile: boolean | null
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -123,6 +124,7 @@ export type UserMaxAggregateOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean | null
   showTangledOnProfile: boolean | null
+  showAtmochiOnProfile: boolean | null
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -176,6 +178,7 @@ export type UserCountAggregateOutputType = {
   tangledProfileUrl: number
   showBlueskyOnProfile: number
   showTangledOnProfile: number
+  showAtmochiOnProfile: number
   reviewsPublicationUri: number
   reviewsPublicationName: number
   watchSyncAttemptedAt: number
@@ -244,6 +247,7 @@ export type UserMinAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -296,6 +300,7 @@ export type UserMaxAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -349,6 +354,7 @@ export type UserCountAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -489,6 +495,7 @@ export type UserGroupByOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean
   showTangledOnProfile: boolean
+  showAtmochiOnProfile: boolean
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -565,6 +572,7 @@ export type UserWhereInput = {
   tangledProfileUrl?: Prisma.StringNullableFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -641,6 +649,7 @@ export type UserOrderByWithRelationInput = {
   tangledProfileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrderInput | Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrderInput | Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -720,6 +729,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   tangledProfileUrl?: Prisma.StringNullableFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -796,6 +806,7 @@ export type UserOrderByWithAggregationInput = {
   tangledProfileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrderInput | Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrderInput | Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -857,6 +868,7 @@ export type UserScalarWhereWithAggregatesInput = {
   tangledProfileUrl?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
@@ -910,6 +922,7 @@ export type UserCreateInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -986,6 +999,7 @@ export type UserUncheckedCreateInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -1062,6 +1076,7 @@ export type UserUpdateInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1138,6 +1153,7 @@ export type UserUncheckedUpdateInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1214,6 +1230,7 @@ export type UserCreateManyInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -1267,6 +1284,7 @@ export type UserUpdateManyMutationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1320,6 +1338,7 @@ export type UserUncheckedUpdateManyInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1381,6 +1400,7 @@ export type UserCountOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1440,6 +1460,7 @@ export type UserMaxOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1492,6 +1513,7 @@ export type UserMinOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1939,6 +1961,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2014,6 +2037,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2105,6 +2129,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2180,6 +2205,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2255,6 +2281,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2330,6 +2357,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2421,6 +2449,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2496,6 +2525,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2571,6 +2601,7 @@ export type UserCreateWithoutPushDevicesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2646,6 +2677,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2737,6 +2769,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2812,6 +2845,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2887,6 +2921,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2962,6 +2997,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3053,6 +3089,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3128,6 +3165,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3203,6 +3241,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3278,6 +3317,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3369,6 +3409,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3444,6 +3485,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3519,6 +3561,7 @@ export type UserCreateWithoutFollowingInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3594,6 +3637,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3674,6 +3718,7 @@ export type UserCreateWithoutFollowersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3749,6 +3794,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3840,6 +3886,7 @@ export type UserUpdateWithoutFollowingInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3915,6 +3962,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4001,6 +4049,7 @@ export type UserUpdateWithoutFollowersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4076,6 +4125,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4151,6 +4201,7 @@ export type UserCreateWithoutCirclesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4226,6 +4277,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4317,6 +4369,7 @@ export type UserUpdateWithoutCirclesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4392,6 +4445,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4467,6 +4521,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4542,6 +4597,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4633,6 +4689,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4708,6 +4765,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4783,6 +4841,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4858,6 +4917,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4949,6 +5009,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5024,6 +5085,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5099,6 +5161,7 @@ export type UserCreateWithoutListsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5174,6 +5237,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5265,6 +5329,7 @@ export type UserUpdateWithoutListsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5340,6 +5405,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5415,6 +5481,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5490,6 +5557,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5581,6 +5649,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5656,6 +5725,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5731,6 +5801,7 @@ export type UserCreateWithoutNotesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5806,6 +5877,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5897,6 +5969,7 @@ export type UserUpdateWithoutNotesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5972,6 +6045,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6047,6 +6121,7 @@ export type UserCreateWithoutReviewsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6122,6 +6197,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6213,6 +6289,7 @@ export type UserUpdateWithoutReviewsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6288,6 +6365,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6363,6 +6441,7 @@ export type UserCreateWithoutPublicationsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6438,6 +6517,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6529,6 +6609,7 @@ export type UserUpdateWithoutPublicationsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6604,6 +6685,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6679,6 +6761,7 @@ export type UserCreateWithoutRatingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6754,6 +6837,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6845,6 +6929,7 @@ export type UserUpdateWithoutRatingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6920,6 +7005,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6995,6 +7081,7 @@ export type UserCreateWithoutReviewLikesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7070,6 +7157,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7161,6 +7249,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7236,6 +7325,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7311,6 +7401,7 @@ export type UserCreateWithoutFeedbackInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7386,6 +7477,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7477,6 +7569,7 @@ export type UserUpdateWithoutFeedbackInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7552,6 +7645,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7627,6 +7721,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7702,6 +7797,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7793,6 +7889,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7868,6 +7965,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7943,6 +8041,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8018,6 +8117,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8109,6 +8209,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8184,6 +8285,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8259,6 +8361,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8334,6 +8437,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8425,6 +8529,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8500,6 +8605,7 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8575,6 +8681,7 @@ export type UserCreateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8650,6 +8757,7 @@ export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8741,6 +8849,7 @@ export type UserUpdateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8816,6 +8925,7 @@ export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8891,6 +9001,7 @@ export type UserCreateWithoutAchievementUnlocksInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8966,6 +9077,7 @@ export type UserUncheckedCreateWithoutAchievementUnlocksInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -9057,6 +9169,7 @@ export type UserUpdateWithoutAchievementUnlocksInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -9132,6 +9245,7 @@ export type UserUncheckedUpdateWithoutAchievementUnlocksInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -9409,6 +9523,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -9486,6 +9601,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -9539,6 +9655,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -9592,6 +9709,7 @@ export type UserSelectScalar = {
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -9613,7 +9731,7 @@ export type UserSelectScalar = {
   updatedAt?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"did" | "handle" | "displayName" | "avatar" | "profileRkey" | "profileUri" | "profileCid" | "profileDisplayName" | "profileAvatarCid" | "profileAvatarMimeType" | "profileUpdatedAt" | "timezone" | "timeFormat" | "watchCountry" | "streamingServiceIds" | "alwaysShowSpoilers" | "onboardingCompletedAt" | "atStoreReviewHandledAt" | "atStoreReviewRkey" | "welcomeTourWebVersion" | "welcomeTourMobileVersion" | "releaseNotesReadAt" | "achievementsStartedAt" | "emailVerifiedAt" | "backfillStartedAt" | "lastIngestAt" | "isNativePds" | "blueskyProfileUrl" | "tangledProfileUrl" | "showBlueskyOnProfile" | "showTangledOnProfile" | "reviewsPublicationUri" | "reviewsPublicationName" | "watchSyncAttemptedAt" | "watchSyncedAt" | "watchSyncError" | "watchWriteGeneration" | "listsDefaultVisibility" | "watchPrivacyManaged" | "watchPrivacyEnabled" | "watchVisibility" | "privateSettingsEnabled" | "privateSettingsHasCopy" | "blogIntegrationEnabled" | "blueskyCrossPostEnabled" | "blueskyCheckInPosts" | "popfeedWriteEnabled" | "reviewsMirrorFormat" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"did" | "handle" | "displayName" | "avatar" | "profileRkey" | "profileUri" | "profileCid" | "profileDisplayName" | "profileAvatarCid" | "profileAvatarMimeType" | "profileUpdatedAt" | "timezone" | "timeFormat" | "watchCountry" | "streamingServiceIds" | "alwaysShowSpoilers" | "onboardingCompletedAt" | "atStoreReviewHandledAt" | "atStoreReviewRkey" | "welcomeTourWebVersion" | "welcomeTourMobileVersion" | "releaseNotesReadAt" | "achievementsStartedAt" | "emailVerifiedAt" | "backfillStartedAt" | "lastIngestAt" | "isNativePds" | "blueskyProfileUrl" | "tangledProfileUrl" | "showBlueskyOnProfile" | "showTangledOnProfile" | "showAtmochiOnProfile" | "reviewsPublicationUri" | "reviewsPublicationName" | "watchSyncAttemptedAt" | "watchSyncedAt" | "watchSyncError" | "watchWriteGeneration" | "listsDefaultVisibility" | "watchPrivacyManaged" | "watchPrivacyEnabled" | "watchVisibility" | "privateSettingsEnabled" | "privateSettingsHasCopy" | "blogIntegrationEnabled" | "blueskyCrossPostEnabled" | "blueskyCheckInPosts" | "popfeedWriteEnabled" | "reviewsMirrorFormat" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   privacyScopes?: boolean | Prisma.User$privacyScopesArgs<ExtArgs>
   watchPrivacyMigration?: boolean | Prisma.User$watchPrivacyMigrationArgs<ExtArgs>
@@ -9702,6 +9820,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     tangledProfileUrl: string | null
     showBlueskyOnProfile: boolean
     showTangledOnProfile: boolean
+    showAtmochiOnProfile: boolean
     reviewsPublicationUri: string | null
     reviewsPublicationName: string | null
     watchSyncAttemptedAt: Date | null
@@ -10198,6 +10317,7 @@ export interface UserFieldRefs {
   readonly tangledProfileUrl: Prisma.FieldRef<"User", 'String'>
   readonly showBlueskyOnProfile: Prisma.FieldRef<"User", 'Boolean'>
   readonly showTangledOnProfile: Prisma.FieldRef<"User", 'Boolean'>
+  readonly showAtmochiOnProfile: Prisma.FieldRef<"User", 'Boolean'>
   readonly reviewsPublicationUri: Prisma.FieldRef<"User", 'String'>
   readonly reviewsPublicationName: Prisma.FieldRef<"User", 'String'>
   readonly watchSyncAttemptedAt: Prisma.FieldRef<"User", 'DateTime'>

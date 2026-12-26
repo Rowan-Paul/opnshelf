@@ -1,6 +1,10 @@
-import type { UserDto } from "@opnshelf/api";
+import {
+	type UserDto,
+	usersControllerGetProfileAtmochiOptions,
+} from "@opnshelf/api";
+import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, RefreshCw } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Linking,
@@ -8,6 +12,7 @@ import {
 	Switch,
 	View,
 } from "react-native";
+import { AtmochiSprite } from "@/components/profile/Atmochi";
 import { AvatarEditor } from "@/components/profile/AvatarEditor";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -19,7 +24,7 @@ import { useThemeColors } from "@/theme/colors";
 
 /**
  * Post-onboarding profile editor: avatar (upload/remove), display name, and
- * Bluesky/Tangled social-link visibility. Uses the exact same backend mutations
+ * Bluesky/Tangled/Atmochi visibility. Uses the exact same backend mutations
  * the web settings page uses, via the shared `useProfileSetup` hook.
  */
 export function EditProfile({ user }: { user: UserDto }) {
@@ -45,6 +50,15 @@ export function EditProfile({ user }: { user: UserDto }) {
 		setShowBluesky(user.showBlueskyOnProfile);
 		setShowTangled(user.showTangledOnProfile);
 	}, [user.showBlueskyOnProfile, user.showTangledOnProfile]);
+
+	const [showAtmochi, setShowAtmochi] = useState(user.showAtmochiOnProfile);
+	useEffect(() => {
+		setShowAtmochi(user.showAtmochiOnProfile);
+	}, [user.showAtmochiOnProfile]);
+	const atmochiQuery = useQuery(
+		usersControllerGetProfileAtmochiOptions({ path: { handle: user.handle } }),
+	);
+	const atmochi = atmochiQuery.data?.atmochi;
 
 	const displayNameDirty = displayName !== (user.displayName ?? "");
 	const saveDisabled = updateProfile.isPending || !displayNameDirty;
@@ -118,8 +132,8 @@ export function EditProfile({ user }: { user: UserDto }) {
 					</Pressable>
 				</View>
 				<Text className="text-muted-foreground text-xs leading-5">
-					We find your Bluesky and Tangled accounts automatically. Links you
-					turn on are shown on your Opnshelf profile.
+					We find your Bluesky and Tangled accounts and your Atmochi
+					automatically. What you turn on is shown on your Opnshelf profile.
 				</Text>
 
 				<SocialLinkRow
@@ -143,6 +157,36 @@ export function EditProfile({ user }: { user: UserDto }) {
 						updateProfile.mutate({ body: { showTangledOnProfile: checked } });
 					}}
 				/>
+
+				<SocialLinkRow
+					name="Atmochi"
+					icon={
+						<AtmochiSprite
+							spriteSheet={atmochi?.spriteSheet ?? null}
+							scale={1}
+						/>
+					}
+					switchLabel="Show Atmochi on your profile"
+					profileUrl={atmochi?.url ?? null}
+					linkLabel={atmochi ? `View ${atmochi.name}` : undefined}
+					missingLabel={
+						atmochiQuery.isPending
+							? "Checking…"
+							: atmochiQuery.isError
+								? "Couldn't check right now"
+								: undefined
+					}
+					value={showAtmochi}
+					// Turning it off always works, even when the pet is gone.
+					disabled={updateProfile.isPending || (!atmochi && !showAtmochi)}
+					onValueChange={(checked) => {
+						setShowAtmochi(checked);
+						updateProfile.mutate(
+							{ body: { showAtmochiOnProfile: checked } },
+							{ onError: () => setShowAtmochi(!checked) },
+						);
+					}}
+				/>
 			</View>
 		</View>
 	);
@@ -151,13 +195,21 @@ export function EditProfile({ user }: { user: UserDto }) {
 /** A single social-link entry: name, view-profile link (or "Not found"), toggle. */
 function SocialLinkRow({
 	name,
+	icon,
+	switchLabel = `Show ${name} link on your profile`,
 	profileUrl,
+	linkLabel = "View profile",
+	missingLabel = "Not found",
 	value,
 	disabled,
 	onValueChange,
 }: {
 	name: string;
+	icon?: ReactNode;
+	switchLabel?: string;
 	profileUrl: string | null;
+	linkLabel?: string;
+	missingLabel?: string;
 	value: boolean;
 	disabled: boolean;
 	onValueChange: (checked: boolean) => void;
@@ -165,6 +217,7 @@ function SocialLinkRow({
 	const colors = useThemeColors();
 	return (
 		<View className="flex-row items-center justify-between rounded-lg border border-border p-3">
+			{icon ? <View className="mr-3">{icon}</View> : null}
 			<View className="flex-1 gap-0.5">
 				<Text className="font-medium text-foreground text-sm">{name}</Text>
 				{profileUrl ? (
@@ -175,15 +228,17 @@ function SocialLinkRow({
 						className="flex-row items-center gap-1"
 						hitSlop={6}
 					>
-						<Text className="text-accent-text text-xs">View profile</Text>
+						<Text className="shrink text-accent-text text-xs" numberOfLines={1}>
+							{linkLabel}
+						</Text>
 						<ExternalLink color={colors.accent} size={12} />
 					</Pressable>
 				) : (
-					<Text className="text-muted-foreground text-xs">Not found</Text>
+					<Text className="text-muted-foreground text-xs">{missingLabel}</Text>
 				)}
 			</View>
 			<Switch
-				accessibilityLabel={`Show ${name} link on your profile`}
+				accessibilityLabel={switchLabel}
 				value={value}
 				onValueChange={onValueChange}
 				disabled={disabled}

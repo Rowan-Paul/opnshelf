@@ -355,6 +355,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			};
 			mockAuthService.getUser.mockResolvedValue(mockUser);
 
@@ -379,6 +380,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 				accountDeletion: null,
 			});
 			expect(mockAuthService.getUser).toHaveBeenCalledWith("did:plc:abc123");
@@ -455,6 +457,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			});
 
 			const result = await controller.me(
@@ -479,6 +482,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			});
 
 			const result = await controller.me(

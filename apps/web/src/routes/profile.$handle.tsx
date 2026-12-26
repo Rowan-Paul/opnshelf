@@ -26,6 +26,7 @@ import {
 	UserPlus,
 } from "lucide-react";
 import { UserAvatar } from "#/components/following/UserAvatar";
+import { ProfileAtmochi } from "#/components/profile/Atmochi";
 import { ProfileWatchingActivity } from "#/components/WatchingActivity";
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
@@ -205,6 +206,10 @@ function ProfileLayout() {
 								</a>
 							)}
 						</div>
+					)}
+
+					{profile.showAtmochiOnProfile && (
+						<ProfileAtmochi handle={profile.handle} />
 					)}
 
 					{isAuthenticated && !isOwner && relationship?.canFollow && (

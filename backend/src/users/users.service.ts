@@ -1,3 +1,4 @@
+import { AtmochiService } from "./atmochi.service";
 import {
 	AccountDeletingError,
 	AccountWriteGate,
@@ -22,6 +23,7 @@ import type {
 	ImportBlueskyFollowsResponseDto,
 } from "./dto/import-history.dto";
 import type {
+	ProfileAtmochiDto,
 	PublicUserProfileDto,
 	UserProfileDto,
 	UpdateUserSettingsDto,
@@ -52,6 +54,7 @@ export class UsersService {
 		private readonly shelfService: ShelfService,
 		private readonly privateSettings: PrivateSettingsService,
 		private readonly accountWrites: AccountWriteGate,
+		private readonly atmochi: AtmochiService,
 	) {}
 
 	/**
@@ -302,6 +305,9 @@ export class UsersService {
 		if (dto.showTangledOnProfile !== undefined) {
 			visibilityData.showTangledOnProfile = dto.showTangledOnProfile;
 		}
+		if (dto.showAtmochiOnProfile !== undefined) {
+			visibilityData.showAtmochiOnProfile = dto.showAtmochiOnProfile;
+		}
 
 		if (Object.keys(visibilityData).length > 0) {
 			await this.prisma.user.update({
@@ -318,6 +324,8 @@ export class UsersService {
 				dto.showBlueskyOnProfile ?? user.showBlueskyOnProfile,
 			showTangledOnProfile:
 				dto.showTangledOnProfile ?? user.showTangledOnProfile,
+			showAtmochiOnProfile:
+				dto.showAtmochiOnProfile ?? user.showAtmochiOnProfile,
 		};
 	}
 
@@ -350,6 +358,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 		};
 	}
 
@@ -374,6 +383,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 		};
 	}
 
@@ -433,6 +443,7 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 			},
 		});
 
@@ -452,6 +463,7 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 			},
 		});
 
@@ -462,6 +474,34 @@ export class UsersService {
 			tangledProfileUrl: updated?.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: updated?.showBlueskyOnProfile ?? true,
 			showTangledOnProfile: updated?.showTangledOnProfile ?? true,
+			showAtmochiOnProfile: updated?.showAtmochiOnProfile ?? false,
+		};
+	}
+
+	/**
+	 * The pet for a profile. Only the owner can read it before opting in, so
+	 * Settings can say whether there is one to show.
+	 */
+	async getProfileAtmochi(
+		handleOrDid: string,
+		viewerDid?: string,
+	): Promise<ProfileAtmochiDto> {
+		const user = await this.prisma.user.findUnique({
+			where: userByHandleOrDid(handleOrDid),
+			select: { did: true, handle: true, showAtmochiOnProfile: true },
+		});
+		if (!user) {
+			throw new NotFoundException("User not found");
+		}
+		if (!user.showAtmochiOnProfile && viewerDid !== user.did) {
+			return { atmochi: null };
+		}
+		const pet = await this.atmochi.getPet(user.did);
+		return {
+			atmochi: pet && {
+				...pet,
+				url: `https://atmochi.pet/@${encodeURIComponent(user.handle)}`,
+			},
 		};
 	}
 
@@ -487,6 +527,7 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 				// Without its own filter, each count groups the whole table.
 				_count: {
 					select: {
@@ -535,6 +576,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 			followersCount: user._count.followers,
 			followingCount: user._count.following,
 			reviewsCount: user._count.reviews,

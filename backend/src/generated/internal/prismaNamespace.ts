@@ -3337,6 +3337,7 @@ export const UserScalarFieldEnum = {
   tangledProfileUrl: 'tangledProfileUrl',
   showBlueskyOnProfile: 'showBlueskyOnProfile',
   showTangledOnProfile: 'showTangledOnProfile',
+  showAtmochiOnProfile: 'showAtmochiOnProfile',
   reviewsPublicationUri: 'reviewsPublicationUri',
   reviewsPublicationName: 'reviewsPublicationName',
   watchSyncAttemptedAt: 'watchSyncAttemptedAt',

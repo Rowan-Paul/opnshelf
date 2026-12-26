@@ -21,6 +21,7 @@ const routes = Object.entries(spec.paths).map(([path, operations]) => ({
 }));
 export const scenarios = [
 	"achievements",
+	"atmochi",
  "social-bundles",
 	"normal",
  "watch-completion",
@@ -81,8 +82,12 @@ function achievementFixture(own, watchesPublic = true) {
 		}),
 	}));
 }
+// A made-up pet on a 72×96 sheet, laid out like the ones from atmochi.pet.
+const ATMOCHI_SHEET =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABgCAMAAACJzMQuAAAACVBMVEUAAAC5o+M6L1VtCl29AAAAAXRSTlMAQObYZgAAAHJJREFUeNrtlbsOwCAUQin//9F9RJvWzStLm8PgAJHEQY6E0K+1NaX8Man772TFfyaz/hX4Pup+tij2NIq+ViTZLn3O4x6Dh+AaXDsDd7YMF+b8ZBHjD9fgGkJwbXGPGmPqfryI8YdrcA0huMZCUgTXtAPFzwihVqfz+gAAAABJRU5ErkJggg==";
 const scenariosWithCompletedOnboarding = [
 	"achievements",
+	"atmochi",
 	"watching-check-in",
 	"watch-completion",
 	"social-bundles",
@@ -778,6 +783,17 @@ export function createScenarioServer(
 		if (scenario === "achievements" && /^\/users\/(alex|private)\.test\/profile$/.test(url.pathname)) {
 			const handle = url.pathname.split("/")[2];
 			json({ ...sampleSchema("PublicUserProfileDto"), did: `did:plc:fixture-${handle}`, handle, displayName: "Alex", watchesPublic: handle === "alex.test" }); return;
+		}
+		if (scenario === "atmochi" && /^\/users\/[^/]+\/atmochi$/.test(url.pathname)) {
+			// picture.test has a pet without a sprite sheet; its name is as long as allowed.
+			const own = url.pathname === "/users/synthetic.test/atmochi";
+			json({ atmochi: { name: own ? "Mochi" : "W".repeat(32), url: "https://atmochi.pet", spriteSheet: own ? ATMOCHI_SHEET : null } }); return;
+		}
+		if (scenario === "atmochi" && url.pathname === "/users/me/profile" && req.method === "PATCH") {
+			Object.assign(user, body); json(user); return;
+		}
+		if (scenario === "atmochi" && url.pathname === "/users/picture.test/profile") {
+			json({ ...sampleSchema("PublicUserProfileDto"), did: "did:plc:fixture-picture", handle: "picture.test", displayName: "Alex", watchesPublic: true, showAtmochiOnProfile: true }); return;
 		}
 		if (url.pathname === "/users/synthetic.test/profile") {
 			json({ ...sampleSchema("PublicUserProfileDto"), ...user, watchesPublic: true, watchedThisMonth: 42, watchStreak: 35, mostWatchedShow: { showId: "1399", title: "Local fixture show with a long title", posterPath: null, episodeWatchCount: 12 }, activityLast30Days: Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10), count: index % 4 })) }); return;

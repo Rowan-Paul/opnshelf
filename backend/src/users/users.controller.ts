@@ -38,6 +38,7 @@ import {
 import {
 	AccountDeletionJobDto,
 	DeleteUserAccountDto,
+	ProfileAtmochiDto,
 	PublicUserProfileDto,
 	UpdateUserProfileDto,
 	UpdateUserSettingsDto,
@@ -86,6 +87,22 @@ export class UsersController {
 		@Req() req: Request,
 	): Promise<PublicUserProfileDto> {
 		return this.usersService.getPublicProfileByHandle(
+			handle,
+			(req as AuthenticatedRequest).user?.did,
+		);
+	}
+
+	@Get(":handle/atmochi")
+	@UseGuards(OptionalAuthGuard)
+	@ApiOperation({ summary: "Get the Atmochi a user shows, by handle or DID" })
+	@ApiResponse({ status: 200, type: ProfileAtmochiDto })
+	@ApiResponse({ status: 404, description: "User not found" })
+	@ApiResponse({ status: 502, description: "The user's PDS did not answer" })
+	async getProfileAtmochi(
+		@Param("handle") handle: string,
+		@Req() req: Request,
+	): Promise<ProfileAtmochiDto> {
+		return this.usersService.getProfileAtmochi(
 			handle,
 			(req as AuthenticatedRequest).user?.did,
 		);

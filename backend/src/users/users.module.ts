@@ -10,6 +10,7 @@ import { ReviewsModule } from "../reviews/reviews.module";
 import { ShelfModule } from "../shelf/shelf.module";
 import { ShowsModule } from "../shows/shows.module";
 import { SocialModule } from "../social/social.module";
+import { AtmochiService } from "./atmochi.service";
 import { BackgroundJobWorkerService } from "./background-job-worker.service";
 import { ProfileService } from "./profile.service";
 import { ReleaseNotesController } from "./release-notes.controller";
@@ -41,6 +42,7 @@ import { PopfeedSyncModule } from "../popfeed-sync/popfeed-sync.module";
 		BackgroundJobWorkerService,
 		UserDeletionService,
 		ProfileService,
+		AtmochiService,
 	],
 	exports: [UsersService, ProfileService],
 })
