@@ -4,13 +4,23 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { ReorderableItemGrid } from "./ReorderableItemGrid";
 
+const mocks = vi.hoisted(() => ({ enabled: [] as boolean[] }));
+
 vi.mock("react-native", () => ({
 	Pressable: "pressable",
 	ScrollView: "scroll",
 	View: "view",
 }));
 vi.mock("react-native-gesture-handler", () => {
-	const pan = new Proxy({}, { get: () => () => pan });
+	const pan = new Proxy(
+		{},
+		{
+			get: (_, method) => (argument: boolean) => {
+				if (method === "enabled") mocks.enabled.push(argument);
+				return pan;
+			},
+		},
+	);
 	return {
 		Gesture: { Pan: () => pan },
 		GestureDetector: ({ children }: { children: ReactNode }) => children,
@@ -53,7 +63,7 @@ const scrollTo = (y: number) =>
 		}),
 	);
 
-function open(count: number, onReorder = vi.fn()) {
+function open(count: number, onReorder = vi.fn(), disabled = false) {
 	const items = Array.from({ length: count }, (_, index) => ({
 		id: `item ${index + 1}`,
 	})) as MediaInListDto[];
@@ -63,6 +73,7 @@ function open(count: number, onReorder = vi.fn()) {
 				items={items}
 				columns={COLUMNS}
 				onReorder={onReorder}
+				disabled={disabled}
 			/>,
 		);
 	});
@@ -95,6 +106,12 @@ it("follows the scroll, and moves the item at its place in the whole List", () =
 			?.props.onPress(),
 	);
 	expect(onReorder).toHaveBeenCalledWith(1800, 1801);
+});
+
+it("offers no moves while disabled", () => {
+	open(9, vi.fn(), true);
+	expect(find("pressable").every((node) => node.props.disabled)).toBe(true);
+	expect(mocks.enabled.at(-1)).toBe(false);
 });
 
 it("shows the last item at the end", () => {

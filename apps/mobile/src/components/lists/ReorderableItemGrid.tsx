@@ -47,6 +47,7 @@ function ReorderCell({
 	activeIndex,
 	dragX,
 	dragY,
+	disabled,
 	onMove,
 	onStep,
 }: {
@@ -57,6 +58,7 @@ function ReorderCell({
 	activeIndex: SharedValue<number>;
 	dragX: SharedValue<number>;
 	dragY: SharedValue<number>;
+	disabled: boolean;
 	onMove: (from: number, to: number) => void;
 	onStep: (from: number, to: number) => void;
 }) {
@@ -68,6 +70,7 @@ function ReorderCell({
 
 	// Long-press first: a plain pan would fight the vertical scroll.
 	const pan = Gesture.Pan()
+		.enabled(!disabled)
 		.activateAfterLongPress(180)
 		.onStart(() => {
 			activeIndex.value = index;
@@ -162,7 +165,7 @@ function ReorderCell({
 						<Pressable
 							hitSlop={6}
 							accessibilityLabel={`Move ${card.title} earlier`}
-							disabled={index === 0}
+							disabled={disabled || index === 0}
 							onPress={() => onStep(index, index - 1)}
 							className={cn(
 								"size-7 items-center justify-center rounded-full bg-black/70",
@@ -174,7 +177,7 @@ function ReorderCell({
 						<Pressable
 							hitSlop={6}
 							accessibilityLabel={`Move ${card.title} later`}
-							disabled={index === count - 1}
+							disabled={disabled || index === count - 1}
 							onPress={() => onStep(index, index + 1)}
 							className={cn(
 								"size-7 items-center justify-center rounded-full bg-black/70",
@@ -222,12 +225,15 @@ export function ReorderableItemGrid({
 	items,
 	columns,
 	onReorder,
+	disabled = false,
 	header,
 	contentContainerStyle,
 }: {
 	items: MediaInListDto[];
 	columns: number;
 	onReorder: (from: number, to: number) => void;
+	/** Shows the order without letting it change, while it is being saved. */
+	disabled?: boolean;
 	header?: ReactNode;
 	contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
@@ -295,6 +301,7 @@ export function ReorderableItemGrid({
 						activeIndex={activeIndex}
 						dragX={dragX}
 						dragY={dragY}
+						disabled={disabled}
 						onMove={onReorder}
 						onStep={onReorder}
 					/>

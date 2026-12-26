@@ -9,6 +9,7 @@ import {
 	type QueryKey,
 	type UseInfiniteQueryResult,
 	useQuery,
+	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
@@ -40,6 +41,7 @@ export function usePagedList<Key extends QueryKey>(
 	},
 	loadAll: boolean,
 ) {
+	const queryClient = useQueryClient();
 	const { fetchNextPage, isFetchingNextPage } = paged;
 	const pages = paged.data?.pages;
 	const lastPage = pages?.at(-1);
@@ -130,10 +132,18 @@ export function usePagedList<Key extends QueryKey>(
 			items: whole?.items,
 			isFetching: wholeQuery.isFetching,
 			isError: wholeQuery.isError,
-			// Joins a running read; a change restarts that one anyway.
+			// Joins a running read; a change restarts that one anyway. Resolves to
+			// undefined unless the server answered: React Query reports a
+			// cancelled read, as when the screen closes, as a success with the old
+			// data.
 			refetch: async () => {
+				const answers = () =>
+					queryClient.getQueryState(wholeOptions.queryKey)?.dataUpdateCount;
+				const before = answers();
 				const read = await wholeQuery.refetch({ cancelRefetch: false });
-				return read.isError ? undefined : read.data?.items;
+				return read.isError || answers() === before || answers() === undefined
+					? undefined
+					: read.data?.items;
 			},
 		},
 		/** For `onEndReached`; does nothing while the rest is already loading. */

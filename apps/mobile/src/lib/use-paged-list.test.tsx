@@ -71,10 +71,12 @@ it("scrolls page by page and loads the rest in one request", async () => {
 	await until(() => expect(state.items).toHaveLength(60));
 	expect(api.requests).toEqual(["page 1", "page 2"]);
 
+	const release = api.hold("full");
 	await set({ loadAll: true });
 	expect(shown()).toEqual(api.ids.slice(0, 60));
 	expect(state.isLoadingAll).toBe(true);
 	await act(async () => state.loadNextPage());
+	release();
 	await until(() => expect(state.allLoaded).toBe(true));
 	expect(shown()).toEqual(api.ids);
 	expect(api.requests).toEqual(["page 1", "page 2", "full"]);

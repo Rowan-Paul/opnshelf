@@ -16,6 +16,7 @@ import { OwnListScreen } from "./OwnListScreen";
 
 const mocks = vi.hoisted(() => ({
 	toast: { error: vi.fn(), show: vi.fn(), success: vi.fn() },
+	leaving: { blocked: false, attempt: () => {} },
 }));
 
 vi.mock("expo-haptics", () => ({
@@ -29,6 +30,9 @@ vi.mock("expo-router", () => ({
 	},
 	useFocusEffect: () => {},
 	useLocalSearchParams: () => ({ slug: "mine" }),
+	usePreventRemove: (blocked: boolean, attempt: () => void) => {
+		Object.assign(mocks.leaving, { blocked, attempt });
+	},
 	useRouter: () => ({}),
 }));
 vi.mock("react-native", () => ({
@@ -131,12 +135,16 @@ const draft = () =>
 	find("reorder-grid")[0]?.props.items.map((item: { id: string }) => item.id);
 const pressReorder = () =>
 	act(async () => find("reorder-icon")[0].parent?.props.onPress());
+const doneButton = () =>
+	find("text").find((node) => node.props.children === "Done")?.parent?.props;
+/** Does not wait for the check and the save it starts. */
 const pressDone = () =>
-	act(async () =>
-		find("text")
-			.find((node) => node.props.children === "Done")
-			?.parent?.props.onPress(),
-	);
+	act(async () => {
+		void doneButton()?.onPress();
+	});
+/** What a drag or an arrow does, also when its cell should ignore it. */
+const move = (from: number, to: number) =>
+	act(async () => find("reorder-grid")[0].props.onReorder(from, to));
 const search = (text: string) =>
 	act(async () => find("field")[0].props.onChangeText(text));
 const remove = (index: number) =>
@@ -228,6 +236,90 @@ it("notices a change made on another device when Done is pressed", async () => {
 	expect(api.requests).not.toContain("save");
 	expect(mocks.toast.error).toHaveBeenCalledOnce();
 	expect(draft()).toEqual(api.ids);
+});
+
+it("ignores moves while Done checks and saves", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	const pressed = draft();
+	const finishCheck = api.hold("full");
+	const finishSave = api.hold("save");
+	await pressDone();
+	expect(find("reorder-grid")[0].props.disabled).toBe(true);
+	await move(5, 6);
+	expect(draft()).toEqual(pressed);
+
+	finishCheck();
+	await until(() => expect(api.requests).toContain("save"));
+	await move(5, 6);
+	expect(draft()).toEqual(pressed);
+	finishSave();
+	await until(() => expect(draft()).toBeUndefined());
+	expect(api.ids).toEqual(pressed);
+});
+
+it("checks and saves once when Done is tapped twice", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	const before = api.requests.length;
+	const done = doneButton()?.onPress;
+	await act(async () => {
+		void done();
+		void done();
+	});
+	await until(() => expect(draft()).toBeUndefined());
+	await settle();
+	const sent = api.requests.slice(before);
+	expect(sent.filter((name) => name === "save")).toHaveLength(1);
+	expect(sent.indexOf("save")).toBe(1);
+	expect(mocks.toast.error).not.toHaveBeenCalled();
+});
+
+it("stays on the screen until Done has finished", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	expect(mocks.leaving.blocked).toBe(false);
+	const finishCheck = api.hold("full");
+	await pressDone();
+	expect(mocks.leaving.blocked).toBe(true);
+	await act(async () => mocks.leaving.attempt());
+	expect(mocks.toast.show).toHaveBeenCalledOnce();
+	finishCheck();
+	await until(() => expect(draft()).toBeUndefined());
+	expect(mocks.leaving.blocked).toBe(false);
+});
+
+it("saves nothing unchecked, and says so, when the screen closes during the check", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	// The other device's order must survive the read this cancels.
+	api.ids = [...api.ids].reverse();
+	const finishCheck = api.hold("full");
+	await pressDone();
+	const consoleError = vi.spyOn(console, "error").mockClear();
+	act(() => view.unmount());
+	finishCheck();
+	await settle();
+	expect(api.requests).not.toContain("save");
+	expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(
+		expect.stringContaining("wasn't saved"),
+	);
+	expect(consoleError).not.toHaveBeenCalled();
+});
+
+it("keeps the exact draft when the check fails", async () => {
+	await openReorder(20);
+	await move(0, 7);
+	const pressed = draft();
+	const reads = api.intercept;
+	api.intercept = async () => json({ statusCode: 429 }, 429);
+	await pressDone();
+	await settle();
+	expect(api.requests).not.toContain("save");
+	expect(draft()).toEqual(pressed);
+	api.intercept = reads;
+	await pressDone();
+	await until(() => expect(api.ids).toEqual(pressed));
 });
 
 it("does not save during a refresh or after a failed one", async () => {

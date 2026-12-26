@@ -9,6 +9,7 @@ import {
 	Stack,
 	useFocusEffect,
 	useLocalSearchParams,
+	usePreventRemove,
 	useRouter,
 } from "expo-router";
 import {
@@ -19,7 +20,7 @@ import {
 	Share2,
 	Trash2,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
@@ -168,8 +169,18 @@ export function OwnListScreen() {
 	const [reorderMode, setReorderMode] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
 	const [draftSource, setDraftSource] = useState("");
-	const [checkingOrder, setCheckingOrder] = useState(false);
-	const savingOrder = checkingOrder || reorder.isPending;
+	// From Done until its check and save are over. The ref also stops a second
+	// tap or a move that arrives before the next render.
+	const [savingOrder, setSavingOrder] = useState(false);
+	const savingRef = useRef(false);
+	const setSaving = (saving: boolean) => {
+		savingRef.current = saving;
+		setSavingOrder(saving);
+	};
+	// Header back is ours; this is the swipe and Android's back button.
+	usePreventRemove(savingOrder, () =>
+		toast.show("Your new order is still being saved."),
+	);
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
@@ -255,6 +266,8 @@ export function OwnListScreen() {
 	};
 
 	const moveItem = (from: number, to: number) => {
+		// Done saves the order it was pressed on, so a later move would be lost.
+		if (savingRef.current) return;
 		setOrderedItems((current) => {
 			if (to < 0 || to >= current.length) return current;
 			const next = [...current];
@@ -265,19 +278,25 @@ export function OwnListScreen() {
 	};
 
 	const commitReorder = async () => {
+		if (savingRef.current) return;
 		if (whole.isFetching || removeItem.isPending) {
 			toast.error("This list is still updating. Try again in a moment.");
 			return;
 		}
 		// Ask the server: nothing else reports a change made on another device.
-		setCheckingOrder(true);
+		// One saved between this read and ours is still overwritten; only the
+		// server could refuse that.
+		setSaving(true);
 		const latest = await whole.refetch();
-		setCheckingOrder(false);
 		if (!latest) {
-			toast.error("Couldn't check this list for changes. Please try again.");
+			setSaving(false);
+			toast.error(
+				"Couldn't check this list for changes, so your new order wasn't saved. Please try again.",
+			);
 			return;
 		}
 		if (idsOf(latest) !== draftSource) {
+			setSaving(false);
 			startDraft(latest);
 			toast.error(
 				"This list changed, so your new order wasn't saved. Here's the latest.",
@@ -286,7 +305,10 @@ export function OwnListScreen() {
 		}
 		reorder.mutate(
 			{ path: { slug }, body: { ids: orderedItems.map((item) => item.id) } },
-			{ onSuccess: () => setReorderMode(false) },
+			{
+				onSuccess: () => setReorderMode(false),
+				onSettled: () => setSaving(false),
+			},
 		);
 	};
 
@@ -400,6 +422,7 @@ export function OwnListScreen() {
 					items={orderedItems}
 					columns={numColumns}
 					onReorder={moveItem}
+					disabled={savingOrder}
 					contentContainerStyle={reorderStyle}
 					header={
 						<Text className="pb-3 text-muted-foreground text-sm">

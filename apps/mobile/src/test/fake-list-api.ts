@@ -40,9 +40,10 @@ export class FakeListApi {
 	hold(name: string, answer: "now" | "on release" = "on release") {
 		const gate = deferred();
 		const next = this.intercept;
+		let used = false;
 		this.intercept = async (request) => {
-			if (request !== name) return next(request);
-			this.intercept = next;
+			if (request !== name || used) return next(request);
+			used = true;
 			const early = answer === "now" ? this.read(name) : undefined;
 			await gate.promise;
 			return early;
