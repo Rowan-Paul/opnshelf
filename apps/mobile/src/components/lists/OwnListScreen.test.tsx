@@ -3,7 +3,12 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { FakeListApi, json, testQueryClient } from "@/test/fake-list-api";
+import {
+	FakeListApi,
+	json,
+	testQueryClient,
+	until,
+} from "@/test/fake-list-api";
 import { OwnListScreen } from "./OwnListScreen";
 
 // The owner's List screen on the real hooks and a fake server: search, scroll
@@ -141,10 +146,6 @@ const remove = (index: number) =>
 		grid().renderItem({ item }).props.children.props.onRemove(item);
 	});
 const reachEnd = () => act(async () => grid().onEndReached());
-const until = (check: () => void) =>
-	act(async () => {
-		await vi.waitFor(check, { timeout: 3000 });
-	});
 const settle = () => act(() => new Promise((done) => setTimeout(done, 30)));
 const refresh = () =>
 	act(async () => {
@@ -220,6 +221,16 @@ it("starts Reorder from a new read, not from items loaded before", async () => {
 	expect(api.requests).toEqual(["page 1", "full", "full"]);
 });
 
+it("notices a change made on another device when Done is pressed", async () => {
+	await openReorder(20);
+	api.ids = [...api.ids].reverse();
+	await pressDone();
+	await settle();
+	expect(api.requests).not.toContain("save");
+	expect(mocks.toast.error).toHaveBeenCalledOnce();
+	expect(draft()).toEqual(api.ids);
+});
+
 it("does not save during a refresh or after a failed one", async () => {
 	await openReorder(20);
 	const reads = api.intercept;
@@ -234,7 +245,8 @@ it("does not save during a refresh or after a failed one", async () => {
 	finishPage();
 	await settle();
 
-	api.intercept = async (name) => (name === "save" ? undefined : json({}, 429));
+	api.intercept = async (name) =>
+		name === "save" ? undefined : json({ statusCode: 429 }, 429);
 	await refresh();
 	await settle();
 	await pressDone();
@@ -243,8 +255,6 @@ it("does not save during a refresh or after a failed one", async () => {
 
 	// Once the List is known to be unchanged, the same draft saves.
 	api.intercept = reads;
-	await pressDone();
-	await settle();
 	await pressDone();
 	await settle();
 	expect(api.requests).toContain("save");
@@ -266,7 +276,7 @@ it("does not append a page to pages that are being refreshed", async () => {
 
 it("waits for Retry after a failed page", async () => {
 	await open(90);
-	api.intercept = async () => json({}, 429);
+	api.intercept = async () => json({ statusCode: 429 }, 429);
 	await reachEnd();
 	await until(() => expect(find("notice")).toHaveLength(1));
 	const tried = api.requests.length;
@@ -298,7 +308,7 @@ it("says No matches only after the whole List was searched", async () => {
 
 it("says so when Reorder cannot load the List, and tries again", async () => {
 	await open(300);
-	api.intercept = async () => json({}, 429);
+	api.intercept = async () => json({ statusCode: 429 }, 429);
 	await pressReorder();
 	await until(() => expect(mocks.toast.error).toHaveBeenCalledOnce());
 	expect(find("spinner")).toHaveLength(0);
@@ -307,6 +317,7 @@ it("says so when Reorder cannot load the List, and tries again", async () => {
 	api.intercept = async () => undefined;
 	await pressReorder();
 	await until(() => expect(draft()).toEqual(api.ids));
+	expect(api.requests).toEqual(["page 1", "full", "full"]);
 });
 
 it("cancels Reorder when the sort changes while it loads", async () => {

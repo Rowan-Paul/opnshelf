@@ -131,7 +131,10 @@ export function usePagedList<Key extends QueryKey>(
 			isFetching: wholeQuery.isFetching,
 			isError: wholeQuery.isError,
 			// Joins a running read; a change restarts that one anyway.
-			refetch: () => void wholeQuery.refetch({ cancelRefetch: false }),
+			refetch: async () => {
+				const read = await wholeQuery.refetch({ cancelRefetch: false });
+				return read.isError ? undefined : read.data?.items;
+			},
 		},
 		/** For `onEndReached`; does nothing while the rest is already loading. */
 		loadNextPage: () => {

@@ -4,6 +4,7 @@ import {
 	retryTransientFailures,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
+import { act } from "react-test-renderer";
 import { vi } from "vitest";
 import { deferred } from "./async-races";
 
@@ -99,6 +100,18 @@ export class FakeListApi {
 			return json({ success: true });
 		}
 		return this.read(name);
+	}
+}
+
+/** Polls in short acts: React holds renders back until an act ends. */
+export async function until(check: () => void) {
+	for (let tries = 0; ; tries++) {
+		await act(() => new Promise((done) => setTimeout(done, 5)));
+		try {
+			return check();
+		} catch (error) {
+			if (tries === 400) throw error;
+		}
 	}
 }
 

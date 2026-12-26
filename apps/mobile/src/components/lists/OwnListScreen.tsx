@@ -169,6 +169,8 @@ export function OwnListScreen() {
 	const [reorderMode, setReorderMode] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
 	const [draftSource, setDraftSource] = useState("");
+	const [checkingOrder, setCheckingOrder] = useState(false);
+	const savingOrder = checkingOrder || reorder.isPending;
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
@@ -250,7 +252,7 @@ export function OwnListScreen() {
 			return;
 		}
 		setPreparingReorder(true);
-		whole.refetch();
+		void whole.refetch();
 	};
 
 	const moveItem = (from: number, to: number) => {
@@ -263,18 +265,21 @@ export function OwnListScreen() {
 		});
 	};
 
-	const commitReorder = () => {
+	const commitReorder = async () => {
 		if (whole.isFetching || removeItem.isPending) {
 			toast.error("This list is still updating. Try again in a moment.");
 			return;
 		}
-		if (whole.isError || !whole.items) {
-			whole.refetch();
+		// Ask the server: nothing else reports a change made on another device.
+		setCheckingOrder(true);
+		const latest = await whole.refetch();
+		setCheckingOrder(false);
+		if (!latest) {
 			toast.error("Couldn't check this list for changes. Please try again.");
 			return;
 		}
-		if (idsOf(whole.items) !== draftSource) {
-			startDraft(whole.items);
+		if (idsOf(latest) !== draftSource) {
+			startDraft(latest);
 			toast.error(
 				"This list changed, so your new order wasn't saved. Here's the latest.",
 			);
@@ -288,7 +293,7 @@ export function OwnListScreen() {
 
 	// Back out of reorder mode; only bother confirming when the order changed.
 	const cancelReorder = () => {
-		if (reorder.isPending) return;
+		if (savingOrder) return;
 		const dirty = idsOf(orderedItems) !== draftSource;
 		if (!dirty) {
 			setReorderMode(false);
@@ -348,9 +353,9 @@ export function OwnListScreen() {
 										<Pressable
 											hitSlop={8}
 											onPress={commitReorder}
-											disabled={reorder.isPending}
+											disabled={savingOrder}
 										>
-											{reorder.isPending ? (
+											{savingOrder ? (
 												<ActivityIndicator color={themeColors.accent} />
 											) : (
 												<Text className="font-semibold text-accent-text text-base">

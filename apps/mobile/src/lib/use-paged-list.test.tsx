@@ -2,7 +2,12 @@ import { listsControllerGetListQueryKey } from "@opnshelf/api";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
-import { FakeListApi, json, testQueryClient } from "@/test/fake-list-api";
+import {
+	FakeListApi,
+	json,
+	testQueryClient,
+	until,
+} from "@/test/fake-list-api";
 import { type ListSort, useList } from "./use-lists";
 
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({}) }));
@@ -34,10 +39,6 @@ const set = (next: Partial<typeof props>) => {
 	Object.assign(props, next);
 	return act(async () => view.update(tree()));
 };
-const until = (check: () => void) =>
-	act(async () => {
-		await vi.waitFor(check, { timeout: 4000 });
-	});
 const settle = () => act(() => new Promise((done) => setTimeout(done, 30)));
 const invalidate = () =>
 	act(async () => {
@@ -165,7 +166,8 @@ it("reports a failed refresh of the whole List and keeps its rows", async () => 
 	await open(300);
 	await set({ loadAll: true });
 	await until(() => expect(state.allLoaded).toBe(true));
-	api.intercept = async (name) => (name === "full" ? json({}, 429) : undefined);
+	api.intercept = async (name) =>
+		name === "full" ? json({ statusCode: 429 }, 429) : undefined;
 	api.ids = api.ids.slice(1);
 	await invalidate();
 	await until(() => expect(state.isError).toBe(true));
