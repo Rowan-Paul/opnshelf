@@ -12,6 +12,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import { Prisma, type BlogMirrorFormat } from "../generated/client";
 import { ListsService } from "../lists/lists.service";
 import { ReviewsService } from "../reviews/reviews.service";
@@ -505,12 +506,12 @@ export class UsersService {
 	}
 
 	async getPublicProfileByHandle(
-		handle: string,
+		handleOrDid: string,
 		viewerDid?: string,
 	): Promise<PublicUserProfileDto> {
-		const normalizedHandle = handle.trim().replace(/^@/, "").toLowerCase();
+		const where = userByHandleOrDid(handleOrDid);
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where,
 			select: {
 				watchVisibility: true,
 				privacyScopes: {
@@ -530,9 +531,9 @@ export class UsersService {
 				// Without its own filter, each count groups the whole table.
 				_count: {
 					select: {
-						followers: { where: { following: { handle: normalizedHandle } } },
-						following: { where: { follower: { handle: normalizedHandle } } },
-						reviews: { where: { user: { handle: normalizedHandle } } },
+						followers: { where: { following: where } },
+						following: { where: { follower: where } },
+						reviews: { where: { user: where } },
 					},
 				},
 			},

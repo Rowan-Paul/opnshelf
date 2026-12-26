@@ -30,15 +30,17 @@ import { ProfileAtmochi } from "#/components/profile/Atmochi";
 import { ProfileWatchingActivity } from "#/components/WatchingActivity";
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
+import { redirectDidLink } from "#/lib/did-link";
 
 export const Route = createFileRoute("/profile/$handle")({
-	loader: async ({ context, params }) => {
+	loader: async ({ context, params, location }) => {
 		try {
 			const profile = await context.queryClient.ensureQueryData(
 				usersControllerGetPublicProfileOptions({
 					path: { handle: params.handle },
 				}),
 			);
+			redirectDidLink(params.handle, profile.handle, location);
 			return { profile };
 		} catch (error) {
 			if (

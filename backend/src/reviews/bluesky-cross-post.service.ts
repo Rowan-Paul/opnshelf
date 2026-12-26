@@ -131,13 +131,14 @@ export class BlueskyCrossPostService {
 
 		// Land readers on the media page with the review reader already open, so a
 		// first-time visitor sees the title it is about instead of a bare review.
+		// The post is permanent, so the link names the author by DID (ADR 0067).
 		const shareUrl = `${mediaPageUrl(
 			review.mediaType as MediaType,
 			review.mediaId,
 			review.seasonNumber || undefined,
 			review.episodeNumber || undefined,
 			media.mediaTitle,
-		)}?review=${encodeURIComponent(`/reviews/${user.handle}/${review.rkey}`)}`;
+		)}?review=${encodeURIComponent(`/reviews/${userDid}/${review.rkey}`)}`;
 		const text = composeBlueskyPostText(media.label, review.title);
 		const prepared = await prepareBlueskyPost(agent, {
 			rkey: review.rkey,

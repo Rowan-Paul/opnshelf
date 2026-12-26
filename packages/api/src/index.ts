@@ -80,6 +80,7 @@ export {
 } from "./list-memberships";
 export { isListItemNoteTooLong } from "./list-item-note";
 export { slugifyName } from "./media-slug";
+export { reviewPath, userSegment } from "./user-link";
 export {
 	type MovieCollectionRail,
 	type MovieCollectionRailItem,

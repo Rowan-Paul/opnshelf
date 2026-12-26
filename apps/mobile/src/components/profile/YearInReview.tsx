@@ -77,6 +77,7 @@ import {
 import { posterUrl } from "@/lib/tmdb";
 
 export type YearInReviewOwner = {
+	did: string;
 	handle: string;
 	displayName?: string | null;
 	avatar?: string | null;
@@ -155,7 +156,7 @@ export function YearInReview({
 						: `${who.subject} watched ${yearInReviewSummary(review)} in ${review.year}.`}
 				</Ink>
 				{isEmpty ? null : canShare ? (
-					<ShareActions handle={handle} year={review.year} />
+					<ShareActions did={owner.did} handle={handle} year={review.year} />
 				) : (
 					<Ink muted className="text-lg">
 						Your Watches are private, so only you can see this page.
@@ -458,13 +459,21 @@ function FallingCover({
 	);
 }
 
-function ShareActions({ handle, year }: { handle: string; year: number }) {
+function ShareActions({
+	did,
+	handle,
+	year,
+}: {
+	did: string;
+	handle: string;
+	year: number;
+}) {
 	const toast = useToast();
 	const [isOpeningCard, setIsOpeningCard] = useState(false);
 
 	const shareLink = async () => {
 		try {
-			if (await shareYearInReviewLink(handle, year))
+			if (await shareYearInReviewLink(did, year))
 				posthog?.capture("share_completed", { surface: "year_in_review" });
 		} catch {
 			toast.error("Couldn't open the share sheet");

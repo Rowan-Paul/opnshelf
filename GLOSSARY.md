@@ -200,7 +200,7 @@ A cast or crew member sourced from TMDB — actor, director, writer, composer, e
 _Avoid_: Actor (too narrow — excludes directors/crew), User (an account holder, a different entity)
 
 **User**:
-An opnshelf account holder, identified by DID and handle, with a profile at `/profile/{handle}`. Found via social people search. In the ⌘K palette, User results appear under the **People** heading. Distinct from _Person_ (a TMDB cast/crew member with no opnshelf account).
+An opnshelf account holder, identified by DID and handle, with a profile at `/profile/{handle}`. Links made to be shared name the User by DID instead, so they keep working after a handle change. Found via social people search. In the ⌘K palette, User results appear under the **People** heading. Distinct from _Person_ (a TMDB cast/crew member with no opnshelf account).
 _Avoid_: Person (reserved for TMDB cast/crew), Member
 
 **Handle**:

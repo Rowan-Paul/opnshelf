@@ -59,6 +59,7 @@ export function AchievementUnlocks() {
 			key={unlocks[0].key}
 			unlocks={unlocks}
 			handle={user.handle}
+			did={user.did}
 			onDismiss={() =>
 				setQueue((current) => current.filter((item) => item !== unlocks))
 			}
@@ -69,10 +70,13 @@ export function AchievementUnlocks() {
 function UnlockMessage({
 	unlocks,
 	handle,
+	did,
 	onDismiss,
 }: {
 	unlocks: AchievementUnlockDto[];
 	handle: string;
+	/** Shared links name the User by DID (ADR 0067). */
+	did: string;
 	onDismiss: () => void;
 }) {
 	const colors = useThemeColors();
@@ -149,7 +153,7 @@ function UnlockMessage({
 						variant="secondary"
 						onPress={() =>
 							shareLink({
-								path: achievementPath(handle, single.key),
+								path: achievementPath(did, single.key),
 								title: single.name,
 								surface: "achievement_unlock",
 							})

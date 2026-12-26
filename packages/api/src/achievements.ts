@@ -3,6 +3,7 @@ import type {
 	AchievementTierDto,
 	AchievementUnlockDto,
 } from "./generated/types.gen";
+import { userSegment } from "./user-link";
 
 type Paint = { fill?: "ink" | "cover" };
 export type AchievementShape = Paint &
@@ -248,5 +249,5 @@ export function achievementNews(unlocks: AchievementUnlockDto[]) {
 	};
 }
 
-export const achievementPath = (handle: string, tierKey: string) =>
-	`/profile/${encodeURIComponent(handle)}?achievement=${encodeURIComponent(tierKey)}`;
+export const achievementPath = (handleOrDid: string, tierKey: string) =>
+	`/profile/${userSegment(handleOrDid)}?achievement=${encodeURIComponent(tierKey)}`;

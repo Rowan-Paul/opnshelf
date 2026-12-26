@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import { dbNow } from "../common/time";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -31,11 +32,11 @@ export class AchievementsService {
 	constructor(private readonly prisma: PrismaService) {}
 
 	async getByHandle(
-		handle: string,
+		handleOrDid: string,
 		viewerDid?: string,
 	): Promise<AchievementsDto> {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: handle.trim().replace(/^@/, "").toLowerCase() },
+			where: userByHandleOrDid(handleOrDid),
 			select: ownerSelect,
 		});
 		if (!user) throw new NotFoundException("User not found");

@@ -228,7 +228,11 @@ export default function ProfileTab() {
 								)}
 							</View>
 
-							<AchievementShelf handle={profile.handle} isOwner />
+							<AchievementShelf
+								handle={profile.handle}
+								did={profile.did}
+								isOwner
+							/>
 
 							<LinkRow
 								icon={Users}

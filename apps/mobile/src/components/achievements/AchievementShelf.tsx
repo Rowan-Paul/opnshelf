@@ -32,11 +32,14 @@ const LINK_DELAY_MS = 1000;
  */
 export function AchievementShelf({
 	handle,
+	did,
 	isOwner,
 	openTier,
 	onClose,
 }: {
 	handle: string;
+	/** Shared links name the User by DID (ADR 0067). */
+	did: string;
 	isOwner: boolean;
 	/** Tier key from a shared link, opened once it is on the shelf. */
 	openTier?: string;
@@ -136,7 +139,7 @@ export function AchievementShelf({
 						: openTrack?.cases.find(({ tier }) => tier.key === selectedKey)
 				}
 				cases={openTrack?.cases ?? []}
-				handle={handle}
+				did={did}
 				isOwner={shelf.isOwner}
 				onSelect={(tierKey) => {
 					select(tierKey);

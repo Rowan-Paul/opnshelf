@@ -163,7 +163,7 @@ describe("BlueskyCrossPostService", () => {
 					embed: {
 						$type: "app.bsky.embed.external",
 						external: {
-							uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Falice.example%2Frkey-1",
+							uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Fdid%3Aplc%3Aabc123%2Frkey-1",
 							title: "Fear is the mind-killer — Dune",
 							description: "A review by @alice.example on Opnshelf.",
 						},
