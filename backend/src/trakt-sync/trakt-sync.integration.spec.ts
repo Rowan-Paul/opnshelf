@@ -3314,6 +3314,77 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		},
 	);
 
+	it.each([
+		["before", 1, 0],
+		["during", 2, 16 * 60_000],
+	])(
+		"never links a Watch added %s a run to one Trakt silently removed",
+		async (_when, addedAt, checked) => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			// An eligible Trakt Watch without an Opnshelf copy yet, as in a backlog.
+			const added = local.find((r) => r.mediaId === "3");
+			if (!added) throw new Error("Missing fixture");
+			local = local.filter((r) => r !== added);
+			await db.integrationEntry.deleteMany({
+				where: { connection: { userDid }, remoteKey: "watch:3" },
+			});
+			// Trakt swaps it for an equally old Watch; dates, total and newest page agree.
+			trakt.history = trakt.history.map((r) => (r.id === 3 ? row(903, 3) : r));
+			// "before" uses the cached snapshot without asking Trakt anything.
+			await age(HOUR, checked);
+			let reads = 0;
+			onLocalRead = () => {
+				if (++reads === addedAt)
+					local.push({ ...added, key: "movie:own", value: added.value });
+			};
+			await run();
+			for (let i = 0; i < 3; i++) {
+				await age(24 * HOUR);
+				await run();
+			}
+			expect(watches().map((r) => r.key)).toContain("movie:own");
+			expect(watches().map((r) => r.mediaId)).toContain("903");
+		},
+	);
+
+	it("does not save a snapshot after another run took over the lease", async () => {
+		const saved = (await connection()).remoteSnapshot;
+		trakt.history.pop();
+		trakt.watchedAt = "2020-07-01T00:00:00.000Z";
+		const { saveSnapshot } = service as unknown as {
+			saveSnapshot: (...args: unknown[]) => Promise<void>;
+		};
+		Object.assign(service, {
+			saveSnapshot: async (...args: unknown[]) => {
+				await update({ leaseId: "newer-run" });
+				await saveSnapshot.apply(service, args);
+			},
+		});
+		await run();
+		const after = await connection();
+		expect(after.remoteSnapshot).toEqual(saved);
+		expect(after.leaseId).toBe("newer-run");
+		expect(watches()).toHaveLength(250);
+	});
+
+	it("reads everything after a run that yielded while reusing the history", async () => {
+		let reads = 0;
+		onLocalRead = () => {
+			// A User action asks for the lease just before the snapshot is saved.
+			if (++reads === 2)
+				(
+					service as unknown as { activeRun: { yieldRequested: boolean } }
+				).activeRun.yieldRequested = true;
+		};
+		await run();
+		expect(trakt.historyPages).toBe(1);
+		onLocalRead = undefined;
+		await run();
+		expect(trakt.historyPages).toBe(3);
+	});
+
 	it("never deletes a Watch because an old saved history lacks it", async () => {
 		const c = await connection();
 		await update({

@@ -725,8 +725,10 @@ export abstract class IntegrationSyncService<Credential>
 					data: {
 						status: action === "pause" ? "paused" : "active",
 						nextRunAt: dbNow(),
-						// A reconnected account resumes here: compare it completely.
-						...(action === "resume" ? { remoteReadAt: null } : {}),
+						// A reconnected Trakt account resumes here: compare it completely.
+						...(this.provider === "trakt" && action === "resume"
+							? { remoteReadAt: null }
+							: {}),
 					},
 				});
 			}
@@ -1519,8 +1521,9 @@ export abstract class IntegrationSyncService<Credential>
 				});
 				if (!c) return;
 				// A lease that expired instead of being released belongs to a run that
-				// never finished, so read the remote side completely.
-				if (candidate.leaseUntil) c.remoteReadAt = null;
+				// never finished. Do not let Trakt's saved history vouch for it.
+				if (this.provider === "trakt" && candidate.leaseUntil)
+					c.remoteReadAt = null;
 				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
 					await this.process(c, lease, leaseId);
@@ -1784,19 +1787,41 @@ export abstract class IntegrationSyncService<Credential>
 	/**
 	 * Read the remote side for one run. A null `remoteReadAt` asks for a complete
 	 * read; otherwise an adapter may keep saved records it can prove unchanged,
-	 * except for the kinds this run may write.
+	 * except for the kinds in `freshKinds`.
 	 */
 	protected readRemote(
 		c: IntegrationConnection,
 		token: Credential,
 		leaseId: string | undefined,
-		_pushKinds: ReadonlySet<string>,
+		_freshKinds: ReadonlySet<string>,
 	): Promise<SyncRecord[]> {
 		return this.remote.snapshot(token, c, leaseId, () =>
 			this.throwIfYieldRequested(c),
 		);
 	}
-	/** True when this run's records are too old to write, delete or overwrite one. */
+	/** Save a snapshot, unless another run took over this connection's lease. */
+	private async saveSnapshot(
+		c: IntegrationConnection,
+		remote: SyncRecord[],
+		remoteReadAt?: Date,
+	) {
+		const saved = await this.prisma.integrationConnection.updateMany({
+			where: { id: c.id, ...(c.leaseId ? { leaseId: c.leaseId } : {}) },
+			data: {
+				remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
+				...(remoteReadAt ? { remoteReadAt } : {}),
+			},
+		});
+		if (!saved.count)
+			throw new ConflictException(
+				coded("SYNC_OWNERSHIP_CHANGED", "Sync ownership changed. Try again."),
+			);
+		if (remoteReadAt) c.remoteReadAt = remoteReadAt;
+	}
+	/**
+	 * True when this run's records are too old to link, delete or overwrite one,
+	 * or, for a push, to write to the service at all.
+	 */
 	protected needsFreshRead(
 		_c: IntegrationConnection,
 		_kind: string,
@@ -1833,14 +1858,20 @@ export abstract class IntegrationSyncService<Credential>
 		let recoveredWatchIds = 0;
 		const knownLocalKeys = new Set(known.map((e) => e.localKey));
 		let localByKey = new Map(local.map((r) => [r.key, r]));
-		// Record kinds that may be written to the service in this run.
-		const pushKinds = new Set<string>();
+		// Record kinds this run may write to the service or link for the first time.
+		const freshKinds = new Set<string>();
+		for (const l of local)
+			if (
+				!freshKinds.has(l.kind) &&
+				!knownLocalKeys.has(l.key) &&
+				enabled(c, l) &&
+				(c.direction !== "inbound" || this.needsFreshRead(c, l.kind, "pull"))
+			)
+				freshKinds.add(l.kind);
 		if (c.direction !== "inbound") {
-			for (const l of local)
-				if (enabled(c, l) && !knownLocalKeys.has(l.key)) pushKinds.add(l.kind);
 			for (const e of known)
 				if (
-					!pushKinds.has(e.kind) &&
+					!freshKinds.has(e.kind) &&
 					!e.ignored &&
 					!coolingDown(e) &&
 					(!e.issue || e.resolution || e.pending) &&
@@ -1852,14 +1883,14 @@ export abstract class IntegrationSyncService<Credential>
 							fingerprint(readRecord(e.localBase)) ||
 						(c.direction === "outbound" && e.eligible && !e.linked))
 				)
-					pushKinds.add(e.kind);
+					freshKinds.add(e.kind);
 		}
 		if (
-			pushKinds.size ||
+			freshKinds.size ||
 			!c.remoteReadAt ||
 			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
 		) {
-			remote = await this.readRemote(c, token, leaseId, pushKinds);
+			remote = await this.readRemote(c, token, leaseId, freshKinds);
 			await lease();
 			this.throwIfYieldRequested(c);
 			local = await this.publicWatchOperation(c, async () => {
@@ -1874,6 +1905,12 @@ export abstract class IntegrationSyncService<Credential>
 					),
 				);
 			});
+			// Added while a saved history was being reused: linking it to a remote
+			// record that may be gone would later delete it. The next run handles it.
+			local = local.filter(
+				(l) =>
+					knownLocalKeys.has(l.key) || !this.needsFreshRead(c, l.kind, "push"),
+			);
 			localByKey = new Map(local.map((r) => [r.key, r]));
 			if (this.provider === "trakt" && c.watches)
 				recoveredWatchIds = await this.recoverTraktWatchIds(
@@ -1883,14 +1920,7 @@ export abstract class IntegrationSyncService<Credential>
 					remote,
 					lease,
 				);
-			await this.prisma.integrationConnection.update({
-				select: { id: true },
-				where: { id: c.id },
-				data: {
-					remoteSnapshot: remote as unknown as Prisma.InputJsonValue,
-					remoteReadAt: dbNow(),
-				},
-			});
+			await this.saveSnapshot(c, remote, dbNow());
 		}
 		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
@@ -2131,8 +2161,13 @@ export abstract class IntegrationSyncService<Credential>
 					(!entry.linked ||
 						fingerprint(l) !== fingerprint(base.localBase) ||
 						fingerprint(r) !== fingerprint(base.remoteBase))
-				)
-					await this.complete(entry, l, r);
+				) {
+					if (this.needsFreshRead(c, entry.kind, "pull")) {
+						freshReadNeeded = true;
+						stopped = true;
+						remaining++;
+					} else await this.complete(entry, l, r);
+				}
 				continue;
 			}
 			// A reused read may miss a remote change. Creating a missing local record
@@ -2644,13 +2679,7 @@ export abstract class IntegrationSyncService<Credential>
 			);
 		if (!desired && previous && refreshed.some((r) => r.key === previous.key))
 			throw new Error(`${this.name} has not confirmed this removal yet.`);
-		await this.prisma.integrationConnection.update({
-			select: { id: true },
-			where: { id: c.id },
-			data: {
-				remoteSnapshot: refreshed as unknown as Prisma.InputJsonValue,
-			},
-		});
+		await this.saveSnapshot(c, refreshed);
 		await this.complete(
 			entry,
 			desired && isListRecord(desired) ? local : desired,

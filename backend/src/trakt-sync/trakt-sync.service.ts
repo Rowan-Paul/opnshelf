@@ -114,21 +114,21 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 	/**
 	 * Trakt's Watch history can be hundreds of pages. Keep the saved Watches while
 	 * Trakt reports no Watch activity since a complete read, and read it again when
-	 * the User or an error asked for that, when a Watch may be written to Trakt,
-	 * and at least daily. Every other record type is always read.
+	 * the User or an error asked for that, when a Watch may be written to Trakt or
+	 * linked for the first time, and at least daily. Every other record type is always read.
 	 */
 	protected async readRemote(
 		c: IntegrationConnection,
 		token: string,
 		leaseId: string | undefined,
-		pushKinds: ReadonlySet<string>,
+		freshKinds: ReadonlySet<string>,
 	) {
 		const saved = savedHistory(c.remoteFeed);
 		const reusable =
 			saved?.settled &&
 			c.initialised &&
 			c.remoteReadAt &&
-			!pushKinds.has("watch") &&
+			!freshKinds.has("watch") &&
 			historyAge(saved) < FULL_HISTORY_READ_MS;
 		let read: SavedHistory | null | undefined;
 		const remote = await this.api.snapshot(
@@ -176,12 +176,21 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 		leaseId?: string,
 	) {
 		const before = c.remoteFeed;
+		const readAt = c.remoteReadAt;
 		try {
 			await super.process(c, lease, leaseId);
 		} catch (error) {
-			// Failed, yielded or busy. Keep the older read's age: this run may have
-			// stopped before it saved a new snapshot.
-			await this.saveHistory(c, unsettled(savedHistory(before)), leaseId);
+			// Failed, yielded or busy. The new read counts only once its snapshot is
+			// saved. An old one is not worth resuming from: read again next run.
+			const history = savedHistory(
+				c.remoteReadAt === readAt ? before : c.remoteFeed,
+			);
+			await this.saveHistory(
+				c,
+				unsettled(history),
+				leaseId,
+				history !== null && historyAge(history) >= FRESH_HISTORY_MS,
+			);
 			throw error;
 		}
 		if (c.remoteFeed !== before)
@@ -191,10 +200,14 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 		c: IntegrationConnection,
 		history: SavedHistory | null,
 		leaseId?: string,
+		readNext = false,
 	) {
 		return this.prisma.integrationConnection.updateMany({
 			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
-			data: { remoteFeed: history ?? {} },
+			data: {
+				remoteFeed: history ?? {},
+				...(readNext ? { remoteReadAt: null } : {}),
+			},
 		});
 	}
 	protected inReadScope(

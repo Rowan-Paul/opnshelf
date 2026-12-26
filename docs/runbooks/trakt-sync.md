@@ -323,8 +323,9 @@ Trakt does not document that removals and edits move their dates. The reasoning
 and sources are in [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#unchanged-trakt-history-is-not-read-again-2026-12-26).
 
 The whole history is read again after 23 hours, after saving settings, Sync now,
-resuming (which includes reconnecting), resolving an item, any failed or yielded
-run, a run whose lease expired, and before any Watch is sent to Trakt. A read taken
+resuming (which includes reconnecting), resolving an item, any failed run, a run
+that yielded while relying on an older read, a run whose lease expired, and before
+a Watch is sent to Trakt or a new Opnshelf Watch is linked. A read taken
 within ten minutes of a history change is not reused either, because Trakt pages
 can lag its dates.
 
