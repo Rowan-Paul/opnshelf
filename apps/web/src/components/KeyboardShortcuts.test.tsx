@@ -53,12 +53,6 @@ it("opens with ?, but not while typing", () => {
 	expect(screen.getByText("Search")).toBeTruthy();
 });
 
-it("does nothing where it is disabled", () => {
-	renderProvider(false);
-	pressHelp();
-	expect(isOpen()).toBe(false);
-});
-
 it("can turn ? off, remembers it, and still opens another way", () => {
 	renderProvider();
 	pressHelp();

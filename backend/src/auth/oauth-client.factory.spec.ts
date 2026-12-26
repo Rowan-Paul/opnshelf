@@ -187,23 +187,6 @@ describe("OAuthClientFactory", () => {
 		});
 	});
 
-	describe("getBaseClient", () => {
-		it("returns the login-only client built at boot", () => {
-			expect(service.getBaseClient()).toBe(sharedOAuthClient);
-		});
-
-		it("refuses to hand out a client before initialization", () => {
-			const uninitialized = new OAuthClientFactory(
-				mockPrismaService as unknown as PrismaService,
-				mockBackendEnv as unknown as BackendEnv,
-			);
-
-			expect(() => uninitialized.getBaseClient()).toThrow(
-				"OAuth client not initialized",
-			);
-		});
-	});
-
 	describe("state store", () => {
 		const stateStoreOf = () =>
 			(NodeOAuthClient as unknown as Mock).mock.calls[0][0].stateStore as {

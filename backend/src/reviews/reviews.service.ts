@@ -17,6 +17,7 @@ import {
 	getPaginationMeta,
 	MAX_PAGE_SIZE,
 } from "../common/pagination";
+import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	BlogMirrorService,
@@ -44,6 +45,12 @@ export interface ATSession {
 export type { BlueskyCrossPostResult } from "./bluesky-cross-post.service";
 
 const PUBLICATION_LIST_LIMIT = 100;
+
+/** Pass the Reviews the query selects. Prisma counts a relation by grouping its
+ * whole table, here every Review Like, unless the count itself is filtered. */
+function likeCountOf(reviewIds: string[]) {
+	return { likes: { where: { reviewId: { in: reviewIds } } } } as const;
+}
 
 /**
  * Reviews: the xyz.opnshelf.review record in the author's repo (ADR-0013), its
@@ -157,14 +164,24 @@ export class ReviewsService {
 			clampPageSize(pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
 		);
 
-		const items = await this.prisma.review.findMany({
+		// `id` breaks createdAt ties so offset pages never overlap or skip.
+		const orderBy: Prisma.ReviewOrderByWithRelationInput[] = [
+			{ createdAt: "desc" },
+			{ id: "desc" },
+		];
+		const pageRows = await this.prisma.review.findMany({
 			where,
-			// `id` breaks createdAt ties so offset pages never overlap or skip.
-			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+			orderBy,
 			skip: (pagination.page - 1) * pagination.pageSize,
 			take: pagination.pageSize,
+			select: { id: true },
+		});
+		const pageIds = pageRows.map((review) => review.id);
+		const items = await this.prisma.review.findMany({
+			where: { ...where, id: { in: pageIds } },
+			orderBy,
 			include: {
-				_count: { select: { likes: true } },
+				_count: { select: likeCountOf(pageIds) },
 				likes: requestingUserDid
 					? {
 							where: { userDid: requestingUserDid },
@@ -265,7 +282,7 @@ export class ReviewsService {
 		// (reviews carry no score). DB-level order stays (likeCount desc, createdAt
 		// desc) so page boundaries stay stable; the rating only reorders ties
 		// within a returned page.
-		const include = {
+		const includeFor = (reviewIds: string[]) => ({
 			user: {
 				select: {
 					did: true,
@@ -274,9 +291,7 @@ export class ReviewsService {
 					avatar: true,
 				},
 			},
-			_count: {
-				select: { likes: true },
-			},
+			_count: { select: likeCountOf(reviewIds) },
 			likes: requestingUserDid
 				? {
 						where: { userDid: requestingUserDid },
@@ -284,7 +299,7 @@ export class ReviewsService {
 						take: 1,
 					}
 				: (false as const),
-		};
+		});
 
 		const total = await this.prisma.review.count({ where });
 		const pagination = getPaginationMeta(
@@ -293,26 +308,43 @@ export class ReviewsService {
 			clampPageSize(query.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
 		);
 
-		const items = await this.prisma.review.findMany({
-			where,
-			orderBy: query.authorDid
-				? [{ createdAt: "desc" }, { id: "desc" }]
-				: [
-						{ likes: { _count: "desc" } },
-						{ createdAt: "desc" },
-						{ id: "desc" },
-					],
-			skip: (pagination.page - 1) * pagination.pageSize,
-			take: pagination.pageSize,
-			include,
+		const take = pagination.pageSize;
+		const skip = (pagination.page - 1) * take;
+		// Ordering by a relation count in Prisma groups every Review Like in the
+		// app, so the page is picked in SQL that counts only this media's Reviews.
+		const pageRows = query.authorDid
+			? await this.prisma.review.findMany({
+					where,
+					orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+					skip,
+					take,
+					select: { id: true },
+				})
+			: await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+				SELECT r."id" FROM "Review" r
+				WHERE r."mediaType" = ${mediaType}::"MediaType"
+					AND r."mediaId" = ${mediaId}
+					AND r."seasonNumber" = ${where.seasonNumber}
+					AND r."episodeNumber" = ${where.episodeNumber}
+				ORDER BY
+					(SELECT COUNT(*) FROM "ReviewLike" l WHERE l."reviewId" = r."id") DESC,
+					r."createdAt" DESC,
+					r."id" DESC
+				LIMIT ${take} OFFSET ${skip}`);
+		const pageIds = pageRows.map((review) => review.id);
+		const found = await this.prisma.review.findMany({
+			where: { ...where, id: { in: pageIds } },
+			include: includeFor(pageIds),
 		});
+		const foundById = new Map(found.map((review) => [review.id, review]));
+		const items = pageIds.flatMap((id) => foundById.get(id) ?? []);
 
 		// Deep-link support: guarantee a specifically requested review is present
 		// even when community ordering would push it past this page.
 		if (pinnedReviewId && !items.some((r) => r.id === pinnedReviewId)) {
 			const pinned = await this.prisma.review.findFirst({
 				where: { ...where, id: pinnedReviewId },
-				include,
+				include: includeFor([pinnedReviewId]),
 			});
 			if (pinned) {
 				items.unshift(pinned);
