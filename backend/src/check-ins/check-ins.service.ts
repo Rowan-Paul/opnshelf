@@ -163,12 +163,22 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 		userDid: string,
 	): Promise<StartedCheckInDto["blueskyPosting"]> {
 		const poster = await this.prisma.user.findFirst({
-			where: { did: userDid, ...blueskyPoster },
-			select: { blueskyCheckInPosts: true },
+			where: { did: userDid, ...publicWatchOwner },
+			select: {
+				blueskyCheckInPosts: true,
+				blueskyCrossPostEnabled: true,
+				blueskyProfileUrl: true,
+			},
 		});
 		if (!poster) return "unavailable";
-		if (poster.blueskyCheckInPosts === null) return "ask";
-		return poster.blueskyCheckInPosts ? "always" : "never";
+		if (poster.blueskyCheckInPosts === false) return "never";
+		if (poster.blueskyCrossPostEnabled)
+			return poster.blueskyCheckInPosts ? "always" : "ask";
+		// Someone who said yes and later disconnected chose that, so only offer
+		// connecting to a User who was never asked and has a Bluesky profile.
+		return poster.blueskyCheckInPosts === null && poster.blueskyProfileUrl
+			? "connect"
+			: "unavailable";
 	}
 
 	/**

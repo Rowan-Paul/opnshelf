@@ -1,4 +1,5 @@
 import {
+	authControllerPermissionsMutation,
 	type BlueskyCrossPostResultDto,
 	type CheckInsDto,
 	checkInsControllerAnswerBlueskyPromptMutation,
@@ -18,8 +19,14 @@ import {
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "#/lib/auth-context";
+import {
+	forgetBlueskyCheckIn,
+	readBlueskyCheckIn,
+	rememberBlueskyCheckIn,
+} from "#/lib/bluesky-connect-return";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -60,13 +67,20 @@ function usePostCheckInToBluesky() {
 const blueskyPromptKey = (did?: string) =>
 	["bluesky-check-in-prompt", did] as const;
 
+interface BlueskyPrompt {
+	rkey: string;
+	/** Cross-posts still have to be connected after a yes. */
+	connect: boolean;
+	step: "ask" | "permission";
+}
+
 /** The first-time question whether check-ins are posted to Bluesky (ADR 0060). */
 export function useBlueskyCheckInPrompt() {
-	const { user } = useAuth();
+	const { user, userSettings } = useAuth();
 	const client = useQueryClient();
 	const postToBluesky = usePostCheckInToBluesky();
 	const queryKey = blueskyPromptKey(user?.did);
-	const { data: rkey } = useQuery<string | null>({
+	const { data: prompt } = useQuery<BlueskyPrompt | null>({
 		queryKey,
 		queryFn: () => null,
 		enabled: false,
@@ -75,35 +89,76 @@ export function useBlueskyCheckInPrompt() {
 		...checkInsControllerAnswerBlueskyPromptMutation(),
 		mutationKey: ["check-in", "bluesky-prompt"],
 	});
+	const permission = useMutation({
+		...authControllerPermissionsMutation(),
+		mutationKey: ["auth", "permissions", "change"],
+	});
 	const dismiss = () => client.setQueryData(queryKey, null);
+	const saveAnswer = async (rkey: string, post: boolean) => {
+		let saved: boolean;
+		try {
+			({ saved } = await save.mutateAsync({ path: { rkey }, body: { post } }));
+		} catch {
+			toast.error("Couldn’t save your choice. Try again.");
+			return;
+		}
+		dismiss();
+		void client.invalidateQueries({
+			queryKey: usersControllerGetMySettingsQueryKey(),
+		});
+		if (!saved) {
+			toast.error(
+				"Nothing was posted. You can choose in Settings whether check-ins go to Bluesky.",
+			);
+			return;
+		}
+		if (post) await postToBluesky(rkey);
+	};
+
+	// Back from connecting Bluesky: finish the yes that started it. Runs once per
+	// page load, and not on the sign-in page, which is about to navigate away.
+	const resumed = useRef(false);
+	const connected = userSettings?.blueskyCrossPostEnabled;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, when both are known
+	useEffect(() => {
+		if (resumed.current || !user || connected === undefined) return;
+		if (window.location.pathname === "/auth/complete") return;
+		resumed.current = true;
+		const pending = readBlueskyCheckIn();
+		forgetBlueskyCheckIn();
+		if (connected && pending?.did === user.did)
+			void saveAnswer(pending.rkey, true);
+	}, [user, connected]);
+
 	return {
-		open: !!user && !!rkey,
-		pending: save.isPending,
+		step: user && prompt ? prompt.step : null,
+		pending: save.isPending || permission.isPending,
 		/** Asked again on the next check-in. */
 		dismiss,
 		answer: async (post: boolean) => {
-			if (!rkey) return;
-			let saved: boolean;
+			if (!prompt) return;
+			// Nothing is saved until Bluesky is connected.
+			if (post && prompt.connect)
+				client.setQueryData(queryKey, { ...prompt, step: "permission" });
+			else await saveAnswer(prompt.rkey, post);
+		},
+		connect: async () => {
+			if (!prompt || !user) return;
 			try {
-				({ saved } = await save.mutateAsync({
-					path: { rkey },
-					body: { post },
-				}));
-			} catch {
-				toast.error("Couldn’t save your choice. Try again.");
-				return;
-			}
-			dismiss();
-			void client.invalidateQueries({
-				queryKey: usersControllerGetMySettingsQueryKey(),
-			});
-			if (!saved) {
+				const { authorizationUrl } = await permission.mutateAsync({
+					body: { integration: "bluesky", action: "connect" },
+				});
+				rememberBlueskyCheckIn({
+					did: user.did,
+					rkey: prompt.rkey,
+					returnTo: window.location.pathname,
+				});
+				window.location.assign(authorizationUrl);
+			} catch (error) {
 				toast.error(
-					"Nothing was posted. You can choose in Settings whether check-ins go to Bluesky.",
+					error instanceof Error ? error.message : "Couldn’t connect Bluesky",
 				);
-				return;
 			}
-			if (post) await postToBluesky(rkey);
 		},
 	};
 }
@@ -225,8 +280,12 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		start: async (body: StartCheckInDto) => {
 			const item = await start.mutateAsync({ body }).catch(() => undefined);
 			if (item?.blueskyPosting === "always") await postToBluesky(item.rkey);
-			if (item?.blueskyPosting === "ask")
-				client.setQueryData(blueskyPromptKey(user?.did), item.rkey);
+			if (item?.blueskyPosting === "ask" || item?.blueskyPosting === "connect")
+				client.setQueryData<BlueskyPrompt>(blueskyPromptKey(user?.did), {
+					rkey: item.rkey,
+					connect: item.blueskyPosting === "connect",
+					step: "ask",
+				});
 		},
 		finish: () => active && finish.mutate({ path: { rkey: active.rkey } }),
 		cancel: () => active && cancel.mutate({ path: { rkey: active.rkey } }),

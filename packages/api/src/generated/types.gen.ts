@@ -2889,9 +2889,9 @@ export type StartedCheckInDto = {
     endsAt: string | null;
     finishing: boolean;
     /**
-     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.
+     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.
      */
-    blueskyPosting: 'unavailable' | 'ask' | 'always' | 'never';
+    blueskyPosting: 'unavailable' | 'ask' | 'connect' | 'always' | 'never';
 };
 
 export type AnswerBlueskyPromptDto = {

@@ -10,6 +10,9 @@ const state = vi.hoisted(() => ({
 	start: vi.fn(),
 	post: vi.fn(),
 	save: vi.fn(),
+	permission: vi.fn(),
+	explain: vi.fn(),
+	authorize: vi.fn(),
 	error: vi.fn(),
 	success: vi.fn(),
 	alert: vi.fn(),
@@ -23,7 +26,16 @@ vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({ error: state.error, success: state.success }),
 }));
 vi.mock("@/lib/auth-context", () => ({
-	useAuth: () => ({ user: { did: "did:plc:test" } }),
+	useAuth: () => ({
+		user: { did: "did:plc:test" },
+		runAuthorizationUrl: state.authorize,
+	}),
+}));
+vi.mock("@/lib/auth-handoff", () => ({
+	beginHandoff: async () => "challenge",
+}));
+vi.mock("@/components/settings/permission-request", () => ({
+	usePermissionRequest: () => state.explain,
 }));
 vi.mock("@/lib/watch-completion", () => ({
 	cachedCompletionProgress: vi.fn(),
@@ -35,6 +47,7 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 		data: { items: [] },
 	}),
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
+	authControllerPermissionsMutation: () => ({ mutationFn: state.permission }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
 	checkInsControllerAnswerBlueskyPromptMutation: () => ({
 		mutationFn: state.save,
@@ -44,6 +57,9 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 beforeEach(() => {
 	vi.resetAllMocks();
 	state.save.mockResolvedValue({ saved: true });
+	state.explain.mockResolvedValue(true);
+	state.permission.mockResolvedValue({ authorizationUrl: "https://host/ok" });
+	state.authorize.mockResolvedValue(true);
 	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
 });
 
@@ -107,6 +123,51 @@ it("asks the first time, then saves a yes before posting that check-in", async (
 	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
 		state.post.mock.invocationCallOrder[0],
 	);
+});
+
+it("connects Bluesky after a yes, then saves it and posts", async () => {
+	startReturns("connect");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.explain).toHaveBeenCalledWith("bluesky");
+	expect(state.permission.mock.calls[0][0]).toEqual({
+		body: {
+			integration: "bluesky",
+			action: "connect",
+			platform: "mobile",
+			codeChallenge: "challenge",
+		},
+	});
+	expect(state.authorize).toHaveBeenCalledWith("https://host/ok");
+	expect(state.save).toHaveBeenCalledOnce();
+	expect(state.post).toHaveBeenCalledOnce();
+});
+
+it.each([
+	["the explanation is closed", () => state.explain.mockResolvedValue(false)],
+	["the browser is closed", () => state.authorize.mockResolvedValue(false)],
+	[
+		"the permission is declined",
+		() => state.authorize.mockRejectedValue(new Error("declined")),
+	],
+])("saves and posts nothing when %s", async (_, stop) => {
+	startReturns("connect");
+	stop();
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.save).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("saves a no without connecting", async () => {
+	startReturns("connect");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(0);
+	expect(state.save).toHaveBeenCalledOnce();
+	expect(state.explain).not.toHaveBeenCalled();
 });
 
 it("saves a no without posting", async () => {

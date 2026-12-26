@@ -67,7 +67,7 @@ function fixture() {
 		getShowDetails: vi.fn().mockResolvedValue({ name: "Pokémon" }),
 	};
 	const users = {
-		findFirst: vi.fn().mockResolvedValue({ blueskyCheckInPosts: null }),
+		findFirst: vi.fn().mockResolvedValue(null),
 		updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 	};
 	const service = new CheckInsService(
@@ -595,29 +595,55 @@ describe("Watching Check-ins", () => {
 	});
 
 	it.each([
+		["asks a connected User who has not chosen", null, true, true, "ask"],
+		["posts for a connected User who chose to", true, true, true, "always"],
+		["stays quiet after a no", false, true, true, "never"],
 		[
-			"asks a User who has not chosen yet",
-			{ blueskyCheckInPosts: null },
-			"ask",
+			"stays quiet after a no without a connection",
+			false,
+			false,
+			true,
+			"never",
 		],
-		["posts for a User who chose to", { blueskyCheckInPosts: true }, "always"],
-		["stays quiet after a no", { blueskyCheckInPosts: false }, "never"],
-		["stays quiet when posting is impossible", null, "unavailable"],
-	])("on starting, %s", async (_, poster, blueskyPosting) => {
+		["offers to connect a Bluesky User", null, false, true, "connect"],
+		[
+			"asks nothing without a Bluesky profile",
+			null,
+			false,
+			false,
+			"unavailable",
+		],
+		["respects a later disconnect", true, false, true, "unavailable"],
+	])(
+		"on starting, %s",
+		async (_, choice, connected, profile, blueskyPosting) => {
+			const { service, users, row, userDid } = fixture();
+			users.findFirst.mockResolvedValue({
+				blueskyCheckInPosts: choice,
+				blueskyCrossPostEnabled: connected,
+				blueskyProfileUrl: profile ? "https://bsky.app/profile/a" : null,
+			});
+			await expect(
+				service.start(userDid, { mediaId: "1", replaceId: row.rkey }),
+			).resolves.toMatchObject({ rkey: row.rkey, blueskyPosting });
+		},
+	);
+
+	it("never asks while the Shelf is not Public", async () => {
 		const { service, users, row, userDid } = fixture();
-		users.findFirst.mockResolvedValue(poster);
+		users.findFirst.mockResolvedValue(null);
 		await expect(
 			service.start(userDid, { mediaId: "1", replaceId: row.rkey }),
-		).resolves.toMatchObject({ rkey: row.rkey, blueskyPosting });
-		expect(users.findFirst).toHaveBeenCalledWith({
-			where: {
-				did: userDid,
-				blueskyCrossPostEnabled: true,
-				watchVisibility: "public",
-				watchPrivacyMigration: { is: null },
-			},
-			select: { blueskyCheckInPosts: true },
-		});
+		).resolves.toMatchObject({ blueskyPosting: "unavailable" });
+		expect(users.findFirst).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					did: userDid,
+					watchVisibility: "public",
+					watchPrivacyMigration: { is: null },
+				},
+			}),
+		);
 	});
 
 	it("saves the first-time answer only for the check-in that asked", async () => {

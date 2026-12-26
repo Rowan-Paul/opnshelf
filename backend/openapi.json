@@ -14458,10 +14458,11 @@
           },
           "blueskyPosting": {
             "type": "string",
-            "description": "What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.",
+            "description": "What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.",
             "enum": [
               "unavailable",
               "ask",
+              "connect",
               "always",
               "never"
             ]

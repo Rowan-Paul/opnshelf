@@ -17,14 +17,21 @@ the native iOS alert always needs an answer. The answer is sent to
 `POST /check-ins/:rkey/bluesky-prompt` and saved only while that check-in belongs
 to the signed-in account and no other choice has been made, so a question left
 open cannot give consent for another account or undo a newer choice.
-Disconnecting Cross-posts keeps the preference (ADR 0030).
+
+The question also introduces Cross-posts. A User who has a Bluesky profile but
+never connected is asked too. After a yes, the client explains the permission and
+starts the usual authorization (ADR 0030). Nothing is saved until it is granted;
+the client then saves the yes and posts the check-in that started it. A User who
+declines is asked again next time, and a no stops the question for good. Someone
+who said yes and later disconnected is not asked to reconnect: disconnecting
+keeps the preference, and reconnecting resumes it.
 
 The post is independent, as for Reviews. Finishing, cancelling or replacing the
 check-in leaves it in place; Opnshelf does not ask for permission to delete
 Bluesky posts.
 
-`POST /check-ins` returns `blueskyPosting` (`ask`, `always`, `never` or
-`unavailable`), so a client never acts on a stale preference. The client starts
+`POST /check-ins` returns `blueskyPosting` (`ask`, `connect`, `always`, `never`
+or `unavailable`), so a client never acts on a stale preference. The client starts
 the check-in, then calls `POST /check-ins/:rkey/bluesky-post`.
 A slow or failed post therefore never delays or undoes the check-in, and the
 same call serves as the retry. The trade-off is that a client that closes

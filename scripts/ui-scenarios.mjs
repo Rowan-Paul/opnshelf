@@ -102,7 +102,7 @@ export function createScenarioServer(
 		welcomeTourWebVersion: 999,
 		welcomeTourMobileVersion: 999,
 		blueskyCheckInPosts: null,
-		...(scenario === "watching-check-in" && { blueskyCrossPostEnabled: true }),
+		...(scenario === "watching-check-in" && { blueskyCrossPostEnabled: false }),
 	};
 	const notificationSettings = {
 		...sampleSchema("NotificationSettingsDto"),
@@ -286,6 +286,16 @@ export function createScenarioServer(
 			}
 			if (req.method === "PATCH") Object.assign(settings, body);
 			json(settings);
+			return;
+		}
+		if (url.pathname === "/__grant-bluesky") {
+			settings.blueskyCrossPostEnabled = true;
+			res.writeHead(302, { location: `${webOrigin}/auth/complete?permission=connections` }).end();
+			return;
+		}
+		if (url.pathname === "/auth/permissions" && scenario === "watching-check-in" && body.integration === "bluesky" && !body.platform) {
+			settings.blueskyCrossPostEnabled = false;
+			json({ authorizationUrl: `http://${req.headers.host}/__grant-bluesky` });
 			return;
 		}
 		if (url.pathname === "/auth/permissions") {
@@ -642,7 +652,7 @@ export function createScenarioServer(
 					finishing: false,
 				};
 				const { blueskyCheckInPosts } = settings;
-				json({ ...activeCheckIn, blueskyPosting: blueskyCheckInPosts === null ? "ask" : blueskyCheckInPosts ? "always" : "never" }, 201);
+				json({ ...activeCheckIn, blueskyPosting: blueskyCheckInPosts === null ? (settings.blueskyCrossPostEnabled ? "ask" : "connect") : blueskyCheckInPosts ? "always" : "never" }, 201);
 				return;
 			}
 			if (url.pathname.startsWith("/check-ins")) {

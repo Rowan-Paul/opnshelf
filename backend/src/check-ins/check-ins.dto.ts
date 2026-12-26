@@ -66,6 +66,7 @@ export class BlueskyPromptResultDto {
 export const BLUESKY_POSTING = [
 	"unavailable",
 	"ask",
+	"connect",
 	"always",
 	"never",
 ] as const;
@@ -73,7 +74,7 @@ export const BLUESKY_POSTING = [
 export class StartedCheckInDto extends WatchingCheckInDto {
 	@ApiProperty({
 		description:
-			"What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.",
+			"What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.",
 		enum: BLUESKY_POSTING,
 	})
 	blueskyPosting!: (typeof BLUESKY_POSTING)[number];

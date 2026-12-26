@@ -1,4 +1,5 @@
 import {
+	authControllerPermissionsMutation,
 	type BlueskyCrossPostResultDto,
 	type CheckInsDto,
 	checkInsControllerAnswerBlueskyPromptMutation,
@@ -19,8 +20,10 @@ import {
 } from "@opnshelf/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Linking } from "react-native";
+import { usePermissionRequest } from "@/components/settings/permission-request";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
+import { beginHandoff } from "@/lib/auth-handoff";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -58,8 +61,9 @@ function usePostCheckInToBluesky() {
 }
 
 export function useWatchingCheckIn(poll = false, enabled = true) {
-	const { user } = useAuth();
+	const { user, runAuthorizationUrl } = useAuth();
 	const toast = useToast();
+	const requestPermission = usePermissionRequest();
 	const client = useQueryClient();
 	const queryKey = [...checkInsControllerOwnQueryKey(), user?.did] as const;
 	const completedKey = ["completed-check-in", user?.did] as const;
@@ -191,7 +195,31 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		}
 		if (post) await postToBluesky(rkey);
 	};
-	const askToPostCheckIns = (rkey: string) =>
+	const permission = useMutation({
+		...authControllerPermissionsMutation(),
+		mutationKey: ["auth", "permissions", "change"],
+	});
+	// Nothing is saved until Bluesky is connected.
+	const connectAndPost = async (rkey: string) => {
+		if (!(await requestPermission("bluesky"))) return;
+		try {
+			const codeChallenge = (await beginHandoff()) ?? undefined;
+			const { authorizationUrl } = await permission.mutateAsync({
+				body: {
+					integration: "bluesky",
+					action: "connect",
+					platform: "mobile",
+					codeChallenge,
+				},
+			});
+			if (!(await runAuthorizationUrl(authorizationUrl))) return;
+		} catch {
+			toast.error("Bluesky wasn’t connected, so nothing was posted.");
+			return;
+		}
+		await answerBlueskyPrompt(rkey, true);
+	};
+	const askToPostCheckIns = (rkey: string, connect: boolean) =>
 		Alert.alert(
 			"Post check-ins to Bluesky?",
 			"Opnshelf can post to Bluesky each time you start watching something, starting with this check-in. You can change this in Settings.",
@@ -203,7 +231,10 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 				},
 				{
 					text: "Always post",
-					onPress: () => void answerBlueskyPrompt(rkey, true),
+					onPress: () =>
+						void (connect
+							? connectAndPost(rkey)
+							: answerBlueskyPrompt(rkey, true)),
 				},
 			],
 			// Android only; dismissing without an answer asks again next time.
@@ -218,7 +249,8 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		start: async (body: StartCheckInDto) => {
 			const item = await start.mutateAsync({ body }).catch(() => undefined);
 			if (item?.blueskyPosting === "always") await postToBluesky(item.rkey);
-			if (item?.blueskyPosting === "ask") askToPostCheckIns(item.rkey);
+			if (item?.blueskyPosting === "ask" || item?.blueskyPosting === "connect")
+				askToPostCheckIns(item.rkey, item.blueskyPosting === "connect");
 		},
 		finish: () => active && finish.mutate({ path: { rkey: active.rkey } }),
 		cancel: () => active && cancel.mutate({ path: { rkey: active.rkey } }),
