@@ -107,8 +107,28 @@ describe("Watch Spaces grant equivalence", () => {
 		).toBe(true);
 		expect(buildOAuthScopes()).not.toContain(WATCH_SPACE_SCOPE);
 	});
+	it("accepts the default actions written out in full, as Tranquil returns them", () => {
+		const resolve = (scope: string) =>
+			scope.startsWith("space:")
+				? scope.replace(
+						"&manage=",
+						"&action=read&action=create&action=update&action=delete&manage=",
+					)
+				: scope;
+		const preferences = {
+			watchPrivacyEnabled: true,
+			privateSettingsEnabled: true,
+		};
+		const granted = buildOAuthScopes(preferences).map(resolve);
+		expect(granted).not.toContain(WATCH_SPACE_SCOPE);
+		expect(includesWatchSpaceGrant(granted)).toBe(true);
+		expect(includesOAuthCapabilities(granted, preferences)).toBe(true);
+	});
 	it.each([
 		"space:xyz.opnshelf.watches?collection=xyz.opnshelf.movie&manage=create",
+		`${WATCH_SPACE_SCOPE}&action=read&action=create&action=update`,
+		`${WATCH_SPACE_SCOPE}&action=read_self&action=create&action=update&action=delete`,
+		`${WATCH_SPACE_SCOPE}&action=read&action=create&action=update&action=delete&action=delete`,
 		`${WATCH_SPACE_SCOPE}&action=read`,
 		`${WATCH_SPACE_SCOPE}&authority=did:plc:other`,
 		"space:xyz.opnshelf.settings?collection=xyz.opnshelf.movie&collection=xyz.opnshelf.episode&manage=create",

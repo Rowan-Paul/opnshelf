@@ -64,7 +64,7 @@ CI regenerates the API artifacts on a clean checkout, then runs `git diff --exit
 
 For repository scripts and workflow changes, also run `pnpm test:scripts`.
 To start servers, let the operator try a branch, or verify on a device, read [development sessions](docs/runbooks/development-sessions.md). "Start the servers" means its real local stack, with the main checkout's env files; fixtures serve scenario checks.
-For Spaces protocol changes, read [reference verification](docs/runbooks/privacy-reference-smoke.md).
+For Spaces protocol or PDS batch-write changes, read [reference and Tranquil verification](docs/runbooks/privacy-reference-smoke.md).
 
 ## Generated files
 

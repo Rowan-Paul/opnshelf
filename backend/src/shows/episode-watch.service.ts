@@ -6,6 +6,10 @@ import {
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
 import { spaceUri } from "../privacy/space-uri";
 import { isSocketFailure } from "../common/pds-transport-error";
+import {
+	pdsRequestError,
+	withPdsWriteRateLimit,
+} from "../common/pds-request-error";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "../generated/client";
 import { updateWatchDate } from "../common/update-watch-date";
@@ -35,6 +39,9 @@ type WrittenEpisode = {
 	seasonNumber: number;
 	episodeNumber: number;
 };
+
+const isRateLimited = (error: unknown) =>
+	pdsRequestError(error)?.upstreamStatus === 429;
 
 /**
  * Episode Watch writes: the PDS record is the source of truth, and the
@@ -286,6 +293,9 @@ export class EpisodeWatchService {
 		};
 
 		if (mode === "all") {
+			// The rows name what to delete, so they must belong to this repository.
+			if (session.did !== userDid)
+				throw new Error("Watch removal owner does not match the session");
 			const trackedEpisodes = await this.prisma.trackedEpisode.findMany({
 				where,
 				orderBy: watchDateOrderBy(),
@@ -302,13 +312,17 @@ export class EpisodeWatchService {
 						.slice(start, start + batchSize)
 						.map((tracked) => tracked.rkey),
 				);
-				firstFailure ??= failure;
+				firstFailure = isRateLimited(failure)
+					? failure
+					: (firstFailure ?? failure);
 				confirmedAbsent += absent.length;
 				await this.removeTrackedEpisodesAfterPdsDelete(userDid, absent);
+				if (isRateLimited(failure)) break;
 			}
 
 			logOutcome(trackedEpisodes.length, confirmedAbsent);
-			if (firstFailure) throw firstFailure;
+			if (firstFailure)
+				await withPdsWriteRateLimit(() => Promise.reject(firstFailure));
 
 			return { showId, mode, deletedCount: trackedEpisodes.length };
 		}
@@ -346,6 +360,8 @@ export class EpisodeWatchService {
 	 * every delete in it, and a lost reply leaves the batch's outcome unknown.
 	 * Neither says anything about a single Watch: a failed batch is split, down
 	 * to single deletes, which are safe to repeat and decide each Watch alone.
+	 * A rate limit does stop the removal: every further request would be refused
+	 * too, and what is left keeps its row for the next attempt.
 	 */
 	private async deleteEpisodeRecords(
 		agent: WatchAgent,
@@ -378,6 +394,7 @@ export class EpisodeWatchService {
 			});
 			return { absent: rkeys };
 		} catch (error) {
+			if (isRateLimited(error)) return { absent: [], failure: error };
 			// The upstream message can name records, so log only its status.
 			const status = (error as { status?: number } | undefined)?.status;
 			this.logger.warn(
@@ -397,6 +414,8 @@ export class EpisodeWatchService {
 			);
 			absent.push(...part.absent);
 			failure ??= part.failure;
+			// Report the rate limit, also after another failure: it is why we stop.
+			if (isRateLimited(part.failure)) return { absent, failure: part.failure };
 		}
 		return { absent, failure };
 	}
