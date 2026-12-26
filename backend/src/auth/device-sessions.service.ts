@@ -137,8 +137,10 @@ export class DeviceSessionsService {
 	>();
 
 	/**
-	 * The last refresh a local read started, per session slot. It stays after it
-	 * settles, so one expired token never earns a second grace period.
+	 * The refresh a local read started, per session slot. Only a successful one
+	 * is forgotten, so an expired token never earns a second grace period. That is
+	 * also why this map has no size limit: each entry took a real login, and
+	 * evicting one would let its session read on.
 	 */
 	private readonly localReadRefreshes = new Map<
 		string,
@@ -371,14 +373,12 @@ export class DeviceSessionsService {
 		record: Parameters<DeviceSessionsService["restoreBySession"]>[0],
 		refresh: { tokenExpiresAt: number; startedAt: number; failed: boolean },
 	): void {
-		if (this.localReadRefreshes.size >= MAX_CACHED_DEVICE_SESSIONS) {
-			const oldest = this.localReadRefreshes.keys().next().value;
-			if (oldest) this.localReadRefreshes.delete(oldest);
-		}
 		this.localReadRefreshes.set(record.id, refresh);
 		void this.restoreBySession(record)
 			.then((session) => {
-				refresh.failed = !session;
+				if (!session) refresh.failed = true;
+				else if (this.localReadRefreshes.get(record.id) === refresh)
+					this.localReadRefreshes.delete(record.id);
 			})
 			.catch((error: unknown) => {
 				refresh.failed = true;

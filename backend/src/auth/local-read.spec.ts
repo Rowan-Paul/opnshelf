@@ -361,6 +361,24 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		await expect(late).resolves.toMatchObject({ did: DID });
 	});
 
+	it("remembers a used grace period however many sessions follow", () => {
+		vi.spyOn(sessions, "restoreBySession").mockReturnValue(
+			new Promise(() => {
+				/* a PDS that never answers */
+			}),
+		);
+		addSession("phone", -60_000);
+		const phone = rows.get("phone") as Row;
+		expect(sessions.admitLocalRead(phone)).toBe("refreshing");
+		vi.useFakeTimers({
+			toFake: ["Date", "Temporal"],
+			now: nowMs() + LOCAL_READ_GRACE_MS,
+		});
+		for (let i = 0; i < 1_500; i++)
+			sessions.admitLocalRead({ ...phone, id: `other-${i}` });
+		expect(sessions.admitLocalRead(phone)).toBeUndefined();
+	});
+
 	it("gives a token no second grace period after a failed refresh", async () => {
 		addSession("phone", -60_000);
 		pds.answer = () => json({ error: "server_error" }, 503);

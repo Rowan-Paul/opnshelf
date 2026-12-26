@@ -45,7 +45,9 @@ there is noticed at the next refresh, or when Opnshelf uses the PDS.
 - The OAuth client refreshes at a random moment 10 to 40 seconds before expiry. A Device
   that only does local reads now always refreshes at 10 seconds, so compared with the
   earliest moment a revocation could have been noticed, the limit is 40 seconds.
-- That limit is kept in memory, so each backend process counts for itself.
+- That limit is kept in memory, so each backend process counts for itself. The refresh
+  lock is also per process, as it was before: two processes, as during a deploy, can
+  still use the same refresh token.
 - Signing out, revoking a Device and changing permissions delete the row, which the
   guard reads on every request. They still take effect at once.
 - While a PDS is slow or down, local reads work for up to 10 seconds and then fail as
