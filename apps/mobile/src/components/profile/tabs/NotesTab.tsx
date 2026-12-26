@@ -19,7 +19,7 @@ import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import { mediaHref } from "@/lib/media-href";
 import { useEndReached } from "@/lib/use-end-reached";
-import { invalidateUserNotesQueries } from "@/lib/use-note";
+import { cacheNote, invalidateUserNotesQueries } from "@/lib/use-note";
 import { useInfiniteProfileNotes } from "@/lib/use-public-profile";
 import { useSheetOpening } from "@/lib/use-sheet-opening";
 import { useThemeColors } from "@/theme/colors";
@@ -104,15 +104,6 @@ function NoteCard({
 	const toast = useToast();
 	const editor = useSheetOpening();
 
-	const upsertMutation = useMutation({
-		mutationKey: ["notes", note.id, "update"],
-		...notesControllerUpsertNoteMutation(),
-	});
-	const deleteMutation = useMutation({
-		mutationKey: ["notes", note.id, "delete"],
-		...notesControllerDeleteNoteMutation(),
-	});
-
 	// The list plus this item's own note query, so the detail screen's note
 	// button reflects the change too.
 	const invalidate = (saved: NoteResponseDto | null) => {
@@ -125,11 +116,23 @@ function NoteCard({
 				episodeNumber: note.episodeNumber,
 			},
 		});
-		// The refetch below can fail, and must not leave the old note behind.
-		queryClient.setQueryData(noteKey, saved);
+		cacheNote(queryClient, userDid, note.id, noteKey, saved);
 		invalidateUserNotesQueries(queryClient, userDid);
 		void queryClient.invalidateQueries({ queryKey: noteKey });
 	};
+
+	// The cache is written here, not in the `mutate` calls below: a call's own
+	// callbacks are dropped when the User leaves the tab before the answer.
+	const upsertMutation = useMutation({
+		mutationKey: ["notes", note.id, "update"],
+		...notesControllerUpsertNoteMutation(),
+		onSuccess: (saved) => invalidate(saved),
+	});
+	const deleteMutation = useMutation({
+		mutationKey: ["notes", note.id, "delete"],
+		...notesControllerDeleteNoteMutation(),
+		onSuccess: () => invalidate(null),
+	});
 
 	const handleSave = (content: string) => {
 		const trimmed = content.trim();
@@ -147,9 +150,8 @@ function NoteCard({
 				},
 			},
 			{
-				onSuccess: (saved) => {
+				onSuccess: () => {
 					closeEditor();
-					invalidate(saved);
 					toast.success("Note saved");
 				},
 				onError: () => toast.error("Failed to save note"),
@@ -157,18 +159,14 @@ function NoteCard({
 		);
 	};
 
-	const performDelete = () => {
+	const performDelete = () =>
 		deleteMutation.mutate(
 			{ path: { noteId: note.id } },
 			{
-				onSuccess: () => {
-					invalidate(null);
-					toast.success("Note deleted");
-				},
+				onSuccess: () => toast.success("Note deleted"),
 				onError: () => toast.error("Failed to delete note"),
 			},
 		);
-	};
 
 	const confirmDelete = () =>
 		showDialog({

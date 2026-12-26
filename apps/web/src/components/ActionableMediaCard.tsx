@@ -103,14 +103,15 @@ export default function ActionableMediaCard({
 		typeof seasonNumber === "number" &&
 		typeof episodeNumber === "number";
 
-	const { isInWatchlist, isInFavorites, otherLists } = useListItemStatus({
+	const { listsForItem, otherLists } = useListItemStatus({
 		mediaType: type,
 		mediaId: String(id),
 		seasonNumber,
 		episodeNumber,
 	});
 
-	const isInAnyList = isInWatchlist || isInFavorites || otherLists.length > 0;
+	// Undefined until the read answers, so the card does not claim either way.
+	const isInAnyList = listsForItem && otherLists.length > 0;
 
 	const watchActions = useWatchActions(
 		isMovie
@@ -291,9 +292,9 @@ export default function ActionableMediaCard({
 					open={listDialogOpen}
 					onOpenChange={setListDialogOpen}
 					title={
-						isInAnyList
-							? `Manage lists for "${title}"`
-							: `Add "${title}" to lists`
+						isInAnyList === false
+							? `Add "${title}" to lists`
+							: `Manage lists for "${title}"`
 					}
 				/>
 			)}

@@ -99,7 +99,9 @@ export function useUpsertNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "upsert", resolvedMediaType, mediaId],
+		// A save can finish after the User has moved to another episode. The full
+		// key keeps its answer out of that episode's cache.
+		mutationKey: ["notes", "upsert", ...noteKey],
 		...notesControllerUpsertNoteMutation(),
 		onSuccess: (saved) => {
 			toast.success("Note saved");
@@ -149,7 +151,7 @@ export function useDeleteNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "delete", resolvedMediaType, mediaId],
+		mutationKey: ["notes", "delete", ...noteKey],
 		...notesControllerDeleteNoteMutation(),
 		onSuccess: () => {
 			toast.success("Note deleted");

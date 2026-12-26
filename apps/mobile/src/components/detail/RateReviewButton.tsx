@@ -59,6 +59,8 @@ export function RateReviewButton({
 
 	const ratingFailed = !isRatingKnown && isRatingError;
 	const failed = isReviewError || ratingFailed;
+	// A failed read wins, so that it can be tried again while the other runs.
+	const waiting = !failed && (isLoading || !isRatingKnown);
 	const hasActivity = rating > 0 || reviews.length > 0;
 
 	const handleSave = (input: {
@@ -84,8 +86,8 @@ export function RateReviewButton({
 							? `Your rating: ${rating} out of 10. Rate and review`
 							: "Rate and review"
 				}
-				accessibilityState={{ disabled: isLoading, busy: isLoading }}
-				disabled={isLoading}
+				accessibilityState={{ disabled: waiting, busy: waiting }}
+				disabled={waiting}
 				onPress={() => {
 					if (failed) {
 						if (ratingFailed) void refetchRating();

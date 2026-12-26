@@ -1,39 +1,50 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 export function useNoteDraft({
 	open,
 	owner,
 	saved,
+	writing,
 }: {
 	open: boolean;
 	owner: string;
 	saved: string;
+	writing: boolean;
 }) {
-	const [content, setContent] = useState(saved);
-	const [base, setBase] = useState(saved);
-	const openedFor = useRef<string | null>(null);
+	const [draft, setDraft] = useState({
+		openedFor: open ? owner : null,
+		base: saved,
+		content: saved,
+		edited: false,
+	});
+	const fresh = {
+		openedFor: owner,
+		base: saved,
+		content: saved,
+		edited: false,
+	};
 
-	useEffect(() => {
-		if (!open) {
-			openedFor.current = null;
-			return;
-		}
-		if (openedFor.current === owner && content !== base) return;
-		openedFor.current = owner;
-		setBase(saved);
-		setContent(saved);
-	}, [open, owner, saved, content, base]);
+	let current = draft;
+	if (!open) {
+		if (draft.openedFor !== null) current = { ...draft, openedFor: null };
+	} else if (
+		draft.openedFor !== owner ||
+		(!draft.edited && draft.base !== saved)
+	) {
+		current = fresh;
+	}
+	if (current !== draft) setDraft(current);
+
+	const { base, content, edited } = current;
+	const conflict =
+		open && !writing && edited && saved !== base && content.trim() !== saved;
 
 	return {
 		content,
-		setContent,
-		newerNote:
-			open && saved && saved !== base && content !== base && content !== saved
-				? saved
-				: null,
-		takeNewerNote: () => {
-			setBase(saved);
-			setContent(saved);
-		},
+		setContent: (next: string) =>
+			setDraft((previous) => ({ ...previous, content: next, edited: true })),
+		newerNote: conflict && saved ? saved : null,
+		noteWasDeleted: conflict && !saved,
+		takeNewerNote: () => setDraft(fresh),
 	};
 }

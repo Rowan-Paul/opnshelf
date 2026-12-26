@@ -93,3 +93,22 @@ it("shows a note that turns up after a cached read said there was none", () => {
 	expect(input().value).toBe("Written on Web");
 	expect(saveLabel()).toBe("Save");
 });
+
+it("leaves a cleared draft empty when a newer note has arrived", () => {
+	const { show, input, has } = open();
+	show("");
+	act(() => input().onChangeText("My draft"));
+	show("Written on Web");
+	act(() => input().onChangeText(""));
+	expect(input().value).toBe("");
+	expect(has("Written on Web")).toBe(true);
+});
+
+it("says the saved note was deleted while the User was editing it", () => {
+	const { show, input, has } = open();
+	show("Old");
+	act(() => input().onChangeText("My draft"));
+	show("");
+	expect(input().value).toBe("My draft");
+	expect(has("Your saved note was deleted. Saving adds it again.")).toBe(true);
+});

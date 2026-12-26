@@ -497,4 +497,11 @@ describe("detail screen", () => {
 		await render(<RateReviewButton {...target} mediaId="43" />);
 		expect(all("ReviewEditor")[0]?.props.visible).toBe(false);
 	});
+
+	it("offers the Rating retry while the reviews are still loading", async () => {
+		await render(<RateReviewButton {...target} />);
+		await step(() => latest("/ratings").fail());
+		await tap("Couldn’t load your rating. Try again");
+		expect(pending("/ratings")).toHaveLength(2);
+	});
 });

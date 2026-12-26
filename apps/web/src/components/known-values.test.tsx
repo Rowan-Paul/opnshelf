@@ -233,3 +233,33 @@ it("lets a feed item's Lists be opened to retry a failed read", async () => {
 		"Couldn’t load your lists",
 	);
 });
+
+it("keeps a late save out of the episode the User moved on to", async () => {
+	const episode = (episodeNumber: number) => (
+		<QueryClientProvider client={queryClient}>
+			<NoteDialog
+				{...open}
+				mediaType="show"
+				mediaId="7"
+				seasonNumber={1}
+				episodeNumber={episodeNumber}
+			/>
+		</QueryClientProvider>
+	);
+	let view!: ReturnType<typeof render>;
+	await step(() => {
+		view = render(episode(1));
+	});
+	await step(() => last("/notes").answer(null));
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "About one" } }),
+	);
+	await click("Save");
+	await step(() => view.rerender(episode(2)));
+	await step(() => last("/notes").answer({ id: "n2", content: "About two" }));
+	expect(textarea().value).toBe("About two");
+
+	const write = requests.find((r) => r.method !== "GET");
+	await step(() => write?.answer({ id: "n1", content: "About one" }));
+	expect(textarea().value).toBe("About two");
+});

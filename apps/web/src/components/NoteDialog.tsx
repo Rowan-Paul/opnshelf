@@ -66,15 +66,21 @@ export function NoteDialog({
 		episodeNumber,
 	});
 
+	const isPending = upsertMutation.isPending || deleteMutation.isPending;
+
 	const dialogRef = useRef<HTMLDivElement>(null);
 
 	// Once the User has typed, their text stays and a saved note they have not
 	// seen shows as `newerNote`, before a save replaces it.
-	const { content, setContent, newerNote, takeNewerNote } = useNoteDraft({
-		open: open && isKnown,
-		owner: [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(":"),
-		saved: note?.content ?? "",
-	});
+	const { content, setContent, newerNote, noteWasDeleted, takeNewerNote } =
+		useNoteDraft({
+			open: open && isKnown,
+			owner: [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(
+				":",
+			),
+			saved: note?.content ?? "",
+			writing: isPending,
+		});
 
 	const startSave = useDialogOpening(open);
 
@@ -126,8 +132,6 @@ export function NoteDialog({
 			{ onSuccess: closeOnSuccess() },
 		);
 	};
-
-	const isPending = upsertMutation.isPending || deleteMutation.isPending;
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -185,6 +189,14 @@ export function NoteDialog({
 							Use saved note
 						</button>
 					</div>
+				)}
+				{noteWasDeleted && (
+					<p
+						role="alert"
+						className="rounded-md border border-(--border) p-3 text-sm"
+					>
+						Your saved note was deleted. Saving adds it again.
+					</p>
 				)}
 				<div className="flex items-center justify-between">
 					<span className="text-(--foreground-subtle) text-xs">

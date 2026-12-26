@@ -1,11 +1,18 @@
 import {
+	type NoteResponseDto,
 	notesControllerDeleteNoteMutation,
 	notesControllerGetNoteOptions,
 	notesControllerGetNoteQueryKey,
 	notesControllerGetUserNotesQueryKey,
 	notesControllerUpsertNoteMutation,
+	type PaginatedNotesResponseDto,
 } from "@opnshelf/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type InfiniteData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
@@ -42,6 +49,42 @@ export function invalidateUserNotesQueries(
 	queryClient.invalidateQueries({
 		queryKey: notesControllerGetUserNotesQueryKey({ path: { userDid } }),
 	});
+}
+
+/**
+ * Put a note's new state (`null` once deleted) in its own cache entry and in the
+ * loaded profile pages. Editors read from both, and the refetch that follows a
+ * write can fail, which must not leave the old note behind.
+ */
+export function cacheNote(
+	queryClient: ReturnType<typeof useQueryClient>,
+	userDid: string,
+	noteId: string,
+	noteKey: ReturnType<typeof notesControllerGetNoteQueryKey>,
+	saved: NoteResponseDto | null,
+) {
+	queryClient.setQueryData(noteKey, saved);
+	const patch = (
+		page: PaginatedNotesResponseDto,
+	): PaginatedNotesResponseDto => ({
+		...page,
+		items: page.items.flatMap((item) =>
+			item.id !== noteId
+				? [item]
+				: saved
+					? [{ ...item, content: saved.content, updatedAt: saved.updatedAt }]
+					: [],
+		),
+	});
+	queryClient.setQueriesData<
+		PaginatedNotesResponseDto | InfiniteData<PaginatedNotesResponseDto>
+	>(
+		{ queryKey: notesControllerGetUserNotesQueryKey({ path: { userDid } }) },
+		(data) =>
+			data && "pages" in data
+				? { ...data, pages: data.pages.map(patch) }
+				: data && patch(data),
+	);
 }
 
 /**
@@ -112,8 +155,7 @@ export function useNote(target: NoteTarget) {
 					content: trimmed,
 				},
 			});
-			// The refetch below can fail, and must not leave the old note behind.
-			queryClient.setQueryData(noteKey, saved);
+			cacheNote(queryClient, userDid, saved.id, noteKey, saved);
 			void Haptics.notificationAsync(
 				Haptics.NotificationFeedbackType.Success,
 			).catch(() => {});
@@ -130,7 +172,7 @@ export function useNote(target: NoteTarget) {
 		if (!isAuthenticated || !note?.id) return;
 		try {
 			await deleteMutation.mutateAsync({ path: { noteId: note.id } });
-			queryClient.setQueryData(noteKey, null);
+			cacheNote(queryClient, userDid, note.id, noteKey, null);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
 			);

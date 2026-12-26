@@ -45,11 +45,13 @@ export function NoteEditorSheet({
 	// Once the User has typed, their text stays and a saved note they have not
 	// seen shows as `newerNote`, before a save replaces it. Callers key the sheet
 	// by title and User, so a draft never needs another owner here.
-	const { content, setContent, newerNote, takeNewerNote } = useNoteDraft({
-		open: visible,
-		owner: "",
-		saved: initialContent,
-	});
+	const { content, setContent, newerNote, noteWasDeleted, takeNewerNote } =
+		useNoteDraft({
+			open: visible,
+			owner: "",
+			saved: initialContent,
+			writing: isSaving || isDeleting,
+		});
 	// The keyboard controller's KeyboardAvoidingView is third-party, so resolve
 	// its layout classes to a style object (Uniwind className only works on
 	// RN-core components).
@@ -104,6 +106,15 @@ export function NoteEditorSheet({
 								</Text>
 							</Pressable>
 						</View>
+					) : null}
+
+					{noteWasDeleted ? (
+						<Text
+							accessibilityLiveRegion="polite"
+							className="rounded-lg border border-border p-3 text-foreground text-sm"
+						>
+							Your saved note was deleted. Saving adds it again.
+						</Text>
 					) : null}
 
 					{isEditing && onDelete ? (
