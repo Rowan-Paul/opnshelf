@@ -12,6 +12,7 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import boldFont from "#/assets/fonts/TimelessSans-Bold.woff2?url";
 import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
+import { BlueskyCheckInPrompt } from "#/components/BlueskyCheckInPrompt";
 import { KeyboardShortcutsProvider } from "#/components/KeyboardShortcuts";
 import { MobileAppBanner } from "#/components/MobileAppBanner";
 import { ReleaseNotesProvider } from "#/components/release-notes/ReleaseNotesDialog";
@@ -175,6 +176,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 								{/* Above the router: the tour walks the user across routes
 						    and has to survive each change (ADR 0024). */}
 								{!isEmbed && <WelcomeTour />}
+								{!isEmbed && <BlueskyCheckInPrompt />}
 								<Toaster />
 							</ReleaseNotesProvider>
 						</KeyboardShortcutsProvider>

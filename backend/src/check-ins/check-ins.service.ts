@@ -27,7 +27,11 @@ import { PrismaService } from "../prisma/prisma.service";
 import { mediaPageUrl } from "../reviews/review-presentation";
 import { buildEpisodeWatchRecord } from "../shows/episode-watch-record";
 import { ShowsService } from "../shows/shows.service";
-import type { StartCheckInDto, WatchingCheckInDto } from "./check-ins.dto";
+import type {
+	StartCheckInDto,
+	StartedCheckInDto,
+	WatchingCheckInDto,
+} from "./check-ins.dto";
 import { dbDateFromMs, dbDateFromNow, dbNow } from "../common/time";
 
 const selectOwner = { user: { select: { handle: true } } } as const;
@@ -79,17 +83,11 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async own(userDid: string) {
-		const [row, posters] = await Promise.all([
-			this.prisma.watchingCheckIn.findUnique({
-				where: { userDid },
-				include: selectOwner,
-			}),
-			this.prisma.user.count({ where: { did: userDid, ...blueskyPoster } }),
-		]);
-		return {
-			items: row ? [project(row)] : [],
-			canPostToBluesky: posters > 0,
-		};
+		const row = await this.prisma.watchingCheckIn.findUnique({
+			where: { userDid },
+			include: selectOwner,
+		});
+		return { items: row ? [project(row)] : [] };
 	}
 
 	async visible(owner: Prisma.UserWhereInput) {
@@ -105,7 +103,10 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 		return { items: rows.map(project) };
 	}
 
-	async start(userDid: string, dto: StartCheckInDto) {
+	async start(
+		userDid: string,
+		dto: StartCheckInDto,
+	): Promise<StartedCheckInDto> {
 		const { mediaId, seasonNumber, episodeNumber } = dto;
 		if ((seasonNumber == null) !== (episodeNumber == null)) {
 			throw new BadRequestException("Provide both season and episode numbers");
@@ -132,6 +133,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 			) {
 				throw new ConflictException("Your check-in has changed");
 			}
+			const blueskyPosting = await this.blueskyPosting(userDid);
 			signal.throwIfAborted();
 			const data = {
 				rkey: TID.nextStr(),
@@ -153,8 +155,20 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 				update: data,
 				include: selectOwner,
 			});
-			return project(row);
+			return { ...project(row), blueskyPosting };
 		});
+	}
+
+	private async blueskyPosting(
+		userDid: string,
+	): Promise<StartedCheckInDto["blueskyPosting"]> {
+		const poster = await this.prisma.user.findFirst({
+			where: { did: userDid, ...blueskyPoster },
+			select: { blueskyCheckInPosts: true },
+		});
+		if (!poster) return "unavailable";
+		if (poster.blueskyCheckInPosts === null) return "ask";
+		return poster.blueskyCheckInPosts ? "always" : "never";
 	}
 
 	/**
@@ -172,7 +186,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 				where: {
 					userDid,
 					rkey,
-					user: blueskyPoster,
+					user: { ...blueskyPoster, blueskyCheckInPosts: true },
 					finishingAt: null,
 					OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
 				},

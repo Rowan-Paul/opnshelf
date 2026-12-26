@@ -61,6 +61,14 @@ export class UpdateUserSettingsDto {
 
 	@ApiPropertyOptional({
 		description:
+			"Post new check-ins to Bluesky while Cross-posts are connected",
+	})
+	@IsOptional()
+	@IsBoolean()
+	blueskyCheckInPosts?: boolean;
+
+	@ApiPropertyOptional({
+		description:
 			"AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.",
 		nullable: true,
 		type: String,
@@ -195,6 +203,14 @@ export class UserSettingsDto {
 
 	@ApiProperty()
 	blueskyCrossPostEnabled!: boolean;
+
+	@ApiProperty({
+		description:
+			"Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet",
+		nullable: true,
+		type: Boolean,
+	})
+	blueskyCheckInPosts!: boolean | null;
 
 	@ApiProperty({
 		description:

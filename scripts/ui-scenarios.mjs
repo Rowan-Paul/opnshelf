@@ -101,6 +101,8 @@ export function createScenarioServer(
 		streamingServiceIds: [8],
 		welcomeTourWebVersion: 999,
 		welcomeTourMobileVersion: 999,
+		blueskyCheckInPosts: null,
+		...(scenario === "watching-check-in" && { blueskyCrossPostEnabled: true }),
 	};
 	const notificationSettings = {
 		...sampleSchema("NotificationSettingsDto"),
@@ -639,7 +641,8 @@ export function createScenarioServer(
 					endsAt: new Date(Date.now() + (episodeNumber === null ? 104 : 30) * 60_000).toISOString(),
 					finishing: false,
 				};
-				json(activeCheckIn, 201);
+				const { blueskyCheckInPosts } = settings;
+				json({ ...activeCheckIn, blueskyPosting: blueskyCheckInPosts === null ? "ask" : blueskyCheckInPosts ? "always" : "never" }, 201);
 				return;
 			}
 			if (url.pathname.startsWith("/check-ins")) {
@@ -652,7 +655,7 @@ export function createScenarioServer(
 					if (req.method === "DELETE") activeCheckIn = undefined;
 					if (url.pathname.endsWith("/finish")) logCheckIn();
 				}
-				json({ items: activeCheckIn ? [activeCheckIn] : [], canPostToBluesky: true });
+				json({ items: activeCheckIn ? [activeCheckIn] : [] });
 				return;
 			}
 			const historyMovieId = /^\/movies\/user\/[^/]+\/movie\/([^/]+)\/history$/.exec(url.pathname)?.[1];

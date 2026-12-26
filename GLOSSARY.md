@@ -47,7 +47,7 @@ The reader-facing cover shown in place of a flagged Review's body (excerpt cards
 _Avoid_: Spoiler overlay, blur (implementation details), spoiler warning (ambiguous with the Flag)
 
 **Bluesky Cross-post**:
-An optional, one-time Bluesky post the User chooses to publish with a newly created Review, linking to its canonical Review page, or with a new **Watching Check-in** on a Public Shelf, linking to the movie or episode. It is an independent post, not a synchronized mirror: later Review edits or deletion, and finishing, cancelling or replacing the check-in, do not change or delete it.
+An optional, one-time Bluesky post published with a newly created Review the User selects, linking to its canonical Review page, or with each new **Watching Check-in** on a Public Shelf once the User has chosen to post check-ins, linking to the movie or episode. It is an independent post, not a synchronized mirror: later Review edits or deletion, and finishing, cancelling or replacing the check-in, do not change or delete it.
 _Avoid_: Share (too broad), Bluesky mirror (implies ongoing synchronization)
 
 **Your Reviews**:

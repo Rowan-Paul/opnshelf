@@ -9,6 +9,7 @@ import {
 const state = vi.hoisted(() => ({
 	start: vi.fn(),
 	post: vi.fn(),
+	save: vi.fn(),
 	error: vi.fn(),
 	success: vi.fn(),
 	alert: vi.fn(),
@@ -31,16 +32,26 @@ vi.mock("@/lib/watch-completion", () => ({
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
 	checkInsControllerOwn: async () => ({
-		data: { items: [], canPostToBluesky: true },
+		data: { items: [] },
 	}),
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
+	usersControllerUpdateMySettingsMutation: () => ({ mutationFn: state.save }),
 }));
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	state.start.mockResolvedValue({ rkey: "key", mediaId: "42" });
+	state.save.mockResolvedValue({});
+	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
 });
+
+function startReturns(blueskyPosting: string) {
+	state.start.mockResolvedValue({ rkey: "key", mediaId: "42", blueskyPosting });
+}
+
+/** Press a button of the last alert: 0 is "Don’t post", 1 is "Always post". */
+const press = (index: number) =>
+	act(async () => state.alert.mock.calls[0][2][index].onPress());
 
 async function setup() {
 	let hook!: ReturnType<typeof useWatchingCheckIn>;
@@ -58,33 +69,81 @@ async function setup() {
 	return () => hook;
 }
 
-it("posts to Bluesky only when asked", async () => {
+it.each([
+	"never",
+	"unavailable",
+])("neither posts nor asks when posting is %s", async (posting) => {
+	startReturns(posting);
 	const hook = await setup();
 	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.start).toHaveBeenCalledOnce();
 	expect(state.post).not.toHaveBeenCalled();
-	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
-	await act(() => hook().start({ mediaId: "42" }, true));
+	expect(state.alert).not.toHaveBeenCalled();
+});
+
+it("posts without asking when that is the preference", async () => {
+	startReturns("always");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.alert).not.toHaveBeenCalled();
 	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
 	expect(state.success).toHaveBeenCalledOnce();
 });
 
+it("asks the first time, then saves a yes before posting that check-in", async () => {
+	startReturns("ask");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.alert.mock.calls[0][0]).toBe("Post check-ins to Bluesky?");
+	expect(state.post).not.toHaveBeenCalled();
+	await press(1);
+	expect(state.save.mock.calls[0][0]).toEqual({
+		body: { blueskyCheckInPosts: true },
+	});
+	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
+	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
+		state.post.mock.invocationCallOrder[0],
+	);
+});
+
+it("saves a no without posting", async () => {
+	startReturns("ask");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(0);
+	expect(state.save.mock.calls[0][0]).toEqual({
+		body: { blueskyCheckInPosts: false },
+	});
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("does not post when the preference could not be saved", async () => {
+	startReturns("ask");
+	state.save.mockRejectedValue(new Error("offline"));
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.error).toHaveBeenCalledOnce();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
 it("offers a retry that posts the same check-in without starting it again", async () => {
+	startReturns("always");
 	state.post.mockResolvedValue({ status: "failed" });
 	const hook = await setup();
-	await act(() => hook().start({ mediaId: "42" }, true));
+	await act(() => hook().start({ mediaId: "42" }));
 	await act(async () => state.error.mock.calls[0][1].action.onPress());
 	expect(state.start).toHaveBeenCalledOnce();
 	expect(state.post).toHaveBeenCalledTimes(2);
 });
 
-it("keeps the Bluesky choice through the replace confirmation", () => {
+it("starts a replacement only after it is confirmed", () => {
 	const start = vi.fn();
-	confirmWatchingCheckIn(
-		{ mediaId: "42" },
-		{ active: { rkey: "old", title: "Dune" }, start } as never,
-		true,
-	);
+	confirmWatchingCheckIn({ mediaId: "42" }, {
+		active: { rkey: "old", title: "Dune" },
+		start,
+	} as never);
 	expect(start).not.toHaveBeenCalled();
 	state.alert.mock.calls[0][2][1].onPress();
-	expect(start).toHaveBeenCalledWith({ mediaId: "42", replaceId: "old" }, true);
+	expect(start).toHaveBeenCalledWith({ mediaId: "42", replaceId: "old" });
 });

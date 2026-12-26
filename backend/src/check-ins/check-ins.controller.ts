@@ -22,9 +22,8 @@ import { BlueskyCrossPostResultDto } from "../reviews/dto/review.dto";
 import type { ATSession } from "../reviews/reviews.service";
 import {
 	CheckInsDto,
-	OwnCheckInsDto,
 	StartCheckInDto,
-	WatchingCheckInDto,
+	StartedCheckInDto,
 } from "./check-ins.dto";
 import { CheckInsService } from "./check-ins.service";
 
@@ -35,7 +34,7 @@ export class CheckInsController {
 
 	@Get()
 	@UseGuards(AuthGuard)
-	@ApiOkResponse({ type: OwnCheckInsDto })
+	@ApiOkResponse({ type: CheckInsDto })
 	own(@Req() request: AuthenticatedRequest) {
 		return this.checkIns.own(request.user.did);
 	}
@@ -73,14 +72,14 @@ export class CheckInsController {
 
 	@Post()
 	@UseGuards(AuthGuard)
-	@ApiCreatedResponse({ type: WatchingCheckInDto })
+	@ApiCreatedResponse({ type: StartedCheckInDto })
 	start(@Req() request: AuthenticatedRequest, @Body() body: StartCheckInDto) {
 		return this.checkIns.start(request.user.did, body);
 	}
 
 	@Post(":rkey/finish")
 	@UseGuards(AuthGuard)
-	@ApiCreatedResponse({ type: OwnCheckInsDto })
+	@ApiCreatedResponse({ type: CheckInsDto })
 	finish(@Req() request: AuthenticatedRequest, @Param("rkey") rkey: string) {
 		return this.checkIns.finish(request.user.did, rkey, request.user.session);
 	}
@@ -101,7 +100,7 @@ export class CheckInsController {
 
 	@Delete(":rkey")
 	@UseGuards(AuthGuard)
-	@ApiOkResponse({ type: OwnCheckInsDto })
+	@ApiOkResponse({ type: CheckInsDto })
 	cancel(@Req() request: AuthenticatedRequest, @Param("rkey") rkey: string) {
 		return this.checkIns.cancel(request.user.did, rkey);
 	}

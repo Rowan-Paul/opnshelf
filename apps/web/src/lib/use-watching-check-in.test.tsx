@@ -2,11 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { useWatchingCheckIn } from "./use-watching-check-in";
+import {
+	useBlueskyCheckInPrompt,
+	useWatchingCheckIn,
+} from "./use-watching-check-in";
 
 const state = vi.hoisted(() => ({
 	start: vi.fn(),
 	post: vi.fn(),
+	save: vi.fn(),
 	error: vi.fn(),
 	success: vi.fn(),
 }));
@@ -24,40 +28,53 @@ vi.mock("#/lib/watch-completion", () => ({
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
 	checkInsControllerOwn: async () => ({
-		data: { items: [], canPostToBluesky: true },
+		data: { items: [] },
 	}),
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
+	usersControllerUpdateMySettingsMutation: () => ({ mutationFn: state.save }),
 }));
 
 function setup() {
 	const client = new QueryClient();
-	return renderHook(() => useWatchingCheckIn(), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	);
+	return {
+		menu: renderHook(() => useWatchingCheckIn(), { wrapper }),
+		prompt: renderHook(() => useBlueskyCheckInPrompt(), { wrapper }).result,
+	};
+}
+
+function startReturns(blueskyPosting: string) {
+	state.start.mockResolvedValue({ rkey: "key", mediaId: "42", blueskyPosting });
 }
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	state.start.mockResolvedValue({ rkey: "key", mediaId: "42" });
+	state.save.mockResolvedValue({});
+	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
 });
 
-it("posts to Bluesky only when asked", async () => {
-	const { result } = setup();
-	await waitFor(() => expect(result.current.canPostToBluesky).toBe(true));
-	await act(() => result.current.start({ mediaId: "42" }));
+it.each([
+	"never",
+	"unavailable",
+])("neither posts nor asks when posting is %s", async (posting) => {
+	startReturns(posting);
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
 	expect(state.start).toHaveBeenCalledOnce();
 	expect(state.post).not.toHaveBeenCalled();
+	expect(prompt.current.open).toBe(false);
 });
 
-it("posts even when the menu that started the check-in unmounts", async () => {
-	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
-	const { result, unmount } = setup();
-	const started = result.current.start({ mediaId: "42" }, true);
-	unmount();
-	await started;
+it("posts without asking when that is the preference, even after the menu unmounts", async () => {
+	startReturns("always");
+	const { menu, prompt } = setup();
+	const started = menu.result.current.start({ mediaId: "42" });
+	menu.unmount();
+	await act(() => started);
+	expect(prompt.current.open).toBe(false);
 	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
 	expect(state.success).toHaveBeenCalledWith(
 		"Posted to Bluesky",
@@ -67,12 +84,63 @@ it("posts even when the menu that started the check-in unmounts", async () => {
 	);
 });
 
+it("asks the first time, then saves a yes before posting that check-in", async () => {
+	startReturns("ask");
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
+	await waitFor(() => expect(prompt.current.open).toBe(true));
+	expect(state.post).not.toHaveBeenCalled();
+	await act(() => prompt.current.answer(true));
+	expect(state.save.mock.calls[0][0]).toEqual({
+		body: { blueskyCheckInPosts: true },
+	});
+	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
+	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
+		state.post.mock.invocationCallOrder[0],
+	);
+	await waitFor(() => expect(prompt.current.open).toBe(false));
+});
+
+it("saves a no without posting", async () => {
+	startReturns("ask");
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
+	await waitFor(() => expect(prompt.current.open).toBe(true));
+	await act(() => prompt.current.answer(false));
+	expect(state.save.mock.calls[0][0]).toEqual({
+		body: { blueskyCheckInPosts: false },
+	});
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("saves and posts nothing when the question is dismissed", async () => {
+	startReturns("ask");
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
+	await waitFor(() => expect(prompt.current.open).toBe(true));
+	act(() => prompt.current.dismiss());
+	await waitFor(() => expect(prompt.current.open).toBe(false));
+	expect(state.save).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("does not post when the preference could not be saved", async () => {
+	startReturns("ask");
+	state.save.mockRejectedValue(new Error("offline"));
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
+	await waitFor(() => expect(prompt.current.open).toBe(true));
+	await act(() => prompt.current.answer(true));
+	expect(state.error).toHaveBeenCalledOnce();
+	expect(state.post).not.toHaveBeenCalled();
+	expect(prompt.current.open).toBe(true);
+});
+
 it("offers a retry that posts the same check-in without starting it again", async () => {
-	state.post
-		.mockRejectedValueOnce(new Error("offline"))
-		.mockResolvedValueOnce({ status: "posted", url: "https://bsky.app/x" });
-	const { result } = setup();
-	await act(() => result.current.start({ mediaId: "42" }, true));
+	startReturns("always");
+	state.post.mockRejectedValueOnce(new Error("offline"));
+	const { menu } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
 	const { action } = state.error.mock.calls[0][1];
 	expect(action.label).toBe("Retry");
 	await act(async () => action.onClick());
@@ -81,9 +149,10 @@ it("offers a retry that posts the same check-in without starting it again", asyn
 	expect(state.post).toHaveBeenCalledTimes(2);
 });
 
-it("does not post when the check-in could not start", async () => {
+it("does not post or ask when the check-in could not start", async () => {
 	state.start.mockRejectedValue(new Error("conflict"));
-	const { result } = setup();
-	await act(() => result.current.start({ mediaId: "42" }, true));
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
 	expect(state.post).not.toHaveBeenCalled();
+	expect(prompt.current.open).toBe(false);
 });

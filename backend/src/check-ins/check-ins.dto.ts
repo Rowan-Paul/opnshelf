@@ -42,10 +42,18 @@ export class CheckInsDto {
 	items!: WatchingCheckInDto[];
 }
 
-export class OwnCheckInsDto extends CheckInsDto {
+export const BLUESKY_POSTING = [
+	"unavailable",
+	"ask",
+	"always",
+	"never",
+] as const;
+
+export class StartedCheckInDto extends WatchingCheckInDto {
 	@ApiProperty({
 		description:
-			"Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public",
+			"What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.",
+		enum: BLUESKY_POSTING,
 	})
-	canPostToBluesky!: boolean;
+	blueskyPosting!: (typeof BLUESKY_POSTING)[number];
 }

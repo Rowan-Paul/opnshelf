@@ -151,6 +151,7 @@ export const UserScalarFieldEnum = {
   privateSettingsHasCopy: 'privateSettingsHasCopy',
   blogIntegrationEnabled: 'blogIntegrationEnabled',
   blueskyCrossPostEnabled: 'blueskyCrossPostEnabled',
+  blueskyCheckInPosts: 'blueskyCheckInPosts',
   popfeedWriteEnabled: 'popfeedWriteEnabled',
   reviewsMirrorFormat: 'reviewsMirrorFormat',
   createdAt: 'createdAt',

@@ -66,7 +66,9 @@ function fixture() {
 		indexTrackedEpisode: vi.fn().mockResolvedValue({}),
 		getShowDetails: vi.fn().mockResolvedValue({ name: "Pokémon" }),
 	};
-	const users = { count: vi.fn().mockResolvedValue(1) };
+	const users = {
+		findFirst: vi.fn().mockResolvedValue({ blueskyCheckInPosts: null }),
+	};
 	const service = new CheckInsService(
 		{ watchingCheckIn: table, user: users } as unknown as PrismaService,
 		movies as unknown as MoviesService,
@@ -499,6 +501,7 @@ describe("Watching Check-ins", () => {
 					rkey: row.rkey,
 					user: {
 						blueskyCrossPostEnabled: true,
+						blueskyCheckInPosts: true,
 						watchVisibility: "public",
 						watchPrivacyMigration: { is: null },
 					},
@@ -590,10 +593,29 @@ describe("Watching Check-ins", () => {
 		expect(table.deleteMany).not.toHaveBeenCalled();
 	});
 
-	it("tells the owner whether check-ins can be posted", async () => {
-		const { service, users, userDid } = fixture();
-		expect((await service.own(userDid)).canPostToBluesky).toBe(true);
-		users.count.mockResolvedValue(0);
-		expect((await service.own(userDid)).canPostToBluesky).toBe(false);
+	it.each([
+		[
+			"asks a User who has not chosen yet",
+			{ blueskyCheckInPosts: null },
+			"ask",
+		],
+		["posts for a User who chose to", { blueskyCheckInPosts: true }, "always"],
+		["stays quiet after a no", { blueskyCheckInPosts: false }, "never"],
+		["stays quiet when posting is impossible", null, "unavailable"],
+	])("on starting, %s", async (_, poster, blueskyPosting) => {
+		const { service, users, row, userDid } = fixture();
+		users.findFirst.mockResolvedValue(poster);
+		await expect(
+			service.start(userDid, { mediaId: "1", replaceId: row.rkey }),
+		).resolves.toMatchObject({ rkey: row.rkey, blueskyPosting });
+		expect(users.findFirst).toHaveBeenCalledWith({
+			where: {
+				did: userDid,
+				blueskyCrossPostEnabled: true,
+				watchVisibility: "public",
+				watchPrivacyMigration: { is: null },
+			},
+			select: { blueskyCheckInPosts: true },
+		});
 	});
 });

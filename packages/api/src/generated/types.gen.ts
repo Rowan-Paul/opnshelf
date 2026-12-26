@@ -1133,6 +1133,10 @@ export type UserSettingsDto = {
     blogIntegrationEnabled: boolean;
     blueskyCrossPostEnabled: boolean;
     /**
+     * Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet
+     */
+    blueskyCheckInPosts: boolean | null;
+    /**
      * Welcome Tour version the Web App has finished; 0 means it has never run
      */
     welcomeTourWebVersion: number;
@@ -1163,6 +1167,10 @@ export type UpdateUserSettingsDto = {
      * Reader preference: always show spoiler content, suppressing Spoiler Shields
      */
     alwaysShowSpoilers?: boolean;
+    /**
+     * Post new check-ins to Bluesky while Cross-posts are connected
+     */
+    blueskyCheckInPosts?: boolean;
     /**
      * AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.
      */
@@ -2858,14 +2866,6 @@ export type WatchingCheckInDto = {
     finishing: boolean;
 };
 
-export type OwnCheckInsDto = {
-    items: Array<WatchingCheckInDto>;
-    /**
-     * Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public
-     */
-    canPostToBluesky: boolean;
-};
-
 export type CheckInsDto = {
     items: Array<WatchingCheckInDto>;
 };
@@ -2875,6 +2875,23 @@ export type StartCheckInDto = {
     seasonNumber?: number;
     episodeNumber?: number;
     replaceId?: string;
+};
+
+export type StartedCheckInDto = {
+    rkey: string;
+    userDid: string;
+    handle: string;
+    mediaId: string;
+    title: string;
+    seasonNumber: number | null;
+    episodeNumber: number | null;
+    startedAt: string;
+    endsAt: string | null;
+    finishing: boolean;
+    /**
+     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.
+     */
+    blueskyPosting: 'unavailable' | 'ask' | 'always' | 'never';
 };
 
 export type UnifiedSearchResultDto = {
@@ -7028,7 +7045,7 @@ export type CheckInsControllerOwnData = {
 };
 
 export type CheckInsControllerOwnResponses = {
-    200: OwnCheckInsDto;
+    200: CheckInsDto;
 };
 
 export type CheckInsControllerOwnResponse = CheckInsControllerOwnResponses[keyof CheckInsControllerOwnResponses];
@@ -7041,7 +7058,7 @@ export type CheckInsControllerStartData = {
 };
 
 export type CheckInsControllerStartResponses = {
-    201: WatchingCheckInDto;
+    201: StartedCheckInDto;
 };
 
 export type CheckInsControllerStartResponse = CheckInsControllerStartResponses[keyof CheckInsControllerStartResponses];
@@ -7086,7 +7103,7 @@ export type CheckInsControllerFinishData = {
 };
 
 export type CheckInsControllerFinishResponses = {
-    201: OwnCheckInsDto;
+    201: CheckInsDto;
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
@@ -7116,7 +7133,7 @@ export type CheckInsControllerCancelData = {
 };
 
 export type CheckInsControllerCancelResponses = {
-    200: OwnCheckInsDto;
+    200: CheckInsDto;
 };
 
 export type CheckInsControllerCancelResponse = CheckInsControllerCancelResponses[keyof CheckInsControllerCancelResponses];

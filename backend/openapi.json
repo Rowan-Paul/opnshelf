@@ -6974,7 +6974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnCheckInsDto"
+                  "$ref": "#/components/schemas/CheckInsDto"
                 }
               }
             }
@@ -7003,7 +7003,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WatchingCheckInDto"
+                  "$ref": "#/components/schemas/StartedCheckInDto"
                 }
               }
             }
@@ -7093,7 +7093,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnCheckInsDto"
+                  "$ref": "#/components/schemas/CheckInsDto"
                 }
               }
             }
@@ -7153,7 +7153,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnCheckInsDto"
+                  "$ref": "#/components/schemas/CheckInsDto"
                 }
               }
             }
@@ -10337,6 +10337,11 @@
           "blueskyCrossPostEnabled": {
             "type": "boolean"
           },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet",
+            "nullable": true
+          },
           "welcomeTourWebVersion": {
             "type": "number",
             "description": "Welcome Tour version the Web App has finished; 0 means it has never run"
@@ -10357,6 +10362,7 @@
           "reviewsMirrorFormat",
           "blogIntegrationEnabled",
           "blueskyCrossPostEnabled",
+          "blueskyCheckInPosts",
           "welcomeTourWebVersion",
           "welcomeTourMobileVersion"
         ]
@@ -10390,6 +10396,10 @@
           "alwaysShowSpoilers": {
             "type": "boolean",
             "description": "Reader preference: always show spoiler content, suppressing Spoiler Shields"
+          },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Post new check-ins to Bluesky while Cross-posts are connected"
           },
           "reviewsPublicationUri": {
             "type": "string",
@@ -14334,25 +14344,6 @@
           "finishing"
         ]
       },
-      "OwnCheckInsDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WatchingCheckInDto"
-            }
-          },
-          "canPostToBluesky": {
-            "type": "boolean",
-            "description": "Whether a check-in can be posted to Bluesky: Cross-posts are connected and the Shelf is Public"
-          }
-        },
-        "required": [
-          "items",
-          "canPostToBluesky"
-        ]
-      },
       "CheckInsDto": {
         "type": "object",
         "properties": {
@@ -14385,6 +14376,69 @@
         },
         "required": [
           "mediaId"
+        ]
+      },
+      "StartedCheckInDto": {
+        "type": "object",
+        "properties": {
+          "rkey": {
+            "type": "string"
+          },
+          "userDid": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "episodeNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishing": {
+            "type": "boolean"
+          },
+          "blueskyPosting": {
+            "type": "string",
+            "description": "What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Unavailable means Cross-posts are not connected or the Shelf is not Public.",
+            "enum": [
+              "unavailable",
+              "ask",
+              "always",
+              "never"
+            ]
+          }
+        },
+        "required": [
+          "rkey",
+          "userDid",
+          "handle",
+          "mediaId",
+          "title",
+          "seasonNumber",
+          "episodeNumber",
+          "startedAt",
+          "endsAt",
+          "finishing",
+          "blueskyPosting"
         ]
       },
       "UnifiedSearchResultDto": {
