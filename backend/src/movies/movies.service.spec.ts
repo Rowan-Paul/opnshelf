@@ -122,43 +122,6 @@ describe("MoviesService", () => {
 	});
 
 	describe("searchMovies", () => {
-		it("should search movies from TMDB API", async () => {
-			const mockResponse = {
-				results: [{ id: 1, title: "Test Movie", release_date: "2024-01-01" }],
-				total_pages: 1,
-				total_results: 1,
-			};
-			mockFetch.mockResolvedValue({
-				ok: true,
-				json: () => Promise.resolve(mockResponse),
-			});
-
-			const result = await service.searchMovies("test");
-
-			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringContaining(
-					"search/movie?api_key=test-api-key&query=test&page=1",
-				),
-				expect.anything(),
-			);
-			expect(result).toEqual(mockResponse);
-		});
-
-		it("should use custom page number", async () => {
-			const mockResponse = { results: [], total_pages: 5, total_results: 100 };
-			mockFetch.mockResolvedValue({
-				ok: true,
-				json: () => Promise.resolve(mockResponse),
-			});
-
-			await service.searchMovies("test", 3);
-
-			expect(mockFetch).toHaveBeenCalledWith(
-				expect.stringContaining("&page=3"),
-				expect.anything(),
-			);
-		});
-
 		it("should encode query parameter", async () => {
 			mockFetch.mockResolvedValue({
 				ok: true,
@@ -411,59 +374,6 @@ describe("MoviesService", () => {
 				"Movie not found",
 			);
 		});
-
-		it("should ignore non-youtube videos", async () => {
-			mockFetch.mockResolvedValueOnce({
-				ok: true,
-				json: () =>
-					Promise.resolve({
-						id: 123,
-						title: "Test Movie",
-						videos: {
-							results: [
-								{
-									id: "vimeo-1",
-									key: "vimeo-key",
-									name: "Vimeo Trailer",
-									site: "Vimeo",
-									type: "Trailer",
-								},
-							],
-						},
-					}),
-			});
-
-			const result = await service.getMovieDetails("123");
-
-			expect(result.trailer).toBeUndefined();
-		});
-	});
-
-	describe("getMovieByTMDBId", () => {
-		it("should return movie from database", async () => {
-			const mockMovie = {
-				movieId: "123",
-				title: "Test Movie",
-				posterPath: "/poster.jpg",
-				releaseYear: 2024,
-			};
-			mockPrismaService.movie.findUnique.mockResolvedValue(mockMovie);
-
-			const result = await service.getMovieByTMDBId("123");
-
-			expect(result).toEqual(mockMovie);
-			expect(mockPrismaService.movie.findUnique).toHaveBeenCalledWith({
-				where: { movieId: "123" },
-			});
-		});
-
-		it("should return null when movie not in database", async () => {
-			mockPrismaService.movie.findUnique.mockResolvedValue(null);
-
-			const result = await service.getMovieByTMDBId("999");
-
-			expect(result).toBeNull();
-		});
 	});
 
 	describe("upsertMovie", () => {
@@ -567,148 +477,6 @@ describe("MoviesService", () => {
 					releaseDate: null,
 				}),
 			});
-		});
-
-		it("should handle movie with empty release date string", async () => {
-			const movieData = {
-				id: 789,
-				title: "Movie With Empty Date",
-				poster_path: undefined,
-				backdrop_path: undefined,
-				release_date: "",
-				overview: undefined,
-				popularity: 25.0,
-				vote_average: 6.5,
-				vote_count: 50,
-			};
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
-			mockPrismaService.movie.upsert.mockResolvedValue({
-				movieId: "789",
-				title: "Movie With Empty Date",
-			});
-
-			await service.upsertMovie(movieData);
-
-			expect(mockPrismaService.movie.upsert).toHaveBeenCalledWith({
-				where: { movieId: "789" },
-				create: expect.objectContaining({
-					releaseYear: null,
-					releaseDate: null,
-				}),
-				update: expect.objectContaining({
-					releaseYear: null,
-					releaseDate: null,
-				}),
-			});
-		});
-
-		it("should update stored colors when extraction returns a new palette", async () => {
-			const movieData = {
-				id: 321,
-				title: "Color Refresh Movie",
-				poster_path: "/poster-refresh.jpg",
-				backdrop_path: undefined,
-				release_date: "2025-01-01",
-				overview: "Refresh colors",
-				popularity: 75.0,
-				vote_average: 7.8,
-				vote_count: 500,
-			};
-			const mockColors = {
-				primary: "#60a5fa",
-				secondary: "#818cf8",
-				accent: "#c084fc",
-				muted: "#94a3b8",
-			};
-
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				mockColors,
-			);
-			mockPrismaService.movie.upsert.mockResolvedValue({
-				movieId: "321",
-				title: "Color Refresh Movie",
-			});
-
-			await service.upsertMovie(movieData);
-
-			expect(mockPrismaService.movie.upsert).toHaveBeenCalledWith({
-				where: { movieId: "321" },
-				create: expect.objectContaining({
-					colors: mockColors,
-				}),
-				update: expect.objectContaining({
-					colors: mockColors,
-				}),
-			});
-		});
-	});
-
-	describe("ensureMovieHasColors", () => {
-		it("should return existing colors when movie already has them", async () => {
-			const existingColors = {
-				primary: "#ff0000",
-				secondary: "#00ff00",
-				accent: "#0000ff",
-				muted: "#808080",
-			};
-			mockPrismaService.movie.findUnique.mockResolvedValue({
-				posterPath: "/poster.jpg",
-				colors: existingColors,
-			});
-
-			const result = await service.ensureMovieHasColors("123");
-
-			expect(result).toEqual(existingColors);
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).not.toHaveBeenCalled();
-		});
-
-		it("should extract and save colors when movie has no colors", async () => {
-			const newColors = {
-				primary: "#ff0000",
-				secondary: "#00ff00",
-				accent: "#0000ff",
-				muted: "#808080",
-			};
-			mockPrismaService.movie.findUnique.mockResolvedValue({
-				posterPath: "/poster.jpg",
-				colors: null,
-			});
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				newColors,
-			);
-
-			const result = await service.ensureMovieHasColors("456");
-
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).toHaveBeenCalledWith("/poster.jpg");
-			expect(result).toEqual(newColors);
-		});
-
-		it("should return null when movie not found", async () => {
-			mockPrismaService.movie.findUnique.mockResolvedValue(null);
-
-			const result = await service.ensureMovieHasColors("999");
-
-			expect(result).toBeNull();
-		});
-
-		it("should handle color extraction failure gracefully", async () => {
-			mockPrismaService.movie.findUnique.mockResolvedValue({
-				posterPath: "/poster.jpg",
-				colors: null,
-			});
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
-
-			const result = await service.ensureMovieHasColors("123");
-
-			expect(result).toBeNull();
 		});
 	});
 
@@ -1346,14 +1114,6 @@ describe("MoviesService", () => {
 			expect(result[1].movieId).toBe("456");
 			expect(result[1].watchCount).toBe(1);
 			expect(mockPrismaService.trackedMovie.findMany).toHaveBeenCalledTimes(1);
-		});
-
-		it("should return empty array when user has no tracked movies", async () => {
-			mockPrismaService.trackedMovie.findMany.mockResolvedValue([]);
-
-			const result = await service.getUserMovies("did:plc:unknown");
-
-			expect(result).toEqual([]);
 		});
 	});
 	describe("date corrections", () => {

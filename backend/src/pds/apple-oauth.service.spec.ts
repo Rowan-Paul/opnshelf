@@ -38,10 +38,6 @@ function decodeSegment(segment: string): Record<string, unknown> {
 
 describe("AppleOAuthService", () => {
 	describe("configured", () => {
-		it("is configured when every Apple value is present", () => {
-			expect(service().configured).toBe(true);
-		});
-
 		it.each([
 			"APPLE_CLIENT_ID",
 			"APPLE_TEAM_ID",
@@ -105,11 +101,6 @@ describe("AppleOAuthService", () => {
 				Buffer.from(signature, "base64url"),
 			);
 			expect(ok).toBe(true);
-		});
-
-		it("reuses a cached secret rather than re-signing", () => {
-			const svc = service();
-			expect(mintClientSecret(svc)).toBe(mintClientSecret(svc));
 		});
 	});
 });

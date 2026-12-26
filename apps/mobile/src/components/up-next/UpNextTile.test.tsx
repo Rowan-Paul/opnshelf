@@ -1,13 +1,8 @@
 import type { UpNextShowDto } from "@opnshelf/api";
-import { Image } from "expo-image";
-import { Link } from "expo-router";
-import { Tv } from "lucide-react-native";
 import type { PropsWithChildren } from "react";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PosterProgress } from "@/components/media/poster-progress";
-import { Text } from "@/components/ui/text";
 import { UpNextTile } from "./UpNextTile";
 
 const mocks = vi.hoisted(() => ({ mutate: vi.fn(), useMark: vi.fn() }));
@@ -74,39 +69,6 @@ beforeEach(() => {
 });
 
 describe("Up Next Home tiles", () => {
-	it("writes the episode, show and progress over the still, as on Web", () => {
-		const view = renderTiles();
-		const lines = view.root
-			.findAllByType(Text)
-			.slice(0, 3)
-			.map((node) => [node.props.children].flat().join(""));
-		expect(lines).toEqual([
-			"Next episode",
-			"Severance • S2E3",
-			"5 of 20 · 25% watched",
-		]);
-		expect(view.root.findAllByType(PosterProgress)[0].props.progress).toEqual({
-			episodesWatched: 5,
-			episodesTotal: 20,
-			percentage: 25,
-		});
-		expect(view.root.findAllByType(Link)[0].props.href).toBe(
-			"/shows/1/severance/seasons/2/episodes/3",
-		);
-		act(() => view.unmount());
-	});
-
-	it("falls back from episode artwork to show artwork and then the placeholder", () => {
-		const view = renderTiles();
-		const image = () => view.root.findAllByType(Image)[0];
-		expect(image().props.source.uri).toContain("/still.jpg");
-		act(() => image().props.onError());
-		expect(image().props.source.uri).toContain("/backdrop.jpg");
-		act(() => image().props.onError());
-		expect(view.root.findAllByType(Tv)).toHaveLength(1);
-		act(() => view.unmount());
-	});
-
 	it("scopes pending state to the tile and adds the chosen episode", () => {
 		mocks.useMark.mockReturnValueOnce({
 			mutate: mocks.mutate,

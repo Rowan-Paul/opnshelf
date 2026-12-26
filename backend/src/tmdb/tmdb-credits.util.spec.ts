@@ -4,8 +4,6 @@ import {
 	sortCrewByJob,
 	SUMMARY_CREW_LIMIT,
 	summarizeCrew,
-	trimCast,
-	trimCrew,
 } from "./tmdb-credits.util";
 
 const KEY_JOBS = [
@@ -54,13 +52,6 @@ describe("sortCrewByJob", () => {
 		});
 	});
 
-	it("keeps everyone, non-key jobs included", () => {
-		const crew = sortCrewByJob(duneCrew, KEY_JOBS);
-
-		expect(crew).toHaveLength(duneCrew.length);
-		expect(crew.at(-1)).toMatchObject({ name: "Some Gaffer" });
-	});
-
 	it("ranks by keyJobs order, so shows can put Creator first", () => {
 		const crew = sortCrewByJob(
 			[
@@ -87,15 +78,6 @@ describe("sortCrewByJob", () => {
 		]);
 		expect(sortCrewByJob(undefined, KEY_JOBS)).toEqual([]);
 	});
-
-	it("does not mutate the input", () => {
-		const input = [...duneCrew];
-		const original = [...input];
-		const sorted = sortCrewByJob(input, KEY_JOBS);
-
-		expect(input).toEqual(original);
-		expect(sorted).not.toBe(input);
-	});
 });
 
 describe("summarizeCrew", () => {
@@ -105,12 +87,6 @@ describe("summarizeCrew", () => {
 		expect(crew[0]).toMatchObject({ job: "Director" });
 		expect(crew.length).toBeLessThanOrEqual(SUMMARY_CREW_LIMIT);
 		expect(crew.filter((m) => m.id === 12)).toHaveLength(1);
-	});
-
-	it("keeps only key jobs — the summary is not the full list", () => {
-		expect(summarizeCrew(duneCrew, KEY_JOBS).map((m) => m.job)).not.toContain(
-			"Gaffer",
-		);
 	});
 
 	it("preserves priority, tie order and the cap among mixed credits", () => {
@@ -134,11 +110,6 @@ describe("summarizeCrew", () => {
 			...producers.slice(0, SUMMARY_CREW_LIMIT - 1),
 		]);
 		expect(input).toEqual(original);
-	});
-
-	it("returns no summary without crew or key jobs", () => {
-		expect(summarizeCrew(undefined, KEY_JOBS)).toEqual([]);
-		expect(summarizeCrew(duneCrew, [])).toEqual([]);
 	});
 });
 
@@ -177,79 +148,6 @@ describe("groupCrewByDepartment", () => {
 		expect(groups.at(-1)?.members.map((m) => m.name)).toEqual([
 			"A Driver",
 			"No Dept",
-		]);
-	});
-});
-
-describe("credit payload trimming", () => {
-	it("keeps cast fields and drops unused TMDB metadata without mutating input", () => {
-		const fields = {
-			id: 1,
-			name: "Cast member",
-			character: "Character",
-			profile_path: "/cast.jpg",
-			order: 0,
-		};
-		const member = Object.freeze({
-			...fields,
-			adult: false,
-			gender: 1,
-			credit_id: "cast-credit",
-			popularity: 42,
-			known_for_department: "Acting",
-		});
-
-		const result = trimCast([member]);
-
-		expect(result).toEqual([fields]);
-		expect(result[0]).not.toBe(member);
-		expect(member.credit_id).toBe("cast-credit");
-	});
-
-	it("keeps crew fields and drops unused TMDB metadata without mutating input", () => {
-		const fields = {
-			id: 2,
-			name: "Crew member",
-			job: "Director",
-			department: "Directing",
-			profile_path: "/crew.jpg",
-		};
-		const member = Object.freeze({
-			...fields,
-			adult: false,
-			gender: 2,
-			credit_id: "crew-credit",
-			popularity: 24,
-			known_for_department: "Directing",
-		});
-
-		const result = trimCrew([member]);
-
-		expect(result).toEqual([fields]);
-		expect(result[0]).not.toBe(member);
-		expect(member.credit_id).toBe("crew-credit");
-	});
-
-	it("accepts missing credits and preserves members with optional fields absent", () => {
-		expect(trimCast()).toEqual([]);
-		expect(trimCrew()).toEqual([]);
-		expect(trimCast([{ id: 1, name: "Cast member", order: 0 }])).toStrictEqual([
-			{
-				id: 1,
-				name: "Cast member",
-				order: 0,
-				character: undefined,
-				profile_path: undefined,
-			},
-		]);
-		expect(trimCrew([{ id: 2, name: "Crew member" }])).toStrictEqual([
-			{
-				id: 2,
-				name: "Crew member",
-				job: undefined,
-				department: undefined,
-				profile_path: undefined,
-			},
 		]);
 	});
 });

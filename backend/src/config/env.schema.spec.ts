@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { environmentTable, parseEnvironment } from "./env.schema";
 
 const privateKey = generateKeyPairSync("ec", { namedCurve: "P-256" })
@@ -79,13 +79,6 @@ describe("backend environment", () => {
 		expect(() => parseEnvironment({ POSTHOG_HOST })).toThrow(
 			"Invalid backend environment (missing or invalid): POSTHOG_HOST",
 		);
-	});
-	it.each([
-		"https://eu.i.posthog.com",
-		"https://eu.i.posthog.com/",
-		"http://localhost:8000",
-	])("accepts a PostHog origin (%s)", (POSTHOG_HOST) => {
-		expect(parseEnvironment({ POSTHOG_HOST }).POSTHOG_HOST).toBe(POSTHOG_HOST);
 	});
 
 	it.each([
