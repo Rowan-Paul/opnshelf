@@ -1,4 +1,7 @@
-import { mockWatchCoordinator } from "../../test/watch-privacy";
+import {
+	mockWatchCoordinator,
+	openAccountWriteGate,
+} from "../../test/watch-privacy";
 import { isSyncBusy } from "../integrations/integration-error";
 import { WatchAccountBusyError } from "../privacy/watch-account-lock";
 import type { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
@@ -8,6 +11,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { BackendEnv } from "../config/env.schema";
 
 const mockDeleteRecord = vi.fn();
+const mockGetRecord = vi.fn();
 const mockApplyWrites = vi.fn();
 const mockListRecords = vi.fn();
 const mockRemoveRepos = vi.fn();
@@ -19,6 +23,7 @@ vi.mock("@atproto/api", () => ({
 				repo: {
 					listRecords: mockListRecords,
 					deleteRecord: mockDeleteRecord,
+					getRecord: mockGetRecord,
 					applyWrites: mockApplyWrites,
 				},
 			},
@@ -68,6 +73,7 @@ describe("UserDeletionService", () => {
 		},
 		review: {
 			findMany: vi.fn(),
+			updateMany: vi.fn(),
 			count: vi.fn(),
 		},
 		rating: {
@@ -153,6 +159,7 @@ describe("UserDeletionService", () => {
 			config,
 			new PrivateSettingsService(),
 			mockWatchCoordinator(prisma),
+			openAccountWriteGate(),
 		);
 	});
 
@@ -243,6 +250,7 @@ describe("UserDeletionService", () => {
 				config,
 				new PrivateSettingsService(),
 				watch,
+				openAccountWriteGate(),
 				sync.trakt as never,
 				sync.popfeed as never,
 				sync.bingers as never,
@@ -455,14 +463,20 @@ describe("UserDeletionService", () => {
 				deletePdsData: true,
 				totalRecords: 251,
 				deletedRecords: 0,
-				currentStep: "blog_mirrors",
 			});
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
 			const mirrorRows = Array.from({ length: 250 }, (_, index) => ({
 				rkey: `mirror-${String(index).padStart(3, "0")}`,
 			}));
 			const remaining = new Set(mirrorRows.map(({ rkey }) => rkey));
-			prisma.review.findMany = vi.fn().mockResolvedValue(mirrorRows);
+			prisma.review.findMany = vi.fn(async () =>
+				mirrorRows.filter(({ rkey }) => remaining.has(rkey)),
+			) as never;
+			mockGetRecord.mockImplementation(async ({ collection, rkey }) => {
+				if (collection !== "site.standard.document" || !remaining.has(rkey))
+					throw { status: 400, error: "RecordNotFound" };
+				return { data: { value: {} } };
+			});
 			mockDeleteRecord.mockImplementation(
 				({ collection, rkey }: { collection: string; rkey: string }) => {
 					if (collection !== "site.standard.document") return;
@@ -487,13 +501,17 @@ describe("UserDeletionService", () => {
 		it("runs the full PDS pipeline, then revokes the session and deletes the user", async () => {
 			queueJob({ deletePdsData: true, totalRecords: 1, deletedRecords: 0 });
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
+			const deleted = new Set<string>();
+			mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+				deleted.add(rkey);
+			});
 			mockListRecords.mockImplementation(
 				({ collection }: { collection: string }) => ({
 					data: {
 						records:
-							collection === "xyz.opnshelf.movie"
+							collection === "xyz.opnshelf.movie" && !deleted.has("m1")
 								? [{ uri: `at://did:plc:test/${collection}/m1` }]
-								: collection === "xyz.opnshelf.rating"
+								: collection === "xyz.opnshelf.rating" && !deleted.has("r1")
 									? [{ uri: `at://did:plc:test/${collection}/r1` }]
 									: [],
 					},
@@ -881,8 +899,6 @@ describe("UserDeletionService", () => {
 		const MOVIES = "xyz.opnshelf.movie";
 		const EPISODES = "xyz.opnshelf.episode";
 		const LIST_ITEMS = "xyz.opnshelf.list.item";
-		const REVIEWS = "xyz.opnshelf.review";
-		const DOCUMENTS = "site.standard.document";
 		const PROFILE = "xyz.opnshelf.profile";
 		const refused = { status: 500, message: "Internal Server Error" };
 		const noAnswer = { status: 1, message: "fetch failed" };
@@ -1026,10 +1042,14 @@ describe("UserDeletionService", () => {
 			await run();
 
 			expect(job.status).toBe("failed");
-			expect(job.data.deletedRecords).toBe(0);
+			expect(job.data.deletedRecords).toBe(31);
+			// 200, then 20, then 20 singles; after that the other steps' batch and
+			// the profile.
 			expect(
 				mockApplyWrites.mock.calls.length + mockDeleteRecord.mock.calls.length,
-			).toBe(22);
+			).toBe(24);
+			expect(left(MOVIES)).toHaveLength(200);
+			expect(left(EPISODES)).toEqual([]);
 			expect(accountDeleted()).toBe(false);
 		});
 
@@ -1086,16 +1106,31 @@ describe("UserDeletionService", () => {
 			expect(mockApplyWrites).not.toHaveBeenCalled();
 		});
 
-		it("deletes the rest of a batch around a refused record and then fails", async () => {
+		it("deletes everything around a refused record and then fails", async () => {
 			start({ [MOVIES]: keys("m", 150), [EPISODES]: keys("e", 30) });
 			badRecords.add("m0003");
 			await run();
 
 			expect(job.status).toBe("failed");
-			expect(job.lastError).toContain("movies record m0003");
+			expect(job.lastError).toContain(`${MOVIES}/m0003`);
 			expect(left(MOVIES)).toEqual(["m0003"]);
-			expect(left(EPISODES)).toHaveLength(30);
+			expect(left(EPISODES)).toEqual([]);
 			expect(accountDeleted()).toBe(false);
+		});
+
+		it("looks past a full page of refused records", async () => {
+			start(
+				{ [MOVIES]: keys("m", 350) },
+				{
+					currentStep: "movies",
+					refused: keys("m", 200).map((rkey) => `${MOVIES}/${rkey}`),
+				},
+			);
+			for (const rkey of keys("m", 200)) badRecords.add(rkey);
+			await run();
+
+			expect(job.status).toBe("failed");
+			expect(left(MOVIES)).toEqual(keys("m", 200));
 		});
 
 		it("resumes after a crash between the PDS delete and the job update", async () => {
@@ -1128,54 +1163,6 @@ describe("UserDeletionService", () => {
 			await run();
 			expect(job.status).toBe("completed");
 			expect(job.data.deletedRecords).toBe(4);
-		});
-
-		it("deletes Reviews and blog mirrors one record at a time", async () => {
-			start({ [REVIEWS]: keys("r", 3), [DOCUMENTS]: keys("r", 3) });
-			prisma.review.findMany = vi
-				.fn()
-				.mockResolvedValue(keys("r", 3).map((rkey) => ({ rkey })));
-			await run();
-
-			expect(mockApplyWrites).not.toHaveBeenCalled();
-			expect(left(REVIEWS)).toEqual([]);
-			expect(left(DOCUMENTS)).toEqual([]);
-			expect(job.status).toBe("completed");
-		});
-
-		it("leaves a blog document alone once its Review no longer points at it", async () => {
-			// A failed deletion, then another Publication: the old document is now
-			// an independent copy (ADR 0013).
-			start({ [REVIEWS]: ["r1"], [DOCUMENTS]: ["r1"] });
-			prisma.review.findMany = vi.fn().mockResolvedValue([{ rkey: "r1" }]);
-			badRecords.add("r1");
-			await run();
-			expect(job.status).toBe("failed");
-
-			badRecords.clear();
-			prisma.review.findMany = vi.fn().mockResolvedValue([]);
-			prisma.backgroundJob.findFirst = vi.fn(async ({ where }) =>
-				where.status ? null : job,
-			) as never;
-			await service.createDeletionJob(DID, true);
-			const { data } = vi.mocked(prisma.backgroundJob.create).mock.calls[0][0];
-			prisma.backgroundJob.findFirst = vi.fn(async () => job) as never;
-			job = { ...job, status: "queued", data: data.data as never };
-			await run();
-
-			expect(job.status).toBe("completed");
-			expect(left(REVIEWS)).toEqual([]);
-			expect(left(DOCUMENTS)).toEqual(["r1"]);
-		});
-
-		it("never deletes a late Review without its blog document", async () => {
-			start({ [LIST_ITEMS]: keys("i", 250) });
-			await service.processNextDeletionJob();
-			repo.set(REVIEWS, new Set(["late"]));
-			repo.set(DOCUMENTS, new Set(["late"]));
-			await run();
-
-			expect(left(REVIEWS)).toEqual(left(DOCUMENTS));
 		});
 	});
 

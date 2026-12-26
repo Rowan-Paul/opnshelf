@@ -12,10 +12,15 @@ export type AccountDeletionJobData = {
 	// Accumulated deletedRecords value at the start of the current worker tick.
 	// Each bounded tick adds its successfully handled records to this baseline.
 	stepBaseline?: number;
-	// Last successfully processed key for steps backed by an immutable local
-	// snapshot (currently managed blog mirrors). PDS-enumerated steps resume by
-	// listing the records that still exist instead.
-	stepCursor?: string;
+	// Records the PDS refused to delete, as `<collection>/<rkey>`; private ones
+	// as `<space type>/<space key>[/<collection>/<rkey>]`. Skipped for the rest of
+	// the job, never counted as deleted, and reported when the job fails.
+	refused?: string[];
+	// Steps given up after too many refusals in a row. Records can remain there
+	// that were never tried.
+	stoppedSteps?: string[];
+	// Times the job went back for records that appeared behind it.
+	extraPasses?: number;
 	// Consecutive PDS throttles without a successful worker batch.
 	rateLimitRetries?: number;
 };
@@ -34,7 +39,12 @@ export function parseAccountDeletionData(
 			: undefined,
 		stepBaseline:
 			data.stepBaseline != null ? Number(data.stepBaseline) : undefined,
-		stepCursor: data.stepCursor ? String(data.stepCursor) : undefined,
+		refused: Array.isArray(data.refused) ? data.refused.map(String) : undefined,
+		stoppedSteps: Array.isArray(data.stoppedSteps)
+			? data.stoppedSteps.map(String)
+			: undefined,
+		extraPasses:
+			data.extraPasses != null ? Number(data.extraPasses) : undefined,
 		rateLimitRetries:
 			typeof data.rateLimitRetries === "number" &&
 			Number.isSafeInteger(data.rateLimitRetries) &&

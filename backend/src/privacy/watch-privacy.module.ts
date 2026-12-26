@@ -1,3 +1,4 @@
+import { AccountWriteGate } from "./account-write-gate";
 import { ContentPrivacyGuard } from "./content-privacy.guard";
 import { ContentPrivacyCoordinator } from "./content-privacy-coordinator";
 import { ContentPrivacyInterceptor } from "./content-privacy.interceptor";
@@ -35,6 +36,7 @@ class WatchLockPool extends Pool implements OnModuleDestroy {
 @Module({
 	imports: [PrismaModule],
 	providers: [
+		AccountWriteGate,
 		ContentPrivacyGuard,
 		ContentPrivacyCoordinator,
 		ContentPrivacyInterceptor,
@@ -54,6 +56,7 @@ class WatchLockPool extends Pool implements OnModuleDestroy {
 		},
 	],
 	exports: [
+		AccountWriteGate,
 		ContentPrivacyGuard,
 		ContentPrivacyCoordinator,
 		ContentPrivacyInterceptor,

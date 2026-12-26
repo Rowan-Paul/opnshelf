@@ -1,13 +1,16 @@
 import { LIST_ADD_RETRY_JOB } from "../lists/list-add-retry-policy";
 import { BingersSyncService } from "../bingers-sync/bingers-sync.service";
-import { privacyRepositoryConfig } from "../privacy/privacy-category";
+import {
+	privacyRepositoryConfig,
+	type PrivacyRepositoryConfig,
+} from "../privacy/privacy-category";
+import { AccountWriteGate } from "../privacy/account-write-gate";
 import { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
 import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "../privacy/watch-migration-pds";
 import { requireWatchSession } from "../privacy/watch-operation";
-import { WATCH_COLLECTIONS } from "../privacy/watch-record-migration";
 import { PrivateSettingsService } from "../pds/private-settings.service";
 import { Agent } from "@atproto/api";
 import { Tap } from "@atproto/tap";
@@ -44,6 +47,11 @@ import { WatchAccountBusyError } from "../privacy/watch-account-lock";
 import type { IntegrationProviderId } from "../integrations/providers";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import { pdsRequestError } from "../common/pds-request-error";
+import { OFFPRINT_ARTICLE_COLLECTION } from "../reviews/blog-mirror.service";
+import {
+	accountDeletionRefusalMessage,
+	pdsRefusalStatus,
+} from "./account-deletion-refusal";
 import {
 	ACCOUNT_DELETION_JOB_TYPE,
 	buildAccountDeletionData,
@@ -75,10 +83,16 @@ const PROGRESS_FLUSH_EVERY = 50;
 // (privacy changes + other deletions) get a turn instead of being starved.
 // It is also the most writes one com.atproto.repo.applyWrites may hold.
 const DELETION_BATCH_SIZE = 200;
+// Refusals in a row that mean the PDS refuses a whole step, not one record.
+const MAX_REFUSALS_IN_A_ROW = 20;
+// Private records are deleted in pages of this size, under the account lock.
+const PRIVATE_PAGE_SIZE = 20;
+// Times the job goes back for records that appeared behind it before it gives
+// up on an app that keeps writing.
+const MAX_EXTRA_PASSES = 10;
+const WAIT_FOR_WRITES_MS = 2_000;
 // A failed batch is retried in parts of this size, then record by record.
 const DELETION_RETRY_SIZE = 20;
-// Single deletes the PDS may refuse before the rest of the batch is given up.
-const MAX_REFUSED_RECORDS = 20;
 const MAX_CONSECUTIVE_RATE_LIMIT_RETRIES = 6;
 const RATE_LIMIT_WAIT_MESSAGE =
 	"Your data store is rate limiting deletion. We'll resume automatically.";
@@ -87,6 +101,11 @@ const RATE_LIMIT_WAIT_MESSAGE =
 // skips earlier steps entirely (their records are already gone — re-deleting is
 // a no-op via isAtprotoRecordMissingError, but skipping avoids needless PDS calls).
 const PDS_DELETION_STEPS = [
+	// Only the local Review knows its managed blog mirror, and ingestion removes
+	// that row once the Review record is gone. So mirrors go first, and a Review
+	// whose mirror is still there is kept. The step has its own name because a
+	// worker from before this order would resume "blog_mirrors" past the Reviews.
+	"review_mirrors",
 	"movies",
 	"episodes",
 	"library_items",
@@ -95,7 +114,6 @@ const PDS_DELETION_STEPS = [
 	"notes",
 	"reviews",
 	"review_likes",
-	"blog_mirrors",
 	"list_items",
 	"lists",
 	"profile",
@@ -115,6 +133,11 @@ const BATCHED_STEPS: ReadonlySet<PdsDeletionStep> = new Set([
 	"lists",
 ]);
 
+type PrivateDeletion = "none" | "some" | "more";
+
+/** A failure on the Offprint article of a Blog Mirror, not on its document. */
+class OffprintArticleError extends Error {}
+
 @Injectable()
 export class UserDeletionService {
 	private readonly logger = new Logger(UserDeletionService.name);
@@ -127,6 +150,7 @@ export class UserDeletionService {
 		config: BackendEnv,
 		private readonly privateSettings: PrivateSettingsService,
 		private readonly watchPrivacy: WatchPrivacyCoordinator,
+		private readonly accountWrites: AccountWriteGate,
 		@Optional() private readonly traktSync?: TraktSyncService,
 		@Optional() private readonly popfeedSync?: PopfeedSyncService,
 		@Optional()
@@ -222,6 +246,14 @@ export class UserDeletionService {
 				await this.authService.revoke(did);
 				await tx.backgroundJob.deleteMany({
 					where: { userDid: did, type: LIST_ADD_RETRY_JOB },
+				});
+				// Earlier failed jobs can name records of the account.
+				await tx.backgroundJob.deleteMany({
+					where: {
+						userDid: did,
+						type: ACCOUNT_DELETION_JOB_TYPE,
+						id: { not: options?.job?.id },
+					},
 				});
 				await tx.user.delete({ where: { did } });
 				if (options?.job) {
@@ -375,6 +407,16 @@ export class UserDeletionService {
 			return;
 		}
 
+		// New writes are refused now that this job exists. Let the ones that were
+		// already running finish, so every record they make is there to be deleted.
+		if (this.accountWrites.hasWrites(job.userDid)) {
+			await this.prisma.backgroundJob.update({
+				where: { id: job.id },
+				data: { nextRunAt: dbDateFromNow(WAIT_FOR_WRITES_MS) },
+			});
+			return;
+		}
+
 		const jobData = parseAccountDeletionData(job.data);
 
 		await this.prisma.backgroundJob.update({
@@ -388,7 +430,15 @@ export class UserDeletionService {
 
 		try {
 			await this.watchPrivacy.stopForAccountDeletion(job.userDid);
-			if (jobData.deletePdsData && jobData.currentStep !== "db_cleanup") {
+			// Deleting the local account starts by revoking the sessions. After a
+			// crash behind that point the PDS cannot be reached any more, and the
+			// final check had passed.
+			const sessionsRevoked =
+				jobData.currentStep === "db_cleanup" &&
+				(await this.prisma.authSession.count({
+					where: { userDid: job.userDid },
+				})) === 0;
+			if (jobData.deletePdsData && !sessionsRevoked) {
 				let finished: boolean;
 				try {
 					finished = await this.deletePdsRecordsWithProgress(
@@ -425,8 +475,9 @@ export class UserDeletionService {
 				}
 			}
 
-			// A crash or retry at this point must not re-enter PDS cleanup. Report
-			// completion only in the same transaction that removes the local user.
+			// A job resumed here only repeats the final check: records can have
+			// appeared while the worker was down. Report completion only in the same
+			// transaction that removes the local user.
 			await this.updateJobData(job.id, jobData, { currentStep: "db_cleanup" });
 			await this.deleteLocalAccount(job.userDid, {
 				job: { id: job.id, data: jobData },
@@ -467,8 +518,8 @@ export class UserDeletionService {
 		}
 
 		const nextRunAt = dbDateFromMs(nextRunMs);
-		// Re-list remaining PDS records and keep the cursor for local blog mirrors.
-		// Include writes that succeeded before the rejection, even if not yet flushed.
+		// The next run lists what still exists. Include writes that succeeded before
+		// the rejection, even if not yet flushed.
 		jobData.stepBaseline = jobData.deletedRecords;
 		jobData.rateLimitRetries = retries + 1;
 		await this.prisma.backgroundJob.update({
@@ -494,6 +545,11 @@ export class UserDeletionService {
 	 * on idempotency — tryDeleteRecord treats missing records as success
 	 * (isAtprotoRecordMissingError), so re-running deletes nothing twice.
 	 *
+	 * A record the PDS refuses is remembered and skipped, so the rest is still
+	 * deleted. After the last step everything is listed once more: records that
+	 * appeared behind the job are deleted too, and the job fails while a refused
+	 * record remains, which keeps the local account.
+	 *
 	 * Returns true when all PDS steps are complete, false when the per-tick
 	 * budget was exhausted and the caller should yield and reschedule.
 	 */
@@ -509,110 +565,11 @@ export class UserDeletionService {
 			);
 		}
 
-		const user = await this.prisma.user.findUnique({
-			where: { did: userDid },
-			select: { privateSettingsHasCopy: true, watchPrivacyManaged: true },
-		});
-		if (user?.watchPrivacyManaged) {
-			const complete = await this.watchPrivacy.withAccountLock(
-				userDid,
-				async (_tx, signal) => {
-					const pds = new WatchMigrationPds(
-						userDid,
-						requireWatchSession(session),
-						signal,
-					);
-					try {
-						await pds.assertExistingPrivate();
-					} catch (error) {
-						if (
-							error instanceof WatchMigrationPdsError &&
-							["SpaceNotFound", "SpaceDeleted"].includes(error.code)
-						)
-							return true;
-						throw error;
-					}
-					for (const collection of WATCH_COLLECTIONS) {
-						const page = await pds.list(collection, true, undefined, 20);
-						if (page.records.length) {
-							for (const record of page.records) {
-								await pds.deletePrivate(record, record.cid);
-								jobData.rateLimitRetries = undefined;
-							}
-							return false;
-						}
-					}
-					return true;
-				},
-				{
-					operationName:
-						"account-deletion.deletePdsRecordsWithProgress.watches",
-				},
-			);
-			if (!complete) return false;
-		}
-		const scopes = await this.prisma.privacyScope.findMany({
-			where: { userDid, managed: true },
-		});
-		for (const scope of scopes) {
-			if (
-				scope.category !== "library" &&
-				scope.category !== "notes" &&
-				scope.category !== "lists"
-			)
-				throw new Error("Invalid private content category");
-			const config = privacyRepositoryConfig(
-				scope.category,
-				scope.listRkey ?? undefined,
-			);
-			const complete = await this.watchPrivacy.withAccountLock(
-				userDid,
-				async (_tx, signal) => {
-					const pds = new WatchMigrationPds(
-						userDid,
-						requireWatchSession(session),
-						signal,
-						config,
-					);
-					try {
-						await pds.assertExistingPrivate();
-					} catch (error) {
-						if (
-							error instanceof WatchMigrationPdsError &&
-							["SpaceNotFound", "SpaceDeleted"].includes(error.code)
-						)
-							return true;
-						throw error;
-					}
-					for (const collection of config.collections) {
-						const page = await pds.list(collection, true, undefined, 20);
-						if (page.records.length) {
-							for (const record of page.records) {
-								await pds.deletePrivate(record, record.cid);
-								jobData.rateLimitRetries = undefined;
-							}
-							return false;
-						}
-					}
-					return true;
-				},
-				{
-					operationName:
-						"account-deletion.deletePdsRecordsWithProgress.content",
-				},
-			);
-			if (!complete) return false;
-		}
-		if (user?.privateSettingsHasCopy) {
-			// Never claim all PDS data was removed while leaving a known private copy.
-			// A disconnected account must reconnect before retrying this job.
-			await this.privateSettings.delete(userDid, session);
-			jobData.rateLimitRetries = undefined;
-			await this.prisma.user.update({
-				where: { did: userDid },
-				data: { privateSettingsHasCopy: false },
-			});
-		}
+		if (
+			(await this.deletePrivateData(jobId, userDid, session, jobData)) ===
+			"more"
+		)
+			return false;
 
 		const agent = new Agent(
 			session as unknown as ConstructorParameters<typeof Agent>[0],
@@ -631,7 +588,6 @@ export class UserDeletionService {
 			// is recomputed (not double-counted) as the step is re-walked.
 			if (jobData.currentStep !== step) {
 				jobData.stepBaseline = jobData.deletedRecords;
-				jobData.stepCursor = undefined;
 				await this.updateJobData(jobId, jobData, { currentStep: step });
 			}
 
@@ -648,22 +604,224 @@ export class UserDeletionService {
 			if (!done) {
 				// Per-tick budget exhausted partway through this step. Persist
 				// the accumulated baseline and signal the caller to yield + reschedule.
-				// PDS-backed steps will list only records that still exist; locally
-				// sourced mirror records resume after stepCursor.
+				// The next tick lists only records that still exist.
 				jobData.stepBaseline = jobData.deletedRecords;
 				await this.updateJobData(jobId, jobData);
 				return false;
 			}
 		}
 
+		// The local account is deleted right after this, so look once more. The
+		// steps can have taken hours, and another app may have written meanwhile.
+		if (
+			(await this.deletePrivateData(jobId, userDid, session, jobData)) !==
+			"none"
+		) {
+			await this.startExtraPass(jobId, jobData);
+			return false;
+		}
+		for (const step of PDS_DELETION_STEPS) {
+			if (jobData.stoppedSteps?.includes(step)) continue;
+			const { rkeys } = await this.collectStepRkeys(
+				step,
+				agent,
+				session.did,
+				userDid,
+				jobId,
+				jobData,
+				1,
+			);
+			if (!rkeys.length) continue;
+			await this.startExtraPass(jobId, jobData, step);
+			return false;
+		}
+
 		await this.updateJobData(jobId, jobData);
+		const refusal = accountDeletionRefusalMessage(jobData);
+		if (refusal) throw new Error(refusal);
 		return true;
+	}
+
+	/** Go back for records that appeared behind the job, a limited number of
+	 * times: an app can write faster than this deletes. */
+	private async startExtraPass(
+		jobId: string,
+		jobData: AccountDeletionJobData,
+		step?: PdsDeletionStep,
+	): Promise<void> {
+		jobData.extraPasses = (jobData.extraPasses ?? 0) + 1;
+		jobData.stepBaseline = jobData.deletedRecords;
+		await this.updateJobData(jobId, jobData, step && { currentStep: step });
+		if (jobData.extraPasses > MAX_EXTRA_PASSES)
+			throw new Error(
+				"Records kept appearing in your data store while Opnshelf deleted them, so your Opnshelf account was kept. Stop other apps that write to it, then try again from Settings.",
+			);
+	}
+
+	/** Delete the account's private records and the retired Settings Space.
+	 * Returns whether it found any, or "more" when the caller should yield first. */
+	private async deletePrivateData(
+		jobId: string,
+		userDid: string,
+		session: ATSession,
+		jobData: AccountDeletionJobData,
+	): Promise<PrivateDeletion> {
+		const user = await this.prisma.user.findUnique({
+			where: { did: userDid },
+			select: { privateSettingsHasCopy: true, watchPrivacyManaged: true },
+		});
+		const scopes = await this.prisma.privacyScope.findMany({
+			where: { userDid, managed: true },
+		});
+		const configs = user?.watchPrivacyManaged
+			? [privacyRepositoryConfig("watches")]
+			: [];
+		for (const scope of scopes) {
+			if (
+				scope.category !== "library" &&
+				scope.category !== "notes" &&
+				scope.category !== "lists"
+			)
+				throw new Error("Invalid private content category");
+			configs.push(
+				privacyRepositoryConfig(scope.category, scope.listRkey ?? undefined),
+			);
+		}
+		let found: PrivateDeletion = "none";
+		for (const config of configs) {
+			const result = await this.deletePrivateRecords(
+				jobId,
+				userDid,
+				session,
+				jobData,
+				config,
+			);
+			if (result === "more") return result;
+			if (result === "some") found = result;
+		}
+		const settings = "xyz.opnshelf.settings/self";
+		if (user?.privateSettingsHasCopy && !this.isRefused(jobData, settings)) {
+			// Never claim all PDS data was removed while leaving a known private copy.
+			// A disconnected account must reconnect before retrying this job.
+			try {
+				await this.privateSettings.delete(userDid, session);
+				jobData.rateLimitRetries = undefined;
+				await this.prisma.user.update({
+					where: { did: userDid },
+					data: { privateSettingsHasCopy: false },
+				});
+			} catch (error) {
+				await this.rememberRefusal(jobId, jobData, settings, error);
+			}
+		}
+		return found;
+	}
+
+	private async deletePrivateRecords(
+		jobId: string,
+		userDid: string,
+		session: ATSession,
+		jobData: AccountDeletionJobData,
+		config: PrivacyRepositoryConfig,
+	): Promise<PrivateDeletion> {
+		const space = `${config.spaceType}/${config.skey}`;
+		if (this.isRefused(jobData, space)) return "none";
+		let found: PrivateDeletion = "none";
+		return this.watchPrivacy.withAccountLock(
+			userDid,
+			async (_tx, signal) => {
+				try {
+					const pds = new WatchMigrationPds(
+						userDid,
+						requireWatchSession(session),
+						signal,
+						config,
+					);
+					await pds.assertExistingPrivate();
+					for (const collection of config.collections) {
+						let cursor: string | undefined;
+						do {
+							const page = await pds.list(
+								collection,
+								true,
+								cursor,
+								PRIVATE_PAGE_SIZE,
+							);
+							const records = page.records.filter(
+								({ rkey }) =>
+									!this.isRefused(jobData, `${space}/${collection}/${rkey}`),
+							);
+							let refusals = 0;
+							for (const record of records) {
+								try {
+									await pds.deletePrivate(record, record.cid);
+									jobData.rateLimitRetries = undefined;
+								} catch (error) {
+									await this.rememberRefusal(
+										jobId,
+										jobData,
+										`${space}/${collection}/${record.rkey}`,
+										error,
+									);
+									refusals++;
+								}
+							}
+							// A whole page refused: do not try the rest of this Space.
+							if (refusals === PRIVATE_PAGE_SIZE) {
+								jobData.refused?.push(space);
+								await this.updateJobData(jobId, jobData);
+								return found;
+							}
+							if (records.length > refusals) found = "some";
+							// Release the lock after a full page. Going on after a smaller one
+							// keeps a slow writer from holding up the job forever.
+							if (found === "some" && page.records.length >= PRIVATE_PAGE_SIZE)
+								return "more";
+							cursor = page.cursor;
+						} while (cursor);
+					}
+				} catch (error) {
+					if (
+						!(error instanceof WatchMigrationPdsError) ||
+						!["SpaceNotFound", "SpaceDeleted"].includes(error.code)
+					)
+						await this.rememberRefusal(jobId, jobData, space, error);
+				}
+				return found;
+			},
+			{ operationName: "account-deletion.deletePrivateRecords" },
+		);
+	}
+
+	private isRefused(jobData: AccountDeletionJobData, key: string): boolean {
+		return jobData.refused?.includes(key) ?? false;
+	}
+
+	/** Remember a record the PDS refused to delete, so the job goes on without
+	 * it. Rethrows anything that says nothing about this one record: a rate limit,
+	 * an expired session, or no answer at all. */
+	private async rememberRefusal(
+		jobId: string,
+		jobData: AccountDeletionJobData,
+		key: string,
+		error: unknown,
+	): Promise<void> {
+		const status = pdsRefusalStatus(error);
+		if (status === undefined) throw error;
+		// Keys and upstream messages can name private records, so log neither.
+		this.logger.warn(
+			`Account deletion job ${jobId}: the PDS refused a delete (${status}); continuing with the rest`,
+		);
+		jobData.refused = [...(jobData.refused ?? []), key];
+		await this.updateJobData(jobId, jobData);
 	}
 
 	private resolveStartStepIndex(currentStep: string | undefined): number {
 		if (!currentStep) {
 			return 0;
 		}
+		// Every step is done; only the final check is left.
+		if (currentStep === "db_cleanup") return PDS_DELETION_STEPS.length;
 		const index = PDS_DELETION_STEPS.indexOf(currentStep as PdsDeletionStep);
 		return index >= 0 ? index : 0;
 	}
@@ -685,34 +843,40 @@ export class UserDeletionService {
 		// that re-walks the step recomputes deletedRecords instead of inflating it.
 		const stepBaseline = jobData.stepBaseline ?? jobData.deletedRecords;
 
-		if (step === "profile") {
-			if (budget.remaining <= 0) {
-				return false;
-			}
-			const removed = await this.tryDeleteRecord(
-				agent,
-				repoDid,
-				PROFILE_COLLECTION,
-				"self",
-				"Failed to delete profile record from PDS",
-			);
-			if (removed) jobData.rateLimitRetries = undefined;
-			jobData.deletedRecords = stepBaseline + 1;
-			budget.remaining--;
-			return true;
-		}
+		if (jobData.stoppedSteps?.includes(step)) return true;
 
-		const { collection, rkeys, complete } = await this.collectStepRkeys(
-			step,
-			agent,
-			repoDid,
-			userDid,
-			jobId,
-			jobData,
-			budget.remaining,
-		);
+		const { collection, rkeys, complete } =
+			// An extra pass comes here again. List the profile then: a PDS also
+			// accepts the delete of a record that is gone, which would count twice.
+			step === "profile" && !jobData.extraPasses
+				? {
+						collection: PROFILE_COLLECTION,
+						rkeys: ["self"].filter(
+							(rkey) =>
+								!this.isRefused(jobData, `${PROFILE_COLLECTION}/${rkey}`),
+						),
+						complete: true,
+					}
+				: await this.collectStepRkeys(
+						step,
+						agent,
+						repoDid,
+						userDid,
+						jobId,
+						jobData,
+						budget.remaining,
+					);
 
 		let processedInStep = 0;
+		let refusalsInARow = 0;
+		/** Returns whether to give up on this step. */
+		const refuse = async (key: string, error: unknown): Promise<boolean> => {
+			await this.rememberRefusal(jobId, jobData, key, error);
+			if (++refusalsInARow < MAX_REFUSALS_IN_A_ROW) return false;
+			jobData.stoppedSteps = [...(jobData.stoppedSteps ?? []), step];
+			await this.updateJobData(jobId, jobData);
+			return true;
+		};
 		if (BATCHED_STEPS.has(step)) {
 			const batch = rkeys.slice(0, budget.remaining);
 			// A rate limit can have room for fewer than 200 writes. After a rejection
@@ -722,13 +886,14 @@ export class UserDeletionService {
 				Math.floor(DELETION_BATCH_SIZE / 4 ** (jobData.rateLimitRetries ?? 0)),
 			);
 			for (let start = 0; start < batch.length; start += size) {
-				await this.deleteRecordBatch(
+				const stopped = await this.deleteRecordBatch(
 					agent,
 					repoDid,
 					collection,
 					batch.slice(start, start + size),
 					step,
 					async (count, removed) => {
+						refusalsInARow = 0;
 						if (removed) jobData.rateLimitRetries = undefined;
 						processedInStep += count;
 						jobData.deletedRecords = stepBaseline + processedInStep;
@@ -739,7 +904,9 @@ export class UserDeletionService {
 							await this.updateJobData(jobId, jobData);
 						}
 					},
+					(rkey, error) => refuse(`${collection}/${rkey}`, error),
 				);
+				if (stopped) return true;
 			}
 			return complete && batch.length === rkeys.length;
 		}
@@ -748,20 +915,29 @@ export class UserDeletionService {
 			if (budget.remaining <= 0) {
 				return false;
 			}
-			const removed = await this.tryDeleteRecord(
-				agent,
-				repoDid,
-				collection,
-				rkey,
-				`Failed to delete ${step} record ${rkey} from PDS`,
-			);
-			if (removed) jobData.rateLimitRetries = undefined;
-			if (step === "blog_mirrors") {
-				jobData.stepCursor = rkey;
-			}
-			processedInStep++;
-			jobData.deletedRecords = stepBaseline + processedInStep;
 			budget.remaining--;
+			let removed: boolean;
+			try {
+				removed =
+					step === "review_mirrors"
+						? await this.deleteReviewMirror(agent, repoDid, userDid, rkey)
+						: await this.tryDeleteRecord(
+								agent,
+								repoDid,
+								collection,
+								rkey,
+								`Failed to delete ${step} record ${rkey} from PDS`,
+							);
+			} catch (error) {
+				const key = `${error instanceof OffprintArticleError ? OFFPRINT_ARTICLE_COLLECTION : collection}/${rkey}`;
+				if (await refuse(key, error)) return true;
+				continue;
+			}
+			refusalsInARow = 0;
+			if (removed) jobData.rateLimitRetries = undefined;
+			// On an extra pass, count only what was really there.
+			if (removed || !jobData.extraPasses) processedInStep++;
+			jobData.deletedRecords = stepBaseline + processedInStep;
 			budget.sinceFlush++;
 
 			if (budget.sinceFlush >= PROGRESS_FLUSH_EVERY) {
@@ -774,14 +950,119 @@ export class UserDeletionService {
 	}
 
 	/**
+	 * Delete the blog document Opnshelf manages for a Review (ADR 0013), with the
+	 * article pointer Offprint needs (ADR 0014), then clear the Review's pointer.
+	 * The user-owned site.standard.publication is never touched.
+	 *
+	 * A document in another Publication than the selected one is an abandoned
+	 * mirror: it belongs to the User and stays. Returns whether anything was
+	 * deleted.
+	 */
+	private async deleteReviewMirror(
+		agent: Agent,
+		repoDid: string,
+		userDid: string,
+		rkey: string,
+	): Promise<boolean> {
+		const user = await this.prisma.user.findUnique({
+			where: { did: userDid },
+			select: { reviewsPublicationUri: true },
+		});
+		// The mirror reuses the Review's record key. Do not look the Review up
+		// again: ingestion may just have removed it.
+		const uri = `at://${repoDid}/${DOCUMENT_COLLECTION}/${rkey}`;
+		const warnPrefix = `Failed to delete the Blog Mirror of Review ${rkey} from PDS`;
+		const document = await this.readRecord(
+			agent,
+			repoDid,
+			DOCUMENT_COLLECTION,
+			rkey,
+			warnPrefix,
+		);
+		const publication = user?.reviewsPublicationUri;
+		let removed = false;
+		if (!document || !publication || document.site === publication) {
+			try {
+				const article = await this.readRecord(
+					agent,
+					repoDid,
+					OFFPRINT_ARTICLE_COLLECTION,
+					rkey,
+					warnPrefix,
+				);
+				const target = article?.document as { uri?: string } | undefined;
+				if (target?.uri === uri)
+					removed = await this.tryDeleteRecord(
+						agent,
+						repoDid,
+						OFFPRINT_ARTICLE_COLLECTION,
+						rkey,
+						warnPrefix,
+					);
+			} catch (error) {
+				throw new OffprintArticleError(this.getErrorMessage(error), {
+					cause: error,
+				});
+			}
+			if (document)
+				removed =
+					(await this.tryDeleteRecord(
+						agent,
+						repoDid,
+						DOCUMENT_COLLECTION,
+						rkey,
+						warnPrefix,
+					)) || removed;
+		}
+		await this.prisma.review.updateMany({
+			where: { userDid, rkey, blogDocumentUri: uri },
+			data: { blogDocumentUri: null, blogDocumentCid: null },
+		});
+		return removed;
+	}
+
+	private async readRecord(
+		agent: Agent,
+		repoDid: string,
+		collection: string,
+		rkey: string,
+		warnPrefix: string,
+	): Promise<Record<string, unknown> | undefined> {
+		try {
+			const { data } = await agent.com.atproto.repo.getRecord({
+				repo: repoDid,
+				collection,
+				rkey,
+			});
+			return data.value;
+		} catch (error) {
+			if (isAtprotoRecordMissingError(error)) return undefined;
+			throw new Error(`${warnPrefix}: ${this.getErrorMessage(error)}`, {
+				cause: error,
+			});
+		}
+	}
+
+	/** Reviews whose managed blog mirror has not been deleted yet. */
+	private async mirroredReviewRkeys(userDid: string): Promise<string[]> {
+		const rows = await this.prisma.review.findMany({
+			where: { userDid, blogDocumentUri: { not: null } },
+			select: { rkey: true },
+			orderBy: { rkey: "asc" },
+		});
+		return rows.map((row) => row.rkey);
+	}
+
+	/**
 	 * Delete these records with one applyWrites and report what is confirmed
 	 * absent through onDeleted.
 	 *
 	 * The PDS applies a batch whole or not at all, so one missing record rejects
 	 * every delete in it, and a lost reply leaves its outcome unknown. Neither
 	 * says anything about a single record: a failed batch is split, down to single
-	 * deletes, which are safe to repeat and decide each record alone. When the PDS
-	 * refuses a record, the others are still deleted before this throws.
+	 * deletes, which are safe to repeat and decide each record alone. A record the
+	 * PDS refuses goes to onRefused, which returns whether to give up on the step.
+	 * So does this.
 	 */
 	private async deleteRecordBatch(
 		agent: Agent,
@@ -790,9 +1071,12 @@ export class UserDeletionService {
 		rkeys: string[],
 		step: PdsDeletionStep,
 		onDeleted: (count: number, removed: boolean) => Promise<void>,
-	): Promise<void> {
-		const refusals: unknown[] = [];
-		const attempt = async (part: string[], isRetry: boolean): Promise<void> => {
+		onRefused: (rkey: string, error: unknown) => Promise<boolean>,
+	): Promise<boolean> {
+		const attempt = async (
+			part: string[],
+			isRetry: boolean,
+		): Promise<boolean> => {
 			let failure: unknown;
 			let removed = true;
 			try {
@@ -823,40 +1107,71 @@ export class UserDeletionService {
 								{ cause: error },
 							);
 			}
-			if (!failure) return onDeleted(part.length, removed);
-
-			// XRPC reports a request without a usable answer as status 1 or 2.
-			const status = (failure as { cause?: { status?: number } }).cause?.status;
-			const answered = status !== undefined && status >= 400;
-			// Splitting only adds requests to a rate limit. A lost connection is
-			// worth one more try; a second one means the PDS is unreachable.
-			if (pdsRequestError(failure)?.upstreamStatus === 429) throw failure;
-			if (!answered && (isRetry || part.length === 1)) throw failure;
-
-			if (part.length === 1) {
-				refusals.push(failure);
-				if (refusals.length >= MAX_REFUSED_RECORDS) throw refusals[0];
-				return;
+			if (!failure) {
+				await onDeleted(part.length, removed);
+				return false;
 			}
+
+			const status = pdsRefusalStatus(failure);
+			// Splitting only adds requests to a rate limit. No usable
+			// answer is worth one more try; a second one means the PDS is unreachable.
+			if (pdsRequestError(failure)?.upstreamStatus === 429) throw failure;
+			if (status === undefined && (isRetry || part.length === 1)) throw failure;
+
+			if (part.length === 1) return onRefused(part[0], failure);
 			// The upstream message can name records, so log only its status.
 			this.logger.warn(
-				`Batch of ${part.length} ${step} deletes failed (${status ?? "no response"}); retrying in smaller parts`,
+				`Batch of ${part.length} ${step} deletes failed (${status ?? "no usable answer"}); retrying in smaller parts`,
 			);
 			const size = part.length > DELETION_RETRY_SIZE ? DELETION_RETRY_SIZE : 1;
 			for (let start = 0; start < part.length; start += size)
-				await attempt(part.slice(start, start + size), true);
+				if (await attempt(part.slice(start, start + size), true)) return true;
+			return false;
 		};
-		await attempt(rkeys, false);
-		if (refusals.length) throw refusals[0];
+		return attempt(rkeys, false);
 	}
 
 	/**
-	 * Find the records a step still has to delete. Batched steps list no more than
+	 * Find the records a step still has to delete, without the refused ones. Batched steps list no more than
 	 * the `wanted` records this tick can delete, except once to count a collection
 	 * for the total. `complete` means there are none beyond those returned.
 	 */
 	private async collectStepRkeys(
-		step: Exclude<PdsDeletionStep, "profile">,
+		step: PdsDeletionStep,
+		agent: Agent,
+		repoDid: string,
+		userDid: string,
+		jobId: string,
+		jobData: AccountDeletionJobData,
+		wanted: number,
+	): Promise<{ collection: string; rkeys: string[]; complete: boolean }> {
+		const { collection, rkeys, complete } = await this.listStepRkeys(
+			step,
+			agent,
+			repoDid,
+			userDid,
+			jobId,
+			jobData,
+			// Refused records are still listed. Look past them.
+			wanted + (jobData.refused?.length ?? 0),
+		);
+		const refused = new Set(jobData.refused);
+		return {
+			collection,
+			complete,
+			rkeys: rkeys.filter(
+				(rkey) =>
+					!refused.has(`${collection}/${rkey}`) &&
+					!(
+						step === "review_mirrors" &&
+						refused.has(`${OFFPRINT_ARTICLE_COLLECTION}/${rkey}`)
+					),
+			),
+		};
+	}
+
+	private async listStepRkeys(
+		step: PdsDeletionStep,
 		agent: Agent,
 		repoDid: string,
 		userDid: string,
@@ -918,8 +1233,21 @@ export class UserDeletionService {
 					NOTE_COLLECTION,
 					wanted,
 				);
-			case "reviews":
-				return this.listCollectionRecordKeys(agent, repoDid, REVIEW_COLLECTION);
+			case "reviews": {
+				// Deleting a Review loses the only pointer to its blog mirror, so
+				// keep it until the mirror is gone.
+				const result = await this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					REVIEW_COLLECTION,
+				);
+				const mirrored = new Set(await this.mirroredReviewRkeys(userDid));
+				return {
+					collection: result.collection,
+					rkeys: result.rkeys.filter((rkey) => !mirrored.has(rkey)),
+					complete: result.complete,
+				};
+			}
 			case "review_likes": {
 				const result = await this.listCollectionRecordKeys(
 					agent,
@@ -935,22 +1263,26 @@ export class UserDeletionService {
 				);
 				return result;
 			}
-			case "blog_mirrors": {
-				// Delete opnshelf-authored blog-mirror documents (ADR-0013). The
-				// mirror reuses the review rkey. We do NOT touch the user-owned
-				// site.standard.publication these point at — opnshelf never minted it.
-				const rows = await this.prisma.review.findMany({
-					where: { userDid, blogDocumentUri: { not: null } },
-					select: { rkey: true },
-				});
-				const rkeys = rows
-					.map((row) => row.rkey)
-					.sort()
-					.filter((rkey) => !jobData.stepCursor || rkey > jobData.stepCursor);
+			case "review_mirrors": {
+				const rkeys = await this.mirroredReviewRkeys(userDid);
+				await this.reconcileDynamicTotal(
+					jobId,
+					jobData,
+					"review_mirrors",
+					rkeys.length,
+				);
+				return { collection: DOCUMENT_COLLECTION, rkeys, complete: true };
+			}
+			case "profile": {
+				const result = await this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					PROFILE_COLLECTION,
+				);
 				return {
-					collection: DOCUMENT_COLLECTION,
-					rkeys,
-					complete: true,
+					collection: result.collection,
+					rkeys: result.rkeys.filter((rkey) => rkey === "self"),
+					complete: result.complete,
 				};
 			}
 			case "list_items": {
@@ -1009,7 +1341,12 @@ export class UserDeletionService {
 	private async reconcileDynamicTotal(
 		jobId: string,
 		jobData: AccountDeletionJobData,
-		step: "library_items" | "review_likes" | "list_items" | "lists",
+		step:
+			| "review_mirrors"
+			| "library_items"
+			| "review_likes"
+			| "list_items"
+			| "lists",
 		count: number,
 	): Promise<void> {
 		const counted = jobData.countedDynamicSteps ?? [];
@@ -1029,6 +1366,11 @@ export class UserDeletionService {
 		if (overrides) {
 			Object.assign(jobData, overrides);
 		}
+		// Records found on an extra pass were not in the estimate.
+		jobData.totalRecords = Math.max(
+			jobData.totalRecords,
+			jobData.deletedRecords,
+		);
 		await this.prisma.backgroundJob.update({
 			where: { id: jobId },
 			data: { data: { ...jobData } },
