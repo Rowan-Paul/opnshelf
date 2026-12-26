@@ -263,3 +263,63 @@ it("keeps a late save out of the episode the User moved on to", async () => {
 	await step(() => write?.answer({ id: "n1", content: "About one" }));
 	expect(textarea().value).toBe("About two");
 });
+
+it("keeps the last of two saves when the User leaves an episode and returns", async () => {
+	const episode = (episodeNumber: number) => (
+		<QueryClientProvider client={queryClient}>
+			<NoteDialog
+				{...open}
+				mediaType="show"
+				mediaId="7"
+				seasonNumber={1}
+				episodeNumber={episodeNumber}
+			/>
+		</QueryClientProvider>
+	);
+	const writes = () => requests.filter((r) => r.method !== "GET");
+	const type = (value: string) =>
+		step(() => fireEvent.change(textarea(), { target: { value } }));
+	let view!: ReturnType<typeof render>;
+	await step(() => {
+		view = render(episode(1));
+	});
+	await step(() => last("/notes").answer(null));
+	await type("First");
+	await click("Save");
+	await step(() => view.rerender(episode(2)));
+	await step(() => last("/notes").answer(null));
+	await step(() => view.rerender(episode(1)));
+	// The first save is still running, so a second cannot race it.
+	await type("Second");
+	expect(button("Save").disabled).toBe(true);
+	expect(writes()).toHaveLength(1);
+
+	await step(() => writes()[0].answer({ id: "n1", content: "First" }));
+	await step(() => last("/notes").answer({ id: "n1", content: "First" }));
+	expect(textarea().value).toBe("Second");
+	await click("Replace saved note");
+	await step(() => writes()[1].answer({ id: "n1", content: "Second" }));
+	await step(() => last("/notes").fail());
+	await step(() => view.rerender(episode(2)));
+	await step(() => view.rerender(episode(1)));
+	expect(textarea().value).toBe("Second");
+});
+
+it("does not delete a newly seen note when the draft is empty", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer(null));
+	const type = (value: string) =>
+		step(() => fireEvent.change(textarea(), { target: { value } }));
+	await type("My draft");
+	await step(() => void queryClient.invalidateQueries());
+	await step(() => last("/notes").answer({ id: "n1", content: "From Mobile" }));
+	await type("");
+	expect(button("Replace saved note").disabled).toBe(true);
+	await step(() => {
+		const dialog = screen.getByRole("dialog");
+		fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+		fireEvent.keyUp(dialog, { key: "Enter", ctrlKey: true });
+	});
+	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
+	expect(button("Delete").disabled).toBe(false);
+});

@@ -8,6 +8,7 @@ import {
 	type PaginatedNotesResponseDto,
 } from "@opnshelf/api";
 import {
+	hashKey,
 	type InfiniteData,
 	useMutation,
 	useQuery,
@@ -130,13 +131,19 @@ export function useNote(target: NoteTarget) {
 		invalidateUserNotesQueries(queryClient, userDid);
 	};
 
+	// Writes for one note take turns, whichever editor sends them, so a late
+	// answer cannot undo a newer one.
+	const scope = { id: hashKey(noteKey) };
+
 	const upsertMutation = useMutation({
-		mutationKey: ["notes", "upsert", resolvedMediaType, target.mediaId],
+		mutationKey: ["notes", "upsert", ...noteKey],
+		scope,
 		...notesControllerUpsertNoteMutation(),
 	});
 
 	const deleteMutation = useMutation({
-		mutationKey: ["notes", "delete", resolvedMediaType, target.mediaId],
+		mutationKey: ["notes", "delete", ...noteKey],
+		scope,
 		...notesControllerDeleteNoteMutation(),
 	});
 

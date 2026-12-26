@@ -1,5 +1,9 @@
-import { client } from "@opnshelf/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { client, ratingsControllerGetRatingQueryKey } from "@opnshelf/api";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { createElement, type PropsWithChildren, type ReactNode } from "react";
 import {
 	act,
@@ -13,7 +17,9 @@ import { RateReviewButton } from "@/components/detail/RateReviewButton";
 import { WatchlistButton } from "@/components/detail/WatchlistButton";
 import { MediaCard } from "@/components/media/MediaCard";
 import { MediaActionBar } from "@/components/social/MediaActionBar";
+import { useNote } from "@/lib/use-note";
 import { useOwnedState } from "@/lib/use-owned-state";
+import { useReview } from "@/lib/use-review";
 
 // The sheets behind a poster, a feed card and a detail screen all edit a value
 // that is still being read when they open. These run the real sheets and hooks
@@ -504,4 +510,64 @@ describe("detail screen", () => {
 		await tap("Couldn’t load your rating. Try again");
 		expect(pending("/ratings")).toHaveLength(2);
 	});
+});
+
+// Two answers can arrive in either order, so writes for one title take turns.
+it("sends a second Rating only after the first has been answered", async () => {
+	let hook!: ReturnType<typeof useReview>;
+	const Probe = () => {
+		hook = useReview({ mediaType: "movie", mediaId: "42" });
+		return null;
+	};
+	await render(<Probe />);
+	await step(() => latest("/ratings").answer(null));
+	await step(() => {
+		void hook.setRating(3);
+		void hook.setRating(8);
+	});
+	expect(writes()).toHaveLength(1);
+	await step(() => writes()[0].answer({ id: "r1", rating: 3 }));
+	expect(writes()).toHaveLength(2);
+	await step(() => writes()[1].answer({ id: "r1", rating: 8 }));
+	await step(() => latest("/ratings").fail());
+	expect(hook.rating).toBe(8);
+});
+
+it("keeps the last note saved, whichever editor saved it", async () => {
+	const hooks: ReturnType<typeof useNote>[] = [];
+	const Probe = ({ at }: { at: number }) => {
+		hooks[at] = useNote({ mediaType: "movie", mediaId: "42" });
+		return null;
+	};
+	await render(
+		<>
+			<Probe at={0} />
+			<Probe at={1} />
+		</>,
+	);
+	await step(() => latest("/notes").answer(null));
+	await step(() => {
+		void hooks[0].saveNote("First");
+		void hooks[1].saveNote("Second");
+	});
+	expect(writes()).toHaveLength(1);
+	await step(() => writes()[0].answer({ id: "n1", content: "First" }));
+	await step(() => writes()[1].answer({ id: "n1", content: "Second" }));
+	await step(() => latest("/notes").fail());
+	expect(hooks[0].note?.content).toBe("Second");
+});
+
+it("does not open the review editor while the reviews read is paused", async () => {
+	const key = ratingsControllerGetRatingQueryKey({
+		path: { userDid: "did:plc:one" },
+		query: { mediaType: "movie", mediaId: "42" },
+	});
+	queryClient.setQueryData(key, { id: "r1", rating: 8 } as never);
+	onlineManager.setOnline(false);
+	try {
+		await render(<RateReviewButton mediaType="movie" mediaId="42" />);
+		expect(button(/Rate and review/)?.props.disabled).toBe(true);
+	} finally {
+		onlineManager.setOnline(true);
+	}
 });
