@@ -13,7 +13,7 @@ for that answer before it requested anything for Home.
 **Only a 401 or a missing token means signed out.** After any other failure the
 app asks again, after 1, 2, 4 and 8 seconds and then every 15 seconds, and at once
 when it returns to the foreground. An attempt gets 10 seconds, then 20, then 30. The account deletion check
-(ADR 0064) runs at the same moment and follows the same policy. While neither has an
+(ADR 0064) starts as soon as there is a user, saved or confirmed, and follows the same policy. While neither has an
 answer, one notice covers the app and offers "Try again" and "Sign out". Once the
 API answers, the app reloads what its screens gave up on in the meantime.
 

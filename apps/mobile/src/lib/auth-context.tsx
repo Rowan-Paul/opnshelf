@@ -117,6 +117,8 @@ interface AuthContextType {
  */
 const SETTLE_TIMEOUT_MS = 3000;
 const SETTLE_POLL_MS = 150;
+/** How long sign-out may wait for the server on a dead connection. */
+const LOGOUT_TIMEOUT_MS = 5_000;
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -145,6 +147,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	const [isInitialized, setIsInitialized] = useState(false);
 	const [hasSessionToken, setHasSessionToken] = useState(false);
 	const [savedUser, setSavedUser] = useState<UserDto | null>(null);
+	// Counts sign-ins and sign-outs, so a slow restore never undoes a newer one.
+	const sessionChanges = useRef(0);
+	const replaceSession = useCallback((hasToken: boolean) => {
+		sessionChanges.current += 1;
+		setSavedUser(null);
+		setHasSessionToken(hasToken);
+	}, []);
 	const isExpiringSession = useRef(false);
 	const reauthorizing = useRef(false);
 	// A current-token 401 held back during re-authorization, settled when it ends.
@@ -215,19 +224,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		let isMounted = true;
 		void loadRecentAccounts();
 
+		const changesBefore = sessionChanges.current;
+		const finish = (token: string | null, saved: UserDto | null) => {
+			if (!isMounted) return;
+			if (sessionChanges.current === changesBefore) {
+				setSavedUser(saved);
+				setHasSessionToken(!!token);
+			}
+			setIsInitialized(true);
+		};
 		const restore = async () => {
 			const token = await loadSessionToken();
-			const saved = token ? await loadSavedUser(token) : null;
-			if (!isMounted) return;
-			setSavedUser(saved);
-			setHasSessionToken(!!token);
-			setIsInitialized(true);
+			finish(token, token ? await loadSavedUser(token) : null);
 		};
 		void restore().catch(() => {
 			console.error("Failed to restore the persisted session");
-			if (!isMounted) return;
-			setHasSessionToken(false);
-			setIsInitialized(true);
+			finish(null, null);
 		});
 
 		return () => {
@@ -255,9 +267,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
-		setSavedUser(null);
-		setHasSessionToken(false);
-	}, [resetIdentityCache]);
+		replaceSession(false);
+	}, [replaceSession, resetIdentityCache]);
 
 	// Centralized 401 handling: the API client invokes this on any 401. We clear
 	// the session and route to login with a reason so the screen can explain it.
@@ -304,8 +315,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			await resetIdentityCache();
 			await saveSessionToken(sessionId);
 			isExpiringSession.current = false;
-			setSavedUser(null);
-			setHasSessionToken(true);
+			replaceSession(true);
 			// Fetch the user immediately so callers can route on the result.
 			const fetchedUser = await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
@@ -314,7 +324,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			});
 			return fetchedUser;
 		},
-		[queryClient, resetIdentityCache],
+		[queryClient, replaceSession, resetIdentityCache],
 	);
 
 	// A handoff from redemption through installing its session, so a settling
@@ -484,15 +494,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			await resetIdentityCache();
 			await saveSessionToken(data.sessionId);
 			isExpiringSession.current = false;
-			setSavedUser(null);
-			setHasSessionToken(true);
+			replaceSession(true);
 			await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
 				queryFn: fetchMe,
 				staleTime: 0,
 			});
 		},
-		[queryClient, resetIdentityCache],
+		[queryClient, replaceSession, resetIdentityCache],
 	);
 
 	const performSignOut = useCallback(async () => {
@@ -504,8 +513,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		} catch (error) {
 			console.error("Failed to unregister push device", error);
 		}
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
 		try {
-			await authControllerLogout({ throwOnError: true });
+			await authControllerLogout({
+				signal: controller.signal,
+				throwOnError: true,
+			});
 		} catch (error) {
 			// Best-effort revocation: an already-invalid session is effectively
 			// revoked, and a network/5xx failure must not trap an offline user in a
@@ -513,15 +527,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			if (!isUnauthorizedError(error)) {
 				console.error("Failed to revoke the server session", error);
 			}
+		} finally {
+			clearTimeout(timer);
 		}
 		await saveSessionToken(null);
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
-		setSavedUser(null);
-		setHasSessionToken(false);
+		replaceSession(false);
 		router.replace("/login");
-	}, [resetIdentityCache]);
+	}, [replaceSession, resetIdentityCache]);
 
 	// The wide Settings layout shows two Sign out rows, so a second call can
 	// arrive while the first is pending. It joins that one instead of repeating

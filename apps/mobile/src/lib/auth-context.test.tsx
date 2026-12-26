@@ -876,9 +876,9 @@ describe("AuthProvider", () => {
 
 		await act(async () => harness.auth.signOut());
 
-		expect(mocks.authControllerLogout).toHaveBeenCalledWith({
-			throwOnError: true,
-		});
+		expect(mocks.authControllerLogout).toHaveBeenCalledWith(
+			expect.objectContaining({ throwOnError: true }),
+		);
 		expect(mocks.authControllerLogout.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.saveSessionToken.mock.invocationCallOrder[0],
 		);
@@ -1122,6 +1122,51 @@ describe("launch with a stored session", () => {
 		expect(harness.auth.isLoading).toBe(false);
 		expect(harness.auth.sessionCheckFailed).toBe(true);
 		expect(mocks.setWidgetHandle).toHaveBeenLastCalledWith("test.user");
+		harness.unmount();
+	});
+
+	it("does not let a slow restore undo a newer sign-in", async () => {
+		let restore!: (user: UserDto) => void;
+		mocks.loadSavedUser.mockReturnValue(
+			new Promise((resolve) => {
+				restore = resolve;
+			}),
+		);
+		mocks.authControllerMe.mockResolvedValue({ data: nextUser });
+		const harness = await renderAuth();
+		await act(async () => {
+			await harness.auth.completeSession("next-session");
+		});
+		mocks.authControllerMe.mockReturnValue(new Promise(() => {}));
+		await act(async () => {
+			restore(savedTestUser);
+			await vi.advanceTimersByTimeAsync(1);
+			void harness.queryClient.resetQueries({ queryKey: ["auth", "me"] });
+			await vi.advanceTimersByTimeAsync(1);
+		});
+		expect(harness.auth.user).toBeNull();
+		expect(harness.auth.isLoading).toBe(true);
+		harness.unmount();
+	});
+
+	it("signs out in bounded time when the server never answers", async () => {
+		mocks.authControllerMe.mockRejectedValue(offline);
+		mocks.authControllerLogout.mockImplementation(
+			({ signal }: { signal: AbortSignal }) =>
+				new Promise((_, reject) => {
+					signal.addEventListener("abort", () => reject(offline));
+				}),
+		);
+		vi.spyOn(console, "error").mockImplementationOnce(() => {});
+		const harness = await renderAuth();
+		await advance(1);
+		await act(async () => {
+			void harness.auth.signOut();
+			await vi.advanceTimersByTimeAsync(5_001);
+		});
+		expect(mocks.saveSessionToken).toHaveBeenCalledWith(null);
+		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
+		expect(harness.auth.sessionCheckFailed).toBe(false);
 		harness.unmount();
 	});
 
