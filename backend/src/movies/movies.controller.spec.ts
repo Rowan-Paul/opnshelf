@@ -132,7 +132,7 @@ describe("MoviesController", () => {
 			session: { did: "did:plc:abc123" },
 		};
 		mockMoviesService.getMovieWatchHistory.mockResolvedValue([
-			{ id: "watch-1", watchedDate: null },
+			{ id: "watch-1", rkey: "check-in-key", watchedDate: null },
 		]);
 
 		const result = await controller.getMovieWatchHistory(
@@ -141,7 +141,9 @@ describe("MoviesController", () => {
 			createMockRequest(mockUser),
 		);
 
-		expect(result).toEqual([{ id: "watch-1", watchedDate: undefined }]);
+		expect(result).toEqual([
+			{ id: "watch-1", rkey: "check-in-key", watchedDate: undefined },
+		]);
 	});
 
 	describe("markWatched", () => {

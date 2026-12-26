@@ -177,7 +177,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 
 	const clearSuggestion = () => client.setQueryData(completedKey, null);
 	const updateWatches = (item: WatchingCheckInDto) => {
-		const { seasonNumber, episodeNumber, mediaId, startedAt, userDid } = item;
+		const { rkey, seasonNumber, episodeNumber, mediaId, userDid } = item;
 		const before = cachedCompletionProgress(client, mediaId, userDid);
 		void invalidateWatchActivityQueries(client);
 		if (seasonNumber == null || episodeNumber == null || !before) return;
@@ -185,14 +185,8 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 			path: { userDid, showId: mediaId },
 		})
 			.then(({ data }) => {
-				if (
-					data?.some(
-						(entry) =>
-							entry.seasonNumber === seasonNumber &&
-							entry.episodeNumber === episodeNumber &&
-							entry.watchedDate === startedAt,
-					)
-				) {
+				// The Watch has the check-in's key. A cancelled check-in has no Watch.
+				if (data?.some((entry) => entry.rkey === rkey)) {
 					return celebrateWatchCompletion(before, seasonNumber);
 				}
 			})

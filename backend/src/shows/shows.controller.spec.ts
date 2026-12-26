@@ -156,6 +156,7 @@ describe("ShowsController", () => {
 		const mockHistory = [
 			{
 				id: "h1",
+				rkey: "check-in-key",
 				watchedDate: null,
 				seasonNumber: 1,
 				episodeNumber: 2,
@@ -172,6 +173,7 @@ describe("ShowsController", () => {
 		expect(result).toEqual([
 			{
 				id: "h1",
+				rkey: "check-in-key",
 				watchedDate: undefined,
 				seasonNumber: 1,
 				episodeNumber: 2,
