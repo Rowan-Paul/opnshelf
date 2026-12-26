@@ -229,8 +229,9 @@ letting the ingester index them:
 1. `docker-compose up -d` starts a local Postgres (`opnshelf`/`opnshelf` on
    `5432`) and a local Tab on `2480` filtered to `xyz.opnshelf.*`. That Tab
    follows `opnshelf.social`, so it streams live updates only for accounts
-   hosted there. An account hosted elsewhere is still backfilled on sign-in; to
-   follow it live, set `TAB_RELAY_URL` in the root `.env` (see `.env.example`).
+   hosted there. An account hosted elsewhere is backfilled once, when Tab first
+   tracks it. To get later changes made outside your local stack, set
+   `TAB_RELAY_URL` in the root `.env` (see `.env.example`).
 2. Point `DATABASE_URL`, `TAB_URL` and `TAB_ADMIN_PASSWORD` in `backend/.env`
    at those containers (the Quick Start values), run `pnpm prisma:migrate`,
    then `pnpm dev`.
