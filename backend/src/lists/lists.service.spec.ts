@@ -113,6 +113,7 @@ describe("ListsService", () => {
 			findMany: vi.fn(),
 		},
 		$executeRaw: vi.fn(),
+		$queryRaw: vi.fn(),
 		$transaction: vi.fn(),
 	};
 
@@ -355,73 +356,45 @@ describe("ListsService", () => {
 	});
 
 	describe("getUserLists", () => {
-		it("should return lists with item counts", async () => {
+		const listRow = (id: string, isDefault = false) => ({
+			id,
+			rkey: id,
+			name: id,
+			description: null,
+			slug: id,
+			isDefault,
+			createdAt: new Date("2024-01-01"),
+			updatedAt: new Date("2024-01-02"),
+		});
+
+		it("joins item counts and covers to Lists by id", async () => {
 			mockPrismaService.list.findMany.mockResolvedValue([
-				{
-					id: "list-1",
-					rkey: "watchlist-abc123",
-					name: "Watchlist",
-					description: "Movies to watch",
-					slug: "watchlist-abc123",
-					isDefault: true,
-					_count: { items: 5 },
-					items: [{ movie: { posterPath: "/poster.jpg" }, show: null }],
-					createdAt: new Date("2024-01-01"),
-					updatedAt: new Date("2024-01-02"),
-				},
+				listRow("watchlist", true),
+				listRow("empty"),
+			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				{ listId: "empty", itemCount: 0, coverPosterPath: null },
+				{ listId: "watchlist", itemCount: 5, coverPosterPath: "/poster.jpg" },
 			]);
 
 			const result = await service.getUserLists("did:plc:abc123");
 
-			expect(result[0].itemCount).toBe(5);
-			expect(result[0].coverPosterPath).toBe("/poster.jpg");
+			expect(result).toMatchObject([
+				{ id: "watchlist", itemCount: 5, coverPosterPath: "/poster.jpg" },
+				{ id: "empty", itemCount: 0 },
+			]);
+			expect(result[1].coverPosterPath).toBeUndefined();
 			expect(mockPrismaService.list.findMany).toHaveBeenCalledWith({
 				where: { userDid: "did:plc:abc123" },
 				orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-				include: {
-					_count: { select: { items: true } },
-					items: {
-						take: 1,
-						orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-						select: {
-							movie: { select: { posterPath: true } },
-							show: { select: { posterPath: true } },
-						},
-					},
-				},
 			});
 		});
 
-		it("falls back to the show poster, and omits the cover when there is none", async () => {
-			mockPrismaService.list.findMany.mockResolvedValue([
-				{
-					id: "list-show",
-					rkey: "shows",
-					name: "Shows",
-					slug: "shows",
-					isDefault: false,
-					_count: { items: 1 },
-					items: [{ movie: null, show: { posterPath: "/show.jpg" } }],
-					createdAt: new Date("2024-01-01"),
-					updatedAt: new Date("2024-01-02"),
-				},
-				{
-					id: "list-empty",
-					rkey: "empty",
-					name: "Empty",
-					slug: "empty",
-					isDefault: false,
-					_count: { items: 0 },
-					items: [],
-					createdAt: new Date("2024-01-01"),
-					updatedAt: new Date("2024-01-02"),
-				},
-			]);
-
-			const result = await service.getUserLists("did:plc:abc123");
-
-			expect(result[0].coverPosterPath).toBe("/show.jpg");
-			expect(result[1].coverPosterPath).toBeUndefined();
+		it("skips the item query when there are no Lists", async () => {
+			mockPrismaService.list.findMany.mockResolvedValue([]);
+			mockPrismaService.$queryRaw.mockClear();
+			await expect(service.getUserLists("did:plc:abc123")).resolves.toEqual([]);
+			expect(mockPrismaService.$queryRaw).not.toHaveBeenCalled();
 		});
 
 		it("excludes private and migrating Lists from public summaries", async () => {
@@ -451,11 +424,12 @@ describe("ListsService", () => {
 					description: "Best of the best",
 					slug: "favorites",
 					isDefault: true,
-					_count: { items: 2 },
-					items: [],
 					createdAt: new Date("2024-01-01"),
 					updatedAt: new Date("2024-01-02"),
 				},
+			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				{ listId: "list-1", itemCount: 2, coverPosterPath: null },
 			]);
 
 			await expect(
@@ -687,10 +661,10 @@ describe("ListsService", () => {
 			expect(result?.items).toHaveLength(2);
 			expect(result?.items[0].watched).toBe(false);
 			// Default sort is now `position` (insertion/manual order) with a
-			// deterministic createdAt tiebreak.
+			// deterministic createdAt, then id, tiebreak.
 			expect(mockPrismaService.listItem.findMany).toHaveBeenCalledWith({
 				where: { listId: "list-1" },
-				orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+				orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 				include: {
 					movie: true,
 					show: true,
@@ -753,7 +727,7 @@ describe("ListsService", () => {
 			});
 			expect(mockPrismaService.listItem.findMany).toHaveBeenCalledWith({
 				where: { listId: "list-1" },
-				orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+				orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 				include: {
 					movie: true,
 					show: true,
