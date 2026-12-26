@@ -374,7 +374,9 @@ export class DeviceSessionsService {
 						this.logger.warn(`Signed out during a token refresh for ${did}`);
 						signedOut = true;
 						this.credentialSessions.delete(slot);
-						// Ends the new tokens at the PDS; ignores its own failures.
+						// Ends the new tokens at the PDS; ignores its own failures. The SDK
+						// doesn't wait for this callback, so on a session that was already
+						// live, the one request that triggered the refresh can still succeed.
 						await session.logout();
 					});
 				} else if (evt === "expired") {
@@ -385,7 +387,12 @@ export class DeviceSessionsService {
 						`Credential session expired for ${did}; revoking device session`,
 					);
 					this.credentialSessions.delete(slot);
-					void this.revokeBySessionId(slot);
+					this.revokeBySessionId(slot).catch((error: unknown) => {
+						this.logger.warn(
+							`Failed to delete the ended credential session for ${did}`,
+							error,
+						);
+					});
 				} else if (evt === "create-failed") {
 					// A transient refresh failure (e.g. a token-rotation race between
 					// concurrent requests). Do NOT destroy the session — the winning
