@@ -8,6 +8,7 @@ import { ListDetailSkeleton } from "#/components/profile/list-skeletons";
 import { ProfileListsPage } from "#/components/profile/ProfileListsPage";
 import { useAuth } from "#/lib/auth-context";
 import { getListImageUrl, getPageMeta } from "#/lib/media-meta";
+import { reportIncompleteRender } from "#/lib/ssr-outage";
 
 export const Route = createFileRoute("/profile/$handle/lists/$listSlug")({
 	loader: async ({ context, params }) => {
@@ -32,7 +33,8 @@ export const Route = createFileRoute("/profile/$handle/lists/$listSlug")({
 				}),
 			);
 			return { profile, list };
-		} catch {
+		} catch (error) {
+			reportIncompleteRender(error);
 			return { profile, list: null };
 		}
 	},
