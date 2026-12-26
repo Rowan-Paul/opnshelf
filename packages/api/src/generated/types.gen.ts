@@ -285,6 +285,16 @@ export type ActorSuggestionDto = {
     avatar: string | null;
 };
 
+export type AccountDeletionJobDto = {
+    id: string;
+    status: 'queued' | 'running' | 'completed' | 'failed';
+    totalRecords: number;
+    deletedRecords: number;
+    currentStep?: string;
+    lastError?: string;
+    createdAt: string;
+};
+
 export type UserDto = {
     /**
      * User DID (decentralized identifier)
@@ -334,6 +344,10 @@ export type UserDto = {
      * Whether Tangled link is shown on public profile
      */
     showTangledOnProfile: boolean;
+    /**
+     * Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.
+     */
+    accountDeletion?: AccountDeletionJobDto | null;
 };
 
 export type BlueskyProfileStatusDto = {
@@ -1246,16 +1260,6 @@ export type DeleteUserAccountDto = {
     deletePDSData: boolean;
 };
 
-export type AccountDeletionJobDto = {
-    id: string;
-    status: 'queued' | 'running' | 'completed' | 'failed';
-    totalRecords: number;
-    deletedRecords: number;
-    currentStep?: string;
-    lastError?: string;
-    createdAt: string;
-};
-
 export type CompleteOnboardingResponseDto = {
     /**
      * Timestamp when onboarding was completed
@@ -1507,6 +1511,10 @@ export type ListWithItemsDto = {
     updatedAt: string;
     items: Array<MediaInListDto>;
     /**
+     * Opaque version of the items and their order. Only present when the response holds the whole List in `position` order; send it back when reordering.
+     */
+    orderVersion?: string;
+    /**
      * Total count of items
      */
     total: number;
@@ -1649,6 +1657,10 @@ export type ReorderListItemsDto = {
      * Full ordered list of list-item ids. Must contain every item in the list exactly once; items are reassigned position 0..n-1 in this order.
      */
     ids: Array<string>;
+    /**
+     * `orderVersion` of the List response this order was based on. When the List has changed since, the request fails with 409 and code LIST_ORDER_CHANGED, and nothing is saved. Without it the order is saved unchecked, as older clients do.
+     */
+    orderVersion?: string;
 };
 
 export type UpdateListItemNoteDto = {
@@ -5799,6 +5811,10 @@ export type ListsControllerReorderListItemsErrors = {
      * List not found
      */
     404: unknown;
+    /**
+     * The List changed since `orderVersion`; nothing was saved
+     */
+    409: unknown;
 };
 
 export type ListsControllerReorderListItemsResponses = {

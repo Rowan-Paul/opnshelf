@@ -43,10 +43,9 @@ export function getSessionToken(): string | null {
 }
 
 function updateClientConfig() {
-	const headers: Record<string, string> = {};
-	if (sessionToken) {
-		headers.Authorization = `Bearer ${sessionToken}`;
-	}
+	const headers: Record<string, string | null> = {
+		Authorization: sessionToken ? `Bearer ${sessionToken}` : null,
+	};
 	if (device) {
 		headers["x-opnshelf-device"] = device.id;
 		// Header values must stay ASCII: a device name can carry anything the
@@ -62,7 +61,7 @@ function updateClientConfig() {
 	client.setConfig({
 		baseUrl,
 		credentials: 'include',
-		headers: Object.keys(headers).length > 0 ? headers : undefined,
+		headers,
 	});
 }
 

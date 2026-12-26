@@ -795,7 +795,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 				}
 			}
 			await this.showsService
-				.syncShowMetadata(showId)
+				.syncShowMetadata(showId, { episodes: [episodeRecord] })
 				.catch((err) =>
 					this.logger.warn(
 						`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,

@@ -5,12 +5,33 @@ import {
 	notesControllerGetNote,
 	privacyControllerChange,
 	privacyControllerChangeAllLists,
+	setSessionToken,
 } from "@opnshelf/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("api client", () => {
+	it("stops sending a session token once it is cleared", async () => {
+		const sent: (string | null)[] = [];
+		vi.stubGlobal("fetch", async (request: Request) => {
+			sent.push(request.headers.get("Authorization"));
+			return Response.json({});
+		});
+
+		await client.get({ url: "/fixture" });
+		setSessionToken("first");
+		await client.get({ url: "/fixture" });
+		// setConfig merges headers, so leaving the header out would keep the old one.
+		setSessionToken(null);
+		await client.get({ url: "/fixture" });
+		setSessionToken("second");
+		await client.get({ url: "/fixture" });
+		setSessionToken(null);
+
+		expect(sent).toEqual([null, "Bearer first", null, "Bearer second"]);
+	});
+
 	it("reads explicit JSON null from a 200 response", async () => {
 		vi.stubGlobal(
 			"fetch",

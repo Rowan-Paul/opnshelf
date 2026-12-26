@@ -8,15 +8,15 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { BatchedCards } from "#/components/BatchedCards";
 import { LoadMoreButton } from "#/components/LoadMoreButton";
 import { PosterGridSkeleton } from "#/components/skeletons";
 import {
 	FORMAT_LABELS,
 	LIBRARY_FORMATS,
 	type LibraryFormat,
-	ShowProgressScope,
 } from "#/lib/hooks";
-import { toBatches, useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
+import { useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
 import ActionableMediaCard from "../../components/ActionableMediaCard";
 
 function getPosterUrl(media: Record<string, unknown>): string {
@@ -52,27 +52,24 @@ function LibraryGrid({
 }) {
 	return (
 		<div className={`grid ${LIBRARY_GRID}`}>
-			{toBatches(items, offset).map((batch, index) => (
-				<ShowProgressScope
-					// biome-ignore lint/suspicious/noArrayIndexKey: a batch is its position on the page
-					key={index}
-					showIds={batch
-						.filter((item) => item.mediaType === "show")
-						.map((item) => String(item.mediaId))}
-				>
-					{batch.map((item) => (
-						<ActionableMediaCard
-							key={item.id}
-							fill
-							id={String(item.mediaId)}
-							title={libraryItemTitle(item)}
-							posterUrl={getPosterUrl(item.media)}
-							backdropUrl={getBackdropUrl(item.media)}
-							type={item.mediaType === "movie" ? "movie" : "show"}
-						/>
-					))}
-				</ShowProgressScope>
-			))}
+			<BatchedCards
+				items={items}
+				offset={offset}
+				getShowId={(item) =>
+					item.mediaType === "show" ? String(item.mediaId) : undefined
+				}
+			>
+				{(item) => (
+					<ActionableMediaCard
+						fill
+						id={String(item.mediaId)}
+						title={libraryItemTitle(item)}
+						posterUrl={getPosterUrl(item.media)}
+						backdropUrl={getBackdropUrl(item.media)}
+						type={item.mediaType === "movie" ? "movie" : "show"}
+					/>
+				)}
+			</BatchedCards>
 		</div>
 	);
 }
