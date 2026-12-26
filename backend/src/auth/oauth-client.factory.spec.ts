@@ -36,6 +36,7 @@ vi.mock("@atproto/oauth-client-node", () => ({
 
 import { PrismaService } from "../prisma/prisma.service";
 import { OAuthClientFactory } from "./oauth-client.factory";
+import { OAuthMetadataCache } from "./oauth-metadata-cache";
 import { DECLARED_OAUTH_SCOPE } from "./oauth-scopes";
 
 describe("OAuthClientFactory", () => {
@@ -229,6 +230,24 @@ describe("OAuthClientFactory", () => {
 					expiresAt: expect.any(Date),
 				},
 			});
+		});
+
+		it("renews the issuer's metadata once a callback used its state", async () => {
+			const renew = vi
+				.spyOn(OAuthMetadataCache.prototype, "renew")
+				.mockResolvedValue();
+			mockPrismaService.authState.findUnique.mockResolvedValue({
+				key: "state-key",
+				stateData: JSON.stringify({ iss: "https://pds.example.test" }),
+			});
+
+			await stateStoreOf().del("state-key");
+
+			expect(renew).toHaveBeenCalledWith("https://pds.example.test");
+			expect(
+				mockPrismaService.authState.deleteMany.mock.invocationCallOrder[0],
+			).toBeLessThan(renew.mock.invocationCallOrder[0]);
+			renew.mockRestore();
 		});
 
 		it("drops and hides an expired state", async () => {

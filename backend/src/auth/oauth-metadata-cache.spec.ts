@@ -329,4 +329,45 @@ describe("OAuthMetadataCache", () => {
 		).rejects.toThrow();
 		expect(requests("/oauth/token")).toHaveLength(0);
 	});
+
+	it("does not let an older answer replace that of an issuer check", async () => {
+		let answerLate: (response: Response) => void = () => {};
+		network.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					answerLate = resolve;
+				}),
+		);
+		const waiting = restore();
+		await vi.advanceTimersByTimeAsync(0);
+		const moved = `${ISSUER}/v2/token`;
+		network.mockImplementation(async () =>
+			Response.json(metadata(ISSUER, moved)),
+		);
+		await cache.fetch(
+			new Request(ISSUER + METADATA_PATH, { cache: "no-cache" }),
+		);
+		answerLate(Response.json(metadata()));
+
+		expect((await waiting).serverMetadata.token_endpoint).toBe(moved);
+		expect((await restore()).serverMetadata.token_endpoint).toBe(moved);
+	});
+
+	it("renews metadata for a callback, and keeps it when that fails", async () => {
+		await restore();
+		await vi.advanceTimersByTimeAsync(1000);
+		network.mockRejectedValueOnce(new TypeError("fetch failed"));
+		await cache.renew(ISSUER);
+		await restore();
+		expect(requests()).toHaveLength(2);
+
+		await vi.advanceTimersByTimeAsync(1000);
+		const moved = `${ISSUER}/v2/token`;
+		network.mockImplementation(async () =>
+			Response.json(metadata(ISSUER, moved)),
+		);
+		await cache.renew(ISSUER);
+		expect((await restore()).serverMetadata.token_endpoint).toBe(moved);
+		expect(requests()).toHaveLength(3);
+	});
 });

@@ -60,12 +60,35 @@ export class OAuthMetadataCache {
 
 	/** `fetch` for the OAuth clients; only cacheable metadata GETs differ. */
 	readonly fetch: typeof globalThis.fetch = async (input, init) => {
-		if (!(input instanceof Request) || init || !isCacheableMetadata(input)) {
+		if (!(input instanceof Request) || init || !isMetadata(input)) {
 			return globalThis.fetch(input, init);
 		}
-		const { status, headers, body } = await this.ask(input.url);
+		if (input.cache === "no-cache") {
+			const response = await globalThis.fetch(input);
+			// A shared request that is still open is older than this answer.
+			this.answers.delete(input.url);
+			return response;
+		}
+		const asked = this.ask(input.url);
+		let answer = await asked;
+		// Once is enough: on a busy server, checks can finish all the time.
+		if (this.answers.get(input.url) !== asked) {
+			answer = await this.ask(input.url);
+		}
+		const { status, headers, body } = answer;
 		return new Response(body || null, { status, headers });
 	};
+
+	/**
+	 * Make the next read use a new answer, for the callback of a login. When the
+	 * server does not answer, the metadata that the login started with remains.
+	 */
+	async renew(issuer: string): Promise<void> {
+		if (!this.entries.has(issuer)) return;
+		if (!(await isUnavailable(this.ask(metadataUrl(issuer))))) {
+			this.entries.delete(issuer);
+		}
+	}
 
 	private store(
 		maxAgeMs: number,
@@ -83,8 +106,8 @@ export class OAuthMetadataCache {
 				if (age >= maxStaleMs) return undefined;
 				if (nowMs() < entry.retryAt) return entry.metadata;
 
-				const url = new URL(AUTHORIZATION_SERVER_PATH, issuer).href;
-				if (await this.isUnavailable(url)) {
+				const answer = this.ask(metadataUrl(issuer));
+				if (await isUnavailable(answer, STALE_WAIT_MS)) {
 					entry.retryAt = nowMs() + STALE_RETRY_MS;
 					return entry.metadata;
 				}
@@ -111,20 +134,6 @@ export class OAuthMetadataCache {
 		};
 	}
 
-	private async isUnavailable(url: string): Promise<boolean> {
-		try {
-			const answer = await Promise.race([
-				this.ask(url),
-				new Promise<undefined>((resolve) => {
-					setTimeout(() => resolve(undefined), STALE_WAIT_MS).unref();
-				}),
-			]);
-			return !answer || answer.status === 429 || answer.status >= 500;
-		} catch {
-			return true;
-		}
-	}
-
 	/** One request per URL at a time, whichever client asks. */
 	private ask(url: string): Promise<Answer> {
 		const current = this.answers.get(url);
@@ -132,15 +141,37 @@ export class OAuthMetadataCache {
 		const answer = request(url);
 		this.answers.set(url, answer);
 		const forget = () => {
-			setTimeout(() => this.answers.delete(url), REUSE_ANSWER_MS).unref();
+			setTimeout(() => {
+				if (this.answers.get(url) === answer) this.answers.delete(url);
+			}, REUSE_ANSWER_MS).unref();
 		};
 		answer.then(forget, forget);
 		return answer;
 	}
 }
 
-function isCacheableMetadata(request: Request): boolean {
-	if (request.method !== "GET" || request.cache === "no-cache") return false;
+const metadataUrl = (issuer: string): string =>
+	new URL(AUTHORIZATION_SERVER_PATH, issuer).href;
+
+async function isUnavailable(
+	asked: Promise<Answer>,
+	waitMs = FETCH_TIMEOUT_MS,
+): Promise<boolean> {
+	try {
+		const answer = await Promise.race([
+			asked,
+			new Promise<undefined>((resolve) => {
+				setTimeout(() => resolve(undefined), waitMs).unref();
+			}),
+		]);
+		return !answer || answer.status === 429 || answer.status >= 500;
+	} catch {
+		return true;
+	}
+}
+
+function isMetadata(request: Request): boolean {
+	if (request.method !== "GET") return false;
 	const { pathname } = new URL(request.url);
 	return (
 		pathname === AUTHORIZATION_SERVER_PATH ||
