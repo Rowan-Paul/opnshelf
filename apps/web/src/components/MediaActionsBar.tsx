@@ -297,7 +297,11 @@ export default function MediaActionsBar({
 						</DropdownMenuItem>
 						<DropdownMenuItem onSelect={() => setLibraryDialogOpen(true)}>
 							<Disc />
-							{ownedCount > 0 ? `Owned · ${ownedCount}` : "Add to library"}
+							{!ownedFormats
+								? "Library"
+								: ownedCount > 0
+									? `Owned · ${ownedCount}`
+									: "Add to library"}
 						</DropdownMenuItem>
 						<DropdownMenuItem
 							onSelect={() => openListsDialog(moreActionsRef.current)}

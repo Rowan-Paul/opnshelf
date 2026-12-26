@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { step as race } from "#/test/async-races";
+import AddToLibraryDialog from "./AddToLibraryDialog";
 import FeedItemActions from "./FeedItemActions";
 import ManageListsDialog from "./ManageListsDialog";
 import MediaActionsBar from "./MediaActionsBar";
@@ -322,4 +323,16 @@ it("does not delete a newly seen note when the draft is empty", async () => {
 	});
 	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
 	expect(button("Delete").disabled).toBe(false);
+});
+
+it("does not call a failed Library read owning nothing", async () => {
+	await show(<AddToLibraryDialog {...target} {...open} />);
+	await step(() => last("/library").fail());
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your library",
+	);
+	expect(screen.queryByRole("button", { name: "Blu-ray" })).toBeNull();
+	await click("Try again");
+	await step(() => last("/library").answer([{ format: "bluray" }]));
+	expect(button("Blu-ray")).toBeTruthy();
 });

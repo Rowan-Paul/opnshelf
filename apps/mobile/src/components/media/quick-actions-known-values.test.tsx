@@ -123,9 +123,6 @@ vi.mock("@/components/ui/toast", () => ({
 }));
 vi.mock("@/components/ui/dialog", () => ({ useDialog: () => ({}) }));
 vi.mock("@/components/media/PosterImage", () => ({ PosterImage: () => null }));
-vi.mock("@/components/library/AddToLibrarySheet", () => ({
-	AddToLibrarySheet: () => null,
-}));
 vi.mock("@/components/detail/ReviewEditorSheet", () => ({
 	ReviewEditorSheet: host("ReviewEditor"),
 }));
@@ -136,9 +133,6 @@ vi.mock("@/lib/detail-layout-lock", () => ({ useDetailLayoutLock: () => {} }));
 vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
 vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => () => {},
-}));
-vi.mock("@/lib/use-library", () => ({
-	useLibraryOwnership: () => ({ ownedFormats: new Set() }),
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
 vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => ({}) }));
@@ -226,7 +220,10 @@ const tap = (label: string | RegExp) => {
 	// Not awaited: a handler may wait for a write the test answers later.
 	return step(() => void target.props.onPress({ stopPropagation: () => {} }));
 };
-const pending = (kind: "/notes" | "/ratings" | "/lists", mediaId?: string) =>
+const pending = (
+	kind: "/notes" | "/ratings" | "/lists" | "/library",
+	mediaId?: string,
+) =>
 	reads.filter(
 		(read) =>
 			read.method === "GET" &&
@@ -478,6 +475,21 @@ describe("detail screen", () => {
 		expect(button("Add to Favorites")?.props.disabled).toBeFalsy();
 		await tap("Edit note");
 		expect(input()?.value).toBe("Mine");
+	});
+
+	it("does not call a failed Library read owning nothing", async () => {
+		await render(<MoreActionsButton target={target} />);
+		await tap("More actions");
+		expect(button("Library")).toBeDefined();
+		await tap("Library");
+		expect(button("Blu-ray")).toBeUndefined();
+		await step(() => latest("/library").fail());
+		expect(screenText()).toContain("Couldn’t load your library");
+		expect(button("Blu-ray")).toBeUndefined();
+
+		await tap("Try again");
+		await step(() => latest("/library").answer([{ format: "bluray" }]));
+		expect(button("Blu-ray")).toBeDefined();
 	});
 
 	it("does not offer to add to the Watchlist before membership is known", async () => {
