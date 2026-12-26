@@ -7861,6 +7861,62 @@
           "watch-picker"
         ]
       }
+    },
+    "/users/{handle}/achievements": {
+      "get": {
+        "operationId": "AchievementsController_getAchievements",
+        "parameters": [
+          {
+            "name": "handle",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found"
+          }
+        },
+        "summary": "Get a User's Achievements by handle",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/users/me/achievements/check": {
+      "post": {
+        "operationId": "AchievementsController_checkAchievements",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Unlock newly reached tiers and get the ones to announce",
+        "tags": [
+          "achievements"
+        ]
+      }
     }
   },
   "info": {
@@ -15234,6 +15290,184 @@
         "required": [
           "items",
           "genres"
+        ]
+      },
+      "AchievementTierDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key, also used in shared links",
+            "example": "projectionist"
+          },
+          "name": {
+            "type": "string",
+            "example": "Projectionist"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 500
+          },
+          "requirement": {
+            "type": "string",
+            "example": "Watch 500 different movies"
+          },
+          "summary": {
+            "type": "string",
+            "example": "500 different movies watched"
+          },
+          "unlocked": {
+            "type": "boolean"
+          },
+          "unlockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements."
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "threshold",
+          "requirement",
+          "summary",
+          "unlocked",
+          "unlockedAt"
+        ]
+      },
+      "AchievementDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.",
+            "example": "movies"
+          },
+          "name": {
+            "type": "string",
+            "example": "Movies"
+          },
+          "description": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "description": "Current progress. Only present for the owner."
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether other people can see this Achievement"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementTierDto"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "public",
+          "tiers"
+        ]
+      },
+      "AchievementsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Achievements the viewer may see; hidden ones are left out",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AchievementUnlockDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key, also used in shared links",
+            "example": "projectionist"
+          },
+          "name": {
+            "type": "string",
+            "example": "Projectionist"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 500
+          },
+          "requirement": {
+            "type": "string",
+            "example": "Watch 500 different movies"
+          },
+          "summary": {
+            "type": "string",
+            "example": "500 different movies watched"
+          },
+          "unlocked": {
+            "type": "boolean"
+          },
+          "unlockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements."
+          },
+          "achievement": {
+            "type": "string",
+            "description": "Key of the Achievement",
+            "example": "movies"
+          },
+          "achievementName": {
+            "type": "string",
+            "example": "Movies"
+          },
+          "position": {
+            "type": "number",
+            "description": "Place of the tier within its Achievement, from 1",
+            "example": 5
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether other people can open this unlock"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "threshold",
+          "requirement",
+          "summary",
+          "unlocked",
+          "unlockedAt",
+          "achievement",
+          "achievementName",
+          "position",
+          "public"
+        ]
+      },
+      "AchievementCheckDto": {
+        "type": "object",
+        "properties": {
+          "unlocks": {
+            "description": "Unlocks to announce now. Each unlock is returned once per account.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementUnlockDto"
+            }
+          }
+        },
+        "required": [
+          "unlocks"
         ]
       }
     }

@@ -1,4 +1,7 @@
 import {
+	achievementPath,
+	achievementsControllerGetAchievementsOptions,
+	findAchievementCase,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListsOptions,
 	shelfControllerGetUserShelfOptions,
@@ -9,7 +12,9 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { z } from "zod";
 import ActionableMediaCard from "#/components/ActionableMediaCard";
+import { AchievementShelf } from "#/components/achievements/AchievementShelf";
 import { ProfileContentCard } from "#/components/ProfileContentCard";
 import { PrivateNotice } from "#/components/profile/PrivateNotice";
 import { ReviewAuthorRating } from "#/components/ReviewAuthorRating";
@@ -31,21 +36,56 @@ const BACKDROP_SKELETON =
 	"aspect-video w-[260px] shrink-0 animate-pulse rounded-lg bg-(--background-subtle) sm:w-[300px]";
 
 export const Route = createFileRoute("/profile/$handle/")({
-	loader: async ({ context, params }) => {
+	validateSearch: z.object({
+		// Tier key of a shared Achievement, opened on top of the profile.
+		achievement: z.string().max(64).optional().catch(undefined),
+	}),
+	loaderDeps: ({ search }) => ({ achievement: search.achievement }),
+	loader: async ({ context, params, deps }) => {
 		try {
-			const profile = await context.queryClient.ensureQueryData(
-				usersControllerGetPublicProfileOptions({
-					path: { handle: params.handle },
-				}),
-			);
-			return { profile };
+			const path = { handle: params.handle };
+			const [profile, achievements] = await Promise.all([
+				context.queryClient.ensureQueryData(
+					usersControllerGetPublicProfileOptions({ path }),
+				),
+				deps.achievement
+					? context.queryClient
+							.ensureQueryData(
+								achievementsControllerGetAchievementsOptions({ path }),
+							)
+							.catch(() => undefined)
+					: undefined,
+			]);
+			const shared = findAchievementCase(achievements?.items, deps.achievement);
+			// Anything a visitor cannot open gets the plain profile preview.
+			return {
+				profile,
+				shared:
+					shared?.achievement.public && shared.tier.unlocked
+						? shared.tier
+						: undefined,
+			};
 		} catch {
-			return { profile: null };
+			return { profile: null, shared: undefined };
 		}
 	},
 	head: ({ loaderData, match }) => {
 		const name =
 			loaderData?.profile?.displayName || loaderData?.profile?.handle || "User";
+		if (loaderData?.profile && loaderData.shared) {
+			const { key, name: tierName, summary } = loaderData.shared;
+			const { handle } = loaderData.profile;
+			return {
+				meta: getPageMeta(
+					{
+						title: `${name} unlocked ${tierName} | Opnshelf`,
+						description: `${summary} on Opnshelf.`,
+						imageUrl: getSharingImageUrl({ handle, achievement: key }),
+					},
+					achievementPath(handle, key),
+				),
+			};
+		}
 		return {
 			meta: getPageMeta(
 				{
@@ -67,6 +107,8 @@ export const Route = createFileRoute("/profile/$handle/")({
 
 function ProfileOverviewPage() {
 	const { handle } = Route.useParams();
+	const { achievement } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const { user } = useAuth();
 
 	const { data: profile } = useQuery({
@@ -119,6 +161,20 @@ function ProfileOverviewPage() {
 	const watchlist = listsData?.find((l) => l.slug === "watchlist");
 	const favorites = listsData?.find((l) => l.slug === "favorites");
 
+	// A Private Shelf still shows the ones for Reviews and Ratings.
+	const achievementShelf = profile && (
+		<AchievementShelf
+			key={userDid}
+			handle={profile.handle}
+			isOwner={isOwner}
+			openTier={achievement}
+			onClose={() => {
+				if (achievement)
+					void navigate({ search: {}, replace: true, resetScroll: false });
+			}}
+		/>
+	);
+
 	return (
 		<div className="space-y-6">
 			{canReadWatches ? (
@@ -132,6 +188,8 @@ function ProfileOverviewPage() {
 						reviewsCount={profile?.reviewsCount ?? 0}
 						isLoading={!profile && !!handle}
 					/>
+
+					{achievementShelf}
 
 					{/* Last Movies & Episodes */}
 					<div className="grid gap-6 lg:grid-cols-2">
@@ -270,7 +328,10 @@ function ProfileOverviewPage() {
 					</div>
 				</>
 			) : profile ? (
-				<PrivateNotice message="Watches are private." />
+				<>
+					<PrivateNotice message="Watches are private." />
+					{achievementShelf}
+				</>
 			) : null}
 			{/* Lists Preview */}
 			<div className="grid gap-6 lg:grid-cols-2">

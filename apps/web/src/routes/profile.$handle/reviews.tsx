@@ -1,4 +1,5 @@
 import {
+	requestAchievementCheck,
 	reviewsControllerDeleteReviewMutation,
 	reviewsControllerGetUserReviewsQueryKey,
 	slugifyName,
@@ -173,6 +174,7 @@ function ReviewCard({
 				onSuccess: () => {
 					setConfirmOpen(false);
 					invalidateList();
+					requestAchievementCheck();
 				},
 			},
 		);

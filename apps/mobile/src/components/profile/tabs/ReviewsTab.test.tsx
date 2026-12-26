@@ -23,6 +23,7 @@ vi.mock("@/lib/use-end-reached", () => ({
 }));
 
 vi.mock("@opnshelf/api", () => ({
+	requestAchievementCheck: vi.fn(),
 	reviewsControllerDeleteReviewMutation: () => ({}),
 	reviewsControllerGetUserReviewsInfiniteQueryKey: testDoubles.infiniteQueryKey,
 	reviewsControllerGetUserReviewsQueryKey: testDoubles.previewQueryKey,
