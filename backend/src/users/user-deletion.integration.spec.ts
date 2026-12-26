@@ -6,7 +6,7 @@ import type { AuthService } from "../auth/auth.service";
 import type { BackendEnv } from "../config/env.schema";
 import { PrismaClient } from "../generated/client";
 import { PrivateSettingsService } from "../pds/private-settings.service";
-import { nowMs } from "../common/time";
+import { dbDateFromNow, nowMs } from "../common/time";
 import type { PrismaService } from "../prisma/prisma.service";
 import {
 	AccountDeletingError,
@@ -45,6 +45,7 @@ describe.skipIf(!url)("account deletion", () => {
 	let publication: string;
 	let gate: AccountWriteGate;
 	let scope: string;
+	let signedIn: boolean;
 
 	beforeAll(() => {
 		db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
@@ -69,12 +70,14 @@ describe.skipIf(!url)("account deletion", () => {
 		});
 		pds = new DeletionPds();
 		scope = "atproto";
+		signedIn = true;
 		gate = new AccountWriteGate(db as PrismaService);
 		pds.seed(did, PROFILE, "self");
 		service = new UserDeletionService(
 			db as PrismaService,
 			{
-				restore: async (user: string) => pds.session(user, scope),
+				restore: async (user: string) =>
+					signedIn ? pds.session(user, scope) : undefined,
 				revoke: async () => 0,
 			} as unknown as AuthService,
 			{ TAB_URL: "http://tab.test" } as BackendEnv,
@@ -358,6 +361,7 @@ describe.skipIf(!url)("account deletion", () => {
 
 		it.each([
 			["no answer", () => Promise.reject(new TypeError("fetch failed"))],
+			["an unavailable PDS", async () => pdsError(503)],
 			["an expired session", async () => pdsError(401, "ExpiredToken")],
 			[
 				"a session error sent as 400",
@@ -383,6 +387,60 @@ describe.skipIf(!url)("account deletion", () => {
 			expect(pds.left(did)).toEqual([]);
 		});
 
+		it("takes a server error on one record for a refusal", async () => {
+			pds.seed(did, MOVIES, "broken");
+			pds.seed(did, MOVIES, "z");
+			pds.before = ({ method, rkey }) =>
+				method === "deleteRecord" && rkey === "broken"
+					? Promise.resolve(pdsError(500))
+					: undefined;
+			await service.createDeletionJob(did, true);
+
+			expect((await runToEnd()).lastError).toContain(`${MOVIES}/broken`);
+			expect(pds.left(did)).toEqual([`${MOVIES}/broken`]);
+		});
+
+		it("names the Offprint article when that is what was refused", async () => {
+			await mirroredReview("r1");
+			pds.seed(did, ARTICLES, "r1", {
+				document: { uri: `at://${did}/${DOCUMENTS}/r1` },
+			});
+			pds.refused.add(`${ARTICLES}/r1`);
+			await service.createDeletionJob(did, true);
+			const job = await runToEnd();
+
+			expect(job.status).toBe("failed");
+			expect((await jobData()).refused).toEqual([`${ARTICLES}/r1`]);
+			expect(job.lastError).toContain("Blog Mirror");
+			expect(pds.left(did)).toEqual([
+				`${ARTICLES}/r1`,
+				`${DOCUMENTS}/r1`,
+				`${REVIEWS}/r1`,
+			]);
+
+			pds.refused.clear();
+			await service.createDeletionJob(did, true);
+			expect((await runToEnd()).status).toBe("completed");
+			expect(pds.left(did)).toEqual([]);
+		});
+
+		it("counts only records when a whole private Space is refused", async () => {
+			scope = SPACE_SCOPES;
+			await db.user.update({
+				where: { did },
+				data: { watchPrivacyManaged: true },
+			});
+			for (let i = 10; i < 30; i++) {
+				pds.seedPrivate(did, WATCHES, MOVIES, `p${i}`);
+				pds.refused.add(`${MOVIES}/p${i}`);
+			}
+			await service.createDeletionJob(did, true);
+
+			const { lastError } = await runToEnd();
+			expect(lastError).toContain("at least 20 records");
+			expect(lastError).toContain("20 private");
+		});
+
 		it("does everything around a refused private record, without naming it", async () => {
 			scope = SPACE_SCOPES;
 			await db.user.update({
@@ -406,6 +464,53 @@ describe.skipIf(!url)("account deletion", () => {
 			await service.createDeletionJob(did, true);
 			expect((await runToEnd()).status).toBe("completed");
 			expect(pds.leftPrivate(did)).toEqual([]);
+		});
+	});
+
+	describe("after a crash just before the local account is removed", () => {
+		beforeEach(async () => {
+			await db.authSession.create({
+				data: {
+					userDid: did,
+					sessionData: "{}",
+					deviceId: "device",
+					expiresAt: dbDateFromNow(60_000),
+				},
+			});
+			await service.createDeletionJob(did, true);
+			const { id } = await latestJob();
+			await db.backgroundJob.update({
+				where: { id },
+				data: {
+					status: "waiting_retry",
+					data: {
+						deletePdsData: true,
+						totalRecords: 1,
+						deletedRecords: 1,
+						currentStep: "db_cleanup",
+					},
+				},
+			});
+		});
+		afterEach(() => db.authSession.deleteMany({ where: { userDid: did } }));
+
+		it("looks for records added while the worker was down", async () => {
+			pds.seed(did, MOVIES, "late");
+			expect((await runToEnd()).status).toBe("completed");
+			expect(pds.left(did)).toEqual([]);
+		});
+
+		it("finishes when the crash came after the sessions were revoked", async () => {
+			await db.authSession.deleteMany({ where: { userDid: did } });
+			signedIn = false;
+			expect((await runToEnd()).status).toBe("completed");
+			expect(await accountExists()).toBe(false);
+		});
+
+		it("keeps the account when a session exists but does not work", async () => {
+			signedIn = false;
+			expect((await runToEnd()).status).toBe("failed");
+			expect(await accountExists()).toBe(true);
 		});
 	});
 

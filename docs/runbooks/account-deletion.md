@@ -9,7 +9,7 @@ the behavior are in [ADR 0063](../adr/0063-account-deletion-holds-writes-and-kee
 1. Waits for writes of this account that were already running. New ones answer 409
    until the job ends.
 2. Deletes private records and the retired Settings Space.
-3. Deletes the managed blog mirrors (`review_mirrors`), then the public collections,
+3. Deletes the managed Blog Mirrors (`review_mirrors`), then the public collections,
    and the profile last. A Review stays while its mirror is still there.
 4. Lists everything again and goes back for records that appeared meanwhile, at most
    ten times.
@@ -26,12 +26,12 @@ A retry is a new job that lists everything again. `lastError` says what happened
 
 | Message | Meaning |
 | --- | --- |
-| Your data store refused to delete … | The PDS answered an error for those records. Everything else is gone. `data.refused` holds the keys, also of private records: do not copy those into tickets or logs. |
+| Your data store refused to delete … | The PDS answered an error for those records. Other records were deleted, except a Review whose Blog Mirror remains, and what was left in a collection or Space after 20 refusals in a row ("at least"). `data.refused` holds the keys, also of private records: do not copy those into tickets or logs. |
 | Records kept appearing … | Another app writes faster than the job finishes. |
 | Your data store kept rate limiting … | Seven rate limits in a row without a successful delete. |
-| Anything else | No usable answer or an expired session. The job stopped where it was. |
+| Anything else | No usable answer, an unavailable PDS or an expired session. The job stopped where it was. |
 
-A refused blog mirror usually means that the User removed the blog permission.
+A refused Blog Mirror usually means that the User removed the blog permission.
 They have to connect it again, with the **same** Publication: selecting another one
 abandons the old documents, and Opnshelf then leaves them alone.
 
@@ -40,7 +40,8 @@ pointer to the document.
 
 ## What can still stay behind
 
-- Records that another app writes during or after the final check.
+- Records that another app writes during or after the final check. A restarted job
+  repeats the check, unless the crash came after the sessions were revoked.
 - The mirror of a Review that another app deleted before the job reached it.
 - Mirrors in a Publication that is no longer selected. That is intended (ADR 0013).
 

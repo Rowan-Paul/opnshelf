@@ -117,6 +117,9 @@ const PDS_DELETION_STEPS = [
 ] as const;
 type PdsDeletionStep = (typeof PDS_DELETION_STEPS)[number];
 
+/** A failure on the Offprint article of a Blog Mirror, not on its document. */
+class OffprintArticleError extends Error {}
+
 @Injectable()
 export class UserDeletionService {
 	private readonly logger = new Logger(UserDeletionService.name);
@@ -409,7 +412,15 @@ export class UserDeletionService {
 
 		try {
 			await this.watchPrivacy.stopForAccountDeletion(job.userDid);
-			if (jobData.deletePdsData && jobData.currentStep !== "db_cleanup") {
+			// Deleting the local account starts by revoking the sessions. After a
+			// crash behind that point the PDS cannot be reached any more, and the
+			// final check had passed.
+			const sessionsRevoked =
+				jobData.currentStep === "db_cleanup" &&
+				(await this.prisma.authSession.count({
+					where: { userDid: job.userDid },
+				})) === 0;
+			if (jobData.deletePdsData && !sessionsRevoked) {
 				let finished: boolean;
 				try {
 					finished = await this.deletePdsRecordsWithProgress(
@@ -446,8 +457,9 @@ export class UserDeletionService {
 				}
 			}
 
-			// A crash or retry at this point must not re-enter PDS cleanup. Report
-			// completion only in the same transaction that removes the local user.
+			// A job resumed here only repeats the final check: records can have
+			// appeared while the worker was down. Report completion only in the same
+			// transaction that removes the local user.
 			await this.updateJobData(job.id, jobData, { currentStep: "db_cleanup" });
 			await this.deleteLocalAccount(job.userDid, {
 				job: { id: job.id, data: jobData },
@@ -765,6 +777,8 @@ export class UserDeletionService {
 		if (!currentStep) {
 			return 0;
 		}
+		// Every step is done; only the final check is left.
+		if (currentStep === "db_cleanup") return PDS_DELETION_STEPS.length;
 		const index = PDS_DELETION_STEPS.indexOf(currentStep as PdsDeletionStep);
 		return index >= 0 ? index : 0;
 	}
@@ -829,7 +843,7 @@ export class UserDeletionService {
 				await this.rememberRefusal(
 					jobId,
 					jobData,
-					`${collection}/${rkey}`,
+					`${error instanceof OffprintArticleError ? OFFPRINT_ARTICLE_COLLECTION : collection}/${rkey}`,
 					error,
 				);
 				if (++refusalsInARow >= MAX_REFUSALS_IN_A_ROW) {
@@ -877,7 +891,7 @@ export class UserDeletionService {
 		// The mirror reuses the Review's record key. Do not look the Review up
 		// again: ingestion may just have removed it.
 		const uri = `at://${repoDid}/${DOCUMENT_COLLECTION}/${rkey}`;
-		const warnPrefix = `Failed to delete the blog copy of Review ${rkey} from PDS`;
+		const warnPrefix = `Failed to delete the Blog Mirror of Review ${rkey} from PDS`;
 		const document = await this.readRecord(
 			agent,
 			repoDid,
@@ -888,22 +902,28 @@ export class UserDeletionService {
 		const publication = user?.reviewsPublicationUri;
 		let removed = false;
 		if (!document || !publication || document.site === publication) {
-			const article = await this.readRecord(
-				agent,
-				repoDid,
-				OFFPRINT_ARTICLE_COLLECTION,
-				rkey,
-				warnPrefix,
-			);
-			const target = article?.document as { uri?: string } | undefined;
-			if (target?.uri === uri)
-				removed = await this.tryDeleteRecord(
+			try {
+				const article = await this.readRecord(
 					agent,
 					repoDid,
 					OFFPRINT_ARTICLE_COLLECTION,
 					rkey,
 					warnPrefix,
 				);
+				const target = article?.document as { uri?: string } | undefined;
+				if (target?.uri === uri)
+					removed = await this.tryDeleteRecord(
+						agent,
+						repoDid,
+						OFFPRINT_ARTICLE_COLLECTION,
+						rkey,
+						warnPrefix,
+					);
+			} catch (error) {
+				throw new OffprintArticleError(this.getErrorMessage(error), {
+					cause: error,
+				});
+			}
 			if (document)
 				removed =
 					(await this.tryDeleteRecord(
@@ -973,7 +993,14 @@ export class UserDeletionService {
 		const refused = new Set(jobData.refused);
 		return {
 			collection,
-			rkeys: rkeys.filter((rkey) => !refused.has(`${collection}/${rkey}`)),
+			rkeys: rkeys.filter(
+				(rkey) =>
+					!refused.has(`${collection}/${rkey}`) &&
+					!(
+						step === "review_mirrors" &&
+						refused.has(`${OFFPRINT_ARTICLE_COLLECTION}/${rkey}`)
+					),
+			),
 		};
 	}
 

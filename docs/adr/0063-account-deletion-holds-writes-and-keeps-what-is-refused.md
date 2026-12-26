@@ -1,12 +1,12 @@
 # ADR 0063: Account deletion holds writes and keeps the account while something is refused
 
-Status: Accepted. Extends ADR 0013 (blog mirrors) and ADR 0029 (private data).
+Status: Accepted. Extends ADR 0013 (Blog Mirrors) and ADR 0048 (private data).
 
 Deleting an account with its PDS data can take hours: a PDS limits deletes, and
 the worker yields between batches. The first version walked the collections once,
 in a fixed order, and then removed the local account. Three things went wrong.
 
-- Reviews were deleted before their blog mirrors. Ingestion then removed the local
+- Reviews were deleted before their Blog Mirrors. Ingestion then removed the local
   Review, which held the only pointer to the mirror, and the document stayed online.
 - A record written after its step had finished stayed, while the job reported
   success.
@@ -33,13 +33,15 @@ process.
 
 **The job looks again before it finishes.** After the last step it lists every
 collection and private Space once more, and goes back for what it finds. After ten
-extra passes it fails instead of racing an app that keeps writing.
+extra passes it fails instead of racing an app that keeps writing. A job that
+crashed after this check repeats it, unless the sessions were already revoked.
 
 **A refused record is skipped, remembered and reported.** The rest is still
 deleted. The job then fails, names the public records, counts the private ones, and
 keeps the local account, because that holds the pointers a retry needs. Refused
-records never count as deleted. No answer, a rate limit or an expired session is not
-a refusal. Twenty refusals in a row end that step, so a PDS that refuses everything
+records never count as deleted. No answer, a 502, 503 or 504, a rate limit or an
+expired session is not a refusal. A 500 is one: a PDS that fails on one broken
+record does so every time. Twenty refusals in a row end that step, so a PDS that refuses everything
 is not asked thousands of times.
 
 ## Considered options
@@ -60,5 +62,7 @@ is not asked thousands of times.
   mirror, ingestion drops the pointer and the document stays.
 - During a deploy, a write in the old process can outlast the final check in the new
   one.
+- After a crash between revoking the sessions and removing the local account, the
+  job cannot reach the PDS any more. It finishes without repeating the check.
 - A failed job lets the account write again. A retry starts a new job, which lists
   everything again.
