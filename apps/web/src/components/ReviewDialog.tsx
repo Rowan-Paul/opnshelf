@@ -2,6 +2,7 @@ import { usersControllerGetMySettingsOptions } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Pencil, Save, StarOff, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { LoadFailed } from "#/components/LoadFailed";
 import {
 	Dialog,
 	DialogContent,
@@ -88,7 +89,11 @@ export function ReviewDialog({
 		seasonNumber,
 		episodeNumber,
 	});
-	const { data: ratingRecord } = useRating({
+	const {
+		data: ratingRecord,
+		isError: isRatingError,
+		refetch: refetchRating,
+	} = useRating({
 		userDid,
 		mediaType,
 		mediaId,
@@ -323,12 +328,26 @@ export function ReviewDialog({
 								</button>
 							)}
 						</div>
-						<div className="flex items-center justify-between gap-4">
-							<StarRating value={rating} onChange={handleRatingChange} />
-							<span className="shrink-0 font-medium text-(--foreground-muted) text-sm">
-								{rated ? `${rating} /10` : "Not rated"}
-							</span>
-						</div>
+						{/* `null` means unrated. Until the read answers, a click could
+						    replace a Rating the User has not seen. */}
+						{ratingRecord !== undefined ? (
+							<div className="flex items-center justify-between gap-4">
+								<StarRating value={rating} onChange={handleRatingChange} />
+								<span className="shrink-0 font-medium text-(--foreground-muted) text-sm">
+									{rated ? `${rating} /10` : "Not rated"}
+								</span>
+							</div>
+						) : isRatingError ? (
+							<LoadFailed
+								message="Couldn’t load your rating."
+								onRetry={() => void refetchRating()}
+							/>
+						) : (
+							<output
+								aria-label="Loading your rating"
+								className="block h-5 w-32 animate-pulse rounded bg-(--background-elevated)"
+							/>
+						)}
 					</section>
 				)}
 

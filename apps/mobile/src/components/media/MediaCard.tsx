@@ -2,7 +2,6 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { type Href, Link, router } from "expo-router";
 import { Check, Plus, Star, X } from "lucide-react-native";
-import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { RatingSheet } from "@/components/detail/RatingSheet";
@@ -20,6 +19,7 @@ import { backdropUrl, posterUrl } from "@/lib/tmdb";
 import { useConfirmRemoveWatches } from "@/lib/use-confirm-remove-watches";
 import { useListMembership } from "@/lib/use-lists";
 import { useNote } from "@/lib/use-note";
+import { useOwnedState } from "@/lib/use-owned-state";
 import { useReview } from "@/lib/use-review";
 import {
 	findShowProgress,
@@ -373,12 +373,20 @@ function MediaCardWithActions({
 	watchCount?: number;
 }) {
 	const colors = useThemeColors();
-	const { isAuthenticated } = useAuth();
+	const { isAuthenticated, user } = useAuth();
 	const { showDialog } = useDialog();
 	const confirmRemoveWatches = useConfirmRemoveWatches();
 	const mediaId = String(item.id);
 	const ep = item.episode;
 	const isMovie = item.type === "movie" && !ep;
+	// Whose sheets these are: a list reuses this card for other titles.
+	const owner = [
+		user?.did,
+		item.type,
+		mediaId,
+		ep?.seasonNumber,
+		ep?.episodeNumber,
+	].join(":");
 
 	const watchStatus = useWatchStatus(
 		isMovie
@@ -415,7 +423,7 @@ function MediaCardWithActions({
 	// requests per card, and one screen of posters was enough to spend the API's
 	// whole per-minute budget: the sheet then opened on a 429 and showed no lists
 	// at all. The corner watched badge is on the card itself, so that one stays.
-	const [engaged, setEngaged] = useState(false);
+	const [engaged, setEngaged] = useOwnedState(owner, false);
 	const review = useReview({
 		mediaType: item.type,
 		mediaId,
@@ -428,7 +436,7 @@ function MediaCardWithActions({
 		...coords,
 		enabled: engaged,
 	});
-	const [listVisible, setListVisible] = useState(false);
+	const [listVisible, setListVisible] = useOwnedState(owner, false);
 	const listMembership = useListMembership({
 		observePendingAdds: listVisible,
 		mediaType: item.type,
@@ -437,9 +445,9 @@ function MediaCardWithActions({
 		enabled: engaged,
 	});
 
-	const [quickVisible, setQuickVisible] = useState(false);
-	const [ratingVisible, setRatingVisible] = useState(false);
-	const [noteVisible, setNoteVisible] = useState(false);
+	const [quickVisible, setQuickVisible] = useOwnedState(owner, false);
+	const [ratingVisible, setRatingVisible] = useOwnedState(owner, false);
+	const [noteVisible, setNoteVisible] = useOwnedState(owner, false);
 
 	// Movie / episode: watched. Show: currently tracking (no single "watched").
 	const watched = isMovie
@@ -591,7 +599,9 @@ function MediaCardWithActions({
 				}
 			/>
 
+			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<MediaQuickActionsSheet
+				key={`quick:${owner}`}
 				checkInTarget={
 					isMovie || ep
 						? {
@@ -607,6 +617,16 @@ function MediaCardWithActions({
 				watched={watched}
 				isWatchPending={isWatchPending}
 				hasNote={!!note.note?.content}
+				noteDisabled={!note.isKnown}
+				onRetryNote={
+					!note.isKnown && note.isError ? () => void note.refetch() : undefined
+				}
+				rateDisabled={!review.isRatingKnown}
+				onRetryRate={
+					!review.isRatingKnown && review.isRatingError
+						? () => void review.refetchRating()
+						: undefined
+				}
 				onToggleWatched={() => {
 					toggleWatched();
 					setQuickVisible(false);
@@ -626,6 +646,7 @@ function MediaCardWithActions({
 			/>
 
 			<RatingSheet
+				key={`rating:${owner}`}
 				visible={ratingVisible}
 				onDismiss={() => setRatingVisible(false)}
 				rating={review.rating}
@@ -635,16 +656,20 @@ function MediaCardWithActions({
 			/>
 
 			<AddToListSheet
+				key={`lists:${owner}`}
 				visible={listVisible}
 				onDismiss={() => setListVisible(false)}
 				memberships={listMembership.memberships}
 				isLoading={listMembership.isLoading}
+				isLoadError={listMembership.isLoadError}
+				onRetry={listMembership.refetch}
 				onToggle={listMembership.toggle}
 				pendingRetry={listMembership.pendingRetry}
 				cancelPendingAdd={listMembership.cancelPendingAdd}
 			/>
 
 			<NoteEditorSheet
+				key={`note:${owner}`}
 				visible={noteVisible}
 				onDismiss={() => setNoteVisible(false)}
 				initialContent={note.note?.content ?? ""}
