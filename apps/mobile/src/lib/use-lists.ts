@@ -21,6 +21,7 @@ import {
 	listsControllerUpdateListMutation,
 	listsForItem,
 	readListAddRetryOffer,
+	snapshotQuery,
 	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
@@ -364,7 +365,13 @@ export function useListMembership(target: ListMembershipTarget) {
 
 	const patchMembership = async (slug: string, isInList: boolean) => {
 		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		const prev = queryClient.getQueryData<ListMembershipDto[]>(membershipsKey);
+		// The key does not name the User, so the restore skips a cache that was
+		// emptied by signing out in the meantime.
+		const snapshot = snapshotQuery<ListMembershipDto[]>(
+			queryClient,
+			membershipsKey,
+		);
+		const prev = snapshot.data;
 		const listId = userListsQuery.data?.find((l) => l.slug === slug)?.id;
 		if (prev && listId) {
 			queryClient.setQueryData(
@@ -372,7 +379,7 @@ export function useListMembership(target: ListMembershipTarget) {
 				withMembership(prev, item, listId, isInList),
 			);
 		}
-		return { prev };
+		return snapshot;
 	};
 
 	const settle = (slug?: string) => {
@@ -425,9 +432,7 @@ export function useListMembership(target: ListMembershipTarget) {
 			toast.success(`Added to ${listName(variables.path.slug)}`);
 		},
 		onError: (error, variables, context) => {
-			if (context?.prev !== undefined) {
-				queryClient.setQueryData(membershipsKey, context.prev);
-			}
+			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
 			const { mediaType, mediaId: targetId } = variables.body;
@@ -482,9 +487,7 @@ export function useListMembership(target: ListMembershipTarget) {
 			toast.success(`Removed from ${listName(variables.path.slug)}`);
 		},
 		onError: (error, _vars, context) => {
-			if (context?.prev !== undefined) {
-				queryClient.setQueryData(membershipsKey, context.prev);
-			}
+			context?.restore();
 			toast.error(errorMessage(error, "Failed to remove from list"));
 		},
 		onSettled: (_data, _error, variables) => settle(variables?.path.slug),

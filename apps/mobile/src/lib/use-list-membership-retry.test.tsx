@@ -1,5 +1,6 @@
 import {
 	type ListWithItemsDto,
+	listsControllerGetListMembershipsQueryKey,
 	listsControllerGetListQueryKey,
 } from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -150,6 +151,52 @@ it("refreshes the owner's List when membership changes on another screen", async
 	await vi.waitFor(() =>
 		expect(client.getQueryState(listKey)?.isInvalidated).toBe(true),
 	);
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+// Signing out empties the cache, and the memberships key does not name a User.
+it.each([
+	["the same User", false],
+	["the next User", true],
+])("after a failed add, restores the memberships of %s only", async (_who, signsOut) => {
+	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	let fail!: (error: Error) => void;
+	state.add.mockReturnValueOnce(
+		new Promise((_resolve, reject) => {
+			fail = reject;
+		}),
+	);
+	const client = new QueryClient({
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	client.setQueryData(["memberships"], before);
+	client.setQueryData(["lists"], [list]);
+	const key = listsControllerGetListMembershipsQueryKey();
+	client.setQueryData<unknown>(key, before);
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	await act(async () => hook.toggle("watchlist", false));
+	expect(client.getQueryData(key)).toHaveLength(2);
+	if (signsOut) {
+		client.clear();
+		client.setQueryData<unknown>(key, nextUsers);
+	}
+	await act(async () => fail(new Error("Network")));
+	expect(client.getQueryData(key)).toEqual(signsOut ? nextUsers : before);
 	await act(async () => renderer.unmount());
 	client.clear();
 });

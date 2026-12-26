@@ -9,6 +9,7 @@ import {
 	listsControllerGetUserListsQueryKey,
 	listsControllerRemoveItemFromListMutation,
 	readListAddRetryOffer,
+	snapshotQuery,
 	useListAddRetry,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -82,8 +83,13 @@ export function useListActions({
 	// every poster of this item at once, then settles with a refetch.
 	const applyOptimistic = async (slug: string, isInList: boolean) => {
 		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		const previous =
-			queryClient.getQueryData<ListMembershipDto[]>(membershipsKey);
+		// The key does not name the User, so the restore skips a cache that was
+		// emptied by signing out in the meantime.
+		const snapshot = snapshotQuery<ListMembershipDto[]>(
+			queryClient,
+			membershipsKey,
+		);
+		const previous = snapshot.data;
 		const listId = queryClient
 			.getQueryData<ListSummaryDto[]>(userListsKey)
 			?.find((list) => list.slug === slug)?.id;
@@ -93,12 +99,7 @@ export function useListActions({
 				withMembership(previous, item, listId, isInList),
 			);
 		}
-		return { previous };
-	};
-	const rollback = (context?: { previous?: ListMembershipDto[] }) => {
-		if (context?.previous) {
-			queryClient.setQueryData(membershipsKey, context.previous);
-		}
+		return snapshot;
 	};
 
 	// The profile pages read from the PUBLIC list queries, which are keyed by the
@@ -159,7 +160,7 @@ export function useListActions({
 			toast.success("Added to list");
 		},
 		onError: (error, variables, context) => {
-			rollback(context);
+			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
 			const { mediaType, mediaId: targetId } = variables.body;
@@ -218,7 +219,7 @@ export function useListActions({
 			toast.success("Removed from list");
 		},
 		onError: (error, _variables, context) => {
-			rollback(context);
+			context?.restore();
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);
