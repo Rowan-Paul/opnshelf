@@ -55,7 +55,6 @@ export class EpisodeWatchService {
 	// Longest a save waits for the catalogue refresh. A healthy refresh fits, so
 	// progress is current when the client refetches it after the save.
 	private static readonly CATALOGUE_WAIT_MS = 3_000;
-	private readonly catalogueRefreshes = new Map<string, Promise<void>>();
 
 	constructor(
 		private prisma: PrismaService,
@@ -69,19 +68,17 @@ export class EpisodeWatchService {
 	 * must not hold the response until the client gives up and reports a failed
 	 * save (#926). A slow refresh finishes in the background.
 	 */
-	private async refreshCatalogue(showId: string): Promise<void> {
-		let refresh = this.catalogueRefreshes.get(showId);
-		if (!refresh) {
-			refresh = this.catalogue
-				.syncShowMetadata(showId)
-				.catch((err) =>
-					this.logger.warn(
-						`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,
-					),
-				)
-				.finally(() => this.catalogueRefreshes.delete(showId));
-			this.catalogueRefreshes.set(showId, refresh);
-		}
+	private async refreshCatalogue(
+		showId: string,
+		episodes: Array<{ seasonNumber: number; episodeNumber: number }>,
+	): Promise<void> {
+		const refresh = this.catalogue
+			.syncShowMetadata(showId, { episodes })
+			.catch((err) =>
+				this.logger.warn(
+					`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,
+				),
+			);
 
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const timedOut = await Promise.race([
@@ -213,7 +210,9 @@ export class EpisodeWatchService {
 		}
 
 		await this.catalogue.upsertShow(showData);
-		await this.refreshCatalogue(normalizedShowId);
+		await this.refreshCatalogue(normalizedShowId, [
+			{ seasonNumber, episodeNumber },
+		]);
 
 		// Match the ingester's owner-qualified identity. Import recovery fills
 		// missing rows but must leave any already-indexed corrections intact.
@@ -606,7 +605,7 @@ export class EpisodeWatchService {
 		const normalizedShowId = showData.id.toString();
 
 		await this.catalogue.upsertShow(showData);
-		await this.refreshCatalogue(normalizedShowId);
+		await this.refreshCatalogue(normalizedShowId, records);
 
 		const count = await this.indexWrittenEpisodes(
 			userDid,
@@ -688,7 +687,7 @@ export class EpisodeWatchService {
 		const normalizedShowId = show.id.toString();
 
 		await this.catalogue.upsertShow(show);
-		await this.refreshCatalogue(normalizedShowId);
+		await this.refreshCatalogue(normalizedShowId, records);
 
 		const count = await this.indexWrittenEpisodes(
 			userDid,

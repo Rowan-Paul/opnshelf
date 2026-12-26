@@ -6,6 +6,7 @@ vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
 }));
 
+import type { MockInstance } from "vitest";
 import { ColorExtractionService } from "../movies/color-extraction.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShowCatalogueService } from "./show-catalogue.service";
@@ -315,6 +316,123 @@ describe("ShowCatalogueService", () => {
 				mockPrismaService.season.upsert.mock.invocationCallOrder[0],
 			);
 		});
+	});
+
+	describe("a Show whose TMDB counts never match its Episodes", () => {
+		// TMDB announces two Episodes and lists one.
+		const mismatched = (episodeCount = 2, episodes = 1) => [
+			{
+				seasonNumber: 1,
+				episodeCount,
+				updatedAt: new Date(),
+				_count: { episodes },
+			},
+		];
+		const HOUR_MS = 60 * 60 * 1000;
+		let getShow: MockInstance;
+		let getSeason: MockInstance;
+
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ["Date", "Temporal"] });
+			const tmdb = module.get(ShowsTmdbService);
+			getShow = vi.spyOn(tmdb, "getShowDetails").mockResolvedValue({
+				id: 123,
+				name: "Fixture",
+				seasons: [{ season_number: 1, episode_count: 2 }],
+			} as never);
+			getSeason = vi
+				.spyOn(tmdb, "getSeasonDetails")
+				.mockResolvedValue({ episodes: [] } as never);
+			mockPrismaService.season.upsert.mockResolvedValue({ id: "season-1" });
+			mockPrismaService.season.findMany.mockImplementation(async () =>
+				mismatched(),
+			);
+			mockPrismaService.episode.findMany.mockResolvedValue([
+				{ seasonNumber: 1, episodeNumber: 1 },
+			]);
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+		const saved = { episodes: [{ seasonNumber: 1, episodeNumber: 1 }] };
+
+		it("is not fetched again for an hour after a complete sync", async () => {
+			await service.syncShowMetadata("123", saved);
+			later(HOUR_MS - 1);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(1);
+
+			later(1);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(2);
+		});
+
+		it("is remembered when TMDB lists no Seasons at all", async () => {
+			mockPrismaService.season.findMany.mockResolvedValue([]);
+			await service.syncShowMetadata("123");
+			await service.syncShowMetadata("123");
+			expect(getShow).toHaveBeenCalledTimes(1);
+		});
+
+		it("is fetched at once when a stored count changes", async () => {
+			await service.syncShowMetadata("123", saved);
+			mockPrismaService.season.findMany.mockImplementation(async () =>
+				mismatched(3),
+			);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(2);
+		});
+
+		it("retries a partial sync on the next call", async () => {
+			getSeason.mockRejectedValueOnce(new Error("TMDB is down"));
+			await expect(service.syncShowMetadata("123", saved)).rejects.toThrow(
+				"Could not synchronize seasons 1",
+			);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(2);
+		});
+
+		it("looks up an Episode that is not stored, at most once a minute", async () => {
+			const unstored = { episodes: [{ seasonNumber: 1, episodeNumber: 2 }] };
+			await service.syncShowMetadata("123", saved);
+			later(60_000);
+			await service.syncShowMetadata("123", saved);
+			expect(getShow).toHaveBeenCalledTimes(1);
+
+			await service.syncShowMetadata("123", unstored);
+			await service.syncShowMetadata("123", unstored);
+			expect(getShow).toHaveBeenCalledTimes(2);
+		});
+
+		it("does not look up specials, which are never stored", async () => {
+			const special = { episodes: [{ seasonNumber: 0, episodeNumber: 5 }] };
+			await service.syncShowMetadata("123", special);
+			later(60_000);
+			await service.syncShowMetadata("123", special);
+			expect(getShow).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it("shares one sync between concurrent callers, and its failure", async () => {
+		let fail!: (error: Error) => void;
+		const getShow = vi
+			.spyOn(module.get(ShowsTmdbService), "getShowDetails")
+			.mockReturnValue(
+				new Promise((_, reject) => {
+					fail = reject;
+				}),
+			);
+		const together = [1, 2].map(() => service.syncShowMetadata("123"));
+		await vi.waitFor(() => expect(getShow).toHaveBeenCalled());
+		const late = service.syncShowMetadata("123");
+		fail(new Error("TMDB is down"));
+
+		const results = await Promise.allSettled([...together, late]);
+		expect(results.map((r) => r.status)).toEqual(Array(3).fill("rejected"));
+		expect(getShow).toHaveBeenCalledTimes(1);
 	});
 
 	describe("getEpisodeContextLocal", () => {

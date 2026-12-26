@@ -486,11 +486,11 @@ describe("EpisodeWatchService", () => {
 					1,
 				);
 
-				// A second save joins the stalled refresh instead of starting another.
+				// A second save is not held longer either. The catalogue service makes
+				// it join the stalled sync instead of starting another.
 				const again = save();
 				await vi.advanceTimersByTimeAsync(3_100);
 				await again;
-				expect(sync).toHaveBeenCalledTimes(1);
 			},
 		);
 

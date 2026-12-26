@@ -16,6 +16,40 @@ export type ShowColors = {
 	muted?: string;
 };
 
+type EpisodeRef = { seasonNumber: number; episodeNumber: number };
+
+type SeasonCounts = {
+	seasonNumber: number;
+	episodeCount: number | null;
+	_count: { episodes: number };
+};
+
+const STALE_MS = 24 * 60 * 60 * 1000;
+/** How long a finished sync is trusted when TMDB's own counts disagree. */
+const MISMATCH_HOLD_MS = 60 * 60 * 1000;
+/** Shortest gap between syncs for an Episode that TMDB did not list either. */
+const UNKNOWN_EPISODE_RETRY_MS = 60 * 1000;
+const MAX_MISMATCH_HOLDS = 2000;
+
+function isCatalogueComplete(seasons: SeasonCounts[]): boolean {
+	return (
+		seasons.length > 0 &&
+		seasons.every(
+			(season) =>
+				season.episodeCount !== null &&
+				season._count.episodes === season.episodeCount,
+		)
+	);
+}
+
+/** Any later change to a count, by a sync or the notification worker, differs. */
+function countsKey(seasons: SeasonCounts[]): string {
+	return seasons
+		.map((s) => `${s.seasonNumber}:${s.episodeCount}/${s._count.episodes}`)
+		.sort()
+		.join();
+}
+
 /** Prisma counts a relation by grouping its whole table, here every Episode in
  * the catalogue, unless the count itself is filtered. */
 function episodeCountOf(showId: string) {
@@ -29,6 +63,16 @@ function episodeCountOf(showId: string) {
 @Injectable()
 export class ShowCatalogueService {
 	private readonly logger = new Logger(ShowCatalogueService.name);
+	private readonly runningSyncs = new Map<string, Promise<void>>();
+	/**
+	 * Shows whose counts still disagreed after a complete sync. Fetching again
+	 * gives the same answer until TMDB is edited, so it waits. In process only: a
+	 * restart costs one extra sync per Show.
+	 */
+	private readonly mismatchHolds = new Map<
+		string,
+		{ counts: string; syncedAt: number }
+	>();
 
 	constructor(
 		private prisma: PrismaService,
@@ -74,12 +118,73 @@ export class ShowCatalogueService {
 		});
 	}
 
+	/**
+	 * Bring a Show's stored Seasons and Episodes up to date when they are
+	 * incomplete or a day old. Concurrent callers share one sync. Pass the
+	 * `episodes` being saved so one that is not stored yet is looked up.
+	 */
 	async syncShowMetadata(
 		showId: string,
-		options: { force?: boolean } = {},
+		options: { force?: boolean; episodes?: EpisodeRef[] } = {},
 	): Promise<void> {
-		const STALE_MS = 24 * 60 * 60 * 1000;
-		const existingSeasons = await this.prisma.season.findMany({
+		const running = this.runningSyncs.get(showId);
+		if (running) return running;
+		if (!options.force && !(await this.needsSync(showId, options.episodes))) {
+			return;
+		}
+
+		let sync = this.runningSyncs.get(showId);
+		if (!sync) {
+			sync = this.syncFromTmdb(showId).finally(() =>
+				this.runningSyncs.delete(showId),
+			);
+			this.runningSyncs.set(showId, sync);
+		}
+		return sync;
+	}
+
+	private async needsSync(
+		showId: string,
+		episodes: EpisodeRef[] = [],
+	): Promise<boolean> {
+		const seasons = await this.getSeasonCounts(showId);
+		if (isCatalogueComplete(seasons)) {
+			const newest = Math.max(...seasons.map((s) => s.updatedAt.getTime()));
+			return nowMs() - newest >= STALE_MS;
+		}
+
+		const hold = this.mismatchHolds.get(showId);
+		if (!hold || hold.counts !== countsKey(seasons)) return true;
+		const age = nowMs() - hold.syncedAt;
+		if (age >= MISMATCH_HOLD_MS) return true;
+		if (age < UNKNOWN_EPISODE_RETRY_MS) return false;
+		return this.hasUnstoredEpisode(showId, episodes);
+	}
+
+	/** Specials (Season 0) are never stored, so they are no reason to sync. */
+	private async hasUnstoredEpisode(
+		showId: string,
+		episodes: EpisodeRef[],
+	): Promise<boolean> {
+		const wanted = episodes.filter((episode) => episode.seasonNumber > 0);
+		if (wanted.length === 0) return false;
+		const stored = await this.prisma.episode.findMany({
+			where: {
+				showId,
+				seasonNumber: { in: [...new Set(wanted.map((e) => e.seasonNumber))] },
+			},
+			select: { seasonNumber: true, episodeNumber: true },
+		});
+		const known = new Set(
+			stored.map((e) => `${e.seasonNumber}:${e.episodeNumber}`),
+		);
+		return wanted.some(
+			(e) => !known.has(`${e.seasonNumber}:${e.episodeNumber}`),
+		);
+	}
+
+	private getSeasonCounts(showId: string) {
+		return this.prisma.season.findMany({
 			where: { showId, seasonNumber: { gt: 0 } },
 			select: {
 				seasonNumber: true,
@@ -88,27 +193,23 @@ export class ShowCatalogueService {
 				_count: { select: episodeCountOf(showId) },
 			},
 		});
-		const newestMetadata = existingSeasons.reduce<Date | undefined>(
-			(newest, season) =>
-				!newest || season.updatedAt > newest ? season.updatedAt : newest,
-			undefined,
-		);
-		const catalogueComplete =
-			existingSeasons.length > 0 &&
-			existingSeasons.every(
-				(season) =>
-					season.episodeCount !== null &&
-					season._count.episodes === season.episodeCount,
-			);
-		if (
-			!options.force &&
-			catalogueComplete &&
-			newestMetadata &&
-			nowMs() - newestMetadata.getTime() < STALE_MS
-		) {
-			return;
-		}
+	}
 
+	private async holdMismatch(showId: string): Promise<void> {
+		const seasons = await this.getSeasonCounts(showId);
+		this.mismatchHolds.delete(showId);
+		if (isCatalogueComplete(seasons)) return;
+		if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
+			const oldest = this.mismatchHolds.keys().next().value;
+			if (oldest !== undefined) this.mismatchHolds.delete(oldest);
+		}
+		this.mismatchHolds.set(showId, {
+			counts: countsKey(seasons),
+			syncedAt: nowMs(),
+		});
+	}
+
+	private async syncFromTmdb(showId: string): Promise<void> {
 		// Fresh reads: this copy is persisted and refreshed on its own interval,
 		// so reading through the TMDB cache would make it up to twice as stale.
 		const show = await this.showsTmdb.getShowDetails(showId, { fresh: true });
@@ -234,6 +335,7 @@ export class ShowCatalogueService {
 				`Could not synchronize seasons ${failedSeasonNumbers.join(", ")} for show ${showId}`,
 			);
 		}
+		await this.holdMismatch(showId);
 	}
 
 	async getEpisodeContextLocal(
