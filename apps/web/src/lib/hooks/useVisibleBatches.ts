@@ -1,4 +1,7 @@
-import { useLocation } from "@tanstack/react-router";
+import {
+	useElementScrollRestoration,
+	useLocation,
+} from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getScrollRestorationKey } from "#/lib/scroll-restoration";
@@ -76,12 +79,13 @@ export function useVisibleBatches<T>(items: T[], view: string) {
 	const { pathname } = location;
 	const startAt = (entry: string) => expandedCounts.get(entry) ?? BATCH_SIZE;
 
-	const [state, setState] = useState(() => ({
-		view,
-		key,
-		pathname,
-		count: startAt(key),
-	}));
+	const [state, setState] = useState<{
+		view: string;
+		key: string;
+		pathname: string;
+		count: number;
+		scrollTo?: { scrollX: number; scrollY: number };
+	}>(() => ({ view, key, pathname, count: startAt(key) }));
 	let { count } = state;
 	const viewChanged = state.view !== view;
 	// Another history entry of this same page. On the way to a different page
@@ -93,13 +97,30 @@ export function useVisibleBatches<T>(items: T[], view: string) {
 		setState({ view, key, pathname, count });
 	}
 
+	const savedScroll = useElementScrollRestoration({
+		getElement: () => window,
+		getKey: getScrollRestorationKey,
+	});
+
 	// Not during render: the server sent one batch, and hydration has to match
 	// it. A layout effect still expands the page before the browser paints.
 	useLayoutEffect(() => {
 		if (!readStoredCounts()) return;
 		const stored = expandedCounts.get(key);
-		if (stored) setState((current) => ({ ...current, count: stored }));
-	}, [key]);
+		if (!stored) return;
+		setState((current) => ({
+			...current,
+			count: stored,
+			scrollTo: savedScroll,
+		}));
+	}, [key, savedScroll]);
+
+	// After a reload the router restores the scroll position while the page is
+	// still one batch tall, which stops short of it.
+	useLayoutEffect(() => {
+		if (state.scrollTo)
+			window.scrollTo(state.scrollTo.scrollX, state.scrollTo.scrollY);
+	}, [state.scrollTo]);
 
 	useEffect(() => {
 		setExpandedCount(state.key, state.count);

@@ -52,6 +52,7 @@ vi.mock("@tanstack/react-router", () => ({
 		<span>{children}</span>
 	),
 	useNavigate: () => vi.fn(),
+	useElementScrollRestoration: () => undefined,
 	useLocation: () => ({ pathname: "/", href: "/", state: {} }),
 }));
 vi.mock("#/lib/auth-context", () => ({

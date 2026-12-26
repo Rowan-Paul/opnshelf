@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 	pathname: "",
 	mutate: vi.fn(),
 	scopes: [] as string[][],
+	savedScroll: undefined as { scrollX: number; scrollY: number } | undefined,
 }));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -30,6 +31,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 	useNavigate: () => vi.fn(),
+	useElementScrollRestoration: () => mocks.savedScroll,
 	useLocation: () => ({
 		pathname: mocks.pathname,
 		href: mocks.pathname,
@@ -111,6 +113,7 @@ beforeEach(() => {
 	mocks.entry += 1;
 	mocks.pathname = "/profile/test/lists/watchlist";
 	sessionStorage.clear();
+	mocks.savedScroll = undefined;
 	mocks.scopes = [];
 	mocks.mutate.mockClear();
 });
@@ -301,6 +304,11 @@ describe("after a reload", () => {
 		loadMore();
 		loadMore();
 		const Page = await reload();
+		mocks.savedScroll = { scrollX: 0, scrollY: 8500 };
+		const cardsWhenScrolled: number[] = [];
+		const scrollTo = vi
+			.spyOn(window, "scrollTo")
+			.mockImplementation(() => void cardsWhenScrolled.push(titles().length));
 
 		const container = document.body.appendChild(document.createElement("div"));
 		container.innerHTML = renderToString(<Page {...props} />);
@@ -313,6 +321,9 @@ describe("after a reload", () => {
 		);
 		expect(titles()).toHaveLength(180);
 		expect(recovered).not.toHaveBeenCalled();
+		expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 8500);
+		expect(cardsWhenScrolled).toEqual([180]);
+		scrollTo.mockRestore();
 		act(() => root.unmount());
 		container.remove();
 	});
