@@ -641,7 +641,9 @@ export class ReviewsService {
 			where: { userDid, blogDocumentUri: { not: null } },
 		});
 		for (const review of reviews)
-			await this.blogMirror.sync(userDid, agent, review);
+			await this.blogMirror.sync(userDid, agent, review, {
+				existingOnly: true,
+			});
 	}
 
 	async likeReview(userDid: string, session: ATSession, reviewId: string) {

@@ -179,26 +179,36 @@ describe("BlogMirrorService", () => {
 		});
 	});
 
-	it("removes an existing mirror when no Publication is selected any more", async () => {
+	it("removes the managed document and its Offprint article on opt-out", async () => {
+		mockDeleteRecord.mockResolvedValue({});
+
+		const result = await service.sync("did:plc:abc123", agent, {
+			...review,
+			mirrorToBlog: false,
+		});
+
+		for (const collection of [
+			"site.standard.document",
+			"app.offprint.document.article",
+		])
+			expect(mockDeleteRecord).toHaveBeenCalledWith({
+				repo: "did:plc:abc123",
+				collection,
+				rkey: "mirror-1",
+			});
+		expect(result).toEqual({ blogDocumentUri: null, blogDocumentCid: null });
+	});
+
+	it("pauses when no Publication is selected any more", async () => {
 		mockPrisma.user.findUnique.mockResolvedValue({
 			reviewsPublicationUri: null,
 		});
-		mockDeleteRecord.mockResolvedValue({});
 
-		const result = await service.sync("did:plc:abc123", agent, review);
-
-		expect(mockDeleteRecord).toHaveBeenNthCalledWith(1, {
-			repo: "did:plc:abc123",
-			collection: "site.standard.document",
-			rkey: "mirror-1",
-		});
-		// The Offprint native article is removed best-effort alongside it.
-		expect(mockDeleteRecord).toHaveBeenNthCalledWith(2, {
-			repo: "did:plc:abc123",
-			collection: "app.offprint.document.article",
-			rkey: "mirror-1",
-		});
-		expect(result).toEqual({ blogDocumentUri: null, blogDocumentCid: null });
+		expect(await service.sync("did:plc:abc123", agent, review)).toEqual(
+			pointer,
+		);
+		expect(mockPutRecord).not.toHaveBeenCalled();
+		expect(mockDeleteRecord).not.toHaveBeenCalled();
 	});
 
 	it("keeps the stored pointer when a PDS write fails", async () => {

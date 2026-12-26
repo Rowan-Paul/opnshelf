@@ -307,6 +307,28 @@ describe.skipIf(!url)("Blog Mirror and its Publication", () => {
 				expect((await stored(review.id)).blogDocumentUri).toBeNull();
 			});
 
+			it("is only forgotten when the User saves the Publication again", async () => {
+				const { review, before } = await leftover();
+				await settings({ reviewsPublicationUri: newBlog });
+				expect(snapshot()).toEqual(before);
+				expect((await stored(review.id)).blogDocumentUri).toBeNull();
+			});
+
+			it.each(["edited", "opted out", "deleted"])(
+				"keeps the old document when no Publication is selected and the Review is %s",
+				async (action) => {
+					const { review, before } = await leftover();
+					await settings({ reviewsPublicationUri: null });
+					if (action === "deleted")
+						await reviews.deleteReview(owner.did, pds.session, review.id);
+					else
+						await edit(review.id, "Second take", {
+							mirrorToBlog: action === "edited",
+						});
+					expect(snapshot()).toEqual(before);
+				},
+			);
+
 			it("deletes the Review without the old document", async () => {
 				const { review, before } = await leftover();
 				await reviews.deleteReview(owner.did, pds.session, review.id);
@@ -381,6 +403,50 @@ describe.skipIf(!url)("Blog Mirror and its Publication", () => {
 	});
 
 	describe("failures and races", () => {
+		it("does not publish into a Publication chosen while mirrors are rewritten", async () => {
+			await write();
+			await write();
+			pds.after = async (write) => {
+				if (write.collection !== DOCUMENT) return;
+				pds.after = () => {};
+				await settings({ reviewsPublicationUri: newBlog });
+			};
+
+			await settings({ reviewsMirrorFormat: "leaflet" });
+
+			expect(documentsIn(newBlog)).toEqual([]);
+			expect(documentsIn(oldBlog)).toHaveLength(2);
+		});
+
+		it("does not answer with a document that was abandoned meanwhile", async () => {
+			pds.after = async (write) => {
+				if (write.collection !== DOCUMENT) return;
+				pds.after = () => {};
+				await settings({ reviewsPublicationUri: newBlog });
+			};
+
+			const review = await write();
+
+			expect(review.blogDocumentUri).toBeNull();
+			expect((await stored(review.id)).blogDocumentUri).toBeNull();
+		});
+
+		it("still removes the Offprint article when its document is already gone", async () => {
+			const review = await write();
+			const [{ uri }] = documents();
+			pds.records.delete(uri.replace(`at://${owner.did}/`, ""));
+			// Some servers refuse to delete a record that is not there.
+			pds.before = ({ method, collection }) => {
+				if (method === "deleteRecord" && collection === DOCUMENT)
+					throw new Error("Delete target record does not exist");
+			};
+
+			await edit(review.id, "Second take", { mirrorToBlog: false });
+
+			expect(pds.list(ARTICLE)).toEqual([]);
+			expect((await stored(review.id)).blogDocumentUri).toBeNull();
+		});
+
 		const failOnce = (when: "before" | "after", collection: string) => {
 			pds[when] = (write) => {
 				if (write.method !== "putRecord" || write.collection !== collection)

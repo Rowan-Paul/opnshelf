@@ -313,10 +313,13 @@ export class BlogMirrorService {
 	 * current desired state, best-effort:
 	 *   - publication selected + no mirror  → create the document
 	 *   - publication selected + mirror     → rewrite the document
-	 *   - opted out or no publication       → delete the document
+	 *   - opted out                         → delete the document
+	 *   - disconnected or no publication    → paused, touch nothing
 	 * A document of another publication than the selected one is abandoned: it is
 	 * never written or deleted, only forgotten. On failure we log and keep the
 	 * pointer, so the next sync resumes the same document.
+	 *
+	 * With `existingOnly` a Review without a managed mirror gets none.
 	 *
 	 * Stores the pointer on the Review row itself and returns it.
 	 */
@@ -324,6 +327,7 @@ export class BlogMirrorService {
 		userDid: string,
 		agent: Agent,
 		review: MirrorableReview,
+		{ existingOnly = false } = {},
 	): Promise<BlogMirrorPointer> {
 		const user = await this.prisma.user.findUnique({
 			where: { did: userDid },
@@ -338,12 +342,15 @@ export class BlogMirrorService {
 		const pointer = await this.readPointer(review.id);
 		// Disconnecting is an authorization change, not a content change. Keep any
 		// existing pointer untouched and do not write or delete external records.
-		if (user?.blogIntegrationEnabled === false) return pointer;
-		const publicationUri = user?.reviewsPublicationUri ?? null;
+		// Without a Publication we cannot tell a managed document from an abandoned
+		// one either.
+		const publicationUri = user?.reviewsPublicationUri;
+		if (user?.blogIntegrationEnabled === false || !publicationUri)
+			return pointer;
 
 		try {
-			// Opted out per-review, or no blog configured: ensure no mirror exists.
-			if (!publicationUri || !review.mirrorToBlog) {
+			// Opted out per-review: ensure no mirror exists.
+			if (!review.mirrorToBlog) {
 				if (!pointer.blogDocumentUri) return NO_MIRROR;
 				await this.deleteManagedDocument(
 					userDid,
@@ -361,8 +368,10 @@ export class BlogMirrorService {
 				review.id,
 				publicationUri,
 				pointer.blogDocumentUri,
+				existingOnly,
 			);
-			// The Publication changed or the Review went away in the meantime.
+			// Nothing to rewrite, or the Publication changed or the Review went away
+			// in the meantime.
 			if (!documentUri) return this.readPointer(review.id);
 			const documentRkey = documentRkeyOf(documentUri);
 
@@ -478,7 +487,7 @@ export class BlogMirrorService {
 			};
 			await this.storePointer(review.id, documentUri, mirror);
 			captureProductEvent(this.config, userDid, "blog_mirror_synced");
-			return mirror;
+			return this.readPointer(review.id);
 		} catch (err) {
 			captureProductEvent(this.config, userDid, "blog_mirror_sync_failed");
 			this.logger.warn(
@@ -506,11 +515,13 @@ export class BlogMirrorService {
 				where: { did: userDid },
 				select: { reviewsPublicationUri: true },
 			});
+			// Without a Publication the document may be an abandoned one.
+			if (!user?.reviewsPublicationUri) return;
 			await this.deleteManagedDocument(
 				userDid,
 				agent,
 				blogDocumentUri,
-				user?.reviewsPublicationUri ?? null,
+				user.reviewsPublicationUri,
 			);
 		} catch (err) {
 			this.logger.warn(
@@ -546,7 +557,8 @@ export class BlogMirrorService {
 	 * the selected publication, otherwise a new one with a fresh record key. The
 	 * new key is stored before the document exists, so a lost answer or a crash
 	 * leaves a pointer to resume instead of an untracked document. Returns null
-	 * when the publication is no longer the selected one.
+	 * when the publication is no longer the selected one, or with `existingOnly`
+	 * when there is no managed document.
 	 */
 	private async claimDocument(
 		userDid: string,
@@ -554,12 +566,17 @@ export class BlogMirrorService {
 		reviewId: string,
 		publicationUri: string,
 		managedUri: string | null,
+		existingOnly: boolean,
 	): Promise<string | null> {
 		if (
 			managedUri &&
 			!(await this.isAbandoned(userDid, agent, managedUri, publicationUri))
 		)
 			return managedUri;
+		if (existingOnly) {
+			if (managedUri) await this.storePointer(reviewId, managedUri, NO_MIRROR);
+			return null;
+		}
 
 		const freshUri = `at://${userDid}/${DOCUMENT_COLLECTION}/${TID.nextStr()}`;
 		return this.prisma.$transaction(async (tx) => {
@@ -610,20 +627,22 @@ export class BlogMirrorService {
 		repo: string,
 		agent: Agent,
 		documentUri: string,
-		publicationUri: string | null,
+		publicationUri: string,
 	): Promise<void> {
-		if (
-			publicationUri &&
-			(await this.isAbandoned(repo, agent, documentUri, publicationUri))
-		)
+		if (await this.isAbandoned(repo, agent, documentUri, publicationUri))
 			return;
 		const rkey = documentRkeyOf(documentUri);
-		await agent.com.atproto.repo.deleteRecord({
-			repo,
-			collection: DOCUMENT_COLLECTION,
-			rkey,
-		});
+		// The article first: only the pointer to the document leads to it.
 		await this.deleteArticlePointer(repo, agent, rkey);
+		try {
+			await agent.com.atproto.repo.deleteRecord({
+				repo,
+				collection: DOCUMENT_COLLECTION,
+				rkey,
+			});
+		} catch (err) {
+			if (!isAtprotoRecordMissingError(err)) throw err;
+		}
 	}
 
 	private async deleteArticlePointer(
