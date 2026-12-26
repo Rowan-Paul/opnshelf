@@ -26,6 +26,7 @@ import {
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowsTmdbService } from "./shows-tmdb.service";
 import { watchDateOrderBy } from "../common/watch-ordering";
+import { isBackground } from "../tmdb/tmdb-pacer";
 import { dbDateOf, nowMs } from "../common/time";
 
 export interface ATSession {
@@ -77,7 +78,10 @@ export class EpisodeWatchService {
 	 * save (#926). A slow refresh finishes in the background.
 	 */
 	private async refreshCatalogue(showId: string): Promise<void> {
-		let refresh = this.catalogueRefreshes.get(showId);
+		// Per TMDB lane: a save must not wait on a sync run's background refresh.
+		// Its own refresh takes over the reads they share.
+		const key = `${isBackground() ? "background" : "visitor"}:${showId}`;
+		let refresh = this.catalogueRefreshes.get(key);
 		if (!refresh) {
 			refresh = this.catalogue
 				.syncShowMetadata(showId)
@@ -86,8 +90,8 @@ export class EpisodeWatchService {
 						`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,
 					),
 				)
-				.finally(() => this.catalogueRefreshes.delete(showId));
-			this.catalogueRefreshes.set(showId, refresh);
+				.finally(() => this.catalogueRefreshes.delete(key));
+			this.catalogueRefreshes.set(key, refresh);
 		}
 
 		let timer: ReturnType<typeof setTimeout> | undefined;

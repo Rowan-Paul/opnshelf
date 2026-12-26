@@ -54,6 +54,7 @@ vi.mock("../lexicons/xyz/opnshelf/episode", () => ({
 import { ColorExtractionService } from "../movies/color-extraction.service";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground, runInBackground } from "../tmdb/tmdb-pacer";
 import { EpisodeWatchService } from "./episode-watch.service";
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowsTmdbService } from "./shows-tmdb.service";
@@ -493,6 +494,26 @@ describe("EpisodeWatchService", () => {
 				expect(sync).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it("does not leave a save waiting on a sync run's background refresh", async () => {
+			const lanes: boolean[] = [];
+			vi.spyOn(
+				ShowCatalogueService.prototype,
+				"syncShowMetadata",
+			).mockImplementation(() => {
+				lanes.push(isBackground());
+				return isBackground() ? new Promise(() => {}) : Promise.resolve();
+			});
+			void runInBackground(() => service.markShowWatched(did, session, "123"));
+			await vi.advanceTimersByTimeAsync(100);
+			const done = vi.fn();
+			void service.markShowWatched(did, session, "123").then(done);
+			await vi.advanceTimersByTimeAsync(100);
+
+			expect(lanes).toEqual([true, false]);
+			expect(done).toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(3_100);
+		});
 
 		it("waits for a healthy refresh so progress is current", async () => {
 			let finish!: () => void;
