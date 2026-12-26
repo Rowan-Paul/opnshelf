@@ -16,6 +16,7 @@ import { MoreActionsButton } from "@/components/detail/MoreActionsButton";
 import { RateReviewButton } from "@/components/detail/RateReviewButton";
 import { WatchlistButton } from "@/components/detail/WatchlistButton";
 import { MediaCard } from "@/components/media/MediaCard";
+import { NotesTab } from "@/components/profile/tabs/NotesTab";
 import { MediaActionBar } from "@/components/social/MediaActionBar";
 import { useNote } from "@/lib/use-note";
 import { useOwnedState } from "@/lib/use-owned-state";
@@ -110,6 +111,11 @@ vi.mock("@/components/ui/button", () => ({
 vi.mock("@/components/ui/text-field", () => ({ TextField: host("Input") }));
 vi.mock("@/components/ui/skeletons", () => ({
 	ListRowsSkeleton: host("Skeleton"),
+	ReviewsSkeleton: host("Skeleton"),
+}));
+vi.mock("@/components/ui/states", () => ({
+	EmptyState: () => null,
+	ErrorState: () => null,
 }));
 vi.mock("@/components/ui/text", () => ({ Text: host("Text") }));
 vi.mock("@/components/ui/toast", () => ({
@@ -570,4 +576,44 @@ it("does not open the review editor while the reviews read is paused", async () 
 	} finally {
 		onlineManager.setOnline(true);
 	}
+});
+
+// Season 0 holds the specials, so a dropped zero would split the queue.
+it("queues a special's note writes from the Notes tab and its own page together", async () => {
+	const special = { mediaType: "show", mediaId: "7" } as const;
+	let page!: ReturnType<typeof useNote>;
+	const EpisodePage = () => {
+		page = useNote({ ...special, seasonNumber: 0, episodeNumber: 1 });
+		return null;
+	};
+	await render(
+		<>
+			<EpisodePage />
+			<NotesTab userDid="did:plc:one" isOwner />
+		</>,
+	);
+	const note = {
+		id: "n1",
+		content: "Old",
+		mediaType: "episode",
+		mediaId: "7",
+		seasonNumber: 0,
+		episodeNumber: 1,
+		updatedAt: "2026-07-20T00:00:00.000Z",
+	};
+	await step(() => {
+		for (const read of pending("/notes"))
+			read.answer(
+				read.path.endsWith("/notes")
+					? { items: [note], page: 1, hasNextPage: false }
+					: note,
+			);
+	});
+	await step(() => void page.saveNote("From the page"));
+	await tap("Edit note");
+	await step(() => input()?.onChangeText("From the tab"));
+	await tap("Save");
+	expect(writes()).toHaveLength(1);
+	await step(() => writes()[0].answer({ ...note, content: "From the page" }));
+	expect(writes()).toHaveLength(2);
 });
