@@ -63,7 +63,7 @@ The root has no test script. Select gates by affected workspace, including downs
 CI regenerates the API artifacts on a clean checkout, then runs `git diff --exit-code -- backend/openapi.json packages/api/src/generated`. That clean-checkout drift gate is not a local handoff gate because intended generated changes can still be unstaged.
 
 For repository scripts and workflow changes, also run `pnpm test:scripts`.
-For local servers or device verification, read [development sessions](docs/runbooks/development-sessions.md).
+To start servers, let the operator try a branch, or verify on a device, read [development sessions](docs/runbooks/development-sessions.md). "Start the servers" means its real local stack, with the main checkout's env files; fixtures serve scenario checks.
 For Spaces protocol changes, read [reference verification](docs/runbooks/privacy-reference-smoke.md).
 
 ## Generated files
@@ -82,8 +82,9 @@ Never hand-edit generated output. Change its source, run the owning command, and
 ## Safety boundaries
 
 - Base work on `develop`; `main` is release-only. A push to `main` deploys production.
+- Work reaches `develop` and `main` only through pull requests. When the operator says to push, ship or deploy a fix "to main" or "to develop", that authorizes pushing the issue branch and opening a pull request into `develop`, nothing further. Do that, and say that production follows with the next release pull request.
 - Absent explicit operator instruction, do not deploy, publish lexicons, run production or Staging migrations, push branches, or open pull requests.
-- `pnpm prisma:migrate` runs `prisma migrate dev` against the `DATABASE_URL` in `backend/.env`, which points at the hosted database. Point it at a local Postgres first. Shared databases use `prisma migrate deploy`, only with explicit operator approval.
+- `pnpm prisma:migrate` runs `prisma migrate dev` against `DATABASE_URL`: an exported variable first, otherwise `backend/.env`. Check the host of the one that applies, without printing the credentials. A loopback host is normally the operator's local database, fine to migrate when asked; stop for any other host, and for a loopback port that a tunnel forwards. Shared databases use `prisma migrate deploy`, only with explicit operator approval.
 - `version` in `apps/mobile/app.config.ts` is the release switch: bumped means a store build, left alone means an OTA update on the channel. Say which route your change needs, and wait for operator approval before either.
 - Staging shares the production PDS. Its writes create real public records that federate; publishing a Review can also create a real Bluesky Cross-post.
 - Never read or reproduce credentials, tokens, or secrets.

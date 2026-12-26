@@ -58,10 +58,39 @@ Expo modules. Repeat the invalidation if switching back to an older Xcode causes
 the same failure. A successful build still needs launch and feature verification
 on the target simulator.
 
+## Real local stack
+
+This is the default when the operator asks to start the servers, try a branch or
+sign in. They test with their own account and data, which the fixtures below
+cannot show. A new worktree has no env files, so borrow the main checkout's:
+
+1. Copy the env files without printing them:
+
+   ```sh
+   main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+   for f in backend/.env apps/web/.env apps/web/.env.local apps/mobile/.env; do
+     [ -e "$f" ] || [ ! -e "$main/$f" ] || cp "$main/$f" "$f"
+   done
+   ```
+
+   Web uses either of its two files. When the main checkout has no `backend/.env`,
+   or no file for the client you need, ask the operator instead of switching to
+   fixtures.
+2. `pnpm install --frozen-lockfile && pnpm prisma:generate`, then
+   `docker compose up -d` for Postgres, Redis and Tab. Only a new, empty database
+   also needs `pnpm --filter backend exec prisma migrate deploy`; check the
+   `DATABASE_URL` host first, as `AGENTS.md` describes.
+3. Start the clients the operator needs, each as its own background process:
+   `pnpm dev:backend` (3001), `pnpm dev:web` (3000), `pnpm dev:mobile` (8081).
+   When another worktree holds a port, say which one and ask before stopping it.
+4. Hand over once the backend and each client answer from this worktree. Give the
+   Web link as `http://127.0.0.1:3000`: `localhost` fails CORS and looks signed out.
+
+Sign-in here uses real accounts, and writes go to the PDS that account lives on.
 
 ## Real local PDS
 
-For privacy and real OAuth checks use [the isolated Spaces stack](spaces-local-trial.md).
+To verify Spaces privacy, OAuth protocol or consent changes, use [the isolated Spaces stack](spaces-local-trial.md).
 Its runner exclusively claims the stack during setup/start, records application
 PIDs and log paths in `session.json` under its state directory, and refuses to
 stop a stack owned by another worktree/thread. `node scripts/local-spaces.mjs status`
