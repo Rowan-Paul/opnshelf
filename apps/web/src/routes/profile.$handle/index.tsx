@@ -1,6 +1,7 @@
 import {
 	achievementPath,
 	achievementsControllerGetAchievementsOptions,
+	defaultReviewYear,
 	findAchievementCase,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListsOptions,
@@ -11,7 +12,7 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronRight } from "lucide-react";
 import { z } from "zod";
 import ActionableMediaCard from "#/components/ActionableMediaCard";
 import { AchievementShelf } from "#/components/achievements/AchievementShelf";
@@ -191,6 +192,7 @@ function ProfileOverviewPage() {
 						isLoading={!profile && !!handle}
 					/>
 
+					<YearInReviewLink handle={handle} />
 					{achievementShelf}
 
 					{/* Last Movies & Episodes */}
@@ -395,6 +397,26 @@ function ProfileOverviewPage() {
 				)}
 			</section>
 		</div>
+	);
+}
+
+function YearInReviewLink({ handle }: { handle: string }) {
+	const year = defaultReviewYear();
+	return (
+		<Link
+			to="/profile/$handle/year/$year"
+			params={{ handle, year: String(year) }}
+			className="card card-interactive flex items-center gap-3 p-4"
+		>
+			<CalendarDays aria-hidden className="size-5 text-(--accent)" />
+			<span className="min-w-0 flex-1">
+				<span className="block font-semibold">{year} in Review</span>
+				<span className="block text-(--foreground-muted) text-sm">
+					Top titles, streaks and the year month by month
+				</span>
+			</span>
+			<ChevronRight aria-hidden className="size-4 text-(--foreground-muted)" />
+		</Link>
 	);
 }
 

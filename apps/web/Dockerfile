@@ -60,6 +60,9 @@ FROM node:26.15.1-slim AS runtime
 # Font used by the server-rendered Open Graph PNGs.
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
+# The app's own font for the Year in Review images. The Mobile App keeps the TTFs,
+# which the image renderer needs; it cannot read the Web App's WOFF2 files.
+COPY apps/mobile/assets/fonts/TimelessSans-Regular.ttf apps/mobile/assets/fonts/TimelessSans-Bold.ttf /usr/share/fonts/truetype/timeless-sans/
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/apps/web/.output ./.output

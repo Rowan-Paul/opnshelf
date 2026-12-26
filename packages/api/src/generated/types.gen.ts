@@ -2398,6 +2398,182 @@ export type ShelfSyncStatusDto = {
     lastIngestAt?: string;
 };
 
+export type YearInReviewTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+};
+
+export type YearInReviewMonthDto = {
+    month: number;
+    watches: number;
+    /**
+     * Distinct titles, including those left out
+     */
+    titleCount: number;
+    /**
+     * The month's most-watched titles in the order they were first watched; watchCount covers the month
+     */
+    titles: Array<YearInReviewTitleDto>;
+};
+
+export type YearInReviewTopTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+    /**
+     * Day of the year's first Watch of it, like the other days
+     */
+    firstDate: string;
+    /**
+     * Day of the year's last Watch of it
+     */
+    lastDate: string;
+    /**
+     * Watches per month, January first; always 12 entries
+     */
+    monthWatches: Array<number>;
+};
+
+export type YearInReviewHighlightDto = {
+    title: string;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    posterPath: string | null;
+    /**
+     * Calendar day in the User's own timezone, which stays private
+     */
+    date: string;
+};
+
+export type YearInReviewDto = {
+    year: number;
+    /**
+     * Years with at least one dated Watch, newest first
+     */
+    years: Array<number>;
+    movieWatches: number;
+    episodeWatches: number;
+    /**
+     * Watches in the UTC calendar year, the one Year on Opnshelf counts
+     */
+    utcYearWatches: number;
+    /**
+     * Distinct shows with an episode Watch
+     */
+    showCount: number;
+    /**
+     * Days with at least one Watch
+     */
+    activeDays: number;
+    /**
+     * Longest run of consecutive days in the year
+     */
+    longestStreak: number;
+    /**
+     * First day of that run; the earliest run on a tie
+     */
+    longestStreakStart: string | null;
+    /**
+     * Day with the most Watches; the earliest one on a tie
+     */
+    busiestDay: ShelfActivityBucketDto | null;
+    /**
+     * Months with at least one Watch, earliest first
+     */
+    months: Array<YearInReviewMonthDto>;
+    /**
+     * Watches per weekday, Monday first; always 7 entries
+     */
+    weekdayWatches: Array<number>;
+    /**
+     * Up to five shows with the most episode Watches
+     */
+    topShows: Array<YearInReviewTopTitleDto>;
+    /**
+     * Up to five movies, by the User's Rating and then by Watches
+     */
+    topMovies: Array<YearInReviewTopTitleDto>;
+    firstWatch: YearInReviewHighlightDto | null;
+    lastWatch: YearInReviewHighlightDto | null;
+};
+
+export type YearInReviewHoursDto = {
+    /**
+     * Watches per hour of the day in the User's timezone, midnight first; always 24 entries
+     */
+    hourWatches: Array<number>;
+    /**
+     * Watches left out because only their day is known
+     */
+    untimedWatches: number;
+};
+
+export type YearOnOpnshelfTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Users who watched it in the year
+     */
+    watchers: number;
+};
+
+export type YearOnOpnshelfDto = {
+    year: number;
+    /**
+     * Users with a public Watch in the year
+     */
+    watchers: number;
+    movieWatches: number;
+    episodeWatches: number;
+    /**
+     * Distinct movies and shows
+     */
+    titleCount: number;
+    /**
+     * Up to three shows that at least two Users watched
+     */
+    topShows: Array<YearOnOpnshelfTitleDto>;
+    /**
+     * Up to three movies that at least two Users watched
+     */
+    topMovies: Array<YearOnOpnshelfTitleDto>;
+};
+
 export type AtStoreReviewPromptDto = {
     /**
      * Whether the Home review request should be shown for this visit. False also covers a failed external preflight.
@@ -6719,6 +6895,86 @@ export type ShelfControllerGetSyncStatusResponses = {
 };
 
 export type ShelfControllerGetSyncStatusResponse = ShelfControllerGetSyncStatusResponses[keyof ShelfControllerGetSyncStatusResponses];
+
+export type YearInReviewControllerGetYearInReviewData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}';
+};
+
+export type YearInReviewControllerGetYearInReviewErrors = {
+    /**
+     * These Watches are private
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewResponses = {
+    200: YearInReviewDto;
+};
+
+export type YearInReviewControllerGetYearInReviewResponse = YearInReviewControllerGetYearInReviewResponses[keyof YearInReviewControllerGetYearInReviewResponses];
+
+export type YearInReviewControllerGetYearInReviewHoursData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}/hours';
+};
+
+export type YearInReviewControllerGetYearInReviewHoursErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not your own year
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponses = {
+    200: YearInReviewHoursDto;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponse = YearInReviewControllerGetYearInReviewHoursResponses[keyof YearInReviewControllerGetYearInReviewHoursResponses];
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfData = {
+    body?: never;
+    path: {
+        year: number;
+    };
+    query?: never;
+    url: '/year-on-opnshelf/{year}';
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfErrors = {
+    /**
+     * Future year
+     */
+    404: unknown;
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfResponses = {
+    200: YearOnOpnshelfDto;
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfResponse = YearOnOpnshelfControllerGetYearOnOpnshelfResponses[keyof YearOnOpnshelfControllerGetYearOnOpnshelfResponses];
 
 export type AtStoreReviewsControllerGetPromptData = {
     body?: never;

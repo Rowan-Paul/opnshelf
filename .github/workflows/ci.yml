@@ -244,6 +244,7 @@ jobs:
       FEATURED_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       LISTS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       FIRST_WATCH_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      YEAR_IN_REVIEW_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       SHOWS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
     steps:
       - name: Checkout

@@ -1,6 +1,10 @@
-import type { PublicUserProfileDto } from "@opnshelf/api";
+import {
+	defaultReviewYear,
+	type PublicUserProfileDto,
+	yearInReviewPath,
+} from "@opnshelf/api";
 import { type Href, Link } from "expo-router";
-import { ChevronRight, Lock } from "lucide-react-native";
+import { CalendarDays, ChevronRight, Lock } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { AchievementShelf } from "@/components/achievements/AchievementShelf";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
@@ -180,6 +184,7 @@ export function OverviewTab({
 						reviewsCount={profile?.reviewsCount ?? 0}
 						isLoading={!profile}
 					/>
+					{profile ? <YearInReviewLink handle={profile.handle} /> : null}
 
 					{achievementShelf}
 
@@ -274,6 +279,28 @@ export function OverviewTab({
 				)}
 			</View>
 		</View>
+	);
+}
+
+function YearInReviewLink({ handle }: { handle: string }) {
+	const colors = useThemeColors();
+	const year = defaultReviewYear();
+	return (
+		<Link href={yearInReviewPath(handle, year) as Href} asChild>
+			<Pressable
+				accessibilityRole="link"
+				className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4 active:opacity-80"
+			>
+				<CalendarDays color={colors.accent} size={20} />
+				<View className="flex-1">
+					<Text className="font-semibold">{year} in Review</Text>
+					<Text className="text-muted-foreground text-sm">
+						Top titles, streaks and the year month by month
+					</Text>
+				</View>
+				<ChevronRight color={colors.mutedForeground} size={16} />
+			</Pressable>
+		</Link>
 	);
 }
 
