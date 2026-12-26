@@ -5,6 +5,7 @@ import {
 	BlockedAddressError,
 	BlockedUrlError,
 	createGuardedLookup,
+	createPublicHostFetch,
 	createSafeFetch,
 	type LookupFn,
 	RedirectError,
@@ -312,5 +313,44 @@ describe("createSafeFetch with the real transport", () => {
 		} finally {
 			server.close();
 		}
+	});
+});
+
+describe("createPublicHostFetch", () => {
+	const failure = (promise: Promise<unknown>) =>
+		promise.then(
+			() => undefined,
+			(error: Error) => error.cause,
+		);
+
+	it.each([
+		"https://127.0.0.1/",
+		"https://[::1]/",
+		"https://localhost/",
+		"https://backend.railway.internal/",
+		"http://example.com/",
+	])("refuses %s", async (url) => {
+		const lookup = vi.fn();
+		expect(
+			await failure(createPublicHostFetch(lookup)(new Request(url))),
+		).toMatchObject({ name: "BlockedUrlError" });
+		expect(lookup).not.toHaveBeenCalled();
+	});
+
+	it("refuses a public name with a private address", async () => {
+		// A mismatch between undici and Node's own fetch would fail here too.
+		const fetch = createPublicHostFetch((_host, _options, callback) =>
+			callback(null, [{ address: "10.0.0.1", family: 4 }]),
+		);
+		expect(
+			await failure(
+				fetch(
+					new Request("https://rebind.example.com/", {
+						method: "POST",
+						body: "token",
+					}),
+				),
+			),
+		).toMatchObject({ name: "BlockedAddressError" });
 	});
 });

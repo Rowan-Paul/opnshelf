@@ -198,6 +198,26 @@ export function createSafeFetch(
 	};
 }
 
+/**
+ * Node's own `fetch`, limited to public https hosts. For a library that brings
+ * its own requests: redirects, streaming and credentials work as usual, and the
+ * URL is checked on every hop, because each one goes through the dispatcher.
+ * It has no size limit or total timeout; use `safeFetch` for our own requests.
+ * A dispatcher in `init` replaces this guard.
+ */
+export function createPublicHostFetch(
+	lookup?: LookupFn,
+): typeof globalThis.fetch {
+	const dispatcher = new Agent({
+		connect: { lookup: createGuardedLookup(lookup) },
+	}).compose((dispatch) => (options, handler) => {
+		assertPublicUrl(new URL(options.path, options.origin).href, {});
+		return dispatch(options, handler);
+	});
+	return (input, init) =>
+		globalThis.fetch(input, { dispatcher, ...init } as globalThis.RequestInit);
+}
+
 /** Default instance backed by the real `dns.lookup` and undici's `fetch`. */
 export const safeFetch: SafeFetch = createSafeFetch();
 
