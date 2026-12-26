@@ -16,16 +16,22 @@ vi.mock("#/lib/api", async (importOriginal) => ({
 	ssrAuthOptions: () => (viewer.fetch ? { fetch: viewer.fetch } : {}),
 }));
 
+const reportIncompleteRender = vi.hoisted(() => vi.fn());
+vi.mock("#/lib/ssr-outage", async (importOriginal) => ({
+	...(await importOriginal<typeof import("#/lib/ssr-outage")>()),
+	reportIncompleteRender,
+}));
+
 import { Route } from "./profile.$handle/lists.index";
 
 const profile = { did: "did:plc:owner", handle: "owner.test" };
 
-async function runLoader() {
+async function runLoader(lists: () => Promise<unknown> = async () => []) {
 	const queryClient = new QueryClient();
 	const ensureQueryData = vi
 		.spyOn(queryClient, "ensureQueryData")
 		.mockResolvedValueOnce(profile)
-		.mockResolvedValueOnce([]);
+		.mockImplementationOnce(lists);
 	const loader = Route.options.loader;
 	if (typeof loader !== "function") throw new Error("Expected lists loader");
 	const result = await loader({
@@ -68,4 +74,11 @@ it("fetches the Lists with the viewer's session under the browser's query key", 
 	viewer.fetch = undefined;
 	const anonymous = (await runLoader()).ensureQueryData.mock.calls[1]?.[0];
 	expect(withSession?.queryKey).toEqual(anonymous?.queryKey);
+});
+
+it("reports a page that lost its Lists to an outage", async () => {
+	const error = { statusCode: 503 };
+	const { result } = await runLoader(() => Promise.reject(error));
+	expect(result).toEqual({ profile });
+	expect(reportIncompleteRender).toHaveBeenCalledExactlyOnceWith(error);
 });

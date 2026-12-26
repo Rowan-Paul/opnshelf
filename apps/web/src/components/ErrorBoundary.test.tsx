@@ -14,6 +14,7 @@ const { captureException, invalidate, route } = vi.hoisted(() => ({
 	route: {
 		id: "/shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber",
 		params: {} as Record<string, unknown>,
+		href: "/shows/1",
 	},
 }));
 vi.mock("#/integrations/posthog/provider", () => ({
@@ -23,6 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useRouter: () => ({
 		invalidate,
 		history: { back: vi.fn() },
+		latestLocation: { href: route.href },
 		state: {
 			matches: [
 				{ routeId: "__root__" },
@@ -30,12 +32,38 @@ vi.mock("@tanstack/react-router", () => ({
 			],
 		},
 	}),
+	useRouterState: () => false,
 	Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 afterEach(() => {
 	cleanup();
 	captureException.mockClear();
 });
+it("keeps focus on Try Again when the router mounts the error page anew", () => {
+	const error = { statusCode: 503, message: "Internal server error" };
+	const { rerender } = render(<DefaultErrorComponent key="1" error={error} />);
+	const button = screen.getByRole("button", { name: "Try Again" });
+	button.focus();
+	rerender(<DefaultErrorComponent key="2" error={error} />);
+	const replacement = screen.getByRole("button", { name: "Try Again" });
+	expect(replacement).not.toBe(button);
+	expect(document.activeElement).toBe(replacement);
+});
+
+it("does not take focus on another page that fails later", () => {
+	const first = render(<DefaultErrorComponent error={new Error("One")} />);
+	screen.getByRole("button", { name: "Try Again" }).focus();
+	first.unmount();
+	const previous = route.href;
+	try {
+		route.href = "/shows/2";
+		render(<DefaultErrorComponent error={new Error("Two")} />);
+		expect(document.activeElement).toBe(document.body);
+	} finally {
+		route.href = previous;
+	}
+});
+
 it("names failed pages using the route template without capturing path values", () => {
 	const error = { statusCode: 500, message: "Internal server error" };
 	render(<DefaultErrorComponent error={error} />);
@@ -104,27 +132,15 @@ it.each([
 ])("reloads the document to recover a cached module rejection: %s", (message) => {
 	const reload = vi.fn();
 	vi.stubGlobal("window", { location: { reload } });
-	const reset = vi.fn();
 	try {
-		render(
-			<DefaultErrorComponent error={new TypeError(message)} reset={reset} />,
-		);
+		render(<DefaultErrorComponent error={new TypeError(message)} />);
 		fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
 		expect(reload).toHaveBeenCalledOnce();
-		expect(reset).not.toHaveBeenCalled();
+		expect(invalidate).not.toHaveBeenCalled();
 	} finally {
 		vi.unstubAllGlobals();
 	}
 });
-it("resets ordinary route errors without reloading", () => {
-	const reset = vi.fn();
-	render(
-		<DefaultErrorComponent error={new Error("Request failed")} reset={reset} />,
-	);
-	fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
-	expect(reset).toHaveBeenCalledOnce();
-});
-
 it("captures a Movie credits 404 with only the numeric catalogue ID in its URL", () => {
 	const previous = route.id;
 	try {

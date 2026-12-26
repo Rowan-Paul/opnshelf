@@ -18,6 +18,7 @@ import {
 } from "#/components/profile/YearInReview";
 import { useAuth } from "#/lib/auth-context";
 import { getPageMeta, getSharingImageUrl } from "#/lib/media-meta";
+import { reportIncompleteRender } from "#/lib/ssr-outage";
 
 export const Route = createFileRoute("/profile/$handle_/year/$year")({
 	loader: async ({ context, params }) => {
@@ -40,7 +41,10 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 									path: { userDid: profile.did, year: Number(params.year) },
 								}),
 							)
-							.catch(() => null)
+							.catch((error: unknown) => {
+								reportIncompleteRender(error);
+								return null;
+							})
 					: null,
 				context.queryClient.prefetchQuery(
 					yearOnOpnshelfControllerGetYearOnOpnshelfOptions({
@@ -51,6 +55,7 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 			return { profile, review };
 		} catch (error) {
 			if (getHttpStatus(error) === 404) throw notFound();
+			reportIncompleteRender(error);
 			return { profile: null, review: null };
 		}
 	},
