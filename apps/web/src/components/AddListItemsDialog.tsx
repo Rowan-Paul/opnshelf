@@ -1,4 +1,5 @@
 import {
+	isMutationCurrent,
 	listsControllerAddItemToListMutation,
 	listsControllerGetPublicUserListQueryKey,
 	listsControllerGetPublicUserListsQueryKey,
@@ -134,11 +135,13 @@ export default function AddListItemsDialog({
 		mutationKey: ["lists", slug, "addItem"],
 		...listsControllerAddItemToListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "added", variables.body.mediaType);
 			toast.success("Added to list");
 			invalidate();
 		},
-		onError: (error) => {
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			toast.error(
 				error instanceof Error ? error.message : "Failed to add to list",
 			);
@@ -149,11 +152,13 @@ export default function AddListItemsDialog({
 		mutationKey: ["lists", slug, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "removed", variables.path.mediaType);
 			toast.success("Removed from list");
 			invalidate();
 		},
-		onError: (error) => {
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);

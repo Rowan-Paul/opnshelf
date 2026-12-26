@@ -2,6 +2,7 @@ import {
 	getHttpStatus,
 	isListItemNoteTooLong,
 	isListOrderChanged,
+	isMutationCurrent,
 	isPrivateRecordUri,
 	type ListWithItemsDto,
 	listReorderErrorMessage,
@@ -290,6 +291,7 @@ export function ProfileListsPage({
 		mutationKey: ["lists", selectedListSlug ?? "", "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			posthog.capture("list_item_changed", {
 				action: "removed",
 				media_type: variables.path.mediaType,
@@ -309,7 +311,8 @@ export function ProfileListsPage({
 				}),
 			});
 		},
-		onError: (error) => {
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);
