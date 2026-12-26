@@ -174,6 +174,7 @@ Notes:
 | `CLOUDFLARE_API_TOKEN` | Required in production | Cloudflare Email Sending API token for notifications. |
 | `CLOUDFLARE_ACCOUNT_ID` | Required in production | Cloudflare account ID for notification delivery. |
 | `TRAKT_API_KEY` | Required in production | Trakt client ID for ongoing sync. |
+| `FIRST_WATCH_EMAIL_FROM` | Optional | Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0062). |
 | `FEEDBACK_GITHUB_TOKEN` | Optional | Optional GitHub token for feedback issues; absent configuration saves feedback only (ADR 0007). |
 | `FEEDBACK_GITHUB_REPOSITORY` | Optional | Optional owner/repository receiving feedback issues. |
 | `PDS_MAINTENANCE_MODE` | Defaulted | Pause PDS writes and authentication; true/false, 1/0, yes/no or on/off; defaults to false. |

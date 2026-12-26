@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mockEnvironment } from "../../test/env";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EmailNotSentError } from "../email/email.service";
 import { NotificationWorkerService } from "./notification-worker.service";
 import {
 	cancelSyncRateLimitWarnings,
@@ -41,11 +42,16 @@ describe("NotificationWorkerService", () => {
 			updateMany: vi.fn(),
 		},
 		notificationCollection: { upsert: vi.fn() },
-		notificationSettings: { findMany: vi.fn(), updateMany: vi.fn() },
+		notificationSettings: {
+			findMany: vi.fn(),
+			findFirst: vi.fn(),
+			updateMany: vi.fn(),
+		},
 		pushDevice: { findMany: vi.fn(), findUnique: vi.fn() },
 		notificationDelivery: {
 			findFirst: vi.fn(),
 			upsert: vi.fn(),
+			createMany: vi.fn(),
 			findMany: vi.fn(),
 			updateMany: vi.fn(),
 			update: vi.fn(),
@@ -63,12 +69,14 @@ describe("NotificationWorkerService", () => {
 	});
 	const movies = { discoverReleasesBetween: vi.fn() };
 	const shows = { discoverPremieresBetween: vi.fn() };
+	const discover = { onboarding: vi.fn(), trending: vi.fn() };
 	const worker = new NotificationWorkerService(
 		prisma as never,
 		email as never,
 		config as never,
 		movies as never,
 		shows as never,
+		discover as never,
 	);
 
 	beforeEach(() => {
@@ -504,6 +512,7 @@ describe("NotificationWorkerService", () => {
 				config as never,
 				movies as never,
 				shows as never,
+				discover as never,
 			);
 			startedWorkers.push(instance);
 			instance.onModuleInit();
@@ -735,6 +744,130 @@ describe("NotificationWorkerService", () => {
 			title: "2 from your Watchlist release today",
 			body: "A Show and A Movie. Take a look.",
 			url: "/discover/collections/collection-1",
+		});
+	});
+
+	describe("first Watch email", () => {
+		const enabledWorker = new NotificationWorkerService(
+			prisma as never,
+			email as never,
+			{ ...config, FIRST_WATCH_EMAIL_FROM: "2026-12-01T00:00:00Z" } as never,
+			movies as never,
+			shows as never,
+			discover as never,
+		);
+		beforeEach(() => {
+			prisma.notificationDelivery.findMany.mockResolvedValue([
+				{
+					id: "delivery-1",
+					userDid: settings.userDid,
+					channel: "email",
+					category: "Onboarding",
+					status: "pending",
+					attempts: 0,
+					nextAttemptAt: new Date("2026-12-28T08:00:00.000Z"),
+					title: "Log your first movie on Opnshelf",
+					body: "Body",
+					url: null,
+					user: { notificationSettings: settings },
+				},
+			]);
+			prisma.notificationDelivery.updateMany.mockResolvedValue({ count: 1 });
+			prisma.notificationSettings.findFirst.mockResolvedValue({
+				email: settings.email,
+				emailVerifiedAt: new Date("2020-01-01T00:00:00.000Z"),
+			});
+			email.sendNotification.mockResolvedValue(undefined);
+			const title = (
+				id: number,
+				media_type: string,
+				name: string,
+				release_date = "2020-01-01",
+			) => ({
+				release_date,
+				id,
+				media_type,
+				title: name,
+				poster_path: `/${id}.jpg`,
+			});
+			discover.onboarding.mockResolvedValue({
+				items: [
+					title(1, "tv", "A Show"),
+					title(3, "movie", "New Movie"),
+					title(2, "movie", "Tom & Jerry"),
+				],
+			});
+			discover.trending.mockResolvedValue({
+				items: [
+					title(4, "movie", "Unreleased", "9999-01-01"),
+					title(3, "movie", "New Movie"),
+				],
+			});
+		});
+		const lastStatus = () =>
+			prisma.notificationDelivery.updateMany.mock.lastCall?.[0].data.status;
+
+		it("queues and sends nothing while switched off", async () => {
+			await worker.queueFirstWatchEmails();
+			await worker.deliverPending();
+			expect(prisma.notificationSettings.findMany).not.toHaveBeenCalled();
+			expect(email.sendNotification).not.toHaveBeenCalled();
+		});
+
+		it("suggests known movies, then released trending titles, without repeats", async () => {
+			await enabledWorker.deliverPending();
+			const { html, text } = email.sendNotification.mock.calls[0][0];
+			expect(html).toContain("Tom &amp; Jerry");
+			expect(html.match(/image\.tmdb\.org/g)).toHaveLength(2);
+			expect(text).toContain("/movies/2/tom-and-jerry");
+			expect(text.indexOf("/movies/2/")).toBeLessThan(
+				text.indexOf("Trending this week"),
+			);
+			expect(text.indexOf("/movies/3/")).toBeGreaterThan(
+				text.indexOf("Trending this week"),
+			);
+		});
+
+		it("still sends without suggestions when TMDB is down", async () => {
+			discover.onboarding.mockRejectedValue(new Error("down"));
+			discover.trending.mockRejectedValue(new Error("down"));
+			await enabledWorker.deliverPending();
+			const { html } = email.sendNotification.mock.calls[0][0];
+			expect(html).not.toContain("Trending this week");
+			expect(html).toContain("/search?type=movies");
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("links to movie search, every import source and its own unsubscribe page", async () => {
+			await enabledWorker.deliverPending();
+			const sent = email.sendNotification.mock.calls[0][0];
+			for (const body of [sent.text, sent.html]) {
+				expect(body).toContain("/search?type=movies");
+				expect(body).toContain("/letterboxd-transfer");
+				for (const id of ["trakt", "popfeed", "bingers"])
+					expect(body).toContain(`/integrations/${id}`);
+				expect(body).toContain("/notifications/unsubscribe?token=");
+			}
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("skips someone who is no longer eligible at send time", async () => {
+			prisma.notificationSettings.findFirst.mockResolvedValue(null);
+			await enabledWorker.deliverPending();
+			expect(email.sendNotification).not.toHaveBeenCalled();
+			expect(lastStatus()).toBe("sent");
+		});
+
+		it("retries a refused send but never an unclear one", async () => {
+			email.sendNotification.mockRejectedValueOnce(
+				new EmailNotSentError("HTTP 429"),
+			);
+			await enabledWorker.deliverPending();
+			expect(lastStatus()).toBe("pending");
+
+			email.sendNotification.mockRejectedValueOnce(new Error("timeout"));
+			await enabledWorker.deliverPending();
+			expect(lastStatus()).toBe("failed");
 		});
 	});
 

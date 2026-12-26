@@ -71,3 +71,25 @@ it("calls a visibility migration a request, excluding dynamic list identifiers",
 		{ category: "notes", visibility: "private" },
 	);
 });
+it.each([
+	["MoviesController", "markWatched", {}, "movie"],
+	["ShowsController", "markWatched", {}, "episode"],
+	["ShowsController", "markSeasonWatched", { count: 2 }, "season"],
+	["ShowsController", "markShowWatched", { count: 2 }, "show"],
+	["ShowsController", "markShowWatched", { count: 0 }, null],
+])(
+	"reports a saved Watch from %s.%s",
+	async (controller, handler, result, scope) => {
+		await lastValueFrom(
+			new ProductAnalyticsInterceptor(env).intercept(
+				context(controller, handler, { movieId: "42" }),
+				{ handle: () => of(result) },
+			),
+		);
+		expect(vi.mocked(captureProductEvent).mock.calls).toEqual(
+			scope
+				? [[env, "did:plc:fixture", "watch_saved", { watch_scope: scope }]]
+				: [],
+		);
+	},
+);

@@ -1215,6 +1215,36 @@ export const notificationsControllerRegisterDevice = <ThrowOnError extends boole
     }
 });
 
+/**
+ * Popular movies and shows on your Streaming Services
+ */
+export const discoverControllerPopularOnYourServices = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerPopularOnYourServicesData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerPopularOnYourServicesResponses, unknown, ThrowOnError>({ url: '/discover/popular-on-your-services', ...options });
+
+/**
+ * Trending movies and shows this week
+ */
+export const discoverControllerTrending = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerTrendingData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerTrendingResponses, unknown, ThrowOnError>({ url: '/discover/trending', ...options });
+
+/**
+ * Movies and shows for the onboarding swipe deck
+ */
+export const discoverControllerOnboarding = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerOnboardingData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerOnboardingResponses, unknown, ThrowOnError>({ url: '/discover/onboarding', ...options });
+
+/**
+ * Titles the people you follow watched or rated highly
+ */
+export const discoverControllerFromFollows = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerFromFollowsData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerFromFollowsResponses, unknown, ThrowOnError>({ url: '/discover/from-follows', ...options });
+
+/**
+ * Recommendation rows seeded from your recent watches
+ */
+export const discoverControllerBecauseYouWatched = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerBecauseYouWatchedData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerBecauseYouWatchedResponses, unknown, ThrowOnError>({ url: '/discover/because-you-watched', ...options });
+
+/**
+ * List the Streaming Services available in a watch country, ordered by prominence
+ */
+export const streamingServicesControllerList = <ThrowOnError extends boolean = false>(options?: Options<StreamingServicesControllerListData, ThrowOnError>) => (options?.client ?? client).get<StreamingServicesControllerListResponses, unknown, ThrowOnError>({ url: '/streaming-services', ...options });
+
 export const checkInsControllerOwn = <ThrowOnError extends boolean = false>(options?: Options<CheckInsControllerOwnData, ThrowOnError>) => (options?.client ?? client).get<CheckInsControllerOwnResponses, unknown, ThrowOnError>({ url: '/check-ins', ...options });
 
 export const checkInsControllerStart = <ThrowOnError extends boolean = false>(options: Options<CheckInsControllerStartData, ThrowOnError>) => (options.client ?? client).post<CheckInsControllerStartResponses, unknown, ThrowOnError>({
@@ -1275,36 +1305,6 @@ export const feedbackControllerCreateFeedback = <ThrowOnError extends boolean = 
         ...options.headers
     }
 });
-
-/**
- * Popular movies and shows on your Streaming Services
- */
-export const discoverControllerPopularOnYourServices = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerPopularOnYourServicesData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerPopularOnYourServicesResponses, unknown, ThrowOnError>({ url: '/discover/popular-on-your-services', ...options });
-
-/**
- * Trending movies and shows this week
- */
-export const discoverControllerTrending = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerTrendingData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerTrendingResponses, unknown, ThrowOnError>({ url: '/discover/trending', ...options });
-
-/**
- * Movies and shows for the onboarding swipe deck
- */
-export const discoverControllerOnboarding = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerOnboardingData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerOnboardingResponses, unknown, ThrowOnError>({ url: '/discover/onboarding', ...options });
-
-/**
- * Titles the people you follow watched or rated highly
- */
-export const discoverControllerFromFollows = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerFromFollowsData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerFromFollowsResponses, unknown, ThrowOnError>({ url: '/discover/from-follows', ...options });
-
-/**
- * Recommendation rows seeded from your recent watches
- */
-export const discoverControllerBecauseYouWatched = <ThrowOnError extends boolean = false>(options?: Options<DiscoverControllerBecauseYouWatchedData, ThrowOnError>) => (options?.client ?? client).get<DiscoverControllerBecauseYouWatchedResponses, unknown, ThrowOnError>({ url: '/discover/because-you-watched', ...options });
-
-/**
- * List the Streaming Services available in a watch country, ordered by prominence
- */
-export const streamingServicesControllerList = <ThrowOnError extends boolean = false>(options?: Options<StreamingServicesControllerListData, ThrowOnError>) => (options?.client ?? client).get<StreamingServicesControllerListResponses, unknown, ThrowOnError>({ url: '/streaming-services', ...options });
 
 export const featuredControllerSelection = <ThrowOnError extends boolean = false>(options?: Options<FeaturedControllerSelectionData, ThrowOnError>) => (options?.client ?? client).get<FeaturedControllerSelectionResponses, unknown, ThrowOnError>({ url: '/featured', ...options });
 
