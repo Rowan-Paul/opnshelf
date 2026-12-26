@@ -1,4 +1,5 @@
 import { AlertTriangle, Loader2 } from "lucide-react";
+import { useRef } from "react";
 import {
 	Dialog,
 	DialogContent,
@@ -25,9 +26,24 @@ export default function ConfirmRemoveDialog({
 	onConfirm,
 	isPending,
 }: ConfirmRemoveDialogProps) {
+	// Radix only returns focus to its own trigger, and this dialog has none. When
+	// it opens, focus is still on the control that asked for it.
+	const openerRef = useRef<Element | null>(null);
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent>
+			<DialogContent
+				onOpenAutoFocus={() => {
+					openerRef.current = document.activeElement;
+				}}
+				onCloseAutoFocus={(event) => {
+					const opener = openerRef.current;
+					if (opener instanceof HTMLElement && opener.isConnected) {
+						event.preventDefault();
+						opener.focus();
+					}
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<AlertTriangle className="size-5 text-warning" />
