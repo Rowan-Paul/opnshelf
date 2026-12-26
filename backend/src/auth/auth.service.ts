@@ -163,7 +163,9 @@ export class AuthService {
 	async callback(params: URLSearchParams) {
 		const sessionId = randomUUID();
 		const client = this.sessions.getClientForSlot(sessionId);
-		const result = await client.callback(params);
+		const result = await this.oauthClientFactory.withoutMetadataCache(() =>
+			client.callback(params),
+		);
 		return { ...result, sessionId };
 	}
 

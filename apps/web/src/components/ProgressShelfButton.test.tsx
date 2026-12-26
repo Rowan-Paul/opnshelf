@@ -14,6 +14,7 @@ function renderButton(
 
 	const result = render(
 		<ProgressShelfButton
+			title="Test Show"
 			episodesWatched={0}
 			episodesTotal={10}
 			onMarkWatched={onMarkWatched}
@@ -40,13 +41,21 @@ describe("ProgressShelfButton", () => {
 		expect(onUnmarkWatched).not.toHaveBeenCalled();
 	});
 
-	it("unmarks once every episode is watched", () => {
+	it("asks before unmarking once every episode is watched", () => {
 		const { onMarkWatched, onUnmarkWatched } = renderButton({
 			episodesWatched: 10,
 		});
 
 		fireEvent.click(screen.getByRole("button", { name: /remove from shelf/i }));
 
+		expect(onUnmarkWatched).not.toHaveBeenCalled();
+		expect(
+			screen.getByRole("dialog", { name: "Remove all watches?" }).textContent,
+		).toContain(
+			"This will remove all watches of Test Show. This action cannot be undone.",
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
 		expect(onUnmarkWatched).toHaveBeenCalledOnce();
 		expect(onMarkWatched).not.toHaveBeenCalled();
 	});

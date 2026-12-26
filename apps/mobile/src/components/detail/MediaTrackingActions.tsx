@@ -49,6 +49,7 @@ export type TrackingTarget =
 	| {
 			mediaType: "show";
 			showId: string;
+			title: string;
 			episodeCount?: number;
 			progress?: {
 				state: "unwatched" | "partial" | "complete" | "unavailable";
@@ -284,9 +285,8 @@ export function MediaTrackingActions(props: MediaTrackingActionsProps) {
 		}
 	};
 
-	// Movies and episodes are the two types that can hold several Watches, and
-	// removing takes all of them, so those two confirm first (the Web detail
-	// pages do the same). Shows and seasons are binary, so they just remove.
+	// Removing takes every Watch, so a movie or episode with several confirms
+	// first and a show or season always does (the Web detail pages do the same).
 	const removeFromShelf = () => {
 		switch (props.mediaType) {
 			case "movie":
@@ -297,11 +297,21 @@ export function MediaTrackingActions(props: MediaTrackingActionsProps) {
 				});
 				break;
 			case "show":
-				actions.unmarkShowWatched();
+				confirmRemoveWatches({
+					title: props.title,
+					entryCount: undefined,
+					onConfirm: () => actions.unmarkShowWatched(),
+				});
 				break;
-			case "season":
-				actions.unmarkSeasonWatched(props.seasonNumber);
+			case "season": {
+				const { seasonNumber } = props;
+				confirmRemoveWatches({
+					title: `Season ${seasonNumber}`,
+					entryCount: undefined,
+					onConfirm: () => actions.unmarkSeasonWatched(seasonNumber),
+				});
 				break;
+			}
 			case "episode": {
 				const { seasonNumber, episodeNumber, title } = props;
 				const episodeLabel = `S${seasonNumber}E${episodeNumber}`;

@@ -14,8 +14,14 @@ import {
 	reviewsControllerGetMediaReviewsQueryKey,
 	reviewsControllerRetryBlueskyCrossPostMutation,
 	reviewsControllerUpdateReviewMutation,
+	withWriteDeadline,
 } from "@opnshelf/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	hashKey,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Linking } from "react-native";
 import { useToast } from "@/components/ui/toast";
@@ -150,13 +156,18 @@ export function useReview(target: ReviewTarget) {
 		requestAchievementCheck();
 	};
 
+	// Rating writes for one title take turns, so a late answer cannot undo a
+	// newer one. The deadline keeps one that never answers from blocking the rest.
+	const ratingScope = { id: hashKey(ratingKey) };
 	const setRatingMutation = useMutation({
-		mutationKey: ["ratings", "set", resolvedMediaType, target.mediaId],
-		...ratingsControllerSetRatingMutation(),
+		mutationKey: ["ratings", "set", ...ratingKey],
+		scope: ratingScope,
+		...withWriteDeadline(ratingsControllerSetRatingMutation()),
 	});
 	const clearRatingMutation = useMutation({
-		mutationKey: ["ratings", "clear", resolvedMediaType, target.mediaId],
-		...ratingsControllerClearRatingMutation(),
+		mutationKey: ["ratings", "clear", ...ratingKey],
+		scope: ratingScope,
+		...withWriteDeadline(ratingsControllerClearRatingMutation()),
 	});
 	const createReviewMutation = useMutation({
 		mutationKey: ["reviews", "create", resolvedMediaType, target.mediaId],
@@ -214,7 +225,7 @@ export function useReview(target: ReviewTarget) {
 	const setRating = async (rating: number) => {
 		if (!isAuthenticated || rating <= 0) return;
 		try {
-			await setRatingMutation.mutateAsync({
+			const saved = await setRatingMutation.mutateAsync({
 				body: {
 					mediaType: resolvedMediaType,
 					mediaId: target.mediaId,
@@ -223,6 +234,8 @@ export function useReview(target: ReviewTarget) {
 					rating,
 				},
 			});
+			// The refetch below can fail, and must not leave the old rating behind.
+			queryClient.setQueryData(ratingKey, saved);
 			posthog?.capture("rating_saved", {
 				media_type: resolvedMediaType,
 				rating,
@@ -246,6 +259,7 @@ export function useReview(target: ReviewTarget) {
 			await clearRatingMutation.mutateAsync({
 				path: { ratingId: ratingRecord.id },
 			});
+			queryClient.setQueryData(ratingKey, null);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
 			);
@@ -352,8 +366,14 @@ export function useReview(target: ReviewTarget) {
 	return {
 		rating: ratingRecord?.rating ?? 0,
 		hasRating: !!ratingRecord,
+		/** Whether the rating read has answered. Until then `rating` is 0 either
+		 *  way, and saving would replace a rating the user has not seen. */
+		isRatingKnown: ratingQuery.data !== undefined,
+		isRatingError: ratingQuery.isError,
+		refetchRating: ratingQuery.refetch,
 		reviews,
-		isLoading: ratingQuery.isLoading || reviewsQuery.isLoading,
+		/** Pending rather than loading: a read paused offline has no answer yet. */
+		isLoading: enabled && (ratingQuery.isPending || reviewsQuery.isPending),
 		isReviewError: reviewsQuery.isError,
 		refetchReviews: reviewsQuery.refetch,
 		setRating,

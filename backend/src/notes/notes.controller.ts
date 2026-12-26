@@ -39,6 +39,24 @@ import {
 } from "./dto/note.dto";
 import { NotesService, type ATSession } from "./notes.service";
 
+/**
+ * The database stores 0 for "no season or episode", but season 0 also holds a
+ * show's specials. Only the media type tells them apart, and a client that gets
+ * no season back edits the note under another title.
+ */
+function noteCoordinates(note: {
+	mediaType: string;
+	seasonNumber: number;
+	episodeNumber: number;
+}) {
+	const isEpisode = note.mediaType === "episode";
+	return {
+		seasonNumber:
+			isEpisode || note.mediaType === "season" ? note.seasonNumber : undefined,
+		episodeNumber: isEpisode ? note.episodeNumber : undefined,
+	};
+}
+
 @ApiTags("notes")
 @Controller("notes")
 @UseFilters(WatchPrivacyPdsFilter)
@@ -104,8 +122,7 @@ export class NotesController {
 			content: note.content,
 			mediaType: note.mediaType,
 			mediaId: note.mediaId,
-			seasonNumber: note.seasonNumber || undefined,
-			episodeNumber: note.episodeNumber || undefined,
+			...noteCoordinates(note),
 			createdAt: note.createdAt.toISOString(),
 			updatedAt: note.updatedAt.toISOString(),
 		};
@@ -138,8 +155,7 @@ export class NotesController {
 				content: note.content,
 				mediaType: note.mediaType,
 				mediaId: note.mediaId,
-				seasonNumber: note.seasonNumber || undefined,
-				episodeNumber: note.episodeNumber || undefined,
+				...noteCoordinates(note),
 				title: note.title,
 				mediaLabel: note.title,
 				mediaTitle: note.mediaTitle,
@@ -177,8 +193,7 @@ export class NotesController {
 			content: note.content,
 			mediaType: note.mediaType,
 			mediaId: note.mediaId,
-			seasonNumber: note.seasonNumber || undefined,
-			episodeNumber: note.episodeNumber || undefined,
+			...noteCoordinates(note),
 			createdAt: note.createdAt.toISOString(),
 			updatedAt: note.updatedAt.toISOString(),
 		};

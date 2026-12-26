@@ -1,18 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { deferredCalls, keyboard, step } from "@/test/async-races";
 import { NotesTab } from "./NotesTab";
 
-// The note editor sheet's async owner is NoteCard: it closes the sheet when a
-// save succeeds. These pin what a late save may and may not do.
+// The real editor sheet in its NoteCard: the sheet closes itself when a save
+// succeeds. These pin what a late save may and may not do.
 
 const mocks = vi.hoisted(() => ({
 	upsert: undefined as unknown as ReturnType<typeof deferredCalls>,
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@opnshelf/api", () => ({
+vi.mock("@opnshelf/api", async (importOriginal) => ({
+	useNoteDraft: (await importOriginal<typeof import("@opnshelf/api")>())
+		.useNoteDraft,
+	getErrorMessage: (_error: unknown, fallback: string) => fallback,
+	withWriteDeadline: (options: unknown) => options,
 	notesControllerDeleteNoteMutation: () => ({ mutationFn: vi.fn() }),
 	notesControllerGetNoteQueryKey: () => ["notes", "item"],
 	notesControllerUpsertNoteMutation: () => ({ mutationFn: mocks.upsert.fn }),
@@ -23,12 +28,15 @@ vi.mock("react-native-keyboard-controller", async () =>
 vi.mock("@/components/ui/bottom-sheet-modal", () => ({
 	BottomSheetModal: "modal",
 }));
-vi.mock("@/components/detail/NoteEditorSheet", async () => ({
-	NoteEditorSheet: await (
-		await import("@/test/async-races")
-	).keyboardSheetStandIn("note-editor"),
+vi.mock("@/components/ui/button", () => ({ Button: "button" }));
+vi.mock("@/components/ui/text-field", () => ({ TextField: "input" }));
+vi.mock("@/lib/detail-layout-lock", () => ({ useDetailLayoutLock: () => {} }));
+vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
+vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
+vi.mock("@/lib/use-note", () => ({
+	cacheNote: vi.fn(),
+	invalidateUserNotesQueries: vi.fn(),
 }));
-vi.mock("@/lib/use-note", () => ({ invalidateUserNotesQueries: vi.fn() }));
 vi.mock("@/components/ui/dialog", () => ({
 	useDialog: () => ({ showDialog: vi.fn() }),
 }));
@@ -63,12 +71,14 @@ vi.mock("@/lib/use-end-reached", () => ({ useEndReached: () => {} }));
 vi.mock("react-native", () => ({
 	ActivityIndicator: "activity-indicator",
 	Pressable: "pressable",
+	ScrollView: "view",
 	View: "view",
 }));
 vi.mock("lucide-react-native", () => ({
 	Pencil: "icon",
 	StickyNote: "icon",
 	Trash2: "icon",
+	X: "icon",
 }));
 vi.mock("@/components/profile/ProfileContentCard", () => ({
 	ProfileContentCard: ({ headerRight }: { headerRight: never }) => headerRight,
@@ -101,7 +111,13 @@ beforeEach(async () => {
 afterEach(() => act(() => view.unmount()));
 
 const shown = () => view.root.findByType("modal" as never).props.visible;
-const editor = () => view.root.findByType("note-editor" as never).props;
+const editor = () => view.root.findByType(NoteEditorSheet).props;
+const input = () => view.root.findByType("input" as never).props;
+const press = () =>
+	view.root
+		.findAllByType("button" as never)
+		.at(-1)
+		?.props.onPress();
 const openEditor = () =>
 	step(() =>
 		view.root
@@ -109,7 +125,10 @@ const openEditor = () =>
 			.find((node) => node.props.accessibilityLabel === "Edit note")
 			?.props.onPress(),
 	);
-const save = (content: string) => step(() => editor().onSave(content));
+const save = async (content: string) => {
+	await step(() => input().onChangeText(content));
+	await step(() => press());
+};
 const close = () => step(() => editor().onDismiss());
 
 it("does nothing to the keyboard when a save finishes after closing", async () => {
@@ -133,17 +152,29 @@ it("keeps a reopened editor open when the earlier save finishes", async () => {
 	expect(keyboard.dismiss).toHaveBeenCalledOnce();
 });
 
-it("shows no error when an earlier save fails after a newer one succeeded", async () => {
+it("shows no error when an earlier save fails before a newer one succeeds", async () => {
 	await openEditor();
 	await save("Older");
 	await close();
 	await openEditor();
 	// The Save button is disabled while the earlier save is in flight…
 	expect(editor().isSaving).toBe(true);
-	// …and even a newer save that gets through supersedes it.
+	// …and even a newer save that gets through waits its turn and supersedes it.
 	await save("Newer");
-	await step(() => mocks.upsert.calls[1].resolve({}));
+	expect(mocks.upsert.calls).toHaveLength(1);
 	await step(() => mocks.upsert.calls[0].reject(new Error("Network")));
+	await step(() => mocks.upsert.calls[1].resolve({}));
 	expect(mocks.toast.error).not.toHaveBeenCalled();
 	expect(shown()).toBe(false);
+});
+
+it("locks the text from the press until the save fails", async () => {
+	await openEditor();
+	await step(() => input().onChangeText("Edited"));
+	act(() => press());
+	expect(input().editable).toBe(false);
+	await step(() => {});
+	await step(() => mocks.upsert.calls[0].reject(new Error("Network")));
+	expect(shown()).toBe(true);
+	expect(input()).toMatchObject({ editable: true, value: "Edited" });
 });

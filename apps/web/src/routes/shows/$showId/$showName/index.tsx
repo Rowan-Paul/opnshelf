@@ -348,6 +348,7 @@ function ShowDetailPage() {
 								{getCurrentEpisodeText()}
 							</Link>
 							<ProgressShelfButton
+								title={show.name}
 								episodesWatched={uniqueEpisodesWatched}
 								episodesTotal={totalEpisodes}
 								markLabel={

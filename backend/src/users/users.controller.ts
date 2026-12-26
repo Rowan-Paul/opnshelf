@@ -44,7 +44,7 @@ import {
 	UserProfileDto,
 	UserSettingsDto,
 } from "./dto/user-settings.dto";
-import { parseAccountDeletionData } from "./background-job-data";
+import { toAccountDeletionJobDto } from "./background-job-data";
 import { UsersService } from "./users.service";
 import { SocialService } from "../social/social.service";
 import type { ATSession } from "../movies/movies.service";
@@ -349,18 +349,9 @@ export class UsersController {
 		}
 
 		const job = await this.usersService.createDeletionJob(did, true);
-		const jobData = parseAccountDeletionData(job.data);
 
 		res.status(HttpStatus.OK);
-		return {
-			id: job.id,
-			status: job.status,
-			totalRecords: jobData.totalRecords,
-			deletedRecords: jobData.deletedRecords,
-			currentStep: jobData.currentStep,
-			lastError: job.lastError ?? undefined,
-			createdAt: job.createdAt.toISOString(),
-		};
+		return toAccountDeletionJobDto(job);
 	}
 
 	@Get("me/account-deletion")
@@ -382,20 +373,7 @@ export class UsersController {
 		}
 
 		const job = await this.usersService.getCurrentDeletionJob(did);
-		if (!job) {
-			return null;
-		}
-
-		const jobData = parseAccountDeletionData(job.data);
-		return {
-			id: job.id,
-			status: job.status,
-			totalRecords: jobData.totalRecords,
-			deletedRecords: jobData.deletedRecords,
-			currentStep: jobData.currentStep,
-			lastError: job.lastError ?? undefined,
-			createdAt: job.createdAt.toISOString(),
-		};
+		return job ? toAccountDeletionJobDto(job) : null;
 	}
 
 	@Post("me/onboarding/reset")

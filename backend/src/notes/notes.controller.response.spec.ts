@@ -31,6 +31,8 @@ import { NotesService } from "./notes.service";
 describe("GET /notes/user/:userDid response", () => {
 	let app: INestApplication;
 	const getNote = vi.fn();
+	const getUserNotes = vi.fn();
+	const upsertNote = vi.fn();
 	const getResponse = () =>
 		request(app.getHttpServer())
 			.get("/notes/user/did:plc:test")
@@ -39,7 +41,12 @@ describe("GET /notes/user/:userDid response", () => {
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
 			controllers: [NotesController],
-			providers: [{ provide: NotesService, useValue: { getNote } }],
+			providers: [
+				{
+					provide: NotesService,
+					useValue: { getNote, getUserNotes, upsertNote },
+				},
+			],
 		}).compile();
 		app = module.createNestApplication(new JsonNullExpressAdapter(), {
 			logger: false,
@@ -77,4 +84,42 @@ describe("GET /notes/user/:userDid response", () => {
 		expect(response.status).toBe(200);
 		expect(response.body).toMatchObject({ id: "note-id", content: "A note" });
 	});
+
+	// Specials are season 0, which the database also uses for "no season".
+	it.each([
+		["movie", 0, 0, {}],
+		["show", 0, 0, {}],
+		["season", 0, 0, { seasonNumber: 0 }],
+		["episode", 0, 1, { seasonNumber: 0, episodeNumber: 1 }],
+		["episode", 2, 3, { seasonNumber: 2, episodeNumber: 3 }],
+	])(
+		"returns the coordinates of a %s note (S%iE%i)",
+		async (mediaType, seasonNumber, episodeNumber, expected) => {
+			const date = new Date("2026-01-01T00:00:00Z");
+			const note = {
+				id: "note-id",
+				rkey: "note-key",
+				content: "A note",
+				mediaType,
+				mediaId: "7",
+				seasonNumber,
+				episodeNumber,
+				createdAt: date,
+				updatedAt: date,
+			};
+			getNote.mockResolvedValue(note);
+			upsertNote.mockResolvedValue(note);
+			getUserNotes.mockResolvedValue({ pagination: {}, items: [note] });
+			const server = app.getHttpServer();
+
+			const responses = [
+				(await getResponse()).body,
+				(await request(server).post("/notes").send({})).body,
+				(await request(server).get("/notes/user/did:plc:test/notes")).body
+					.items[0],
+			];
+			for (const { seasonNumber, episodeNumber } of responses)
+				expect({ seasonNumber, episodeNumber }).toEqual(expected);
+		},
+	);
 });

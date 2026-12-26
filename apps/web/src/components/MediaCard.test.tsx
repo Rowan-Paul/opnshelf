@@ -24,6 +24,7 @@ it("keeps shelf and list actions visible when progress is unavailable and follow
 			isProgressUnavailable
 			onMarkWatched={markWatched}
 			onManageLists={manageLists}
+			isInAnyList={false}
 		/>,
 	);
 	const shelf = screen.getByRole("button", { name: "Add to shelf" });
@@ -33,4 +34,21 @@ it("keeps shelf and list actions visible when progress is unavailable and follow
 	expect(markWatched).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Add to list" }));
 	expect(manageLists).toHaveBeenCalledOnce();
+});
+
+it("does not say a title is in no List before that is known", () => {
+	const card = (isInAnyList?: boolean) => (
+		<MediaCard
+			id="1"
+			title="Dune"
+			posterUrl="/poster.jpg"
+			type="movie"
+			onManageLists={() => {}}
+			isInAnyList={isInAnyList}
+		/>
+	);
+	const { rerender } = render(card());
+	expect(screen.getByRole("button", { name: "Lists" })).toBeTruthy();
+	rerender(card(false));
+	expect(screen.getByRole("button", { name: "Add to list" })).toBeTruthy();
 });

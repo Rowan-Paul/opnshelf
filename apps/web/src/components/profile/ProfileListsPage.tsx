@@ -1,7 +1,10 @@
 import {
 	getHttpStatus,
 	isListItemNoteTooLong,
+	isListOrderChanged,
 	isPrivateRecordUri,
+	type ListWithItemsDto,
+	listReorderErrorMessage,
 	listsControllerDeleteListMutation,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListQueryKey,
@@ -39,6 +42,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import AddListItemsDialog from "#/components/AddListItemsDialog";
+import { BatchedCards } from "#/components/BatchedCards";
 import { LoadMoreButton } from "#/components/LoadMoreButton";
 import {
 	LIST_ITEMS_GRID,
@@ -68,8 +72,7 @@ import {
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { formatRelativeTime } from "#/lib/date-utils";
-import { ShowProgressScope } from "#/lib/hooks";
-import { toBatches, useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
+import { useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
 import { cn } from "#/lib/utils";
 import ActionableMediaCard from "../../components/ActionableMediaCard";
 
@@ -238,6 +241,8 @@ export function ProfileListsPage({
 	const [editDescription, setEditDescription] = useState("");
 	const [reorderMode, setReorderMode] = useState(false);
 	const [reorderItems, setReorderItems] = useState<MediaInListDto[]>([]);
+	// What the server needs to refuse this order if the List changed meanwhile.
+	const [reorderVersion, setReorderVersion] = useState<string>();
 	const [dragIndex, setDragIndex] = useState<number | null>(null);
 	const [dropIndex, setDropIndex] = useState<number | null>(null);
 	const touchPointer = useRef<number | null>(null);
@@ -443,9 +448,17 @@ export function ProfileListsPage({
 				}),
 			});
 		},
-		onError: (error) => {
+		onError: async (error) => {
+			if (!isListOrderChanged(error)) {
+				toast.error(listReorderErrorMessage(error));
+				return;
+			}
+			const latest = await refetchList();
+			if (latest.data && !latest.isError) startReorder(latest.data);
 			toast.error(
-				error instanceof Error ? error.message : "Failed to save order",
+				latest.isError
+					? "This list changed, so your new order wasn't saved. Please try again."
+					: "This list changed, so your new order wasn't saved. Here's the latest.",
 			);
 		},
 	});
@@ -502,10 +515,16 @@ export function ProfileListsPage({
 	const total = listDetails?.total ?? 0;
 	const watchedCount = listDetails?.watchedCount ?? 0;
 
+	const startReorder = (list: ListWithItemsDto) => {
+		setReorderItems(uniqueById(list.items));
+		setReorderVersion(list.orderVersion);
+	};
+
 	const enterReorderMode = () => {
+		if (!listDetails) return;
 		setSearchQuery("");
 		setFilter("all");
-		setReorderItems(dedupedItems);
+		startReorder(listDetails);
 		setReorderMode(true);
 	};
 
@@ -538,7 +557,10 @@ export function ProfileListsPage({
 		if (!selectedListSlug) return;
 		reorderMutation.mutate({
 			path: { slug: selectedListSlug },
-			body: { ids: reorderItems.map((item) => item.id) },
+			body: {
+				ids: reorderItems.map((item) => item.id),
+				orderVersion: reorderVersion,
+			},
 		});
 	};
 
@@ -984,107 +1006,103 @@ export function ProfileListsPage({
 							{!reorderMode && !listLoading && filteredItems.length > 0 && (
 								<>
 									<div ref={containerRef} className={`grid ${LIST_ITEMS_GRID}`}>
-										{toBatches(visibleItems).map((batch, index) => (
-											<ShowProgressScope
-												// biome-ignore lint/suspicious/noArrayIndexKey: a batch is its position on the page
-												key={index}
-												showIds={batch
-													.filter(
-														(item) =>
-															item.mediaType === "show" &&
-															item.seasonNumber === undefined &&
-															item.episodeNumber === undefined,
-													)
-													.map((item) => String(item.mediaId))}
-											>
-												{batch.map((item) => (
-													<div key={item.id} className="min-w-0">
-														<div className="relative">
-															<ActionableMediaCard
-																fill
-																id={String(
-																	(item.media as Record<string, unknown>)
-																		.mediaId ?? item.mediaId,
-																)}
-																title={getTitle(item.media)}
-																seasonNumber={item.seasonNumber}
-																episodeNumber={item.episodeNumber}
-																episodeInfo={getEpisodeInfo(item)}
-																posterUrl={getPosterUrl(item.media)}
-																backdropUrl={getBackdropUrl(item.media)}
-																type={
-																	item.mediaType === "movie" ? "movie" : "show"
-																}
-																tmdbRating={getRating(item.media)}
-																duration={formatDuration(
-																	item.media.runtime as number | undefined,
-																)}
-																onRemove={
-																	isOwner
-																		? () =>
-																				removeItemMutation.mutate({
-																					path: {
-																						slug: selectedListSlug,
-																						mediaType: item.mediaType,
-																						mediaId: item.mediaId,
-																					},
-																					query: {
-																						seasonNumber: item.seasonNumber,
-																						episodeNumber: item.episodeNumber,
-																					},
-																				})
-																		: undefined
-																}
-																isRemoving={
-																	isOwner &&
-																	removeItemMutation.isPending &&
-																	removeItemMutation.variables?.path
-																		?.mediaId === item.mediaId
-																}
-																watchCount={item.watchCount}
-															/>
-															{(isOwner || item.notes) && (
-																<div className="pointer-events-none absolute inset-x-0 top-0 aspect-2/3">
-																	<button
-																		type="button"
-																		aria-haspopup="dialog"
-																		aria-label={noteActionLabel(item, isOwner)}
-																		title={noteActionLabel(item, isOwner)}
-																		onClick={(event) =>
-																			openNote(item, event.currentTarget)
-																		}
-																		className={cn(
-																			"pointer-events-auto absolute bottom-2 left-2 flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 font-semibold text-xs focus-visible:outline-(--ring) focus-visible:outline-2 sm:h-7 sm:min-w-7",
-																			item.notes
-																				? "bg-white text-slate-900 hover:bg-slate-100"
-																				: "bg-black/55 text-white hover:bg-black/70",
-																		)}
-																	>
-																		<StickyNote className="size-3.5" />
-																		{item.notes ? "Note" : null}
-																	</button>
-																</div>
+										<BatchedCards
+											items={visibleItems}
+											getShowId={(item) =>
+												item.mediaType === "show" &&
+												item.seasonNumber === undefined &&
+												item.episodeNumber === undefined
+													? String(item.mediaId)
+													: undefined
+											}
+										>
+											{(item) => (
+												<div className="min-w-0">
+													<div className="relative">
+														<ActionableMediaCard
+															fill
+															id={String(
+																(item.media as Record<string, unknown>)
+																	.mediaId ?? item.mediaId,
 															)}
-														</div>
-														{item.notes && (
-															<button
-																type="button"
-																aria-haspopup="dialog"
-																aria-label={`${noteActionLabel(item, isOwner)}: ${item.notes}`}
-																className="mt-1 block w-full text-left text-sm focus-visible:outline-(--ring) focus-visible:outline-2"
-																onClick={(event) =>
-																	openNote(item, event.currentTarget)
-																}
-															>
-																<span className="wrap-anywhere line-clamp-2 whitespace-pre-wrap">
-																	{item.notes}
-																</span>
-															</button>
+															title={getTitle(item.media)}
+															seasonNumber={item.seasonNumber}
+															episodeNumber={item.episodeNumber}
+															episodeInfo={getEpisodeInfo(item)}
+															posterUrl={getPosterUrl(item.media)}
+															backdropUrl={getBackdropUrl(item.media)}
+															type={
+																item.mediaType === "movie" ? "movie" : "show"
+															}
+															tmdbRating={getRating(item.media)}
+															duration={formatDuration(
+																item.media.runtime as number | undefined,
+															)}
+															onRemove={
+																isOwner
+																	? () =>
+																			removeItemMutation.mutate({
+																				path: {
+																					slug: selectedListSlug,
+																					mediaType: item.mediaType,
+																					mediaId: item.mediaId,
+																				},
+																				query: {
+																					seasonNumber: item.seasonNumber,
+																					episodeNumber: item.episodeNumber,
+																				},
+																			})
+																	: undefined
+															}
+															isRemoving={
+																isOwner &&
+																removeItemMutation.isPending &&
+																removeItemMutation.variables?.path?.mediaId ===
+																	item.mediaId
+															}
+															watchCount={item.watchCount}
+														/>
+														{(isOwner || item.notes) && (
+															<div className="pointer-events-none absolute inset-x-0 top-0 aspect-2/3">
+																<button
+																	type="button"
+																	aria-haspopup="dialog"
+																	aria-label={noteActionLabel(item, isOwner)}
+																	title={noteActionLabel(item, isOwner)}
+																	onClick={(event) =>
+																		openNote(item, event.currentTarget)
+																	}
+																	className={cn(
+																		"pointer-events-auto absolute bottom-2 left-2 flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 font-semibold text-xs focus-visible:outline-(--ring) focus-visible:outline-2 sm:h-7 sm:min-w-7",
+																		item.notes
+																			? "bg-white text-slate-900 hover:bg-slate-100"
+																			: "bg-black/55 text-white hover:bg-black/70",
+																	)}
+																>
+																	<StickyNote className="size-3.5" />
+																	{item.notes ? "Note" : null}
+																</button>
+															</div>
 														)}
 													</div>
-												))}
-											</ShowProgressScope>
-										))}
+													{item.notes && (
+														<button
+															type="button"
+															aria-haspopup="dialog"
+															aria-label={`${noteActionLabel(item, isOwner)}: ${item.notes}`}
+															className="mt-1 block w-full text-left text-sm focus-visible:outline-(--ring) focus-visible:outline-2"
+															onClick={(event) =>
+																openNote(item, event.currentTarget)
+															}
+														>
+															<span className="wrap-anywhere line-clamp-2 whitespace-pre-wrap">
+																{item.notes}
+															</span>
+														</button>
+													)}
+												</div>
+											)}
+										</BatchedCards>
 									</div>
 									{hasMore && <LoadMoreButton onLoadMore={loadMore} />}
 									<output className="sr-only">

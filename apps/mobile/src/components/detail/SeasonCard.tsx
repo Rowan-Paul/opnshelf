@@ -7,6 +7,7 @@ import { PosterProgress } from "@/components/media/poster-progress";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
 import { posterUrl } from "@/lib/tmdb";
+import { useConfirmRemoveWatches } from "@/lib/use-confirm-remove-watches";
 import { useWatchActions } from "@/lib/use-watch-actions";
 import { useThemeColors } from "@/theme/colors";
 
@@ -111,13 +112,19 @@ function SeasonCardWithActions({ season }: { season: SeasonCardData }) {
 		season.progress?.episodesTotal ?? season.episodeCount ?? 0;
 
 	const actions = useWatchActions({ mediaType: "show", showId });
+	const confirmRemoveWatches = useConfirmRemoveWatches();
 
 	const onShelf = season.progress?.state === "complete";
 	const isPartial = season.progress?.state === "partial";
 	const pending = actions.isMarkSeasonPending || actions.isUnmarkSeasonPending;
 
 	const toggleShelf = () => {
-		if (onShelf) actions.unmarkSeasonWatched(season.seasonNumber);
+		if (onShelf)
+			confirmRemoveWatches({
+				title: `Season ${season.seasonNumber}`,
+				entryCount: undefined,
+				onConfirm: () => actions.unmarkSeasonWatched(season.seasonNumber),
+			});
 		else
 			actions.markSeasonWatched(season.seasonNumber, undefined, episodeCount);
 	};

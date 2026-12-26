@@ -20,32 +20,50 @@ import {
 } from "@/lib/use-watching-check-in";
 import { useThemeColors } from "@/theme/colors";
 
-/** A single tappable row in the quick-actions sheet. */
+/**
+ * A single tappable row in the quick-actions sheet. A row that edits a value
+ * still being read is held back while it loads, and reads again when that
+ * failed, so it never opens as if there were nothing to edit.
+ */
 function ActionRow({
 	icon: Icon,
 	label,
 	onPress,
 	disabled,
+	loading,
+	loadError,
+	onRetry,
 	primary,
 }: {
 	icon: LucideIcon;
 	label: string;
 	onPress: () => void;
 	disabled?: boolean;
+	/** The value this row edits is still being read. */
+	loading?: boolean;
+	/** What to say when that read failed; shown while `onRetry` is set. */
+	loadError?: string;
+	onRetry?: () => void;
 	/** Render as the filled accent CTA (the sheet's one focal action). */
 	primary?: boolean;
 }) {
 	const colors = useThemeColors();
+	const waiting = !!loading && !onRetry;
+	const blocked = !!disabled || waiting;
+	const status = onRetry ? "Try again" : waiting ? "Loading…" : null;
 	return (
 		<Pressable
-			onPress={onPress}
-			disabled={disabled}
+			accessibilityRole="button"
+			accessibilityLabel={onRetry ? `${loadError}. Try again` : undefined}
+			accessibilityState={{ disabled: blocked, busy: waiting }}
+			onPress={onRetry ?? onPress}
+			disabled={blocked}
 			className={
 				primary
 					? "flex-row items-center gap-3 rounded-lg border border-primary bg-primary p-3"
 					: "flex-row items-center gap-3 rounded-lg border border-border p-3"
 			}
-			style={{ opacity: disabled ? 0.5 : 1 }}
+			style={{ opacity: blocked ? 0.5 : 1 }}
 		>
 			<Icon
 				color={primary ? colors.accentForeground : colors.mutedForeground}
@@ -58,8 +76,19 @@ function ActionRow({
 						: "flex-1 font-medium text-foreground text-sm"
 				}
 			>
-				{label}
+				{onRetry ? loadError : label}
 			</Text>
+			{status ? (
+				<Text
+					className={
+						onRetry
+							? "font-semibold text-accent-text text-sm"
+							: "text-muted-foreground text-xs"
+					}
+				>
+					{status}
+				</Text>
+			) : null}
 		</Pressable>
 	);
 }
@@ -82,6 +111,10 @@ export function MediaQuickActionsSheet({
 	onAddToList,
 	onEditNote,
 	hasNote,
+	noteDisabled,
+	onRetryNote,
+	rateDisabled,
+	onRetryRate,
 	isWatchPending,
 }: {
 	visible: boolean;
@@ -95,6 +128,14 @@ export function MediaQuickActionsSheet({
 	onAddToList: () => void;
 	onEditNote: () => void;
 	hasNote: boolean;
+	/** Holds the note row back until the existing note, if any, has loaded. */
+	noteDisabled?: boolean;
+	/** Set when the note could not be read; the row then reads it again. */
+	onRetryNote?: () => void;
+	/** Holds the rate row back until the existing rating, if any, has loaded. */
+	rateDisabled?: boolean;
+	/** Set when the rating could not be read; the row then reads it again. */
+	onRetryRate?: () => void;
 	isWatchPending?: boolean;
 }) {
 	const colors = useThemeColors();
@@ -158,7 +199,13 @@ export function MediaQuickActionsSheet({
 								<ActionRow
 									icon={watched ? X : Plus}
 									label={watchLabel}
-									onPress={onToggleWatched}
+									// A whole show can answer with a dialog, which iOS would
+									// dismiss together with this sheet if it opened on top.
+									onPress={
+										checkInTarget
+											? onToggleWatched
+											: () => closeThen(onToggleWatched)
+									}
 									disabled={isWatchPending || checkIn.pending}
 									primary={!watched}
 								/>
@@ -176,7 +223,14 @@ export function MediaQuickActionsSheet({
 								)}
 							</>
 						)}
-						<ActionRow icon={Star} label="Rate" onPress={onRate} />
+						<ActionRow
+							icon={Star}
+							label="Rate"
+							onPress={onRate}
+							loading={rateDisabled}
+							loadError="Couldn’t load your rating"
+							onRetry={onRetryRate}
+						/>
 						<ActionRow
 							icon={ListPlus}
 							label="Add to list"
@@ -184,8 +238,11 @@ export function MediaQuickActionsSheet({
 						/>
 						<ActionRow
 							icon={hasNote ? Pencil : StickyNote}
-							label={hasNote ? "Edit note" : "Add note"}
+							label={noteDisabled ? "Note" : hasNote ? "Edit note" : "Add note"}
 							onPress={onEditNote}
+							loading={noteDisabled}
+							loadError="Couldn’t load your note"
+							onRetry={onRetryNote}
 						/>
 					</View>
 				</View>

@@ -132,10 +132,11 @@ export function useLibraryOwnership(target: LibraryTarget) {
 		onSettled: settle,
 	});
 
+	const isKnown = ownedQuery.data !== undefined;
 	const owned = ownedQuery.data ?? [];
 
 	const toggle = (format: LibraryFormat, boxSet?: string) => {
-		if (!isAuthenticated) return;
+		if (!isAuthenticated || !isKnown) return;
 		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 		const isOwned = owned.some((item) => item.format === format);
 		if (isOwned) {
@@ -167,7 +168,12 @@ export function useLibraryOwnership(target: LibraryTarget) {
 	return {
 		owned,
 		ownedFormats: new Set(owned.map((item) => item.format)),
-		isLoading: ownedQuery.isLoading,
+		/** Whether the read has answered. Until then `owned` is empty either way,
+		 *  and a toggle would guess which way to go. */
+		isKnown,
+		/** The read failed with nothing loaded, which is not owning nothing. */
+		isLoadError: ownedQuery.isError && !isKnown,
+		refetch: ownedQuery.refetch,
 		toggle,
 		isPending: addMutation.isPending || removeMutation.isPending,
 	};

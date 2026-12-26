@@ -143,7 +143,7 @@ export function usePagedList<Key extends QueryKey>(
 				const read = await wholeQuery.refetch({ cancelRefetch: false });
 				return read.isError || answers() === before || answers() === undefined
 					? undefined
-					: read.data?.items;
+					: (read.data ?? undefined);
 			},
 		},
 		/** For `onEndReached`; does nothing while the rest is already loading. */

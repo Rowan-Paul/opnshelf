@@ -36,15 +36,17 @@ export function useListItemStatus({
 	const { isAuthenticated } = useAuth();
 
 	// One shared request per page, not one per card; see list-memberships.
-	const { data: memberships } = useQuery({
+	const membershipsQuery = useQuery({
 		...listMembershipsQuery(),
 		enabled: isAuthenticated && enabled,
 	});
 
-	const { data: userLists } = useQuery({
+	const userListsQuery = useQuery({
 		...listsControllerGetUserListsOptions(),
 		enabled: isAuthenticated,
 	});
+	const memberships = membershipsQuery.data;
+	const userLists = userListsQuery.data;
 
 	const listsForItem = useMemo(
 		() =>
@@ -108,7 +110,17 @@ export function useListItemStatus({
 	}, [userLists, listsForItem]);
 
 	return {
+		/** Undefined until both reads have answered. The flags and lists below are
+		 *  false or empty until then either way. */
 		listsForItem,
+		/** A read failed with nothing loaded, so nothing is known yet. */
+		isLoadError:
+			(membershipsQuery.isError && !memberships) ||
+			(userListsQuery.isError && !userLists),
+		refetch: () => {
+			if (membershipsQuery.isError) void membershipsQuery.refetch();
+			if (userListsQuery.isError) void userListsQuery.refetch();
+		},
 		userLists,
 		isInWatchlist,
 		isInFavorites,

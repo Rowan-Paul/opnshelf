@@ -1,5 +1,6 @@
 import { Check, Plus, X } from "lucide-react";
 import type { RefObject } from "react";
+import { LoadFailed } from "#/components/LoadFailed";
 import { RowListSkeleton } from "#/components/skeletons";
 import {
 	Dialog,
@@ -33,7 +34,13 @@ export default function ManageListsDialog({
 	title = "Manage lists",
 	description = "Add or remove this item from your lists",
 }: ManageListsDialogProps) {
-	const { customListsWithStatus, userLists, listsForItem } = useListItemStatus({
+	const {
+		customListsWithStatus,
+		userLists,
+		listsForItem,
+		isLoadError,
+		refetch,
+	} = useListItemStatus({
 		mediaType,
 		mediaId,
 		seasonNumber,
@@ -119,7 +126,9 @@ export default function ManageListsDialog({
 					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
 
-				{isLoading ? (
+				{isLoadError ? (
+					<LoadFailed message="Couldn’t load your lists." onRetry={refetch} />
+				) : isLoading ? (
 					<RowListSkeleton rows={3} />
 				) : (
 					<div className="space-y-1 py-2">

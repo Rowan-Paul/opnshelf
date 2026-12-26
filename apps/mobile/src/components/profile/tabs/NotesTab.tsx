@@ -1,12 +1,16 @@
 import {
+	getErrorMessage,
+	type NoteResponseDto,
 	notesControllerDeleteNoteMutation,
 	notesControllerGetNoteQueryKey,
 	notesControllerUpsertNoteMutation,
 	type UserNoteDto,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, StickyNote, Trash2 } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { ProfileContentCard } from "@/components/profile/ProfileContentCard";
@@ -18,7 +22,7 @@ import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import { mediaHref } from "@/lib/media-href";
 import { useEndReached } from "@/lib/use-end-reached";
-import { invalidateUserNotesQueries } from "@/lib/use-note";
+import { cacheNote, invalidateUserNotesQueries } from "@/lib/use-note";
 import { useInfiniteProfileNotes } from "@/lib/use-public-profile";
 import { useSheetOpening } from "@/lib/use-sheet-opening";
 import { useThemeColors } from "@/theme/colors";
@@ -45,7 +49,22 @@ export function NotesTab({
 		isFetchNextPageError,
 	} = useInfiniteProfileNotes(userDid);
 
-	const notes = data?.pages.flatMap((page) => page.items) ?? [];
+	const loaded = data?.pages.flatMap((page) => page.items) ?? [];
+	// A refresh can drop the note being edited, deleted elsewhere or pushed to a
+	// page that is not loaded. Its row stays until the editor closes, or the
+	// draft would go with it.
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const lastEdited = useRef<{ userDid: string; note: UserNoteDto } | null>(
+		null,
+	);
+	const current = loaded.find((note) => note.id === editingId);
+	if (current) lastEdited.current = { userDid, note: current };
+	const last = lastEdited.current;
+	const dropped =
+		!current && last?.note.id === editingId && last?.userDid === userDid
+			? last?.note
+			: undefined;
+	const notes = dropped ? [...loaded, dropped] : loaded;
 	const loadMore = { hasNextPage, isFetchingNextPage, isFetchNextPageError };
 	useEndReached(() => {
 		if (canLoadMore(loadMore)) void fetchNextPage();
@@ -74,6 +93,7 @@ export function NotesTab({
 							note={note}
 							isOwner={isOwner}
 							userDid={userDid}
+							onEditingChange={setEditingId}
 						/>
 					))}
 				</View>
@@ -92,49 +112,69 @@ function NoteCard({
 	note,
 	isOwner,
 	userDid,
+	onEditingChange,
 }: {
 	note: UserNoteDto;
 	isOwner: boolean;
 	userDid: string;
+	onEditingChange: (noteId: string | null) => void;
 }) {
 	const colors = useThemeColors();
 	const { showDialog } = useDialog();
 	const queryClient = useQueryClient();
 	const toast = useToast();
 	const editor = useSheetOpening();
+	useEffect(() => {
+		if (!editor.visible) return;
+		onEditingChange(note.id);
+		return () => onEditingChange(null);
+	}, [editor.visible, note.id, onEditingChange]);
 
-	const upsertMutation = useMutation({
-		mutationKey: ["notes", note.id, "update"],
-		...notesControllerUpsertNoteMutation(),
+	const noteKey = notesControllerGetNoteQueryKey({
+		path: { userDid },
+		query: {
+			mediaType: note.mediaType,
+			mediaId: note.mediaId,
+			seasonNumber: note.seasonNumber,
+			episodeNumber: note.episodeNumber,
+		},
 	});
-	const deleteMutation = useMutation({
-		mutationKey: ["notes", note.id, "delete"],
-		...notesControllerDeleteNoteMutation(),
-	});
+	// Shared with `useNote`, so this note's writes take turns across screens.
+	const scope = { id: hashKey(noteKey) };
 
 	// The list plus this item's own note query, so the detail screen's note
 	// button reflects the change too.
-	const invalidate = () => {
+	const refresh = () => {
 		invalidateUserNotesQueries(queryClient, userDid);
-		void queryClient.invalidateQueries({
-			queryKey: notesControllerGetNoteQueryKey({
-				path: { userDid },
-				query: {
-					mediaType: note.mediaType,
-					mediaId: note.mediaId,
-					seasonNumber: note.seasonNumber,
-					episodeNumber: note.episodeNumber,
-				},
-			}),
-		});
+		void queryClient.invalidateQueries({ queryKey: noteKey });
 	};
+	const apply = (saved: NoteResponseDto | null) => {
+		cacheNote(queryClient, userDid, note.id, noteKey, saved);
+		refresh();
+	};
+
+	// The cache is written here, not in the `mutate` calls below: a call's own
+	// callbacks are dropped when the User leaves the tab before the answer.
+	const upsertMutation = useMutation({
+		mutationKey: ["notes", note.id, "update"],
+		...withWriteDeadline(notesControllerUpsertNoteMutation()),
+		scope,
+		onSuccess: (saved) => apply(saved),
+		// A write that timed out may still have landed.
+		onError: refresh,
+	});
+	const deleteMutation = useMutation({
+		mutationKey: ["notes", note.id, "delete"],
+		...withWriteDeadline(notesControllerDeleteNoteMutation()),
+		scope,
+		onSuccess: () => apply(null),
+		onError: refresh,
+	});
 
 	const handleSave = (content: string) => {
 		const trimmed = content.trim();
-		if (!trimmed) return;
-		// A save that finishes after a close or reopen leaves the sheet alone.
-		const closeEditor = editor.closeIfCurrent();
-		upsertMutation.mutate(
+		if (!trimmed) return Promise.resolve(false);
+		const saved = upsertMutation.mutateAsync(
 			{
 				body: {
 					mediaType: note.mediaType,
@@ -145,28 +185,26 @@ function NoteCard({
 				},
 			},
 			{
-				onSuccess: () => {
-					closeEditor();
-					invalidate();
-					toast.success("Note saved");
-				},
-				onError: () => toast.error("Failed to save note"),
+				onSuccess: () => toast.success("Note saved"),
+				onError: (error) =>
+					toast.error(getErrorMessage(error, "Failed to save note")),
 			},
+		);
+		return saved.then(
+			() => true,
+			() => false,
 		);
 	};
 
-	const performDelete = () => {
+	const performDelete = () =>
 		deleteMutation.mutate(
 			{ path: { noteId: note.id } },
 			{
-				onSuccess: () => {
-					invalidate();
-					toast.success("Note deleted");
-				},
-				onError: () => toast.error("Failed to delete note"),
+				onSuccess: () => toast.success("Note deleted"),
+				onError: (error) =>
+					toast.error(getErrorMessage(error, "Failed to delete note")),
 			},
 		);
-	};
 
 	const confirmDelete = () =>
 		showDialog({

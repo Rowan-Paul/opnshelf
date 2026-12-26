@@ -1,11 +1,20 @@
 import {
+	type NoteResponseDto,
 	notesControllerDeleteNoteMutation,
 	notesControllerGetNoteOptions,
 	notesControllerGetNoteQueryKey,
 	notesControllerGetUserNotesQueryKey,
 	notesControllerUpsertNoteMutation,
+	type PaginatedNotesResponseDto,
+	withWriteDeadline,
 } from "@opnshelf/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	hashKey,
+	type InfiniteData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
@@ -42,6 +51,42 @@ export function invalidateUserNotesQueries(
 	queryClient.invalidateQueries({
 		queryKey: notesControllerGetUserNotesQueryKey({ path: { userDid } }),
 	});
+}
+
+/**
+ * Put a note's new state (`null` once deleted) in its own cache entry and in the
+ * loaded profile pages. Editors read from both, and the refetch that follows a
+ * write can fail, which must not leave the old note behind.
+ */
+export function cacheNote(
+	queryClient: ReturnType<typeof useQueryClient>,
+	userDid: string,
+	noteId: string,
+	noteKey: ReturnType<typeof notesControllerGetNoteQueryKey>,
+	saved: NoteResponseDto | null,
+) {
+	queryClient.setQueryData(noteKey, saved);
+	const patch = (
+		page: PaginatedNotesResponseDto,
+	): PaginatedNotesResponseDto => ({
+		...page,
+		items: page.items.flatMap((item) =>
+			item.id !== noteId
+				? [item]
+				: saved
+					? [{ ...item, content: saved.content, updatedAt: saved.updatedAt }]
+					: [],
+		),
+	});
+	queryClient.setQueriesData<
+		PaginatedNotesResponseDto | InfiniteData<PaginatedNotesResponseDto>
+	>(
+		{ queryKey: notesControllerGetUserNotesQueryKey({ path: { userDid } }) },
+		(data) =>
+			data && "pages" in data
+				? { ...data, pages: data.pages.map(patch) }
+				: data && patch(data),
+	);
 }
 
 /**
@@ -87,23 +132,31 @@ export function useNote(target: NoteTarget) {
 		invalidateUserNotesQueries(queryClient, userDid);
 	};
 
+	// Writes for one note take turns, whichever editor sends them, so a late
+	// answer cannot undo a newer one. The deadline keeps one that never answers
+	// from blocking the rest.
+	const scope = { id: hashKey(noteKey) };
+
 	const upsertMutation = useMutation({
-		mutationKey: ["notes", "upsert", resolvedMediaType, target.mediaId],
-		...notesControllerUpsertNoteMutation(),
+		mutationKey: ["notes", "upsert", ...noteKey],
+		scope,
+		...withWriteDeadline(notesControllerUpsertNoteMutation()),
 	});
 
 	const deleteMutation = useMutation({
-		mutationKey: ["notes", "delete", resolvedMediaType, target.mediaId],
-		...notesControllerDeleteNoteMutation(),
+		mutationKey: ["notes", "delete", ...noteKey],
+		scope,
+		...withWriteDeadline(notesControllerDeleteNoteMutation()),
 	});
 
-	/** Create or update the note for this media item. */
-	const saveNote = async (content: string) => {
-		if (!isAuthenticated) return;
+	/** Create or update the note for this media item. Resolves to whether it was
+	 *  saved, so an editor can keep the text when it was not. */
+	const saveNote = async (content: string): Promise<boolean> => {
+		if (!isAuthenticated) return false;
 		const trimmed = content.trim();
-		if (!trimmed) return;
+		if (!trimmed) return false;
 		try {
-			await upsertMutation.mutateAsync({
+			const saved = await upsertMutation.mutateAsync({
 				body: {
 					mediaType: resolvedMediaType,
 					mediaId: target.mediaId,
@@ -112,12 +165,15 @@ export function useNote(target: NoteTarget) {
 					content: trimmed,
 				},
 			});
+			cacheNote(queryClient, userDid, saved.id, noteKey, saved);
 			void Haptics.notificationAsync(
 				Haptics.NotificationFeedbackType.Success,
 			).catch(() => {});
 			toast.success("Note saved");
+			return true;
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Failed to save");
+			return false;
 		} finally {
 			invalidate();
 		}
@@ -128,6 +184,7 @@ export function useNote(target: NoteTarget) {
 		if (!isAuthenticated || !note?.id) return;
 		try {
 			await deleteMutation.mutateAsync({ path: { noteId: note.id } });
+			cacheNote(queryClient, userDid, note.id, noteKey, null);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
 			);
@@ -143,6 +200,11 @@ export function useNote(target: NoteTarget) {
 		note,
 		isAuthenticated,
 		isLoading: noteQuery.isLoading,
+		/** Whether the read has answered. Until then `note` is null either way, and
+		 *  saving would replace a note the user has not seen. */
+		isKnown: noteQuery.data !== undefined,
+		isError: noteQuery.isError,
+		refetch: noteQuery.refetch,
 		saveNote,
 		deleteNote,
 		isSaving: upsertMutation.isPending,

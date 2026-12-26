@@ -396,6 +396,7 @@ function SeasonDetailPage() {
 								{getContinueButtonText()}
 							</Link>
 							<ProgressShelfButton
+								title={`Season ${seasonNum}`}
 								episodesWatched={episodesWatched}
 								episodesTotal={totalEpisodes}
 								markLabel={

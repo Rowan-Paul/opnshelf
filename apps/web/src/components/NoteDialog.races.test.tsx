@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@opnshelf/api", () => ({
+vi.mock("@opnshelf/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@opnshelf/api")>()),
 	notesControllerGetNoteOptions: () => ({
 		queryKey: ["note"],
 		queryFn: () => Promise.resolve(null),
@@ -142,4 +143,22 @@ it("saves once with Ctrl+Enter, and not again while closing or closed", async ()
 	expect(isOpen()).toBe(false);
 	await submit();
 	expect(mocks.upsert.calls).toHaveLength(1);
+});
+
+// The dialog closes once its save works, so text typed after the press would go
+// with it.
+it("locks the text while its own save runs, not one from an earlier opening", async () => {
+	await openDialog();
+	await type("Edited");
+	await save();
+	await waitFor(() => expect(textarea().readOnly).toBe(true));
+	await step(() => mocks.upsert.calls[0].reject(new Error("Network")));
+	await waitFor(() => expect(textarea().readOnly).toBe(false));
+	expect(textarea().value).toBe("Edited");
+
+	await save();
+	await waitFor(() => expect(textarea().readOnly).toBe(true));
+	await close();
+	await openDialog();
+	expect(textarea().readOnly).toBe(false);
 });
