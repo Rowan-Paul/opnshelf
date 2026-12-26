@@ -78,6 +78,7 @@ jobs:
             backend:
               - 'backend/**'
               - 'scripts/check-identity-tls.mjs'
+              - 'scripts/check-handle-resolution.mjs'
               - 'scripts/check-temporal.mjs'
               - 'pnpm-lock.yaml'
               - 'package.json'
@@ -266,6 +267,9 @@ jobs:
 
       - name: Verify identity TLS certificate rejection
         run: node scripts/check-identity-tls.mjs
+
+      - name: Verify OAuth handle resolution over HTTPS
+        run: node scripts/check-handle-resolution.mjs
 
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
