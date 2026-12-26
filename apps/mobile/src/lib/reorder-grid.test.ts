@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	dropIndex,
 	type GridMetrics,
+	itemsBetween,
 	slotFor,
 	slotOffset,
 } from "./reorder-grid";
@@ -76,5 +77,22 @@ describe("slotOffset", () => {
 	it("wraps a row boundary as one column back and one row down", () => {
 		// Slot 2 (end of row 0) -> slot 3 (start of row 1).
 		expect(slotOffset(2, 3, metrics)).toEqual({ x: -240, y: 220 });
+	});
+});
+
+describe("itemsBetween", () => {
+	it("covers every row the span touches", () => {
+		expect(itemsBetween(230, 450, 30, metrics)).toEqual({ start: 3, end: 9 });
+	});
+
+	it("stays inside the list, past its last item too", () => {
+		expect(itemsBetween(-500, 100, 30, metrics)).toEqual({ start: 0, end: 3 });
+		expect(itemsBetween(0, 9999, 8, metrics)).toEqual({ start: 0, end: 8 });
+		expect(itemsBetween(9000, 9999, 8, metrics)).toEqual({ start: 8, end: 8 });
+	});
+
+	it("is empty until the grid is measured", () => {
+		const unmeasured = { columns: 3, cellWidth: 0, cellHeight: 40 };
+		expect(itemsBetween(0, 500, 30, unmeasured)).toEqual({ start: 0, end: 0 });
 	});
 });

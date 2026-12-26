@@ -24,7 +24,6 @@ import {
 	ActivityIndicator,
 	Pressable,
 	RefreshControl,
-	ScrollView,
 	Share,
 	View,
 } from "react-native";
@@ -397,19 +396,18 @@ export function OwnListScreen() {
 			) : !list ? (
 				<ErrorState message="Couldn't load this list." />
 			) : reorderMode ? (
-				<ScrollView
+				<ReorderableItemGrid
+					items={orderedItems}
+					columns={numColumns}
+					onReorder={moveItem}
 					contentContainerStyle={reorderStyle}
-					showsVerticalScrollIndicator={false}
-				>
-					<Text className="pb-3 text-muted-foreground text-sm">
-						Hold a poster to drag it, or use the arrows, then tap Done to save.
-					</Text>
-					<ReorderableItemGrid
-						items={orderedItems}
-						columns={numColumns}
-						onReorder={moveItem}
-					/>
-				</ScrollView>
+					header={
+						<Text className="pb-3 text-muted-foreground text-sm">
+							Hold a poster to drag it, or use the arrows, then tap Done to
+							save.
+						</Text>
+					}
+				/>
 			) : (
 				<ShowProgressScope
 					showIds={filteredItems
@@ -426,6 +424,9 @@ export function OwnListScreen() {
 						data={filteredItems}
 						numColumns={numColumns}
 						keyExtractor={(item) => item.id}
+						// FlashList would otherwise follow the first match to its place in
+						// the full List once a search or filter is cleared.
+						maintainVisibleContentPosition={{ disabled: true }}
 						renderItem={({ item }) => (
 							<View className="flex-1 px-1 pb-3">
 								<ListItemCard

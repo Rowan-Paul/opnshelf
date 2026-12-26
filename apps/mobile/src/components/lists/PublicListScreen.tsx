@@ -136,6 +136,9 @@ export function PublicListScreen() {
 						data={filteredItems}
 						numColumns={numColumns}
 						keyExtractor={(item) => item.id}
+						// FlashList would otherwise follow the first match to its place in
+						// the full List once a search or filter is cleared.
+						maintainVisibleContentPosition={{ disabled: true }}
 						renderItem={({ item }) => (
 							<View className="flex-1 px-1 pb-3">
 								<ListItemCard item={item} />

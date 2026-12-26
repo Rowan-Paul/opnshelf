@@ -35,7 +35,6 @@ vi.mock("react-native", () => ({
 	ActivityIndicator: "spinner",
 	Pressable: "pressable",
 	RefreshControl: "refresh",
-	ScrollView: "scroll",
 	Share: {},
 	View: "view",
 }));
@@ -288,6 +287,13 @@ it("waits for Retry after a failed page", async () => {
 	await act(async () => find("notice")[0].props.onRetry());
 	await until(() => expect(shown()).toEqual(api.ids.slice(0, 60)));
 	expect(find("notice")).toHaveLength(0);
+});
+
+it("keeps the page in place when a search is cleared", async () => {
+	// FlashList's default follows the match to its place in the full List, which
+	// pushed the search field off screen. Only a device shows the jump itself.
+	await open(3);
+	expect(grid().maintainVisibleContentPosition).toEqual({ disabled: true });
 });
 
 it("says No matches only after the whole List was searched", async () => {
