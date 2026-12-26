@@ -17,6 +17,7 @@ import type {
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
 import { ColorExtractionService } from "./color-extraction.service";
+import { resolvePosterColors } from "./poster-colors";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -147,15 +148,21 @@ export class MoviesService {
 	}
 
 	async upsertMovie(movieData: TMDBMovie) {
-		// Extract colors from poster if available
-		const colors = await this.colorExtraction.extractColorsFromPoster(
+		const movieId = movieData.id.toString();
+		const stored = await this.prisma.movie.findUnique({
+			where: { movieId },
+			select: { posterPath: true, colors: true },
+		});
+		const colors = await resolvePosterColors(
+			this.colorExtraction,
 			movieData.poster_path ?? null,
+			stored,
 		);
 
 		return this.prisma.movie.upsert({
-			where: { movieId: movieData.id.toString() },
+			where: { movieId },
 			create: {
-				movieId: movieData.id.toString(),
+				movieId,
 				title: movieData.title,
 				posterPath: movieData.poster_path ?? null,
 				backdropPath: movieData.backdrop_path ?? null,
@@ -166,7 +173,7 @@ export class MoviesService {
 					? dbDateOf(movieData.release_date)
 					: null,
 				overview: movieData.overview ?? null,
-				colors: colors ?? undefined,
+				colors,
 			},
 			update: {
 				title: movieData.title,
@@ -179,8 +186,7 @@ export class MoviesService {
 					? dbDateOf(movieData.release_date)
 					: null,
 				overview: movieData.overview ?? null,
-				// Keep palette in sync with current extraction algorithm.
-				colors: colors ?? undefined,
+				colors,
 			},
 		});
 	}

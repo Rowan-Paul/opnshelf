@@ -107,8 +107,8 @@ describe("ShowCatalogueService", () => {
 					colors: colors ?? undefined,
 				};
 				expect(
-					mockColorExtractionService.extractColorsFromPoster,
-				).toHaveBeenCalledWith(expected.posterPath);
+					mockColorExtractionService.extractColorsFromPoster.mock.calls,
+				).toEqual(hasMetadata ? [["/poster.jpg"]] : []);
 				expect(mockPrismaService.show.upsert).toHaveBeenCalledWith({
 					where: { showId: "123" },
 					create: { showId: "123", ...expected },
@@ -116,6 +116,37 @@ describe("ShowCatalogueService", () => {
 				});
 			},
 		);
+
+		it("does not download the poster again when it is unchanged", async () => {
+			const colors = {
+				primary: "#ff0000",
+				secondary: "#00ff00",
+				accent: "#0000ff",
+				muted: "#808080",
+			};
+			mockPrismaService.show.findUnique.mockResolvedValueOnce({
+				posterPath: "/poster.jpg",
+				colors,
+			});
+
+			await service.upsertShow({
+				id: 123,
+				name: "Test Show",
+				poster_path: "/poster.jpg",
+				popularity: 1,
+				vote_average: 7,
+				vote_count: 10,
+			});
+
+			expect(
+				mockColorExtractionService.extractColorsFromPoster,
+			).not.toHaveBeenCalled();
+			expect(mockPrismaService.show.upsert).toHaveBeenCalledWith(
+				expect.objectContaining({
+					update: expect.objectContaining({ colors }),
+				}),
+			);
+		});
 	});
 
 	describe("syncShowMetadata", () => {

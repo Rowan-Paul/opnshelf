@@ -53,9 +53,12 @@ function getContrastRatio(
 
 describe("ColorExtractionService", () => {
 	let service: ColorExtractionService;
+	const fetchMock = vi.fn();
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		fetchMock.mockImplementation(async () => new Response("poster"));
+		vi.stubGlobal("fetch", fetchMock);
 
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [ColorExtractionService],
@@ -65,6 +68,11 @@ describe("ColorExtractionService", () => {
 
 		// Spy on logger to suppress expected errors
 		vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
 	});
 
 	describe("extractColorsFromPoster", () => {
@@ -112,8 +120,9 @@ describe("ColorExtractionService", () => {
 
 			const result = await service.extractColorsFromPoster("/poster.jpg");
 
-			expect(Jimp.read).toHaveBeenCalledWith(
+			expect(fetchMock).toHaveBeenCalledWith(
 				"https://image.tmdb.org/t/p/w342/poster.jpg",
+				{ signal: expect.any(AbortSignal) },
 			);
 			expect(mockImage.resize).toHaveBeenCalledWith({ w: 100, h: 150 });
 
@@ -152,6 +161,41 @@ describe("ColorExtractionService", () => {
 
 			expect(result).toBeNull();
 			expect(Logger.prototype.error).toHaveBeenCalled();
+		});
+
+		it("returns null for a missing poster without decoding the error page", async () => {
+			fetchMock.mockResolvedValue(new Response("not found", { status: 404 }));
+
+			await expect(
+				service.extractColorsFromPoster("/gone.jpg"),
+			).resolves.toBeNull();
+			expect(Jimp.read).not.toHaveBeenCalled();
+		});
+
+		it("gives up on a download whose body stalls", async () => {
+			const timeout = new AbortController();
+			const timeoutSpy = vi
+				.spyOn(AbortSignal, "timeout")
+				.mockReturnValue(timeout.signal);
+			fetchMock.mockImplementation(
+				async (_url: string, init?: RequestInit) =>
+					new Response(
+						new ReadableStream({
+							start(body) {
+								init?.signal?.addEventListener("abort", () =>
+									body.error(init.signal?.reason),
+								);
+							},
+						}),
+					),
+			);
+
+			const result = service.extractColorsFromPoster("/stalled.jpg");
+			await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+			timeout.abort();
+
+			await expect(result).resolves.toBeNull();
+			expect(timeoutSpy).toHaveBeenCalledWith(5_000);
 		});
 
 		it("fills the palette with the fallback blue when a poster has one usable color", async () => {
