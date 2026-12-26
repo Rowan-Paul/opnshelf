@@ -315,4 +315,75 @@ describe("Open Graph image endpoint", () => {
 			await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
 		).toMatchObject({ width: 1200, height: 630 });
 	});
+
+	describe("Year in Review", () => {
+		const review = {
+			year: 2026,
+			movieWatches: 2,
+			episodeWatches: 1,
+			longestStreak: 3,
+			monthlyWatches: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+			topShows: [{ title: "Show <b>", posterPath: "/poster.jpg" }],
+			topMovies: [{ title: "Movie", posterPath: "https://private.example/x" }],
+		};
+		const stubApi = (reviewResponse: () => Response) => {
+			const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
+				const url = new URL(input);
+				if (url.pathname.endsWith("/profile"))
+					return Response.json({ did: "did:plc:test", handle: "test.example" });
+				if (url.pathname.includes("/year-in-review/")) {
+					expect(url.pathname).toBe(
+						"/users/did%3Aplc%3Atest/year-in-review/2026",
+					);
+					expect(init?.credentials).toBe("omit");
+					return reviewResponse();
+				}
+				expect(url.origin).toBe("https://image.tmdb.org");
+				return new Response(null, { status: 404 });
+			});
+			vi.stubGlobal("fetch", fetch);
+			return fetch;
+		};
+		const request = (query: string) =>
+			openGraphImageResponse(
+				new Request(`https://opnshelf.xyz/api/og?${query}`, {
+					headers: { cookie: "session=must-not-forward" },
+				}),
+			);
+
+		it.each([
+			["", 1200, 630],
+			["&format=portrait", 1080, 1920],
+		])("renders the public card%s", async (format, width, height) => {
+			const fetch = stubApi(() => Response.json(review));
+			const response = await request(`handle=test.example&year=2026${format}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("cache-control")).toBe("no-store");
+			expect(
+				await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
+			).toMatchObject({ width, height, format: "png" });
+			// Profile, review and the one safe poster path.
+			expect(fetch).toHaveBeenCalledTimes(3);
+		});
+
+		it("falls back to the generic image when the Watches are private", async () => {
+			stubApi(() => new Response(null, { status: 403 }));
+			const response = await request(
+				"handle=test.example&year=2026&format=portrait",
+			);
+			expect(response.status).toBe(404);
+			expect(
+				await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
+			).toMatchObject({ width: 1200, height: 630 });
+		});
+
+		it.each([
+			"handle=test.example&year=../2026",
+			"year=2026",
+		])("rejects %s before any request", async (query) => {
+			const fetch = stubApi(() => Response.json(review));
+			expect((await request(query)).status).toBe(400);
+			expect(fetch).not.toHaveBeenCalled();
+		});
+	});
 });

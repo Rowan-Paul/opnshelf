@@ -78,3 +78,4 @@ Numbering notes:
 | [0058-application-code-uses-temporal.md](0058-application-code-uses-temporal.md) | 0058 | Application code uses Temporal | Accepted; implemented |
 | [0059-typecheck-with-native-typescript.md](0059-typecheck-with-native-typescript.md) | 0059 | Typecheck with native TypeScript 7 | Accepted |
 | [0062-one-first-watch-email-is-sent-by-default.md](0062-one-first-watch-email-is-sent-by-default.md) | 0062 | One first Watch email is sent by default | Accepted |
+| [0063-year-in-review-is-a-live-public-page.md](0063-year-in-review-is-a-live-public-page.md) | 0063 | Year in Review is a live public page | Accepted; implemented |

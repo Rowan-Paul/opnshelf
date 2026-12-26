@@ -2,6 +2,7 @@ import {
 	getHttpStatus,
 	type NotificationCollectionItemDto,
 	notificationsControllerCollection,
+	recapYear,
 	type WatchRecapDto,
 } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
@@ -39,6 +40,7 @@ function NotificationCollectionPage() {
 		retry: (count, error) => getHttpStatus(error) !== 404 && count < 2,
 	});
 	const collection = isAuthenticated ? query.data : undefined;
+	const reviewYear = collection?.recap ? recapYear(collection) : undefined;
 	return (
 		<div className="container-app max-w-5xl py-6">
 			<Link
@@ -80,6 +82,15 @@ function NotificationCollectionPage() {
 								{collection.items.length === 1 ? "title" : "titles"} to explore.
 								Find your next watch.
 							</p>
+						)}
+						{reviewYear && user && (
+							<Link
+								to="/profile/$handle/year/$year"
+								params={{ handle: user.handle, year: String(reviewYear) }}
+								className="btn btn-primary"
+							>
+								See and share your {reviewYear} in Review
+							</Link>
 						)}
 					</header>
 					{collection.recap && collection.items.length > 0 && (

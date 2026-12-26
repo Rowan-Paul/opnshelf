@@ -2390,6 +2390,75 @@ export type ShelfSyncStatusDto = {
     lastIngestAt?: string;
 };
 
+export type YearInReviewTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+};
+
+export type WatchRecapHighlightDto = {
+    title: string;
+    path: string;
+    watchedAt: string;
+};
+
+export type YearInReviewDto = {
+    year: number;
+    /**
+     * Years with at least one dated Watch, newest first
+     */
+    years: Array<number>;
+    /**
+     * Timezone the year is reckoned in
+     */
+    timezone: string;
+    movieWatches: number;
+    episodeWatches: number;
+    /**
+     * Distinct shows with an episode Watch
+     */
+    showCount: number;
+    /**
+     * Days with at least one Watch
+     */
+    activeDays: number;
+    /**
+     * Longest run of consecutive days in the year
+     */
+    longestStreak: number;
+    /**
+     * Day with the most Watches; the earliest one on a tie
+     */
+    busiestDay: ShelfActivityBucketDto | null;
+    /**
+     * Watches per month, January first; always 12 entries
+     */
+    monthlyWatches: Array<number>;
+    /**
+     * Up to five shows with the most episode Watches
+     */
+    topShows: Array<YearInReviewTitleDto>;
+    /**
+     * Up to five movies, by the User's Rating and then by Watches
+     */
+    topMovies: Array<YearInReviewTitleDto>;
+    firstWatch: WatchRecapHighlightDto | null;
+    lastWatch: WatchRecapHighlightDto | null;
+};
+
 export type AtStoreReviewPromptDto = {
     /**
      * Whether the Home review request should be shown for this visit. False also covers a failed external preflight.
@@ -2760,12 +2829,6 @@ export type LetterboxdTransferConfirmDto = {
      * The transfer that was previewed, from its `id`
      */
     transferId: string;
-};
-
-export type WatchRecapHighlightDto = {
-    title: string;
-    path: string;
-    watchedAt: string;
 };
 
 export type WatchRecapDto = {
@@ -6603,6 +6666,33 @@ export type ShelfControllerGetSyncStatusResponses = {
 };
 
 export type ShelfControllerGetSyncStatusResponse = ShelfControllerGetSyncStatusResponses[keyof ShelfControllerGetSyncStatusResponses];
+
+export type YearInReviewControllerGetYearInReviewData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}';
+};
+
+export type YearInReviewControllerGetYearInReviewErrors = {
+    /**
+     * These Watches are private
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewResponses = {
+    200: YearInReviewDto;
+};
+
+export type YearInReviewControllerGetYearInReviewResponse = YearInReviewControllerGetYearInReviewResponses[keyof YearInReviewControllerGetYearInReviewResponses];
 
 export type AtStoreReviewsControllerGetPromptData = {
     body?: never;

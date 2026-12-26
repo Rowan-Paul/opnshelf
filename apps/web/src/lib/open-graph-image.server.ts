@@ -3,7 +3,9 @@ import type {
 	ListWithItemsDto,
 	PublicUserProfileDto,
 	ShelfResponseDto,
+	YearInReviewDto,
 } from "@opnshelf/api";
+import { yearInReviewPath, yearInReviewSummary } from "@opnshelf/api";
 import sharp from "sharp";
 import { env } from "#/env";
 
@@ -59,6 +61,34 @@ type SharingCard = {
 	posterPath?: string;
 };
 
+/** The Opnshelf mark, drawn at 256 units and scaled by the caller. */
+const LOGO = `<path fill="#F8FAFC" d="M67 42h124c7 0 10 8 6 13l-14 17h-70c-27 0-47 20-47 46 0 15 7 28 19 37l-20 28h129v31H67c-23 0-39-16-39-39V81c0-23 16-39 39-39Z"/><path fill="#F3BC00" d="M96 158h52l13 22H81l15-22Z"/>`;
+
+/** One bounded TMDB poster as PNG, or null when it is unsafe or unavailable. */
+async function posterImage(
+	path: unknown,
+	size: "w185" | "w342" | "w500",
+	width: number,
+	height: number,
+) {
+	if (typeof path !== "string" || !POSTER_PATH.test(path)) return null;
+	try {
+		const response = await fetch(`https://image.tmdb.org/t/p/${size}${path}`, {
+			signal: AbortSignal.timeout(3000),
+			redirect: "error",
+		});
+		if (!response.ok) return null;
+		const input = Buffer.from(await response.arrayBuffer());
+		if (input.length > 1_000_000) return null;
+		return await sharp(input, { limitInputPixels: 2_000_000 })
+			.resize(width, height, { fit: "contain", background: BACKGROUND })
+			.png()
+			.toBuffer();
+	} catch {
+		return null;
+	}
+}
+
 /** Render only trusted local shapes and bounded TMDB images; SVG text is escaped. */
 export async function renderOpenGraphImage(card?: SharingCard) {
 	const single = Boolean(card?.posterPath);
@@ -73,33 +103,13 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 	const textWidth = single ? 640 : card?.items ? 420 : 1088;
 	const posters = await Promise.all(
 		items.map(async (item, index) => {
-			const path = item.posterPath;
-			if (typeof path !== "string" || !POSTER_PATH.test(path)) return null;
-			try {
-				const response = await fetch(
-					`https://image.tmdb.org/t/p/${single ? "w500" : "w185"}${path}`,
-					{
-						signal: AbortSignal.timeout(3000),
-						redirect: "error",
-					},
-				);
-				if (!response.ok) return null;
-				const input = Buffer.from(await response.arrayBuffer());
-				if (input.length > 1_000_000) return null;
-				return {
-					input: await sharp(input, { limitInputPixels: 2_000_000 })
-						.resize(itemWidth, itemHeight, {
-							fit: "contain",
-							background: BACKGROUND,
-						})
-						.png()
-						.toBuffer(),
-					left: left(index),
-					top: top(index),
-				};
-			} catch {
-				return null;
-			}
+			const input = await posterImage(
+				item.posterPath,
+				single ? "w500" : "w185",
+				itemWidth,
+				itemHeight,
+			);
+			return input && { input, left: left(index), top: top(index) };
 		}),
 	);
 	const text = [
@@ -146,7 +156,7 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 	);
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">
 	<rect width="1200" height="630" fill="${BACKGROUND}"/>
-	<g transform="translate(52 58) scale(.25)"><path fill="#F8FAFC" d="M67 42h124c7 0 10 8 6 13l-14 17h-70c-27 0-47 20-47 46 0 15 7 28 19 37l-20 28h129v31H67c-23 0-39-16-39-39V81c0-23 16-39 39-39Z"/><path fill="#F3BC00" d="M96 158h52l13 22H81l15-22Z"/></g>
+	<g transform="translate(52 58) scale(.25)">${LOGO}</g>
 	<g font-family="DejaVu Sans, sans-serif" fill="#F8FAFC">
 	<text x="128" y="103" font-size="32" font-weight="bold">Opnshelf</text>
 	<text x="56" y="568" font-size="23" fill="#F3BC00">${escapeXml(card?.footer || "opnshelf.xyz")}</text>
@@ -154,6 +164,104 @@ export async function renderOpenGraphImage(card?: SharingCard) {
 	</g></svg>`;
 	return sharp(Buffer.from(svg))
 		.composite([...text, ...tiles])
+		.png()
+		.toBuffer();
+}
+
+const PORTRAIT = { width: 1080, height: 1920, margin: 80 };
+
+/** The six titles a card shows: the year's shows and movies, alternating. */
+function yearTitles(review: YearInReviewDto, count: number) {
+	const titles = [];
+	for (let i = 0; i < 5; i++)
+		for (const title of [review.topShows[i], review.topMovies[i]])
+			if (title) titles.push(title);
+	return titles.slice(0, count);
+}
+
+/** The portrait Year in Review card, sized for stories and phone screens. */
+export async function renderYearInReviewCard(
+	review: YearInReviewDto,
+	owner: { name: string; handle: string },
+) {
+	const { width, height, margin } = PORTRAIT;
+	const inner = width - margin * 2;
+	const gap = 28;
+	const posterWidth = Math.floor((inner - gap * 2) / 3);
+	const posterHeight = Math.floor(posterWidth * 1.5);
+	const titles = yearTitles(review, 6);
+	const tiles = await Promise.all(
+		titles.map(async (title, index) => {
+			const left = margin + (index % 3) * (posterWidth + gap);
+			const top = 706 + Math.floor(index / 3) * (posterHeight + gap);
+			const poster = await posterImage(
+				title.posterPath,
+				"w342",
+				posterWidth,
+				posterHeight,
+			);
+			return {
+				input:
+					poster ??
+					(await textImage(
+						title.title,
+						posterWidth - 32,
+						posterHeight - 48,
+						28,
+						"#CBD5E1",
+					)),
+				left: poster ? left : left + 16,
+				top: poster ? top : top + 24,
+				tile: { left, top },
+			};
+		}),
+	);
+	const stats = [
+		[review.movieWatches, "Movie Watches"],
+		[review.episodeWatches, "Episode Watches"],
+		[review.longestStreak, "Days in a row"],
+	] as const;
+	const column = inner / 3;
+	const barWidth = (inner - 11 * 14) / 12;
+	const max = Math.max(1, ...review.monthlyWatches);
+	const bars = review.monthlyWatches
+		.map((count, month) => {
+			const barHeight = count ? Math.max(8, (count / max) * 104) : 4;
+			return `<rect x="${margin + month * (barWidth + 14)}" y="${1758 - barHeight}" width="${barWidth}" height="${barHeight}" rx="6" fill="${count ? "#F3BC00" : "#1E293B"}"/><text x="${margin + month * (barWidth + 14) + barWidth / 2}" y="1792" font-size="22" fill="#CBD5E1" text-anchor="middle">${"JFMAMJJASOND"[month]}</text>`;
+		})
+		.join("");
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+	<rect width="${width}" height="${height}" fill="${BACKGROUND}"/>
+	<g transform="translate(66 76) scale(.3)">${LOGO}</g>
+	<g font-family="DejaVu Sans, sans-serif" fill="#F8FAFC">
+	<text x="156" y="130" font-size="38" font-weight="bold">Opnshelf</text>
+	<text x="${margin - 8}" y="420" font-size="200" font-weight="bold">${review.year}</text>
+	<text x="${margin}" y="488" font-size="52" fill="#F3BC00" font-weight="bold">in Review</text>
+	${stats.map(([value, label], i) => `<text x="${margin + i * column}" y="612" font-size="68" font-weight="bold">${value}</text><text x="${margin + i * column}" y="656" font-size="27" fill="#CBD5E1">${label}</text>`).join("")}
+	${tiles.map(({ tile }) => `<rect x="${tile.left}" y="${tile.top}" width="${posterWidth}" height="${posterHeight}" rx="8" fill="#1E293B"/>`).join("")}
+	${bars}
+	</g></svg>`;
+	const site = new URL(env.VITE_SITE_URL || "https://opnshelf.xyz").host;
+	return sharp(Buffer.from(svg))
+		.composite([
+			{
+				input: await textImage(owner.name, inner, 64, 44, "#F8FAFC", true),
+				left: margin,
+				top: 186,
+			},
+			{
+				input: await textImage(
+					`${site}${yearInReviewPath(owner.handle, review.year)}`,
+					inner,
+					40,
+					26,
+					"#CBD5E1",
+				),
+				left: margin,
+				top: 1832,
+			},
+			...tiles.map(({ input, left, top }) => ({ input, left, top })),
+		])
 		.png()
 		.toBuffer();
 }
@@ -177,11 +285,15 @@ export async function openGraphImageResponse(request: Request) {
 	const slug = params.get("list");
 	const reviewKey = params.get("review");
 	const release = params.get("release");
+	const year = params.get("year");
+	if (year && !/^\d{4}$/.test(year))
+		return new Response("Invalid image parameters", { status: 400 });
 	if (
 		[handle, slug, reviewKey].some((value) => value === "." || value === "..")
 	)
 		return new Response("Invalid image parameters", { status: 400 });
 	let card: SharingCard | undefined;
+	let portrait: Buffer | undefined;
 	let status = 200;
 	try {
 		if (release) {
@@ -226,6 +338,23 @@ export async function openGraphImageResponse(request: Request) {
 						posterPath: item.media.posterPath,
 					})),
 				};
+			} else if (year) {
+				// The API refuses this anonymous read when the Watches are private.
+				const review = await publicJson<YearInReviewDto>(
+					`/users/${encodeURIComponent(profile.did)}/year-in-review/${year}`,
+				);
+				if (params.get("format") === "portrait")
+					portrait = await renderYearInReviewCard(review, {
+						name: owner,
+						handle: profile.handle,
+					});
+				else
+					card = {
+						title: `${year} in Review`,
+						subtitle: `by ${owner}`,
+						footer: yearInReviewSummary(review),
+						items: yearTitles(review, 8),
+					};
 			} else {
 				card = {
 					title: params.get("view") === "shelf" ? `${owner}'s Shelf` : owner,
@@ -243,7 +372,7 @@ export async function openGraphImageResponse(request: Request) {
 					}));
 				}
 			}
-		} else if (slug || reviewKey || params.has("view")) {
+		} else if (slug || reviewKey || year || params.has("view")) {
 			return new Response("Missing profile handle", { status: 400 });
 		} else if (params.get("title")) {
 			const posterPath = params.get("poster");
@@ -263,7 +392,8 @@ export async function openGraphImageResponse(request: Request) {
 				? 404
 				: 503;
 	}
-	const image = await renderOpenGraphImage(status === 200 ? card : undefined);
+	const image =
+		portrait ?? (await renderOpenGraphImage(status === 200 ? card : undefined));
 	return new Response(new Uint8Array(image), {
 		status,
 		headers: {

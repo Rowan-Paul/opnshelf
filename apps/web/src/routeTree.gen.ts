@@ -58,6 +58,7 @@ import { Route as MoviesMovieIdMovieNameIndexRouteImport } from './routes/movies
 import { Route as MoviesMovieIdMovieNameCreditsRouteImport } from './routes/movies/$movieId/$movieName/credits'
 import { Route as ProfileHandleListsIndexRouteImport } from './routes/profile.$handle/lists.index'
 import { Route as ProfileHandleListsListSlugRouteImport } from './routes/profile.$handle/lists.$listSlug'
+import { Route as ProfileHandleYearYearRouteImport } from './routes/profile.$handle/year.$year'
 import { Route as ShowsShowIdShowNameIndexRouteImport } from './routes/shows/$showId/$showName/index'
 import { Route as ShowsShowIdShowNameCreditsRouteImport } from './routes/shows/$showId/$showName/credits'
 import { Route as ShowsShowIdShowNameSeasonsSeasonNumberRouteImport } from './routes/shows/$showId/$showName/seasons.$seasonNumber'
@@ -315,6 +316,11 @@ const ProfileHandleListsListSlugRoute =
     path: '/$listSlug',
     getParentRoute: () => ProfileHandleListsRoute,
   } as any)
+const ProfileHandleYearYearRoute = ProfileHandleYearYearRouteImport.update({
+  id: '/year/$year',
+  path: '/year/$year',
+  getParentRoute: () => ProfileHandleRoute,
+} as any)
 const ShowsShowIdShowNameIndexRoute =
   ShowsShowIdShowNameIndexRouteImport.update({
     id: '/',
@@ -396,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/social/circles/': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName/': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists/': typeof ProfileHandleListsIndexRoute
@@ -447,6 +454,7 @@ export interface FileRoutesByTo {
   '/social/circles': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists': typeof ProfileHandleListsIndexRoute
@@ -503,6 +511,7 @@ export interface FileRoutesById {
   '/social/circles/': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName/': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists/': typeof ProfileHandleListsIndexRoute
@@ -561,6 +570,7 @@ export interface FileRouteTypes {
     | '/social/circles/'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName/'
     | '/profile/$handle/lists/'
@@ -612,6 +622,7 @@ export interface FileRouteTypes {
     | '/social/circles'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName'
     | '/profile/$handle/lists'
@@ -667,6 +678,7 @@ export interface FileRouteTypes {
     | '/social/circles/'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName/'
     | '/profile/$handle/lists/'
@@ -1056,6 +1068,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileHandleListsListSlugRouteImport
       parentRoute: typeof ProfileHandleListsRoute
     }
+    '/profile/$handle/year/$year': {
+      id: '/profile/$handle/year/$year'
+      path: '/year/$year'
+      fullPath: '/profile/$handle/year/$year'
+      preLoaderRoute: typeof ProfileHandleYearYearRouteImport
+      parentRoute: typeof ProfileHandleRoute
+    }
     '/shows/$showId/$showName/': {
       id: '/shows/$showId/$showName/'
       path: '/'
@@ -1159,6 +1178,7 @@ interface ProfileHandleRouteChildren {
   ProfileHandleShelfRoute: typeof ProfileHandleShelfRoute
   ProfileHandleUpNextRoute: typeof ProfileHandleUpNextRoute
   ProfileHandleIndexRoute: typeof ProfileHandleIndexRoute
+  ProfileHandleYearYearRoute: typeof ProfileHandleYearYearRoute
 }
 
 const ProfileHandleRouteChildren: ProfileHandleRouteChildren = {
@@ -1170,6 +1190,7 @@ const ProfileHandleRouteChildren: ProfileHandleRouteChildren = {
   ProfileHandleShelfRoute: ProfileHandleShelfRoute,
   ProfileHandleUpNextRoute: ProfileHandleUpNextRoute,
   ProfileHandleIndexRoute: ProfileHandleIndexRoute,
+  ProfileHandleYearYearRoute: ProfileHandleYearYearRoute,
 }
 
 const ProfileHandleRouteWithChildren = ProfileHandleRoute._addFileChildren(

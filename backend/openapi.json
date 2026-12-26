@@ -5912,6 +5912,51 @@
         ]
       }
     },
+    "/users/{userDid}/year-in-review/{year}": {
+      "get": {
+        "operationId": "YearInReviewController_getYearInReview",
+        "parameters": [
+          {
+            "name": "userDid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearInReviewDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "These Watches are private"
+          },
+          "404": {
+            "description": "Unknown User or future year"
+          }
+        },
+        "summary": "Get a User's Year in Review",
+        "tags": [
+          "shelf"
+        ]
+      }
+    },
     "/at-store-review/prompt": {
       "get": {
         "operationId": "AtStoreReviewsController_getPrompt",
@@ -13048,6 +13093,171 @@
           "trackedEpisodeCount"
         ]
       },
+      "YearInReviewTitleDto": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "show"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of the title's page in both clients"
+          },
+          "watchCount": {
+            "type": "number",
+            "description": "Movie Watches, or episode Watches for a show, in the year"
+          },
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "description": "The User's own Rating (1-10); always null for a show"
+          }
+        },
+        "required": [
+          "mediaId",
+          "mediaType",
+          "title",
+          "posterPath",
+          "path",
+          "watchCount",
+          "rating"
+        ]
+      },
+      "WatchRecapHighlightDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "watchedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "path",
+          "watchedAt"
+        ]
+      },
+      "YearInReviewDto": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "number"
+          },
+          "years": {
+            "description": "Years with at least one dated Watch, newest first",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Timezone the year is reckoned in"
+          },
+          "movieWatches": {
+            "type": "number"
+          },
+          "episodeWatches": {
+            "type": "number"
+          },
+          "showCount": {
+            "type": "number",
+            "description": "Distinct shows with an episode Watch"
+          },
+          "activeDays": {
+            "type": "number",
+            "description": "Days with at least one Watch"
+          },
+          "longestStreak": {
+            "type": "number",
+            "description": "Longest run of consecutive days in the year"
+          },
+          "busiestDay": {
+            "nullable": true,
+            "description": "Day with the most Watches; the earliest one on a tie",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShelfActivityBucketDto"
+              }
+            ]
+          },
+          "monthlyWatches": {
+            "description": "Watches per month, January first; always 12 entries",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "topShows": {
+            "description": "Up to five shows with the most episode Watches",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearInReviewTitleDto"
+            }
+          },
+          "topMovies": {
+            "description": "Up to five movies, by the User's Rating and then by Watches",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearInReviewTitleDto"
+            }
+          },
+          "firstWatch": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WatchRecapHighlightDto"
+              }
+            ]
+          },
+          "lastWatch": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WatchRecapHighlightDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "year",
+          "years",
+          "timezone",
+          "movieWatches",
+          "episodeWatches",
+          "showCount",
+          "activeDays",
+          "longestStreak",
+          "busiestDay",
+          "monthlyWatches",
+          "topShows",
+          "topMovies",
+          "firstWatch",
+          "lastWatch"
+        ]
+      },
       "AtStoreReviewPromptDto": {
         "type": "object",
         "properties": {
@@ -13950,25 +14160,6 @@
           "includeDeleted",
           "reviewSpoilers",
           "transferId"
-        ]
-      },
-      "WatchRecapHighlightDto": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "watchedAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "path",
-          "watchedAt"
         ]
       },
       "WatchRecapDto": {

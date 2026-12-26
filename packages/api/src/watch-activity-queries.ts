@@ -37,6 +37,7 @@ export const WATCH_ACTIVITY_QUERY_IDS = [
 	// Public profile: feeds the 30-day activity bar chart, watched-this-year
 	// count and most-watched show on both the dashboard and the profile page
 	"usersControllerGetPublicProfile",
+	"yearInReviewControllerGetYearInReview",
 ] as const;
 
 const WATCH_ACTIVITY_QUERY_ID_SET: ReadonlySet<string> = new Set(
