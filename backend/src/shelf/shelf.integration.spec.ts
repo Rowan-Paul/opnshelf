@@ -225,6 +225,51 @@ describe.skipIf(!url)("Shelf pages on PostgreSQL", () => {
 		},
 	);
 
+	it.each(["day", "show"] as const)(
+		"keeps rewatches of one Episode as a group of one Episode (by %s)",
+		async (mode) => {
+			const owner = fixtureOwner("shelf-rewatch");
+			const showId = `${prefix}-rewatched-${mode}`;
+			await db.user.create({
+				data: {
+					did: owner.did,
+					handle: owner.handle,
+					timezone: "America/New_York",
+				},
+			});
+			try {
+				await db.show.create({ data: { showId, title: "rewatched" } });
+				await db.trackedEpisode.createMany({
+					data: ["2026-04-02T15:00:00Z", "2026-04-02T18:00:00Z"].map(
+						(watched, index) => ({
+							...watch(`rewatch-${mode}-${index}`, watched, watched),
+							userDid: owner.did,
+							showId,
+							seasonNumber: 1,
+							episodeNumber: 2,
+						}),
+					),
+				});
+				const { items } = await service.getUserShelf(
+					owner.did,
+					1,
+					20,
+					undefined,
+					undefined,
+					"desc",
+					mode,
+				);
+				expect(items).toHaveLength(1);
+				expect(items[0]).toMatchObject({
+					id: `episode:${id(`rewatch-${mode}-1`)}`,
+					data: { groupedEpisodes: 1, watchCount: 2 },
+				});
+			} finally {
+				await deleteFixtureOwner(db, owner.did);
+			}
+		},
+	);
+
 	it("fills in the catalogue fields for both kinds of entry", async () => {
 		const { items } = await service.getUserShelf(did, 1, 2);
 		expect(items[0]).toMatchObject({
