@@ -484,11 +484,11 @@ describe("EpisodeWatchService", () => {
 					1,
 				);
 
-				// A second save joins the stalled refresh instead of starting another.
+				// A second save is not held longer either. The catalogue service makes
+				// it join the stalled sync instead of starting another.
 				const again = save();
 				await vi.advanceTimersByTimeAsync(3_100);
 				await again;
-				expect(sync).toHaveBeenCalledTimes(1);
 			},
 		);
 
@@ -508,6 +508,28 @@ describe("EpisodeWatchService", () => {
 			await vi.advanceTimersByTimeAsync(100);
 
 			expect(lanes).toEqual([true, false]);
+			expect(done).toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(3_100);
+		});
+
+		it("does not make a save join the background sync of the same Show", async () => {
+			const readShow = ShowsTmdbService.prototype.getShowDetails;
+			const stalled = vi.fn();
+			vi.spyOn(ShowsTmdbService.prototype, "getShowDetails").mockImplementation(
+				function (this: ShowsTmdbService, id, options) {
+					if (!isBackground() || !options?.fresh)
+						return readShow.call(this, id, options);
+					stalled();
+					return new Promise(() => {});
+				},
+			);
+			void runInBackground(() => service.markShowWatched(did, session, "123"));
+			await vi.advanceTimersByTimeAsync(100);
+			expect(stalled).toHaveBeenCalledTimes(1);
+
+			const done = vi.fn();
+			void service.markShowWatched(did, session, "123").then(done);
+			await vi.advanceTimersByTimeAsync(1_000);
 			expect(done).toHaveBeenCalled();
 			await vi.advanceTimersByTimeAsync(3_100);
 		});

@@ -1,8 +1,10 @@
 import {
 	getErrorMessage,
 	getHttpStatus,
+	isListOrderChanged,
 	type ListItemRef,
 	type ListMembershipDto,
+	listReorderErrorMessage,
 	listsControllerAddItemToListMutation,
 	listsControllerCreateListMutation,
 	listsControllerDeleteListMutation,
@@ -20,6 +22,7 @@ import {
 	listsControllerUpdateListItemNoteMutation,
 	listsControllerUpdateListMutation,
 	listsForItem,
+	patchQueryForMutation,
 	readListAddRetryOffer,
 	useListAddRetry,
 	withMembership,
@@ -287,8 +290,11 @@ export function useReorderListItems(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to save order")),
+		onError: (error) => {
+			// The screen reloads the List and explains this one itself.
+			if (!isListOrderChanged(error))
+				toast.error(listReorderErrorMessage(error));
+		},
 	});
 }
 
@@ -362,18 +368,26 @@ export function useListMembership(target: ListMembershipTarget) {
 	const listName = (slug: string) =>
 		memberships.find((l) => l.listSlug === slug)?.listName ?? "list";
 
-	const patchMembership = async (slug: string, isInList: boolean) => {
-		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		const prev = queryClient.getQueryData<ListMembershipDto[]>(membershipsKey);
-		const listId = userListsQuery.data?.find((l) => l.slug === slug)?.id;
-		if (prev && listId) {
-			queryClient.setQueryData(
-				membershipsKey,
-				withMembership(prev, item, listId, isInList),
-			);
-		}
-		return { prev };
-	};
+	const patchMembership = (
+		variables: { path: { slug: string } },
+		isInList: boolean,
+	) =>
+		// The key does not name the User. Signing out clears every mutation, and one
+		// that was cleared no longer patches. A restore only undoes its own patch,
+		// never memberships that were read since.
+		patchQueryForMutation<ListMembershipDto[]>(
+			queryClient,
+			membershipsKey,
+			variables,
+			(memberships) => {
+				const listId = userListsQuery.data?.find(
+					(l) => l.slug === variables.path.slug,
+				)?.id;
+				return listId
+					? withMembership(memberships, item, listId, isInList)
+					: memberships;
+			},
+		);
 
 	const settle = (slug?: string) => {
 		queryClient.invalidateQueries({ queryKey: membershipsKey });
@@ -419,15 +433,13 @@ export function useListMembership(target: ListMembershipTarget) {
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
 		...listsControllerAddItemToListMutation(),
-		onMutate: (variables) => patchMembership(variables.path.slug, true),
+		onMutate: (variables) => patchMembership(variables, true),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success(`Added to ${listName(variables.path.slug)}`);
 		},
 		onError: (error, variables, context) => {
-			if (context?.prev !== undefined) {
-				queryClient.setQueryData(membershipsKey, context.prev);
-			}
+			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
 			const { mediaType, mediaId: targetId } = variables.body;
@@ -476,15 +488,13 @@ export function useListMembership(target: ListMembershipTarget) {
 	const removeMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, target.mediaId],
 		...listsControllerRemoveItemFromListMutation(),
-		onMutate: (variables) => patchMembership(variables.path.slug, false),
+		onMutate: (variables) => patchMembership(variables, false),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success(`Removed from ${listName(variables.path.slug)}`);
 		},
 		onError: (error, _vars, context) => {
-			if (context?.prev !== undefined) {
-				queryClient.setQueryData(membershipsKey, context.prev);
-			}
+			context?.restore();
 			toast.error(errorMessage(error, "Failed to remove from list"));
 		},
 		onSettled: (_data, _error, variables) => settle(variables?.path.slug),

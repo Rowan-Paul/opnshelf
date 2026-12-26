@@ -51,6 +51,7 @@ export {
 	parseGenreDiscovery,
 } from "./genre-discovery";
 export * from "./letterboxd-transfer";
+export { isListOrderChanged, listReorderErrorMessage } from "./list-reorder";
 export {
 	getErrorMessage,
 	getHttpStatus,
@@ -137,8 +138,10 @@ export { ownCheckInPollMs, visibleCheckInsPollMs } from "./check-in-polling";
 export { getCheckInSuggestion } from "./check-in-suggestion";
 
 export { readListAddRetryOffer } from "./list-add-retry";
+export { patchQueryForMutation } from "./query-patch";
 export { useListAddRetry } from "./use-list-add-retry";
 export { useNoteDraft } from "./use-note-draft";
+export { withWriteDeadline } from "./write-deadline";
 export { knownForTitles } from "./known-for";
 export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel, shelfItemKey } from "./shelf-grouping";
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";

@@ -105,8 +105,27 @@ describe("OAuthClientFactory", () => {
 					del: expect.any(Function),
 				},
 				requestLock: expect.any(Function),
+				authorizationServerMetadataCache: {
+					set: expect.any(Function),
+					get: expect.any(Function),
+					del: expect.any(Function),
+				},
+				fetch: expect.any(Function),
 				allowHttp: true,
 			});
+		});
+
+		it("shares one metadata cache between devices, apart from login", () => {
+			const sessionStore = { set: vi.fn(), get: vi.fn(), del: vi.fn() };
+			service.buildClient(sessionStore);
+			service.buildClient(sessionStore);
+
+			const [login, first, second] = (
+				NodeOAuthClient as unknown as Mock
+			).mock.calls.map(([options]) => options.authorizationServerMetadataCache);
+			expect(first).toBeDefined();
+			expect(second).toBe(first);
+			expect(login).not.toBe(first);
 		});
 	});
 

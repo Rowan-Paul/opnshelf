@@ -129,7 +129,7 @@ export class ShowsService {
 
 	async syncShowMetadata(
 		showId: string,
-		options: { force?: boolean } = {},
+		options: Parameters<ShowCatalogueService["syncShowMetadata"]>[1] = {},
 	): Promise<void> {
 		return this.catalogue.syncShowMetadata(showId, options);
 	}

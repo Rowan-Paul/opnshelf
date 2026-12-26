@@ -1,3 +1,6 @@
+import type { BackgroundJob } from "../generated/client";
+import type { AccountDeletionJobDto } from "./dto/user-settings.dto";
+
 export const ACCOUNT_DELETION_JOB_TYPE = "account_deletion" as const;
 export type BackgroundJobType = typeof ACCOUNT_DELETION_JOB_TYPE;
 
@@ -61,5 +64,20 @@ export function buildAccountDeletionData(
 		totalRecords: 0,
 		deletedRecords: 0,
 		...partial,
+	};
+}
+
+export function toAccountDeletionJobDto(
+	job: BackgroundJob,
+): AccountDeletionJobDto {
+	const data = parseAccountDeletionData(job.data);
+	return {
+		id: job.id,
+		status: job.status,
+		totalRecords: data.totalRecords,
+		deletedRecords: data.deletedRecords,
+		currentStep: data.currentStep,
+		lastError: job.lastError ?? undefined,
+		createdAt: job.createdAt.toISOString(),
 	};
 }

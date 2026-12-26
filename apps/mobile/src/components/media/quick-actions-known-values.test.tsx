@@ -100,9 +100,17 @@ vi.mock("@/components/ui/bottom-sheet-modal", async () => {
 vi.mock("@/components/ui/keyboard-sheet-modal", () => ({
 	KeyboardSheetModal: ({
 		visible,
+		onRequestClose,
 		children,
-	}: PropsWithChildren<{ visible: boolean }>) =>
-		visible ? createElement("Sheet", null, children) : null,
+	}: PropsWithChildren<{ visible: boolean; onRequestClose: () => void }>) =>
+		visible
+			? createElement(
+					"Sheet",
+					null,
+					createElement("Editor-close", { onPress: onRequestClose }),
+					children,
+				)
+			: null,
 }));
 vi.mock("@/components/ui/button", () => ({
 	Button: ({ label, ...props }: { label: string }) =>
@@ -123,9 +131,6 @@ vi.mock("@/components/ui/toast", () => ({
 }));
 vi.mock("@/components/ui/dialog", () => ({ useDialog: () => ({}) }));
 vi.mock("@/components/media/PosterImage", () => ({ PosterImage: () => null }));
-vi.mock("@/components/library/AddToLibrarySheet", () => ({
-	AddToLibrarySheet: () => null,
-}));
 vi.mock("@/components/detail/ReviewEditorSheet", () => ({
 	ReviewEditorSheet: host("ReviewEditor"),
 }));
@@ -136,9 +141,6 @@ vi.mock("@/lib/detail-layout-lock", () => ({ useDetailLayoutLock: () => {} }));
 vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
 vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => () => {},
-}));
-vi.mock("@/lib/use-library", () => ({
-	useLibraryOwnership: () => ({ ownedFormats: new Set() }),
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
 vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => ({}) }));
@@ -226,7 +228,10 @@ const tap = (label: string | RegExp) => {
 	// Not awaited: a handler may wait for a write the test answers later.
 	return step(() => void target.props.onPress({ stopPropagation: () => {} }));
 };
-const pending = (kind: "/notes" | "/ratings" | "/lists", mediaId?: string) =>
+const pending = (
+	kind: "/notes" | "/ratings" | "/lists" | "/library",
+	mediaId?: string,
+) =>
 	reads.filter(
 		(read) =>
 			read.method === "GET" &&
@@ -380,6 +385,35 @@ describe.each([
 		expect(input()?.value).toBe("First");
 	});
 
+	it("keeps the note editor and its text until the save has worked", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("My draft"));
+		await tap("Save");
+		await step(() => writes()[0].fail());
+		expect(input()?.value).toBe("My draft");
+
+		await tap("Save");
+		await step(() => writes()[1].answer({ id: "n1", content: "My draft" }));
+		expect(input()).toBeUndefined();
+	});
+
+	it("leaves a reopened note editor alone when the earlier save finishes", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("My draft"));
+		await tap("Save");
+		await step(() => all("Editor-close")[0]?.props.onPress());
+		await open();
+		await tap("Add note");
+		await step(() => writes()[0].answer({ id: "n1", content: "My draft" }));
+		expect(input()).toBeDefined();
+	});
+
 	it("keeps the read going through a quick close and reopen", async () => {
 		await render(ui());
 		await open();
@@ -478,6 +512,21 @@ describe("detail screen", () => {
 		expect(button("Add to Favorites")?.props.disabled).toBeFalsy();
 		await tap("Edit note");
 		expect(input()?.value).toBe("Mine");
+	});
+
+	it("does not call a failed Library read owning nothing", async () => {
+		await render(<MoreActionsButton target={target} />);
+		await tap("More actions");
+		expect(button("Library")).toBeDefined();
+		await tap("Library");
+		expect(button("Blu-ray")).toBeUndefined();
+		await step(() => latest("/library").fail());
+		expect(screenText()).toContain("Couldn’t load your library");
+		expect(button("Blu-ray")).toBeUndefined();
+
+		await tap("Try again");
+		await step(() => latest("/library").answer([{ format: "bluray" }]));
+		expect(button("Blu-ray")).toBeDefined();
 	});
 
 	it("does not offer to add to the Watchlist before membership is known", async () => {
@@ -616,4 +665,27 @@ it("queues a special's note writes from the Notes tab and its own page together"
 	expect(writes()).toHaveLength(1);
 	await step(() => writes()[0].answer({ ...note, content: "From the page" }));
 	expect(writes()).toHaveLength(2);
+});
+
+it("answers a note save tried offline instead of holding it", async () => {
+	let hook!: ReturnType<typeof useNote>;
+	const Probe = () => {
+		hook = useNote({ mediaType: "movie", mediaId: "42" });
+		return null;
+	};
+	await render(<Probe />);
+	await step(() => latest("/notes").answer(null));
+	onlineManager.setOnline(false);
+	try {
+		let saved: boolean | undefined;
+		await step(() => {
+			void hook.saveNote("Mine").then((result) => {
+				saved = result;
+			});
+		});
+		await step(() => writes()[0].fail());
+		expect(saved).toBe(false);
+	} finally {
+		onlineManager.setOnline(true);
+	}
 });
