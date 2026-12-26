@@ -1,6 +1,7 @@
 import {
 	isListItemNoteTooLong,
 	isListOrderChanged,
+	isPrivateRecordUri,
 	type MediaInListDto,
 	privacyControllerStatusOptions,
 } from "@opnshelf/api";
@@ -18,7 +19,6 @@ import {
 	ListOrdered,
 	Pencil,
 	Plus,
-	Share2,
 	Trash2,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,7 +26,6 @@ import {
 	ActivityIndicator,
 	Pressable,
 	RefreshControl,
-	Share,
 	View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -44,6 +43,7 @@ import {
 	useListItemsFilter,
 	useListSearch,
 } from "@/components/lists/ListItemsToolbar";
+import { ListShareButton } from "@/components/lists/ListShareButton";
 import { ListSortSheet } from "@/components/lists/ListSortSheet";
 import { ReorderableItemGrid } from "@/components/lists/ReorderableItemGrid";
 
@@ -63,7 +63,6 @@ import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
 import { listItemToMediaCardItem } from "@/lib/list-media";
 
-import { posthog } from "@/lib/posthog";
 import {
 	type ListSort,
 	useDeleteList,
@@ -77,7 +76,6 @@ import { useMediaCardColumns } from "@/lib/use-media-card-columns";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { ShowProgressScope } from "@/lib/use-show-progress";
 import { useTwStyle } from "@/lib/use-tw-style";
-import { webListUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
 /** `${mediaType}:${mediaId}` key, collapsing season/episode entries onto the show. */
@@ -242,20 +240,6 @@ export function OwnListScreen() {
 		setEditorVisible(false);
 	};
 
-	const handleShare = () => {
-		if (!list || !user?.did) return;
-		Share.share({
-			message: webListUrl(user.did, list.slug),
-			title: list.name,
-		})
-			.then((result) => {
-				if (result.action === Share.sharedAction) {
-					posthog?.capture("share_completed", { surface: "list_detail" });
-				}
-			})
-			.catch(() => {});
-	};
-
 	const startReorder = () => {
 		if (sort !== "position") {
 			toast.show("Switch to Order sort to reorder", "error");
@@ -356,9 +340,9 @@ export function OwnListScreen() {
 						list && !reorderMode
 							? () => (
 									<View className="flex-row items-center gap-4">
-										<Pressable hitSlop={8} onPress={handleShare}>
-											<Share2 color={themeColors.mutedForeground} size={20} />
-										</Pressable>
+										{user?.did && !isPrivateRecordUri(list.uri) ? (
+											<ListShareButton ownerDid={user.did} list={list} />
+										) : null}
 										<Pressable hitSlop={8} onPress={() => setAddVisible(true)}>
 											<Plus color={themeColors.mutedForeground} size={22} />
 										</Pressable>

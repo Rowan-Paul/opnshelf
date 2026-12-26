@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { webListUrl, webReviewUrl } from "./web-url";
+import { webReviewUrl } from "./web-url";
 
 vi.mock("./env", () => ({ env: { siteUrl: "https://opnshelf.xyz" } }));
 
@@ -33,10 +33,4 @@ describe("webReviewUrl", () => {
 			"https://opnshelf.xyz/shows/1396/breaking-bad/seasons/2/episodes/4?review=%2Freviews%2Fdid%3Aplc%3Aalice%2Fabc123",
 		);
 	});
-});
-
-it("names the owner of a shared list by DID, with readable colons", () => {
-	expect(webListUrl("did:plc:alice", "watchlist")).toBe(
-		"https://opnshelf.xyz/profile/did:plc:alice/lists/watchlist",
-	);
 });

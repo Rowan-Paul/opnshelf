@@ -21,6 +21,7 @@ export const json = (body: unknown, status = 200) =>
 export class FakeListApi {
 	/** The server's current items, in order. */
 	ids: string[];
+	uri = "at://did:plc:alice/xyz.opnshelf.list/mine";
 	/** Reads as "full" or "page N", writes as "remove" and "save". */
 	requests: string[] = [];
 	/** Return a Response or throw to break a request; undefined answers it. */
@@ -56,6 +57,8 @@ export class FakeListApi {
 		const page = name === "full" ? 1 : Number(name.slice(5));
 		return json({
 			name: "Mine",
+			slug: "mine",
+			uri: this.uri,
 			orderVersion: name === "full" ? this.ids.join() : undefined,
 			items: this.ids.slice((page - 1) * size, page * size).map((id) => ({
 				id,
