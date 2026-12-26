@@ -30,6 +30,7 @@ const user: UserDto = {
 	tangledProfileUrl: null,
 	showBlueskyOnProfile: true,
 	showTangledOnProfile: false,
+	showAtmochiOnProfile: false,
 };
 
 beforeEach(async () => {

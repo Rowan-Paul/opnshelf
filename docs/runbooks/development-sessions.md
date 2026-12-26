@@ -158,6 +158,10 @@ The `achievements` scenario shows `/profile/synthetic.test` as the owner's shelf
 Checks announce one unlock, then two, then history from before the feature; each
 reload runs one. `/profile/alex.test?achievement=projectionist` is a shared link.
 
+The `atmochi` scenario gives the synthetic account an Atmochi that is off: turn it on under
+`/settings/profile` (Mobile: Edit profile), then open `/profile/synthetic.test`. `/profile/picture.test`
+shows one with the longest name and no picture.
+
 The `watch-completion` scenario starts Show 1399 with Episode 1 of its two-episode
 Season already watched. Open `/shows/1399/local-fixture-show/seasons/1` and log
 Episode 2 or mark the remaining Season watched to check completion confetti.

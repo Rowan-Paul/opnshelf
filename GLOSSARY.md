@@ -184,6 +184,10 @@ and **Ratings** from Bingers into Opnshelf. Aggregate rewatches and episodes
 without verified coordinates remain in **Needs attention**. Requires Bingers API
 access on a Legend or Icon subscription. Distinct from **Sync Watches**.
 
+**Atmochi**:
+A User's virtual pet from atmochi.pet, another AT Protocol app. Opnshelf reads its public record and never writes one. A User can show it on their **Profile** by turning it on beside their social links; it is off by default. It appears as a still picture with its name and links to the User's room on atmochi.pet. Not an **Integration**: nothing is synced.
+_Avoid_: Pet (on its own), avatar, companion
+
 **Activity**:
 A single item in the followed-users feed — a followed user's **Watch** (movie or episode) or **Review**, surfaced to the people who follow them. Not a separately stored entity; it is a projection over Watches and Reviews, ordered by when the action happened.
 _Avoid_: Event, feed post

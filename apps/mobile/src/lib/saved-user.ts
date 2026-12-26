@@ -102,6 +102,7 @@ export async function loadSavedUser(token: string): Promise<UserDto | null> {
 		tangledProfileUrl: null,
 		showBlueskyOnProfile: false,
 		showTangledOnProfile: false,
+		showAtmochiOnProfile: false,
 	};
 }
 

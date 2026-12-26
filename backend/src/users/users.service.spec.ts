@@ -18,6 +18,7 @@ vi.mock("./profile.service", () => ({
 }));
 
 import type { ReviewsService } from "../reviews/reviews.service";
+import type { AtmochiService } from "./atmochi.service";
 import type { ProfileService } from "./profile.service";
 import type { UserDeletionService } from "./user-deletion.service";
 import { PrivateSettingsService } from "../pds/private-settings.service";
@@ -104,6 +105,8 @@ describe("UsersService", () => {
 		provisionDefaultLists: vi.fn(),
 	} as unknown as ListsService;
 
+	const atmochi = { getPet: vi.fn() } as unknown as AtmochiService;
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		prisma.$transaction = vi.fn((run: (tx: PrismaService) => unknown) =>
@@ -123,7 +126,62 @@ describe("UsersService", () => {
 			shelfService,
 			privateSettings,
 			openAccountWriteGate(),
+			atmochi,
 		);
+	});
+
+	describe("getProfileAtmochi", () => {
+		const user = { did: "did:plc:123", handle: "alice.test" };
+		const pet = { name: "Mochi", spriteSheet: null };
+
+		beforeEach(() => {
+			vi.mocked(atmochi.getPet).mockReset().mockResolvedValue(pet);
+		});
+
+		it("hides the pet from others until the user opts in", async () => {
+			prisma.user.findUnique = vi
+				.fn()
+				.mockResolvedValue({ ...user, showAtmochiOnProfile: false });
+
+			expect(await service.getProfileAtmochi("alice.test")).toEqual({
+				atmochi: null,
+			});
+			expect(
+				await service.getProfileAtmochi("alice.test", "did:plc:other"),
+			).toEqual({ atmochi: null });
+			expect(atmochi.getPet).not.toHaveBeenCalled();
+		});
+
+		it("lets the owner see the pet before opting in", async () => {
+			prisma.user.findUnique = vi
+				.fn()
+				.mockResolvedValue({ ...user, showAtmochiOnProfile: false });
+
+			expect(
+				await service.getProfileAtmochi("alice.test", user.did),
+			).toMatchObject({ atmochi: { name: "Mochi" } });
+		});
+
+		it("shows an opted-in pet with a link to its room", async () => {
+			prisma.user.findUnique = vi
+				.fn()
+				.mockResolvedValue({ ...user, showAtmochiOnProfile: true });
+
+			expect(await service.getProfileAtmochi("@Alice.test")).toEqual({
+				atmochi: { ...pet, url: "https://atmochi.pet/@alice.test" },
+			});
+		});
+
+		it("returns null when an opted-in user has no pet", async () => {
+			prisma.user.findUnique = vi
+				.fn()
+				.mockResolvedValue({ ...user, showAtmochiOnProfile: true });
+			vi.mocked(atmochi.getPet).mockResolvedValue(null);
+
+			expect(await service.getProfileAtmochi("alice.test")).toEqual({
+				atmochi: null,
+			});
+		});
 	});
 
 	it("keeps time-format changes local after retiring the experiment", async () => {
@@ -379,6 +437,7 @@ describe("UsersService", () => {
 			tangledProfileUrl: null,
 			showBlueskyOnProfile: true,
 			showTangledOnProfile: true,
+			showAtmochiOnProfile: true,
 			_count: {
 				followers: 4,
 				following: 7,
@@ -399,6 +458,7 @@ describe("UsersService", () => {
 			tangledProfileUrl: null,
 			showBlueskyOnProfile: true,
 			showTangledOnProfile: true,
+			showAtmochiOnProfile: true,
 			followersCount: 4,
 			followingCount: 7,
 			reviewsCount: 2,
@@ -426,6 +486,7 @@ describe("UsersService", () => {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 				_count: {
 					select: {
 						followers: {

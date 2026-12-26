@@ -57,8 +57,10 @@ export function useProfileSetup() {
 	const invalidateProfile = () => {
 		void queryClient.invalidateQueries({
 			predicate: ({ queryKey }) =>
-				(queryKey[0] as { _id?: string } | undefined)?._id ===
-				"usersControllerGetPublicProfile",
+				[
+					"usersControllerGetPublicProfile",
+					"usersControllerGetProfileAtmochi",
+				].includes((queryKey[0] as { _id?: string } | undefined)?._id ?? ""),
 		});
 		// Returned so a save stays pending until the current user has refetched.
 		return invalidateMe();

@@ -345,6 +345,10 @@ export type UserDto = {
      */
     showTangledOnProfile: boolean;
     /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
+    /**
      * Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.
      */
     accountDeletion?: AccountDeletionJobDto | null;
@@ -1057,6 +1061,10 @@ export type PublicUserProfileDto = {
      */
     showTangledOnProfile: boolean;
     /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
+    /**
      * Public follower count
      */
     followersCount: number;
@@ -1088,6 +1096,28 @@ export type PublicUserProfileDto = {
      * Total number of reviews the user has written
      */
     reviewsCount: number;
+};
+
+export type AtmochiDto = {
+    /**
+     * The pet's name
+     */
+    name: string;
+    /**
+     * The owner's page on atmochi.pet
+     */
+    url: string;
+    /**
+     * The pet as a PNG data URI, or null when it has no usable sprite sheet yet. Always 72×96: 3 columns of walk frames by 4 rows (down, left, right, up) of 24×24 frames. Column 1 stands still.
+     */
+    spriteSheet: string | null;
+};
+
+export type ProfileAtmochiDto = {
+    /**
+     * Null when the user has no Atmochi or does not show it
+     */
+    atmochi: AtmochiDto | null;
 };
 
 export type SocialUserCardDto = {
@@ -1224,6 +1254,10 @@ export type UpdateUserProfileDto = {
      * Whether to show Tangled profile link on public profile
      */
     showTangledOnProfile?: boolean;
+    /**
+     * Whether to show the user's Atmochi on public profile
+     */
+    showAtmochiOnProfile?: boolean;
 };
 
 export type UserProfileDto = {
@@ -1251,6 +1285,10 @@ export type UserProfileDto = {
      * Whether Tangled link is shown on public profile
      */
     showTangledOnProfile: boolean;
+    /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
 };
 
 export type DeleteUserAccountDto = {
@@ -4865,6 +4903,32 @@ export type UsersControllerGetPublicProfileResponses = {
 };
 
 export type UsersControllerGetPublicProfileResponse = UsersControllerGetPublicProfileResponses[keyof UsersControllerGetPublicProfileResponses];
+
+export type UsersControllerGetProfileAtmochiData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/atmochi';
+};
+
+export type UsersControllerGetProfileAtmochiErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * The user's PDS did not answer
+     */
+    502: unknown;
+};
+
+export type UsersControllerGetProfileAtmochiResponses = {
+    200: ProfileAtmochiDto;
+};
+
+export type UsersControllerGetProfileAtmochiResponse = UsersControllerGetProfileAtmochiResponses[keyof UsersControllerGetProfileAtmochiResponses];
 
 export type UsersControllerGetPublicFollowersData = {
     body?: never;

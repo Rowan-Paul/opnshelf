@@ -11,6 +11,7 @@ import { Image } from "expo-image";
 import { Check, ExternalLink, User, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { ProfileAtmochi } from "@/components/profile/Atmochi";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -166,6 +167,10 @@ export function ProfileHeader({
 						</Pressable>
 					))}
 				</View>
+			) : null}
+
+			{profile.showAtmochiOnProfile ? (
+				<ProfileAtmochi handle={profile.handle} />
 			) : null}
 
 			{/* Counts + follow */}

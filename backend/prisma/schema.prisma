@@ -59,6 +59,8 @@ model User {
   tangledProfileUrl       String?
   showBlueskyOnProfile    Boolean          @default(true)
   showTangledOnProfile    Boolean          @default(true)
+  // Opt-in: the pet comes from another app, so it never appears unasked.
+  showAtmochiOnProfile    Boolean          @default(false)
   reviewsPublicationUri   String?
   reviewsPublicationName  String?
   // Account-wide integrations. Configuration is retained when disabled so an

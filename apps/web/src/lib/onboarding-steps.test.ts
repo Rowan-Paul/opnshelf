@@ -42,6 +42,7 @@ describe("markOnboardingCompleted", () => {
 		tangledProfileUrl: null,
 		showBlueskyOnProfile: false,
 		showTangledOnProfile: false,
+		showAtmochiOnProfile: false,
 	};
 
 	it("flips needsOnboarding and records the completion time without mutating", () => {

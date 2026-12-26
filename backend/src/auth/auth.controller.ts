@@ -713,6 +713,7 @@ export class AuthController {
 			tangledProfileUrl: user.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 			accountDeletion: deletionJob && toAccountDeletionJobDto(deletionJob),
 		};
 	}
