@@ -282,7 +282,7 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 		).toBe(0);
 	}
 
-	it("reads the complete source only to prove that it is empty", async () => {
+	it("reads the complete source only for the last records and to prove that it is empty", async () => {
 		const one = await account(11);
 		const listed: boolean[] = [];
 		const privacy = service({
@@ -301,10 +301,11 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 			).toBe(copied);
 			expect((await one.state()).totalRecords).toBe(12);
 		}
-		expect(listed).toEqual([]);
+		// Two collections, only for the last two records.
+		expect(listed).toEqual([true, true]);
 		await finish(privacy, one);
 		// Two collections, before and after indexing.
-		expect(listed).toEqual([false, false, false, false]);
+		expect(listed.slice(2)).toEqual([false, false, false, false]);
 	});
 
 	it("treats local rows as hints: finds unknown records, skips stale rows, and leaves other Lists alone", async () => {

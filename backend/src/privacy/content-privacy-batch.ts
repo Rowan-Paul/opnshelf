@@ -76,9 +76,12 @@ export class ContentPrivacyHints {
 			...(copied as WatchReference[]).map(key),
 			...(this.absent.get(migrationId) ?? []),
 		]);
-		return (await this.local(scope))
+		const refs = (await this.local(scope))
 			.filter((ref) => !tried.has(key(ref)))
 			.slice(0, CONTENT_BATCH_SIZE);
+		// Too few for a full batch: let a complete read fill it, so records that
+		// Opnshelf does not know need no extra run.
+		return refs.length === CONTENT_BATCH_SIZE ? refs : [];
 	}
 	markAbsent(migrationId: string, refs: WatchReference[]) {
 		const absent = this.absent.get(migrationId) ?? new Set();

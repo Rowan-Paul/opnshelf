@@ -84,9 +84,10 @@ everything for each five records made the work grow with the square of the
 collection.
 
 - Local rows only suggest which records to try. The mover reads each record from
-  the PDS and skips one that is missing there or belongs to another List. Only a
-  complete PDS read may conclude that the source is empty, so records Opnshelf
-  does not know still move, and the final comparison is unchanged.
+  the PDS and skips one that is missing there or belongs to another List. When
+  local rows do not fill a batch, the run reads the complete source as before.
+  Only that read may conclude that the source is empty, so records Opnshelf does
+  not know still move, and the final comparison is unchanged.
 - Per record the order stays copy, verify, receipt, recheck, delete. A batch
   waits for every started move before it ends or releases the account lock. A
   List moves before its items, because readers of the public repository skip an
