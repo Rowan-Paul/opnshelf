@@ -60,8 +60,8 @@ backend replica.
 
 - A long burst makes uncached pages slower, by five seconds of queueing per
   attempt at most plus any pause TMDB asks for, instead of failing them.
-- One warm-up, refresh or sync run no longer delays a visitor's uncached page.
-  In return background work waits while visitors are busy, and gives up its reads
+- Background work, mostly the warm-ups of a few cold Up Next views, no longer
+  delays a visitor's uncached page. In return it waits while visitors are busy, and gives up its reads
   when they stay busy for more than ten seconds. A sync run waiting this way can
   hold its User's write lock that long.
 - Signed-in people share that queue with crawlers. Blocking or challenging
