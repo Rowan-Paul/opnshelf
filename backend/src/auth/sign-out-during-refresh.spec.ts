@@ -230,6 +230,7 @@ describe("a sign-out while the PDS is refreshing the session", () => {
 		);
 	});
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
 
@@ -260,6 +261,28 @@ describe("a sign-out while the PDS is refreshing the session", () => {
 		await session.refreshSession();
 		await vi.waitFor(() => expect(ended).toEqual(["refresh-new"]));
 		expect(rows.has(SLOT)).toBe(false);
+	});
+
+	it("logs a failure to delete an ended credential session", async () => {
+		const row = storedSession("credential");
+		answer();
+		const session = (await sessions.restoreBySession(row)) as {
+			logout(): Promise<void>;
+		};
+		const { logger } = sessions as unknown as {
+			logger: { warn: (message: string, error?: unknown) => void };
+		};
+		const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+		const failure = new Error("database is down");
+		vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(failure);
+
+		await session.logout();
+		await vi.waitFor(() =>
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining("Failed to delete"),
+				failure,
+			),
+		);
 	});
 
 	it.each(["oauth", "credential"])(
