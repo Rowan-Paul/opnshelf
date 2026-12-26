@@ -2,14 +2,13 @@ import { retryTransientFailures } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { createReportingMutationCache } from "#/lib/report-mutation-failure";
-import { retryUnansweredOnce, SSR_RETRY_DELAY_MS } from "#/lib/ssr-outage";
 
-const retryPolicy = createIsomorphicFn()
-	.server(() => ({
-		retry: retryUnansweredOnce,
-		retryDelay: SSR_RETRY_DELAY_MS,
-	}))
-	.client(() => ({ retry: retryTransientFailures }));
+const retry = createIsomorphicFn()
+	// The API client retries once by itself during a server render, within the
+	// call's time limit (`installApiDeadline`). The visitor sees nothing until the
+	// render is done, so there is no time for more.
+	.server((): false => false)
+	.client(() => retryTransientFailures);
 
 export function getContext() {
 	const queryClient = new QueryClient({
@@ -20,7 +19,7 @@ export function getContext() {
 				// stale on arrival, so the browser fetched it again the moment the
 				// page hydrated. Matches Mobile's query-client.ts.
 				staleTime: 60 * 1000,
-				...retryPolicy(),
+				retry: retry(),
 			},
 		},
 	});

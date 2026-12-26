@@ -15,6 +15,7 @@ import {
 	SIGNED_IN_HINT_QUERY_KEY,
 	ssrCannotIdentifyViewer,
 } from "#/lib/session-hint";
+import { reportIncompleteRender } from "#/lib/ssr-outage";
 
 export const Route = createFileRoute("/profile/$handle/lists/")({
 	loader: async ({ context, params }) => {
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/profile/$handle/lists/")({
 							...ssrAuthOptions(),
 						}),
 					)
-					.catch(() => null);
+					.catch(reportIncompleteRender);
 			}
 			return { profile };
 		} catch {

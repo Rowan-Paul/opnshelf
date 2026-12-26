@@ -1,4 +1,5 @@
 import {
+	authControllerLogout,
 	moviesControllerGetMovieDetailsOptions,
 	retryTransientFailures,
 } from "@opnshelf/api";
@@ -40,6 +41,10 @@ const movie = moviesControllerGetMovieDetailsOptions({
 	path: { movieId: "42" },
 });
 const refused = () => Promise.reject(new TypeError("fetch failed"));
+const unavailable = (status: number) => async () =>
+	Response.json({ statusCode: status }, { status });
+const delayed = (ms: number, answer: () => Promise<Response>) =>
+	new Promise<void>((resolve) => setTimeout(resolve, ms)).then(answer);
 /** Like the real fetch: never answers, but rejects when it is aborted. */
 const hang = (request: Request) =>
 	new Promise<Response>((_, reject) =>
@@ -71,8 +76,8 @@ afterEach(() => {
 
 describe("API calls during a server render", () => {
 	it.each([
-		429, 500, 503,
-	])("does not wait to ask again after HTTP %i", async (status) => {
+		404, 429, 500, 501,
+	])("does not ask again after HTTP %i", async (status) => {
 		const { calls, outcome } = load(async () =>
 			Response.json({ statusCode: status }, { status }),
 		);
@@ -82,11 +87,16 @@ describe("API calls during a server render", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it("asks once more when the connection failed", async () => {
+	it.each([
+		["a failed connection", refused],
+		["HTTP 502", unavailable(502)],
+		["HTTP 503", unavailable(503)],
+		["HTTP 504", unavailable(504)],
+	])("asks once more after %s", async (_, fail) => {
 		const { calls, outcome } = load(
 			vi
 				.fn()
-				.mockImplementationOnce(refused)
+				.mockImplementationOnce(fail)
 				.mockResolvedValue(Response.json({ id: 42 })),
 		);
 		await vi.advanceTimersByTimeAsync(SSR_RETRY_DELAY_MS);
@@ -95,11 +105,48 @@ describe("API calls during a server render", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it("gives up after the second failed connection", async () => {
-		const { calls, outcome } = load(refused);
+	it.each([
+		["failed connection", refused],
+		["HTTP 503", unavailable(503)],
+	])("gives up after the second %s", async (_, fail) => {
+		const { calls, outcome } = load(fail);
 		await vi.advanceTimersByTimeAsync(SSR_RETRY_DELAY_MS);
 		expect(await outcome).toHaveProperty("error");
 		expect(calls).toHaveBeenCalledTimes(2);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("gives the retry only what is left of the time limit", async () => {
+		const slow = SSR_API_DEADLINE_MS - 1000;
+		const { calls, outcome } = load(
+			vi
+				.fn()
+				.mockImplementationOnce(() => delayed(slow, unavailable(503)))
+				.mockImplementation(hang),
+		);
+		await vi.advanceTimersByTimeAsync(slow + SSR_RETRY_DELAY_MS);
+		expect(calls).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(1000 - SSR_RETRY_DELAY_MS);
+		expect(await outcome).toMatchObject({ error: { name: "TimeoutError" } });
+		expect(calls).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not start a retry once the time limit has passed", async () => {
+		const { calls, outcome } = load(() =>
+			delayed(SSR_API_DEADLINE_MS - 100, unavailable(503)),
+		);
+		await vi.advanceTimersByTimeAsync(SSR_API_DEADLINE_MS + SSR_RETRY_DELAY_MS);
+		expect(await outcome).toMatchObject({ error: { statusCode: 503 } });
+		expect(calls).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not repeat a write", async () => {
+		const calls = vi.fn(unavailable(503));
+		vi.stubGlobal("fetch", calls);
+		const write = authControllerLogout();
+		await vi.advanceTimersByTimeAsync(SSR_RETRY_DELAY_MS);
+		await write;
+		expect(calls).toHaveBeenCalledTimes(1);
 	});
 
 	it("stops waiting for an API that never answers, without a retry", async () => {
