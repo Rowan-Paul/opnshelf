@@ -94,6 +94,9 @@ describe("TMDB background lane", () => {
 
 	it("runs background work at close to the full rate on a quiet site", async () => {
 		void readInBackground("warm", 100);
+		await vi.advanceTimersByTimeAsync(0);
+		// Not ten: the burst stays free for the next visitor.
+		expect(count("warm")).toBe(2);
 		await vi.advanceTimersByTimeAsync(3500);
 		expect(count("warm")).toBe(100);
 	});
@@ -122,6 +125,25 @@ describe("TMDB background lane", () => {
 		// One a second got through before the rest ran out of time.
 		expect(count("job")).toBe(9);
 		expect(statuses.filter((status) => status === 429)).toHaveLength(11);
+	});
+
+	it("admits as many visitors with background work running as without", async () => {
+		const admitted = async (background: number) => {
+			client = new TmdbHttpClient("key", undefined, new MemoryTmdbCacheStore());
+			sent = [];
+			void readInBackground("job", background);
+			const pages: ReturnType<typeof read>[] = [];
+			// Fills the queue, then keeps it full past the first guaranteed slots.
+			for (let i = 0; i < 159; i++) pages.push(read(`page${i}`));
+			for (let i = 159; i < 159 + 4 * TMDB_REQUESTS_PER_SECOND; i++) {
+				await vi.advanceTimersByTimeAsync(34);
+				pages.push(read(`page${i}`));
+			}
+			await vi.runAllTimersAsync();
+			return (await Promise.all(pages)).filter((page) => page.ok).length;
+		};
+
+		expect(await admitted(20)).toBeGreaterThanOrEqual(await admitted(0));
 	});
 
 	it("never refuses a visitor because background work filled its queue", async () => {
@@ -189,6 +211,32 @@ describe("a visitor who needs a background read", () => {
 		await vi.advanceTimersByTimeAsync(LATENCY_MS + 200 + LATENCY_MS + 10);
 
 		expect(await (await page).json()).toEqual({ path: "job0" });
+	});
+
+	it("keeps an answer whose sibling was refused in the background", async () => {
+		const seasons = [1, 2].map((n) => ({
+			path: `season/${n}/images`,
+			url: `https://tmdb/season${n}`,
+			cacheKey: `season${n}`,
+		}));
+		void runInBackground(() =>
+			client.fetchCachedAppended("https://tmdb/tv?", seasons, 60_000, {
+				isValid: () => false,
+			}),
+		);
+		// Leaves room for one of the two reads that follow the empty answer.
+		await vi.advanceTimersByTimeAsync(LATENCY_MS - 1);
+		// Two are sent at once.
+		void readInBackground("job", TMDB_BACKGROUND_QUEUE_SIZE - 1 + 2);
+		await vi.advanceTimersByTimeAsync(2);
+		// The cache is skipped, so a needless second read would reach TMDB.
+		const page = client.fetchCached("https://tmdb/season1", "season1", 60_000, {
+			fresh: true,
+		});
+		await vi.runAllTimersAsync();
+
+		expect((await page).ok).toBe(true);
+		expect(count("season1")).toBe(1);
 	});
 
 	it("does not hang on it through a long pause", async () => {

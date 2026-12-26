@@ -19,6 +19,9 @@ export const TMDB_BACKGROUND_MIN_INTERVAL_MS = 1_000;
 
 const INTERVAL_MS = 1000 / TMDB_REQUESTS_PER_SECOND;
 const BURST_MS = (TMDB_REQUEST_BURST - 1) * INTERVAL_MS;
+/** What the guaranteed background requests add to the longest visitors' queue. */
+const GUARANTEED_BACKGROUND_MS =
+	(TMDB_MAX_QUEUE_MS / TMDB_BACKGROUND_MIN_INTERVAL_MS) * INTERVAL_MS;
 
 const backgroundScope = new AsyncLocalStorage<true>();
 
@@ -76,11 +79,14 @@ export class RequestPacer {
 		});
 	}
 
-	/** Only visitors ahead count, so background work never fills this queue. */
+	/**
+	 * Only visitors ahead count. The guaranteed background slots sent meanwhile
+	 * are allowed on top, so they do not turn a visitor away either.
+	 */
 	private visitorsFull(now: number): boolean {
 		const waitMs =
 			this.nextDueAt + this.visitors.length * INTERVAL_MS - BURST_MS - now;
-		return waitMs > TMDB_MAX_QUEUE_MS;
+		return waitMs > TMDB_MAX_QUEUE_MS + GUARANTEED_BACKGROUND_MS;
 	}
 
 	/**

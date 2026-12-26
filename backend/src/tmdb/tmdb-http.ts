@@ -400,7 +400,10 @@ export class TmdbHttpClient {
 		if (isBackground()) return pending.response;
 		this.shared.pacer.promote(pending.priority);
 		const response = await pending.response;
-		return pending.priority.refusedInBackground ? readAgain() : response;
+		// The batch shares its priority: a read that did get an answer keeps it.
+		return pending.priority.refusedInBackground && response.status === 429
+			? readAgain()
+			: response;
 	}
 
 	/**

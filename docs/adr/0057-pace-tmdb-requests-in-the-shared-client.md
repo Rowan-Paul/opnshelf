@@ -33,7 +33,10 @@ notification worker with its catalogue refresh and recaps.
 
 - Background requests go out only while no visitor's request waits. They run at
   the steady rate and leave the burst to the next visitor.
-- However busy visitors are, one background request goes out every second.
+- However busy visitors are, one background request goes out every second. The
+  visitors' limit allows for those five slots, a sixth of a second, so a burst
+  is admitted as if no background work ran. Visitors who keep the queue full
+  for longer give up one request in thirty.
 - Each lane has its own limit. At most 150 background requests wait, for ten
   seconds at most; past either limit they fail as rate limited. They never count
   towards the visitors' five seconds.
