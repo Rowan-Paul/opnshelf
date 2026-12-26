@@ -1,5 +1,6 @@
 import {
 	defaultReviewYear,
+	invalidateWatchActivityQueries,
 	invalidateYearInReviewQueries,
 	neighbouringReviewYears,
 	recapYear,
@@ -8,6 +9,8 @@ import {
 	yearInReviewCase,
 	yearInReviewCaseLines,
 	yearInReviewCaseWidth,
+	yearInReviewControllerGetYearInReviewHoursQueryKey,
+	yearInReviewControllerGetYearInReviewQueryKey,
 	yearInReviewDaysBetween,
 	yearInReviewFacts,
 	yearInReviewHourChart,
@@ -242,6 +245,18 @@ describe("Year in Review helpers", () => {
 		expect(yearInReviewCaseWidth(1)).toBeLessThan(yearInReviewCaseWidth(9));
 		expect(yearInReviewCaseWidth(900)).toBe(yearInReviewCaseWidth(400));
 		expect(yearInReviewCaseLines(yearInReviewCaseWidth(1))).toBe(2);
+	});
+
+	it("refreshes the page and its hours after a Watch changes", async () => {
+		const client = new QueryClient();
+		const keys = [
+			yearInReviewControllerGetYearInReviewQueryKey,
+			yearInReviewControllerGetYearInReviewHoursQueryKey,
+		].map((key) => key({ path: { userDid: "did:plc:a", year: 2026 } }));
+		for (const key of keys) client.setQueryData(key, {});
+		await invalidateWatchActivityQueries(client);
+		for (const key of keys)
+			expect(client.getQueryState(key)?.isInvalidated).toBe(true);
 	});
 
 	it("refreshes only Year in Review after a Rating change", async () => {

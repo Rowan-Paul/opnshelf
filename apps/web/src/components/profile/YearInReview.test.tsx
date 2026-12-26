@@ -139,9 +139,12 @@ describe("YearInReview", () => {
 			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
 		);
 		expect(screen.getByText("2 Feb to 5 Mar")).toBeTruthy();
-		expect(
-			screen.getByText("2 episodes in February, 1 episode in March"),
-		).toBeTruthy();
+		const months = screen.getByText(
+			"2 episodes in February, 1 episode in March",
+		);
+		// The keyboard's way to what the bars' tooltips say.
+		months.focus();
+		expect(document.activeElement).toBe(months);
 	});
 
 	it("talks to the owner, and about them to anyone else", () => {

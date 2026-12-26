@@ -31,6 +31,8 @@ endpoint of their own that answers only the owner, never from the public
 response. That also keeps the page the same for everyone when it is rendered on
 the server, where nobody is signed in. Integrations and transfers store a date
 without a time as noon exactly, so those Watches are left out and counted apart.
+Nothing stored marks them as such: after the owner changes timezone, older
+date-only Watches no longer fall on noon and do count, at the shifted hour.
 
 The page stands on its own. It keeps the profile's URL but not its header and
 tabs, and Mobile draws its own top bar. It opens with the year itself and shows

@@ -531,8 +531,12 @@ function MonthBars({
 		label: `${month.watches} ${month.watches === 1 ? "episode" : "episodes"} in ${month.month}`,
 	}));
 	return (
-		<>
-			<p className="sr-only">
+		<div className="relative">
+			<p
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: Tooltips need a pointer; one stop per show gives the keyboard the same numbers.
+				tabIndex={0}
+				className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:inset-x-4 focus-visible:bottom-4 focus-visible:z-10 focus-visible:rounded-md focus-visible:bg-(--foreground) focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-(--background) focus-visible:text-xs lg:focus-visible:absolute lg:focus-visible:inset-x-auto lg:focus-visible:bottom-full lg:focus-visible:left-0 lg:focus-visible:mb-1 lg:focus-visible:w-max lg:focus-visible:max-w-full"
+			>
 				{months
 					.filter(({ watches }) => watches)
 					.map(({ label }) => label)
@@ -580,7 +584,7 @@ function MonthBars({
 					);
 				})}
 			</div>
-		</>
+		</div>
 	);
 }
 

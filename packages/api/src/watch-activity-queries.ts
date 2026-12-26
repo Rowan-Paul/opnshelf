@@ -39,6 +39,7 @@ export const WATCH_ACTIVITY_QUERY_IDS = [
 	// count and most-watched show on both the dashboard and the profile page
 	"usersControllerGetPublicProfile",
 	"yearInReviewControllerGetYearInReview",
+	"yearInReviewControllerGetYearInReviewHours",
 ] as const;
 
 const WATCH_ACTIVITY_QUERY_ID_SET: ReadonlySet<string> = new Set(
