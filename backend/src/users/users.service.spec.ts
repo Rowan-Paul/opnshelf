@@ -425,9 +425,13 @@ describe("UsersService", () => {
 				showTangledOnProfile: true,
 				_count: {
 					select: {
-						followers: true,
-						following: true,
-						reviews: true,
+						followers: {
+							where: { following: { handle: "alice.bsky.social" } },
+						},
+						following: {
+							where: { follower: { handle: "alice.bsky.social" } },
+						},
+						reviews: { where: { user: { handle: "alice.bsky.social" } } },
 					},
 				},
 			},
