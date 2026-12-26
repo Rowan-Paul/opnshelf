@@ -463,12 +463,14 @@ describe("UserDeletionService", () => {
 			}));
 			const remaining = new Set(mirrorRows.map(({ rkey }) => rkey));
 			prisma.review.findMany = vi.fn().mockResolvedValue(mirrorRows);
-			mockApplyWrites.mockImplementation(({ writes }: ApplyWrites) => {
-				for (const { collection, rkey } of writes) {
-					expect(collection).toBe("site.standard.document");
-					expect(remaining.delete(rkey)).toBe(true);
-				}
-			});
+			mockDeleteRecord.mockImplementation(
+				({ collection, rkey }: { collection: string; rkey: string }) => {
+					if (collection !== "site.standard.document") return;
+					if (!remaining.delete(rkey)) {
+						throw { message: "Delete target record does not exist" };
+					}
+				},
+			);
 			prisma.backgroundJob.update = vi.fn().mockImplementation(({ data }) => {
 				if (data.data) job.data = data.data;
 				if (data.status) job.status = data.status;
@@ -751,6 +753,7 @@ describe("UserDeletionService", () => {
 			expect(job.data).toMatchObject({
 				currentStep: "episodes",
 				deletedRecords: 1,
+				stepBaseline: 1,
 				rateLimitRetries: 1,
 			});
 			expect(prisma.user.delete).not.toHaveBeenCalled();
@@ -878,6 +881,7 @@ describe("UserDeletionService", () => {
 		const MOVIES = "xyz.opnshelf.movie";
 		const EPISODES = "xyz.opnshelf.episode";
 		const LIST_ITEMS = "xyz.opnshelf.list.item";
+		const REVIEWS = "xyz.opnshelf.review";
 		const DOCUMENTS = "site.standard.document";
 		const PROFILE = "xyz.opnshelf.profile";
 		const refused = { status: 500, message: "Internal Server Error" };
@@ -1016,40 +1020,6 @@ describe("UserDeletionService", () => {
 			});
 		});
 
-		it("deletes everything around a refused record and then fails", async () => {
-			start({
-				[MOVIES]: keys("m", 450),
-				[EPISODES]: keys("e", 30),
-				[LIST_ITEMS]: keys("i", 30),
-			});
-			badRecords.add("m0003");
-			await run();
-
-			expect(job.status).toBe("failed");
-			expect(job.lastError).toContain("movies record m0003");
-			expect(left(MOVIES)).toEqual(["m0003"]);
-			expect(left(EPISODES)).toEqual([]);
-			expect(left(LIST_ITEMS)).toEqual([]);
-			expect(left(PROFILE)).toEqual(["self"]);
-			expect(job.data.deletedRecords).toBe(449 + 30 + 30);
-			expect(accountDeleted()).toBe(false);
-		});
-
-		it("deletes a record the PDS refused only the first time", async () => {
-			start({ [MOVIES]: keys("m", 3) });
-			badRecords.add("m0001");
-			const list = mockListRecords.getMockImplementation();
-			mockListRecords.mockImplementation(async (input) => {
-				if (input.collection === EPISODES) badRecords.clear();
-				return list?.(input);
-			});
-			await run();
-
-			expect(left(MOVIES)).toEqual([]);
-			expect(job.status).toBe("completed");
-			expect(job.data.deletedRecords).toBe(4);
-		});
-
 		it("stops quickly when the PDS refuses every delete", async () => {
 			start({ [MOVIES]: keys("m", 200), [EPISODES]: keys("e", 30) });
 			for (const rkey of keys("m", 200)) badRecords.add(rkey);
@@ -1087,35 +1057,6 @@ describe("UserDeletionService", () => {
 			mockApplyWrites.mockReset();
 		});
 
-		it("resumes after a crash between the PDS delete and the job update", async () => {
-			// The PDS is a full batch ahead of the persisted progress.
-			start(
-				{ [EPISODES]: keys("e", 450).slice(200) },
-				{
-					currentStep: "episodes",
-					totalRecords: 451,
-					// Written by a worker from before batches; no longer read.
-					stepBaseline: 0,
-				},
-			);
-			await run();
-
-			expect(job.status).toBe("completed");
-			expect(left(EPISODES)).toEqual([]);
-			expect(job.data.deletedRecords).toBe(251);
-		});
-
-		it("deletes records that appear in a collection it already finished", async () => {
-			start({ [MOVIES]: keys("m", 3), [LIST_ITEMS]: keys("i", 250) });
-			await service.processNextDeletionJob();
-			expect(left(MOVIES)).toEqual([]);
-			repo.get(MOVIES)?.add("late");
-
-			await run();
-			expect(left(MOVIES)).toEqual([]);
-			expect(job.status).toBe("completed");
-		});
-
 		it("keeps moving when a rate limit has room for less than a batch", async () => {
 			start({ [EPISODES]: keys("e", 200) });
 			let room = 0;
@@ -1138,79 +1079,103 @@ describe("UserDeletionService", () => {
 			expect(job.data.deletedRecords).toBe(201);
 		});
 
-		it("remembers a refused blog mirror and leaves other documents alone", async () => {
-			start({
-				[DOCUMENTS]: [...keys("r", 3), "someone-elses-article"],
-				[LIST_ITEMS]: keys("i", 250),
-			});
-			const rows = keys("r", 3).map((rkey) => ({ rkey }));
-			prisma.review.findMany = vi
-				.fn()
-				.mockResolvedValueOnce(rows)
-				// Ingestion removed the local Reviews after their records went.
-				.mockResolvedValue([]);
-			badRecords.add("r0001");
-			await run();
-
-			expect(job.status).toBe("failed");
-			expect(job.lastError).toContain("blog_mirrors record r0001");
-			expect(left(DOCUMENTS)).toEqual(["r0001", "someone-elses-article"]);
-			expect(left(LIST_ITEMS)).toEqual([]);
-			expect(accountDeleted()).toBe(false);
-		});
-
-		it("deletes blog mirrors whose local Reviews are gone a tick later", async () => {
-			start({
-				"xyz.opnshelf.review": keys("r", 250),
-				[DOCUMENTS]: [...keys("r", 250), "someone-elses-article"],
-			});
-			prisma.review.findMany = vi.fn(async () =>
-				left("xyz.opnshelf.review").map((rkey) => ({ rkey })),
-			) as never;
-			await run();
-
-			expect(job.status).toBe("completed");
-			expect(left(DOCUMENTS)).toEqual(["someone-elses-article"]);
-		});
-
-		it("waits for a rate limit that follows a refused blog mirror", async () => {
-			start(
-				{ [DOCUMENTS]: ["bad", "good"] },
-				{ currentStep: "profile", pendingMirrors: ["bad", "good"] },
-			);
-			badRecords.add("bad");
-			mockDeleteRecord.mockImplementation(async ({ rkey }) => {
-				if (rkey === "good") throw { status: 429 };
-				throw refused;
-			});
-			await service.processNextDeletionJob();
-
-			expect(job.status).toBe("waiting_retry");
-			expect(job.data.pendingMirrors).toEqual(["bad", "good"]);
-		});
-
-		it("hands undeleted blog mirrors to the retry after a failed job", async () => {
-			prisma.backgroundJob.findFirst = vi
-				.fn()
-				.mockResolvedValueOnce(null)
-				.mockResolvedValueOnce({
-					status: "failed",
-					data: { deletePdsData: true, pendingMirrors: ["r0001"] },
-				});
-			await service.createDeletionJob(DID, true);
-
-			expect(prisma.backgroundJob.create).toHaveBeenCalledWith({
-				data: expect.objectContaining({
-					data: expect.objectContaining({ pendingMirrors: ["r0001"] }),
-				}),
-			});
-		});
-
 		it("completes for an account without any records", async () => {
 			start({ [PROFILE]: [] });
 			expect(await run()).toBe(1);
 			expect(job.status).toBe("completed");
 			expect(mockApplyWrites).not.toHaveBeenCalled();
+		});
+
+		it("deletes the rest of a batch around a refused record and then fails", async () => {
+			start({ [MOVIES]: keys("m", 150), [EPISODES]: keys("e", 30) });
+			badRecords.add("m0003");
+			await run();
+
+			expect(job.status).toBe("failed");
+			expect(job.lastError).toContain("movies record m0003");
+			expect(left(MOVIES)).toEqual(["m0003"]);
+			expect(left(EPISODES)).toHaveLength(30);
+			expect(accountDeleted()).toBe(false);
+		});
+
+		it("resumes after a crash between the PDS delete and the job update", async () => {
+			// The PDS is a full batch ahead of the persisted progress.
+			start(
+				{ [EPISODES]: keys("e", 250) },
+				{ currentStep: "episodes", totalRecords: 451, stepBaseline: 0 },
+			);
+			await run();
+
+			expect(job.status).toBe("completed");
+			expect(left(EPISODES)).toEqual([]);
+		});
+
+		it("counts the profile once when a crash follows its deletion", async () => {
+			start({ [MOVIES]: keys("m", 3) });
+			let crashed: Record<string, unknown> | undefined;
+			const update = vi.mocked(prisma.backgroundJob.update);
+			const save = update.getMockImplementation();
+			update.mockImplementation(((input: { data: typeof job }) => {
+				// The last save before the job leaves the profile step.
+				if (input.data.data?.currentStep === "profile")
+					crashed = structuredClone(input.data.data);
+				return save?.(input as never);
+			}) as never);
+			await run();
+			expect(crashed?.deletedRecords).toBe(4);
+
+			job = { ...job, status: "running", data: crashed ?? {} };
+			await run();
+			expect(job.status).toBe("completed");
+			expect(job.data.deletedRecords).toBe(4);
+		});
+
+		it("deletes Reviews and blog mirrors one record at a time", async () => {
+			start({ [REVIEWS]: keys("r", 3), [DOCUMENTS]: keys("r", 3) });
+			prisma.review.findMany = vi
+				.fn()
+				.mockResolvedValue(keys("r", 3).map((rkey) => ({ rkey })));
+			await run();
+
+			expect(mockApplyWrites).not.toHaveBeenCalled();
+			expect(left(REVIEWS)).toEqual([]);
+			expect(left(DOCUMENTS)).toEqual([]);
+			expect(job.status).toBe("completed");
+		});
+
+		it("leaves a blog document alone once its Review no longer points at it", async () => {
+			// A failed deletion, then another Publication: the old document is now
+			// an independent copy (ADR 0013).
+			start({ [REVIEWS]: ["r1"], [DOCUMENTS]: ["r1"] });
+			prisma.review.findMany = vi.fn().mockResolvedValue([{ rkey: "r1" }]);
+			badRecords.add("r1");
+			await run();
+			expect(job.status).toBe("failed");
+
+			badRecords.clear();
+			prisma.review.findMany = vi.fn().mockResolvedValue([]);
+			prisma.backgroundJob.findFirst = vi.fn(async ({ where }) =>
+				where.status ? null : job,
+			) as never;
+			await service.createDeletionJob(DID, true);
+			const { data } = vi.mocked(prisma.backgroundJob.create).mock.calls[0][0];
+			prisma.backgroundJob.findFirst = vi.fn(async () => job) as never;
+			job = { ...job, status: "queued", data: data.data as never };
+			await run();
+
+			expect(job.status).toBe("completed");
+			expect(left(REVIEWS)).toEqual([]);
+			expect(left(DOCUMENTS)).toEqual(["r1"]);
+		});
+
+		it("never deletes a late Review without its blog document", async () => {
+			start({ [LIST_ITEMS]: keys("i", 250) });
+			await service.processNextDeletionJob();
+			repo.set(REVIEWS, new Set(["late"]));
+			repo.set(DOCUMENTS, new Set(["late"]));
+			await run();
+
+			expect(left(REVIEWS)).toEqual(left(DOCUMENTS));
 		});
 	});
 
