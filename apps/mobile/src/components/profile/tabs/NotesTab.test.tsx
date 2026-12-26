@@ -7,6 +7,7 @@ const profile = vi.hoisted(() => ({
 	endReached: { current: undefined as (() => void) | undefined },
 	showDialog: vi.fn(),
 	mutate: vi.fn(),
+	cacheNote: vi.fn(),
 	invalidateUserNotes: vi.fn(),
 	invalidateQueries: vi.fn(),
 }));
@@ -18,11 +19,19 @@ vi.mock("@opnshelf/api", () => ({
 }));
 
 vi.mock("@tanstack/react-query", () => ({
-	useMutation: () => ({ isPending: false, mutate: profile.mutate }),
+	hashKey: JSON.stringify,
+	useMutation: ({ onSuccess }: { onSuccess: (saved: unknown) => void }) => ({
+		isPending: false,
+		mutate: (...call: unknown[]) => {
+			profile.mutate(...call);
+			onSuccess({});
+		},
+	}),
 	useQueryClient: () => ({ invalidateQueries: profile.invalidateQueries }),
 }));
 
 vi.mock("@/lib/use-note", () => ({
+	cacheNote: profile.cacheNote,
 	invalidateUserNotesQueries: profile.invalidateUserNotes,
 }));
 vi.mock("@/components/detail/NoteEditorSheet", async () => {
@@ -282,10 +291,6 @@ describe("NotesTab", () => {
 
 	it("deletes a note only after the owner confirms", () => {
 		profile.useNotes.mockReturnValue(loaded([note("1", "First")]));
-		profile.mutate.mockImplementation(
-			(_variables: unknown, options?: { onSuccess?: () => void }) =>
-				options?.onSuccess?.(),
-		);
 		let renderer!: ReactTestRenderer;
 		act(() => {
 			renderer = create(<NotesTab userDid="did:one" isOwner />);
@@ -310,6 +315,13 @@ describe("NotesTab", () => {
 			{ path: { noteId: "1" } },
 			expect.anything(),
 		);
+		expect(profile.cacheNote).toHaveBeenCalledWith(
+			expect.anything(),
+			"did:one",
+			"1",
+			["notes", "item"],
+			null,
+		);
 		expect(profile.invalidateUserNotes).toHaveBeenCalledWith(
 			expect.anything(),
 			"did:one",
@@ -317,6 +329,29 @@ describe("NotesTab", () => {
 		expect(profile.invalidateQueries).toHaveBeenCalledWith({
 			queryKey: ["notes", "item"],
 		});
+	});
+
+	it("keeps an open editor when a refresh drops its note", () => {
+		profile.useNotes.mockReturnValue(loaded([note("1", "First")]));
+		let renderer!: ReactTestRenderer;
+		act(() => {
+			renderer = create(<NotesTab userDid="did:one" isOwner />);
+		});
+		act(() =>
+			pressable(renderer, "Edit note")?.props.onPress({
+				stopPropagation: vi.fn(),
+			}),
+		);
+		const editors = () => renderer.root.findAllByType("note-editor" as never);
+		const opened = editors()[0];
+		profile.useNotes.mockReturnValue(loaded([]));
+		act(() => renderer.update(<NotesTab userDid="did:one" isOwner />));
+		// The same mounted editor, so its draft is still there.
+		expect(editors()).toEqual([opened]);
+		expect(opened.props.visible).toBe(true);
+
+		act(() => opened.props.onDismiss());
+		expect(editors()).toHaveLength(0);
 	});
 
 	it("uses the owner and visitor empty-state copy", () => {

@@ -66,7 +66,8 @@ export function describeMutationFailure(
 			mutation_key: key,
 			http_status: status ?? null,
 			error_name: errorName(error),
-			failure_reason: status === undefined ? transportFailureReason(error) : "http",
+			failure_reason:
+				status === undefined ? transportFailureReason(error) : "http",
 			request_created: booleanField(error, "apiRequestCreated"),
 			response_received: booleanField(error, "apiResponseReceived"),
 			request_id: errorField(error, "requestId", UUID),
@@ -112,6 +113,7 @@ function formatMutationKey(
 ): string {
 	if (!key || key.length === 0) return apiOperation ?? "unknown";
 	return key
+		.filter((part) => typeof part !== "object")
 		.map((part) => (typeof part === "string" ? part : JSON.stringify(part)))
 		.join("/");
 }
