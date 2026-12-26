@@ -108,6 +108,7 @@ describe("ReviewsService", () => {
 	let service: ReviewsService;
 
 	const mockPrismaService = {
+		$queryRaw: vi.fn(),
 		review: {
 			findUnique: vi.fn(),
 			findFirst: vi.fn(),
@@ -290,6 +291,7 @@ describe("ReviewsService", () => {
 					updatedAt: new Date(),
 				},
 			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([{ id: "r1" }]);
 			mockPrismaService.review.count.mockResolvedValue(1);
 			mockPrismaService.rating.findMany.mockResolvedValue([]);
 			mockPrismaService.movie.findMany.mockResolvedValue([
@@ -307,13 +309,7 @@ describe("ReviewsService", () => {
 			// excerpt computed on read from the markdown body
 			expect(result.items[0].description).toBe("It was great.");
 			expect(mockPrismaService.review.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					orderBy: [
-						{ likes: { _count: "desc" } },
-						{ createdAt: "desc" },
-						{ id: "desc" },
-					],
-				}),
+				expect.objectContaining({ where: { id: { in: ["r1"] } } }),
 			);
 		});
 
@@ -376,6 +372,10 @@ describe("ReviewsService", () => {
 					userDid: "did:plc:high",
 					user: { did: "did:plc:high", handle: "high" },
 				},
+			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				{ id: "low" },
+				{ id: "high" },
 			]);
 			mockPrismaService.review.count.mockResolvedValue(2);
 			mockPrismaService.movie.findMany.mockResolvedValue([]);
