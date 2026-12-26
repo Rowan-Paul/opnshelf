@@ -1389,7 +1389,7 @@ export const usersControllerGetPublicProfileOptions = (options: Options<UsersCon
 export const usersControllerGetProfileAtmochiQueryKey = (options: Options<UsersControllerGetProfileAtmochiData>) => createQueryKey('usersControllerGetProfileAtmochi', options);
 
 /**
- * Get the Atmochi a user shows on their profile
+ * Get the Atmochi a user shows, by handle or DID
  */
 export const usersControllerGetProfileAtmochiOptions = (options: Options<UsersControllerGetProfileAtmochiData>) => queryOptions<UsersControllerGetProfileAtmochiResponse, DefaultError, UsersControllerGetProfileAtmochiResponse, ReturnType<typeof usersControllerGetProfileAtmochiQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

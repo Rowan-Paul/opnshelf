@@ -404,9 +404,10 @@ export function AccountSection({ user }: { user: UserDto }) {
 							checked={showAtmochi}
 							onCheckedChange={(checked) => {
 								setShowAtmochi(checked);
-								updateProfileMutation.mutate({
-									body: { showAtmochiOnProfile: checked },
-								});
+								updateProfileMutation.mutate(
+									{ body: { showAtmochiOnProfile: checked } },
+									{ onError: () => setShowAtmochi(!checked) },
+								);
 							}}
 							// Turning it off always works, even when the pet is gone.
 							disabled={

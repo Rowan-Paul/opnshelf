@@ -1,10 +1,12 @@
-import { IdResolver } from "@atproto/identity";
+import type { DidResolver } from "@atproto/identity";
 import { BadGatewayException, Injectable, Logger } from "@nestjs/common";
+import { graphemes } from "../common/bluesky-post";
 import {
 	discardBody,
 	fetchPdsRecord,
 	readBodyWithLimit,
 } from "../common/pds-public-read";
+import { createSafeDidResolver } from "../common/safe-did-resolver";
 import { safeFetch } from "../common/safe-fetch";
 import { nowMs } from "../common/time";
 import { BackendEnv } from "../config/env.schema";
@@ -31,7 +33,7 @@ export type AtmochiPet = { name: string; spriteSheet: string | null };
 @Injectable()
 export class AtmochiService {
 	private readonly logger = new Logger(AtmochiService.name);
-	private readonly idResolver: IdResolver;
+	private readonly didResolver: DidResolver;
 	private readonly allowHttp: boolean;
 	private readonly cache = new Map<
 		string,
@@ -39,7 +41,7 @@ export class AtmochiService {
 	>();
 
 	constructor(config: BackendEnv) {
-		this.idResolver = new IdResolver({ plcUrl: config.PLC_DIRECTORY_URL });
+		this.didResolver = createSafeDidResolver(config.PLC_DIRECTORY_URL);
 		this.allowHttp = config.NODE_ENV !== "production";
 	}
 
@@ -67,7 +69,7 @@ export class AtmochiService {
 
 	private async load(did: string): Promise<AtmochiPet | null> {
 		try {
-			const { pds } = await this.idResolver.did.resolveAtprotoData(did);
+			const { pds } = await this.didResolver.resolveAtprotoData(did);
 			const record = await fetchPdsRecord(pds, did, PET_COLLECTION, "self", {
 				allowHttp: this.allowHttp,
 			});
@@ -122,7 +124,7 @@ function field(value: unknown, key: string): unknown {
 function petName(record: unknown): string | null {
 	const name = field(record, "name");
 	if (typeof name !== "string") return null;
-	return [...name.trim()].slice(0, MAX_NAME_LENGTH).join("") || null;
+	return graphemes(name.trim()).slice(0, MAX_NAME_LENGTH).join("") || null;
 }
 
 function spriteCid(record: unknown): string | null {

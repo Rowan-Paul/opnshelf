@@ -483,11 +483,11 @@ export class UsersService {
 	 * Settings can say whether there is one to show.
 	 */
 	async getProfileAtmochi(
-		handle: string,
+		handleOrDid: string,
 		viewerDid?: string,
 	): Promise<ProfileAtmochiDto> {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: handle.trim().replace(/^@/, "").toLowerCase() },
+			where: userByHandleOrDid(handleOrDid),
 			select: { did: true, handle: true, showAtmochiOnProfile: true },
 		});
 		if (!user) {

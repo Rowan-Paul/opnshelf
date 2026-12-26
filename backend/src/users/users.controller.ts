@@ -94,7 +94,7 @@ export class UsersController {
 
 	@Get(":handle/atmochi")
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get the Atmochi a user shows on their profile" })
+	@ApiOperation({ summary: "Get the Atmochi a user shows, by handle or DID" })
 	@ApiResponse({ status: 200, type: ProfileAtmochiDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	@ApiResponse({ status: 502, description: "The user's PDS did not answer" })

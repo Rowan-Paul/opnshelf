@@ -2326,7 +2326,7 @@
             "description": "The user's PDS did not answer"
           }
         },
-        "summary": "Get the Atmochi a user shows on their profile",
+        "summary": "Get the Atmochi a user shows, by handle or DID",
         "tags": [
           "users"
         ]

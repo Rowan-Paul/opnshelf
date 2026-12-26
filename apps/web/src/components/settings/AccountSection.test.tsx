@@ -64,9 +64,13 @@ it("tells a missing Atmochi from one it couldn't check", async () => {
 	expect(toggle.disabled).toBe(true);
 });
 
-it("can be turned off after the pet is gone", async () => {
+it("can be turned off after the pet is gone, and again when saving fails", async () => {
 	mocks.getAtmochi.mockResolvedValue({ atmochi: null });
+	mocks.update.mockRejectedValue(new Error("offline"));
 	const toggle = show(true);
 	await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
-	expect(toggle.disabled).toBe(false);
+	fireEvent.click(toggle);
+	await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+	await waitFor(() => expect(toggle.disabled).toBe(false));
+	expect(toggle.getAttribute("aria-checked")).toBe("true");
 });

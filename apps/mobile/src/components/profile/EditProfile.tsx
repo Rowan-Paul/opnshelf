@@ -181,7 +181,10 @@ export function EditProfile({ user }: { user: UserDto }) {
 					disabled={updateProfile.isPending || (!atmochi && !showAtmochi)}
 					onValueChange={(checked) => {
 						setShowAtmochi(checked);
-						updateProfile.mutate({ body: { showAtmochiOnProfile: checked } });
+						updateProfile.mutate(
+							{ body: { showAtmochiOnProfile: checked } },
+							{ onError: () => setShowAtmochi(!checked) },
+						);
 					}}
 				/>
 			</View>

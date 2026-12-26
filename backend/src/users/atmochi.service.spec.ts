@@ -2,10 +2,8 @@ import { BadGatewayException } from "@nestjs/common";
 import { mockEnvironment } from "../../test/env";
 
 const mockResolveAtprotoData = vi.fn();
-vi.mock("@atproto/identity", () => ({
-	IdResolver: vi.fn().mockImplementation(function () {
-		return { did: { resolveAtprotoData: mockResolveAtprotoData } };
-	}),
+vi.mock("../common/safe-did-resolver", () => ({
+	createSafeDidResolver: () => ({ resolveAtprotoData: mockResolveAtprotoData }),
 }));
 
 // The real safeFetch with only the transport swapped, as in profile.service.spec.
@@ -98,8 +96,9 @@ describe("AtmochiService", () => {
 	);
 
 	it("cuts a name that is longer than Atmochi allows", async () => {
-		pds(found({ name: "🐾".repeat(40) }));
-		expect((await service.getPet(DID))?.name).toBe("🐾".repeat(32));
+		// One visible character, seven code points.
+		pds(found({ name: "👨‍👩‍👧‍👦".repeat(40) }));
+		expect((await service.getPet(DID))?.name).toBe("👨‍👩‍👧‍👦".repeat(32));
 	});
 
 	it.each([
