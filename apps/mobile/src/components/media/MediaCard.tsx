@@ -394,8 +394,10 @@ function MediaCardWithActions({
 	const showProgress = findShowProgress(progressQuery.data, mediaId);
 	const isPartialShow = !isMovie && !ep && showProgress?.state === "partial";
 	const isCompleteShow = !isMovie && !ep && showProgress?.state === "complete";
+	// A failed refresh leaves the loaded progress usable, and so its actions.
 	const isProgressUnavailable =
-		progressQuery.isError || showProgress?.state === "unavailable";
+		(progressQuery.isError && !showProgress) ||
+		showProgress?.state === "unavailable";
 	const availableShowProgress =
 		!isMovie &&
 		!ep &&
