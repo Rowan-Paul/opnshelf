@@ -181,17 +181,25 @@ describe("ActivityFeedService", () => {
 		}));
 		prisma.$queryRaw = vi
 			.fn()
-			.mockResolvedValueOnce([{ total: 3 }])
+			.mockResolvedValueOnce([
+				{
+					total: 3,
+					newest: rows[0].activityAt,
+					oldest: rows[0].activityAt,
+					skipped: 1,
+				},
+			])
 			.mockResolvedValueOnce(rows);
 		const result = await service.getFollowedActivityFeed(
 			"viewer",
-			1,
+			2,
 			1,
 			undefined,
 			"day",
 		);
 		expect(result).toMatchObject({
 			total: 3,
+			page: 2,
 			pageSize: 1,
 			totalPages: 3,
 			hasNextPage: true,
@@ -205,9 +213,15 @@ describe("ActivityFeedService", () => {
 			rows.map((row) => row.id),
 		);
 		expect(result.items[0].episodeWatches?.[0].episodeWatches).toBeUndefined();
-		expect(getQueryRawMock(prisma).mock.calls[1][0].values).toContain(
-			"Europe/Amsterdam",
+		const [window, page] = getQueryRawMock(prisma).mock.calls.map(
+			([query]) => query,
 		);
+		expect(window.values).toContain("Europe/Amsterdam");
+		expect(page.values).toContain("Europe/Amsterdam");
+		// The page is read from its own time range, past the one Activity the
+		// window already skipped.
+		expect(page.values).toContain(rows[0].activityAt);
+		expect(page.values.slice(-2)).toEqual([0, 1]);
 	});
 
 	it("returns an empty feed without querying when the viewer follows nobody", async () => {

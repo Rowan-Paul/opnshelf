@@ -14,8 +14,10 @@ import {
 	toFollowedWatcherItem,
 } from "./activity-feed.mapping";
 import {
+	type ActivityWindow,
 	followedActivityFeedQuery,
-	followedActivityGroupCountQuery,
+	followedActivityGroupsQuery,
+	followedActivityWindowQuery,
 	movieWatchersQuery,
 	type ShowWatcherScope,
 	showWatchersQuery,
@@ -71,27 +73,16 @@ export class ActivityFeedService {
 				})
 			: null;
 		const timezone = groupEpisodes ? (viewer?.timezone ?? "UTC") : undefined;
-		const total = timezone
-			? Number(
-					(
-						await this.prisma.$queryRaw<{ total: number }[]>(
-							followedActivityGroupCountQuery(followedDids, timezone),
-						)
-					)[0]?.total ?? 0,
+		const { rows, pagination } = timezone
+			? await this.loadGroupedRows(
+					followedDids,
+					safePage,
+					safePageSize,
+					timezone,
 				)
-			: await this.countActivities(followedDids);
-		const pagination = getPaginationMeta(total, safePage, safePageSize);
+			: await this.loadRows(followedDids, safePage, safePageSize);
+		if (rows.length === 0) return { ...pagination, items: [] };
 
-		if (total === 0) return { ...pagination, items: [] };
-
-		const rows = await this.prisma.$queryRaw<FollowedActivityRow[]>(
-			followedActivityFeedQuery(
-				followedDids,
-				(pagination.page - 1) * safePageSize,
-				safePageSize,
-				timezone,
-			),
-		);
 		const actorMap = await this.users.buildSocialActorMap(
 			rows.map((row) => row.actorDid),
 		);
@@ -115,6 +106,55 @@ export class ActivityFeedService {
 				);
 		}
 		return { ...pagination, items: [...groups.values()] };
+	}
+
+	private async loadRows(
+		followedDids: string[],
+		page: number,
+		pageSize: number,
+	) {
+		const total = await this.countActivities(followedDids);
+		const pagination = getPaginationMeta(total, page, pageSize);
+		const rows =
+			total === 0
+				? []
+				: await this.prisma.$queryRaw<FollowedActivityRow[]>(
+						followedActivityFeedQuery(
+							followedDids,
+							(pagination.page - 1) * pageSize,
+							pageSize,
+						),
+					);
+		return { rows, pagination };
+	}
+
+	private async loadGroupedRows(
+		followedDids: string[],
+		page: number,
+		pageSize: number,
+		timezone: string,
+	) {
+		const [window] = await this.prisma.$queryRaw<ActivityWindow[]>(
+			followedActivityWindowQuery(
+				followedDids,
+				Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
+				pageSize,
+				timezone,
+			),
+		);
+		const pagination = getPaginationMeta(window?.total ?? 0, page, pageSize);
+		if (!window?.newest || !window.oldest) return { rows: [], pagination };
+
+		const rows = await this.prisma.$queryRaw<FollowedActivityRow[]>(
+			followedActivityGroupsQuery(
+				followedDids,
+				{ newest: window.newest, oldest: window.oldest },
+				(pagination.page - 1) * pageSize - window.skipped,
+				pageSize,
+				timezone,
+			),
+		);
+		return { rows, pagination };
 	}
 
 	private async countActivities(followedDids: string[]): Promise<number> {

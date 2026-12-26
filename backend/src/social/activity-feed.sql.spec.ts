@@ -1,9 +1,18 @@
 import {
 	followedActivityFeedQuery,
-	followedActivityGroupCountQuery,
+	followedActivityGroupsQuery,
+	followedActivityWindowQuery,
 	movieWatchersQuery,
 	showWatchersQuery,
 } from "./activity-feed.sql";
+
+/** Titles, artwork and Ratings may only be joined once the page is chosen. */
+function expectDetailsAfterPaging(sql: string) {
+	const paged = sql.indexOf("OFFSET");
+	expect(paged).toBeGreaterThan(-1);
+	for (const table of ["Movie", "Show", "Episode", "Rating"])
+		expect(sql.indexOf(`"${table}"`)).toBeGreaterThan(paged);
+}
 
 describe("activity feed SQL", () => {
 	it("binds every followed did, the offset and the limit as parameters", () => {
@@ -26,27 +35,39 @@ describe("activity feed SQL", () => {
 		expect(text).toContain('te."watchedDate" IS NOT NULL');
 		expect(text).toContain('r.markdown AS "reviewContent"');
 		expect(text).toContain("UNION ALL");
+		expectDetailsAfterPaging(text);
 	});
 
-	it("paginates whole daily bundles and binds the viewer timezone", () => {
-		const query = followedActivityFeedQuery(
+	it("counts and places grouped Activities without reading any details", () => {
+		const query = followedActivityWindowQuery(
 			["did:plc:a"],
-			1,
-			1,
+			20,
+			10,
 			"America/New_York",
 		);
 		const sql = query.strings.join(" ");
 		expect(query.values).toContain("America/New_York");
 		expect(sql).toContain(`AT TIME ZONE 'UTC' AT TIME ZONE`);
-		expect(sql).toContain(`activity.type = 'episode'`);
-		expect(sql).toContain('INNER JOIN page USING ("groupId")');
-		expect(sql.indexOf("OFFSET")).toBeLessThan(sql.indexOf("SELECT keyed.*"));
-		const count = followedActivityGroupCountQuery(
+		for (const table of ["Movie", "Show", "Episode", "Rating"])
+			expect(sql).not.toContain(`"${table}"`);
+	});
+
+	it("paginates whole daily bundles inside the page's time range", () => {
+		const newest = new Date("2026-03-09T03:50:00Z");
+		const oldest = new Date("2026-03-08T03:50:00Z");
+		const query = followedActivityGroupsQuery(
 			["did:plc:a"],
+			{ newest, oldest },
+			1,
+			1,
 			"America/New_York",
 		);
-		expect(count.strings.join(" ")).toContain("COUNT(DISTINCT");
-		expect(count.values).toContain("America/New_York");
+		const sql = query.strings.join(" ");
+		expect(query.values).toEqual(
+			expect.arrayContaining(["America/New_York", newest, oldest]),
+		);
+		expect(sql).toContain('INNER JOIN groups USING ("groupId")');
+		expectDetailsAfterPaging(sql);
 	});
 
 	it("binds the movie id for movie watchers", () => {

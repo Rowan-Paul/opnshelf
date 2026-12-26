@@ -180,4 +180,117 @@ describe.skipIf(!url)("daily Activity Feed bundles on PostgreSQL", () => {
 			legacy.items.every((item) => item.episodeWatches === undefined),
 		).toBe(true);
 	});
+
+	it("keeps tied Activities and a repeated local day in order on every page size", async () => {
+		const owner = `${prefix}-ties`,
+			reader = `${prefix}-reader`,
+			movie = `${prefix}-movie`;
+		const tied = new Date("2010-11-07T04:00:00Z");
+		const createdAt = tied;
+		await db.user.createMany({
+			data: [owner, reader].map((did) => ({
+				did,
+				handle: `${did}.test`,
+				timezone: "America/St_Johns",
+			})),
+		});
+		await db.movie.create({ data: { movieId: movie, title: movie } });
+		try {
+			await db.follow.create({
+				data: { followerDid: reader, followingDid: owner, ...record("ties") },
+			});
+			// St. John's clocks went from 00:01 on November 7 back to 23:01 on
+			// November 6, so the two days interleave: 7, 6, 7, 6 from newest to oldest.
+			await db.trackedEpisode.createMany({
+				data: [
+					["seventh-late", tied],
+					["sixth-repeated", new Date("2010-11-07T02:40:00Z")],
+					["seventh-early", new Date("2010-11-07T02:30:30Z")],
+					["sixth-early", new Date("2010-11-06T03:00:00Z")],
+				].map(([rkey, watchedDate], index) => ({
+					id: `${prefix}-${rkey}`,
+					userDid: owner,
+					showId: show,
+					seasonNumber: 1,
+					episodeNumber: index + 1,
+					...record(rkey as string),
+					watchedDate: watchedDate as Date,
+					createdAt,
+				})),
+			});
+			await db.trackedMovie.createMany({
+				data: ["a", "b"].map((name) => ({
+					id: `${prefix}-${name}`,
+					userDid: owner,
+					movieId: movie,
+					...record(name),
+					watchedDate: tied,
+					createdAt,
+				})),
+			});
+			await db.review.create({
+				data: {
+					id: `${prefix}-tied`,
+					userDid: owner,
+					...record("tied"),
+					mediaType: "show",
+					mediaId: show,
+					title: "Review",
+					markdown: "Same moment",
+					createdAt: tied,
+				},
+			});
+			const order = async (pageSize: number, groupEpisodes?: "day") => {
+				const ids: string[][] = [];
+				for (let page = 1; ; page++) {
+					const feed = await service.getFollowedActivityFeed(
+						reader,
+						page,
+						pageSize,
+						undefined,
+						groupEpisodes,
+					);
+					expect(feed.total).toBe(groupEpisodes ? 5 : 7);
+					for (const item of feed.items)
+						ids.push(
+							(item.episodeWatches ?? [item]).map((watch) =>
+								watch.id.replace(`${prefix}-`, ""),
+							),
+						);
+					if (!feed.hasNextPage) return ids;
+				}
+			};
+			for (const pageSize of [1, 2, 3, 25]) {
+				expect(await order(pageSize, "day")).toEqual([
+					["review:tied"],
+					["movie:b"],
+					["movie:a"],
+					["episode:seventh-late", "episode:seventh-early"],
+					["episode:sixth-repeated", "episode:sixth-early"],
+				]);
+				expect((await order(pageSize)).flat()).toEqual([
+					"review:tied",
+					"movie:b",
+					"movie:a",
+					"episode:seventh-late",
+					"episode:sixth-repeated",
+					"episode:seventh-early",
+					"episode:sixth-early",
+				]);
+			}
+			// A page past the end answers with the last page.
+			const last = await service.getFollowedActivityFeed(
+				reader,
+				99,
+				2,
+				undefined,
+				"day",
+			);
+			expect(last).toMatchObject({ page: 3, hasNextPage: false });
+			expect(last.items).toHaveLength(1);
+		} finally {
+			await db.user.deleteMany({ where: { did: { in: [owner, reader] } } });
+			await db.movie.delete({ where: { movieId: movie } });
+		}
+	});
 });
