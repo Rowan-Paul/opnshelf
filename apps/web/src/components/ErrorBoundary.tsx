@@ -1,7 +1,7 @@
 import { getHttpStatus } from "@opnshelf/api";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, Home, RefreshCw } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { posthog } from "#/integrations/posthog/provider";
 import {
 	movieBoundaryDiagnostics,
@@ -12,14 +12,34 @@ import { buildMovieUrl, buildShowUrl } from "#/lib/url-utils";
 interface ErrorComponentProps {
 	// The router types thrown values as unknown: anything can be thrown.
 	error?: unknown;
-	reset?: () => void;
 }
 
-export function DefaultErrorComponent({
-	error: thrown,
-	reset,
-}: ErrorComponentProps) {
+const RETRY_BUTTON_ID = "error-try-again";
+
+// The router mounts the error page anew during a retry, so what has to outlive
+// one instance is kept here.
+const retryingRouters = new WeakSet<object>();
+const reportedErrors = new WeakSet<object>();
+/** The page whose Try Again button had focus when it was replaced. */
+let focusedRetryPage: string | undefined;
+
+/**
+ * A retry replaces the pressed button, with the page or with a new error page.
+ * Keep a keyboard user in place, unless they moved on in the meantime.
+ */
+function restoreFocus() {
+	if (document.activeElement && document.activeElement !== document.body)
+		return;
+	(
+		document.getElementById(RETRY_BUTTON_ID) ??
+		document.querySelector<HTMLElement>("main")
+	)?.focus({ preventScroll: true });
+}
+
+export function DefaultErrorComponent({ error: thrown }: ErrorComponentProps) {
 	const router = useRouter();
+	const isLoading = useRouterState({ select: (state) => state.isLoading });
+	const isRetrying = isLoading && retryingRouters.has(router);
 	const error = thrown instanceof Error ? thrown : undefined;
 	// Do not send the browser URL: slugs, private routes and query strings
 	// can all contain user data. Only known public catalogue IDs get a link.
@@ -41,6 +61,10 @@ export function DefaultErrorComponent({
 	const status = getHttpStatus(thrown);
 
 	useEffect(() => {
+		if (typeof thrown === "object" && thrown !== null) {
+			if (reportedErrors.has(thrown)) return;
+			reportedErrors.add(thrown);
+		}
 		if (thrown) {
 			posthog.captureException(thrown, {
 				error_boundary: "tanstack_router",
@@ -53,7 +77,18 @@ export function DefaultErrorComponent({
 		}
 	}, [thrown, routeId, pagePath, status]);
 
-	const handleRetry = () => {
+	useLayoutEffect(() => {
+		const page = router.latestLocation.href;
+		if (focusedRetryPage === page) restoreFocus();
+		focusedRetryPage = undefined;
+		return () => {
+			if (document.activeElement?.id === RETRY_BUTTON_ID)
+				focusedRetryPage = page;
+		};
+	}, [router]);
+
+	const handleRetry = async () => {
+		if (retryingRouters.has(router)) return;
 		// Browsers cache rejected module imports. Resetting the route cannot fetch
 		// a new asset manifest after a deploy; a user-requested reload can.
 		if (
@@ -63,10 +98,16 @@ export function DefaultErrorComponent({
 			)
 		) {
 			window.location.reload();
-		} else if (reset) {
-			reset();
-		} else {
-			router.invalidate();
+			return;
+		}
+		// The boundary's own reset() only renders the route again. The router still
+		// holds the failed load, so it would throw the same error straight back.
+		retryingRouters.add(router);
+		try {
+			await router.invalidate();
+		} finally {
+			retryingRouters.delete(router);
+			restoreFocus();
 		}
 	};
 
@@ -77,16 +118,16 @@ export function DefaultErrorComponent({
 				<AlertTriangle className="size-10 text-destructive" />
 			</div>
 
-			{/* Error Title */}
-			<h1 className="mb-3 text-(--foreground) text-display-2">
-				Something went wrong
-			</h1>
-
-			{/* Error Description */}
-			<p className="mb-8 max-w-md text-(--foreground-muted) text-lg">
-				{error?.message ||
-					"We encountered an unexpected error. Please try again or go back to the home page."}
-			</p>
+			{/* Announces a new failure, but not the old one while a retry runs. */}
+			<div role={isRetrying ? undefined : "alert"}>
+				<h1 className="mb-3 text-(--foreground) text-display-2">
+					Something went wrong
+				</h1>
+				<p className="mb-8 max-w-md text-(--foreground-muted) text-lg">
+					{error?.message ||
+						"We encountered an unexpected error. Please try again or go back to the home page."}
+				</p>
+			</div>
 
 			{/* Error Details (only in development) */}
 			{import.meta.env.DEV && error?.stack && (
@@ -104,11 +145,16 @@ export function DefaultErrorComponent({
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
 				<button
 					type="button"
+					id={RETRY_BUTTON_ID}
 					onClick={handleRetry}
+					// Not `disabled`: that would drop keyboard focus mid-retry.
+					aria-disabled={isRetrying}
 					className="inline-flex items-center justify-center gap-2 rounded-md bg-(--accent) px-6 py-3 font-medium text-[#3f2e00] text-sm transition-colors hover:bg-(--accent-hover)"
 				>
-					<RefreshCw className="size-4" />
-					Try Again
+					<RefreshCw
+						className={`size-4 ${isRetrying ? "motion-safe:animate-spin" : ""}`}
+					/>
+					{isRetrying ? "Trying again…" : "Try Again"}
 				</button>
 
 				<Link
