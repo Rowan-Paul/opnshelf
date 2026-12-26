@@ -3,14 +3,20 @@ import {
 	authControllerMe,
 	authControllerMeQueryKey,
 	authControllerRegister,
+	getHttpStatus,
 	getLoginUrl,
 	getSessionToken,
+	isUnauthorizedError,
 	type RegisterDto,
 	setOnUnauthorized,
 	type UserDto,
 } from "@opnshelf/api";
 import { nowMs } from "@opnshelf/api/time";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type QueryFunctionContext,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -38,16 +44,32 @@ import {
 	noteSignInMethod,
 	rememberAccount,
 } from "@/lib/recent-accounts";
+import { loadSavedUser, saveConfirmedUser } from "@/lib/saved-user";
+import {
+	fetchWithDeadline,
+	launchCheckRetryDelay,
+	useRetryOnForeground,
+} from "@/lib/session-check";
 import { setWidgetHandle } from "../../modules/widget-bridge";
 
 /** Where the PDS OAuth flow redirects back into the app. */
 const AUTH_REDIRECT_URL = "opnshelf://auth/complete";
 
 interface AuthContextType {
-	/** The current user, or `null` when signed out. */
+	/**
+	 * The current user, or `null` when signed out. Right after launch this can be
+	 * the saved user, until `me` confirms it.
+	 */
 	user: UserDto | null;
-	/** True while the initial session restore / `me` fetch is in flight. */
+	/**
+	 * True until the app knows who is signed in: during the session restore, and
+	 * while a session exists whose user could not be loaded yet.
+	 */
 	isLoading: boolean;
+	/** There is a session, but no attempt to load its user has succeeded yet. */
+	sessionCheckFailed: boolean;
+	/** Try to load the session's user again now instead of after the backoff. */
+	retrySessionCheck: () => Promise<unknown>;
 	/** Convenience flag derived from `user`. */
 	isAuthenticated: boolean;
 	/**
@@ -95,6 +117,8 @@ interface AuthContextType {
  */
 const SETTLE_TIMEOUT_MS = 3000;
 const SETTLE_POLL_MS = 150;
+/** How long sign-out may wait for the server on a dead connection. */
+const LOGOUT_TIMEOUT_MS = 5_000;
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -107,12 +131,6 @@ function detectTimezone(): string | undefined {
 	}
 }
 
-function isUnauthorizedApiError(error: unknown): boolean {
-	if (!error || typeof error !== "object") return false;
-	const apiError = error as Record<string, unknown>;
-	return apiError.status === 401 || apiError.statusCode === 401;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
 
@@ -121,6 +139,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// guaranteed to 401, so we skip it entirely.
 	const [isInitialized, setIsInitialized] = useState(false);
 	const [hasSessionToken, setHasSessionToken] = useState(false);
+	// The saved user, with the session token it was saved for.
+	const [saved, setSaved] = useState<{ token: string; user: UserDto } | null>(
+		null,
+	);
+	const savedUser = saved?.user ?? null;
+	// Counts sign-ins and sign-outs, so a slow restore never undoes a newer one.
+	const sessionChanges = useRef(0);
+	const replaceSession = useCallback((hasToken: boolean) => {
+		sessionChanges.current += 1;
+		setSaved(null);
+		setHasSessionToken(hasToken);
+		// The session is known now, whatever the restore is still waiting for.
+		setIsInitialized(true);
+	}, []);
+	// Which session the confirmed user was requested with.
+	const confirmedToken = useRef<string | null>(null);
+	const fetchMe = useCallback(
+		(context: QueryFunctionContext): Promise<UserDto | null> =>
+			fetchWithDeadline(context, async (signal) => {
+				const token = getSessionToken();
+				const { data } = await authControllerMe({ signal, throwOnError: true });
+				if (getSessionToken() !== token)
+					throw new Error("The session changed while its user was loading");
+				confirmedToken.current = token;
+				return data ?? null;
+			}),
+		[],
+	);
 	const isExpiringSession = useRef(false);
 	const reauthorizing = useRef(false);
 	// A current-token 401 held back during re-authorization, settled when it ends.
@@ -132,38 +178,87 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	// Use queryKey + a manual queryFn (rather than spreading the generated
 	// `...authControllerMeOptions()`) to avoid a query-core type mismatch between
-	// the workspace and the generated client. 401s resolve to `null`.
-	const { data: user, isPending: isUserPending } = useQuery({
+	// the workspace and the generated client.
+	const {
+		data: confirmedUser,
+		error: userError,
+		errorUpdateCount: userFailures,
+		refetch: refetchUser,
+	} = useQuery({
 		queryKey: authControllerMeQueryKey(),
-		queryFn: async ({ signal }) => {
-			const { data } = await authControllerMe({ signal, throwOnError: true });
-			return data ?? null;
+		queryFn: async (context) => {
+			const me = await fetchMe(context);
+			// A session belongs to one account. If the saved user is somebody else,
+			// trust neither and ask for a new sign-in. An answer for another token
+			// is a newer sign-in, not a mismatch.
+			if (
+				me &&
+				saved?.token === confirmedToken.current &&
+				me.did !== saved?.user.did
+			) {
+				expireSession();
+				throw new Error("The saved user does not match the session");
+			}
+			return me;
 		},
 		staleTime: 5 * 60 * 1000,
+		// Failures are retried by refetchInterval, which has no last attempt.
 		retry: false,
+		refetchInterval: launchCheckRetryDelay,
 		enabled: isInitialized && hasSessionToken,
 		refetchOnReconnect: false,
 		refetchOnWindowFocus: false,
 	});
+
+	// Only a 401 or a missing token means signed out. Any other failure says
+	// nothing about the session, so it never turns the user into a guest.
+	const sessionRejected = isUnauthorizedError(userError);
+	const user =
+		confirmedUser === undefined && !sessionRejected ? savedUser : confirmedUser;
+	const awaitingUser =
+		hasSessionToken && confirmedUser === undefined && !sessionRejected;
+	const sessionCheckFailed = awaitingUser && userFailures > 0;
+	useRetryOnForeground(sessionCheckFailed, refetchUser);
+
+	// Behind a saved user the screens start their own requests, and those give up
+	// after a few attempts. Once the API answers again, load what is missing.
+	const recovering = useRef(false);
+	useEffect(() => {
+		if (sessionCheckFailed) recovering.current = true;
+		else if (recovering.current) {
+			recovering.current = false;
+			if (!confirmedUser) return;
+			void queryClient.refetchQueries({
+				type: "active",
+				predicate: ({ state }) =>
+					state.status === "error" &&
+					(getHttpStatus(state.error) ?? 500) >= 500,
+			});
+		}
+	}, [sessionCheckFailed, confirmedUser, queryClient]);
 
 	// Restore the persisted token on mount and apply it to the API client.
 	useEffect(() => {
 		let isMounted = true;
 		void loadRecentAccounts();
 
-		void loadSessionToken().then(
-			(token) => {
-				if (!isMounted) return;
+		const changesBefore = sessionChanges.current;
+		const finish = (token: string | null, user: UserDto | null) => {
+			if (!isMounted) return;
+			if (sessionChanges.current === changesBefore) {
+				setSaved(token && user ? { token, user } : null);
 				setHasSessionToken(!!token);
-				setIsInitialized(true);
-			},
-			() => {
-				console.error("Failed to restore the persisted session");
-				if (!isMounted) return;
-				setHasSessionToken(false);
-				setIsInitialized(true);
-			},
-		);
+			}
+			setIsInitialized(true);
+		};
+		const restore = async () => {
+			const token = await loadSessionToken();
+			finish(token, token ? await loadSavedUser(token) : null);
+		};
+		void restore().catch(() => {
+			console.error("Failed to restore the persisted session");
+			finish(null, null);
+		});
 
 		return () => {
 			isMounted = false;
@@ -172,12 +267,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	const identifiedDid = useRef<string | null>(null);
 	useEffect(() => {
-		if (!user?.did) return;
-		if (identifiedDid.current && identifiedDid.current !== user.did)
+		if (!confirmedUser?.did) return;
+		if (identifiedDid.current && identifiedDid.current !== confirmedUser.did)
 			posthog?.reset();
-		identifiedDid.current = user.did;
-		posthog?.identify(user.did);
-	}, [user?.did]);
+		identifiedDid.current = confirmedUser.did;
+		posthog?.identify(confirmedUser.did);
+	}, [confirmedUser?.did]);
 
 	const resetIdentityCache = useCallback(async () => {
 		await queryClient.cancelQueries();
@@ -190,8 +285,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
-		setHasSessionToken(false);
-	}, [resetIdentityCache]);
+		replaceSession(false);
+	}, [replaceSession, resetIdentityCache]);
 
 	// Centralized 401 handling: the API client invokes this on any 401. We clear
 	// the session and route to login with a reason so the screen can explain it.
@@ -231,26 +326,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		return () => setOnUnauthorized(null);
 	}, [expireSession]);
 
+	// Replaces the session. The caches go after the token is stored, so nothing
+	// requested under the previous session is left for the new one to join.
+	const installSession = useCallback(
+		async (token: string) => {
+			await saveSessionToken(token);
+			isExpiringSession.current = false;
+			await resetIdentityCache();
+			replaceSession(true);
+		},
+		[replaceSession, resetIdentityCache],
+	);
+
 	// Persist a session id and fetch the user. Shared by the in-app auth session
 	// result and the `auth/complete` deep-link route.
 	const completeSession = useCallback(
 		async (sessionId: string): Promise<UserDto | null> => {
-			await resetIdentityCache();
-			await saveSessionToken(sessionId);
-			isExpiringSession.current = false;
-			setHasSessionToken(true);
+			await installSession(sessionId);
 			// Fetch the user immediately so callers can route on the result.
 			const fetchedUser = await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
-				queryFn: async () => {
-					const { data } = await authControllerMe({ throwOnError: true });
-					return data ?? null;
-				},
+				queryFn: fetchMe,
 				staleTime: 0,
 			});
 			return fetchedUser;
 		},
-		[queryClient, resetIdentityCache],
+		[fetchMe, installSession, queryClient],
 	);
 
 	// A handoff from redemption through installing its session, so a settling
@@ -417,20 +518,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			// Native apps can't use the httpOnly cookie the backend also sets, so we
 			// persist the opaque session id from the body and drive the API client
 			// off it (same Bearer-token path as the OAuth flow).
-			await resetIdentityCache();
-			await saveSessionToken(data.sessionId);
-			isExpiringSession.current = false;
-			setHasSessionToken(true);
+			await installSession(data.sessionId);
 			await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
-				queryFn: async () => {
-					const { data } = await authControllerMe({ throwOnError: true });
-					return data ?? null;
-				},
+				queryFn: fetchMe,
 				staleTime: 0,
 			});
 		},
-		[queryClient, resetIdentityCache],
+		[fetchMe, installSession, queryClient],
 	);
 
 	const performSignOut = useCallback(async () => {
@@ -442,23 +537,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		} catch (error) {
 			console.error("Failed to unregister push device", error);
 		}
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
 		try {
-			await authControllerLogout({ throwOnError: true });
+			await authControllerLogout({
+				signal: controller.signal,
+				throwOnError: true,
+			});
 		} catch (error) {
 			// Best-effort revocation: an already-invalid session is effectively
 			// revoked, and a network/5xx failure must not trap an offline user in a
 			// signed-in state — the server session expires by TTL regardless.
-			if (!isUnauthorizedApiError(error)) {
+			if (!isUnauthorizedError(error)) {
 				console.error("Failed to revoke the server session", error);
 			}
+		} finally {
+			clearTimeout(timer);
 		}
 		await saveSessionToken(null);
 		posthog?.reset();
 		identifiedDid.current = null;
 		await resetIdentityCache();
-		setHasSessionToken(false);
+		replaceSession(false);
 		router.replace("/login");
-	}, [resetIdentityCache]);
+	}, [replaceSession, resetIdentityCache]);
 
 	// The wide Settings layout shows two Sign out rows, so a second call can
 	// arrive while the first is pending. It joins that one instead of repeating
@@ -471,10 +573,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		return pendingSignOut.current;
 	}, [performSignOut]);
 
-	// Loading until the token is restored. If a token exists, also wait for the
-	// first `me` fetch to settle (the query is disabled — and thus not pending in
-	// a meaningful way — when there's no token, so we only gate on it then).
-	const isLoading = !isInitialized || (hasSessionToken && isUserPending);
+	// Loading until the token is restored. If a token exists, also wait until
+	// there is a user to show, saved or confirmed.
+	const isLoading = !isInitialized || (awaitingUser && !savedUser);
 
 	// Point the Home-Screen Widget at the signed-in user once auth settles.
 	// `user` flips to null on sign-out, session expiry, and account switch,
@@ -486,15 +587,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		setWidgetHandle(user?.handle ?? null);
 	}, [isLoading, user?.handle]);
 
-	// Offer this account on the login screen once its session ends, including
-	// after an explicit sign-out; the screen lets the user remove it.
 	useEffect(() => {
-		if (user) void rememberAccount(user);
-	}, [user]);
+		if (!confirmedUser) return;
+		// Offer this account on the login screen once its session ends, including
+		// after an explicit sign-out; the screen lets the user remove it.
+		void rememberAccount(confirmedUser);
+		const token = getSessionToken();
+		if (token && token === confirmedToken.current)
+			void saveConfirmedUser(token, confirmedUser);
+		// The placeholder has done its work. Left in state, clearing it during a
+		// later re-authorization would re-render the tabs away.
+		setSaved(null);
+	}, [confirmedUser]);
 
 	const value: AuthContextType = {
 		user: user ?? null,
 		isLoading,
+		sessionCheckFailed,
+		retrySessionCheck: refetchUser,
 		isAuthenticated: !!user,
 		login,
 		completeSession,

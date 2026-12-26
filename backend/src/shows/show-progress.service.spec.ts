@@ -6,8 +6,9 @@ vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
 }));
 
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground } from "../tmdb/tmdb-pacer";
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowProgressService } from "./show-progress.service";
 import {
@@ -83,8 +84,8 @@ describe("ShowProgressService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
@@ -103,8 +104,8 @@ describe("ShowProgressService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -262,6 +263,34 @@ describe("ShowProgressService", () => {
 					"mine",
 				),
 			).rejects.toThrow("TMDB offline");
+		});
+
+		it("warms in the TMDB background lane, but filters at a visitor's priority", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				upNextRow("1", { colors: { primary: "#1" } }),
+			]);
+			mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+				watchCountry: "NL",
+				streamingServiceIds: [8],
+			});
+			const lanes: boolean[] = [];
+			vi.mocked(tmdb.getUpNextAvailability).mockImplementation(async () => {
+				lanes.push(isBackground());
+				return { id: 1, results: {} };
+			});
+
+			await service.getUserUpNext("did:plc:abc123");
+			await service.getUserUpNext(
+				"did:plc:abc123",
+				1,
+				8,
+				"title",
+				"asc",
+				undefined,
+				"mine",
+			);
+
+			expect(lanes).toEqual([true, false]);
 		});
 
 		it("warms a bounded part of a long queue, from the returned page on", async () => {

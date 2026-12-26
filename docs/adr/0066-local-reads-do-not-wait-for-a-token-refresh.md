@@ -62,8 +62,8 @@ there is noticed at the next refresh, or when Opnshelf uses the PDS.
 - A handler that writes or needs `request.user.session` must not be marked. A test follows
   every function a marked route can reach and fails on database writes and session use. It
   doesn't see caches or calls through an interface.
-- An Up Next item whose Show has no stored colors comes back without them during a
-  refresh.
+- During a refresh, Up Next doesn't start reading missing poster colors. A later request
+  does.
 
 ## Considered options
 

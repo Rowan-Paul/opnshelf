@@ -11,10 +11,11 @@ import {
 	ShowsTmdbService,
 	type WatchProvidersResponse,
 } from "./shows-tmdb.service";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import { dbDateOf, dbNow, epochMs } from "../common/time";
 
 /**
- * How many availability reads one request has in the TMDB queue at a time. That
+ * How many availability reads one request has in the TMDB queue at a time. A
  * queue is shared by every User and rejects what would wait over five seconds,
  * about 160 requests (ADR 0057), so an unbounded read of a long Up Next fails
  * itself and everyone else.
@@ -386,10 +387,12 @@ export class ShowProgressService {
 
 	/**
 	 * Caches what a filtered request will read. Not awaited: only a filtered
-	 * request depends on availability, so a TMDB outage cannot hide the queue.
+	 * request depends on availability, so a TMDB outage cannot hide the queue,
+	 * and visitors' TMDB reads go first. A filtered request that arrives while
+	 * this runs takes over the reads it shares.
 	 */
 	private warmAvailability(items: UpNextPosition[]) {
-		this.readAvailability(items).catch(() => {
+		runInBackground(() => this.readAvailability(items)).catch(() => {
 			this.logger.warn("Could not warm some Up Next availability reads");
 		});
 	}

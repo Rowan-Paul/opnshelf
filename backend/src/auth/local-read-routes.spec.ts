@@ -113,7 +113,8 @@ it("marks only GET routes that cannot write or use the session", () => {
 		// checks that.
 		"ShowsController.getUserUpNext": [
 			"Get",
-			"getUserUpNext > getUserUpNext > getUserUpNext > ensureShowHasColors calls this.prisma.show.update",
+			"getUserUpNext > getUserUpNext > getUserUpNext > ensureShowHasColors > refresh > run > update calls this.prisma.movie.updateMany",
+			"getUserUpNext > getUserUpNext > getUserUpNext > ensureShowHasColors > refresh > run > update calls this.prisma.show.updateMany",
 		],
 	});
 }, 60_000);
