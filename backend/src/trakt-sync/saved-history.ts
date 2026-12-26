@@ -8,6 +8,9 @@ const SETTLED_MS = 10 * 60_000;
 /** How old a history read may be before it can delete or overwrite a Watch. */
 export const FRESH_HISTORY_MS = 15 * 60_000;
 
+/** Refreshes in which a reused history is compared page by page: about six hours. */
+export const HISTORY_CHECK_RUNS = 20;
+
 /** When the saved Trakt Watches were last read in full; kept in `remoteFeed`. */
 const savedHistorySchema = z.object({
 	activity: z.string().min(1),
@@ -17,6 +20,8 @@ const savedHistorySchema = z.object({
 	 * shortly before the read, and after any run that did not finish.
 	 */
 	settled: z.boolean(),
+	/** The history page after the ones compared last; absent before the first. */
+	nextPage: z.number().int().min(2).optional(),
 });
 export type SavedHistory = z.infer<typeof savedHistorySchema>;
 
