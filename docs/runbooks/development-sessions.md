@@ -68,15 +68,18 @@ cannot show. A new worktree has no env files, so borrow the main checkout's:
 
    ```sh
    main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
-   for f in backend/.env apps/web/.env.local apps/mobile/.env; do
-     [ -e "$f" ] || cp "$main/$f" "$f"
+   for f in backend/.env apps/web/.env apps/web/.env.local apps/mobile/.env; do
+     [ -e "$f" ] || [ ! -e "$main/$f" ] || cp "$main/$f" "$f"
    done
    ```
 
-   A file missing there too is a question for the operator, not a reason to
-   switch to fixtures.
+   Web uses either of its two files. When the main checkout has no `backend/.env`,
+   or no file for the client you need, ask the operator instead of switching to
+   fixtures.
 2. `pnpm install --frozen-lockfile && pnpm prisma:generate`, then
-   `docker compose up -d` for Postgres, Redis and Tab.
+   `docker compose up -d` for Postgres, Redis and Tab. Only a new, empty database
+   also needs `pnpm --filter backend exec prisma migrate deploy`; check the
+   `DATABASE_URL` host first, as `AGENTS.md` describes.
 3. Start the clients the operator needs, each as its own background process:
    `pnpm dev:backend` (3001), `pnpm dev:web` (3000), `pnpm dev:mobile` (8081).
    When another worktree holds a port, say which one and ask before stopping it.
