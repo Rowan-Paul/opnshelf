@@ -26,6 +26,44 @@ export const isoFromMs = (milliseconds: number): string =>
 		fractionalSecondDigits: 3,
 	});
 
+let deviceDateFormatThisTask: string | undefined;
+
+export function deviceDateFormat(): string {
+	if (deviceDateFormatThisTask === undefined) {
+		const { locale, timeZone, hourCycle } = new Intl.DateTimeFormat(undefined, {
+			hour: "numeric",
+		}).resolvedOptions();
+		deviceDateFormatThisTask = JSON.stringify([locale, timeZone, hourCycle]);
+		void Promise.resolve().then(() => {
+			deviceDateFormatThisTask = undefined;
+		});
+	}
+	return deviceDateFormatThisTask;
+}
+
+const MAX_CACHED_FORMATTERS = 50;
+const cachedFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function cachedFormatter(
+	locale: Intl.LocalesArgument,
+	options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+	const key = JSON.stringify([
+		deviceDateFormat(),
+		String(locale ?? ""),
+		options,
+	]);
+	let formatter = cachedFormatters.get(key);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat(locale, options);
+		const oldest = cachedFormatters.keys().next().value;
+		if (cachedFormatters.size >= MAX_CACHED_FORMATTERS && oldest !== undefined)
+			cachedFormatters.delete(oldest);
+		cachedFormatters.set(key, formatter);
+	}
+	return formatter;
+}
+
 export function formatInstant(
 	value: string | number,
 	locale: Intl.LocalesArgument,
@@ -33,7 +71,7 @@ export function formatInstant(
 ): string {
 	const milliseconds = typeof value === "number" ? value : epochMs(value);
 	return Number.isFinite(milliseconds)
-		? new Intl.DateTimeFormat(locale, options).format(milliseconds)
+		? cachedFormatter(locale, options).format(milliseconds)
 		: "";
 }
 
