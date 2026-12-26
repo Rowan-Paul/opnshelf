@@ -180,6 +180,7 @@ export class ShowsService {
 		sortOrder: "asc" | "desc" = "desc",
 		showIdFilter?: string,
 		services?: string,
+		readOnly = false,
 	) {
 		return this.progress.getUserUpNext(
 			userDid,
@@ -189,6 +190,7 @@ export class ShowsService {
 			sortOrder,
 			showIdFilter,
 			services,
+			readOnly,
 		);
 	}
 

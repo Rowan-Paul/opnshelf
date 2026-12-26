@@ -1,4 +1,4 @@
-# ADR 0065: Local reads do not wait for a token refresh
+# ADR 0066: Local reads do not wait for a token refresh
 
 Status: Accepted
 
@@ -22,14 +22,19 @@ there is noticed at the next refresh, or when Opnshelf uses the PDS.
 - On such a route the guard accepts a stored OAuth session whose access token is still
   valid. When the token has expired, the first request starts the refresh in the
   background, and requests go ahead for as long as that refresh runs, up to 10 seconds
-  after it started.
-- One expired token gets one such period. When the refresh fails or takes longer, local
-  reads wait for the PDS again. When the PDS refuses it, the session row is deleted and
+  after it started. A monotonic clock measures that, so correcting the system time can't
+  stretch it.
+- One expired token gets one such period per backend process. When a refresh fails or
+  takes longer, local reads wait for the PDS again, also when the failed refresh was one
+  that a write was waiting for. When the PDS refuses it, the session row is deleted and
   the next request is signed out.
+- A failure is remembered until new tokens are stored or the session ends.
 - The background refresh uses the same path and lock as every other refresh. Refresh
   tokens are single-use, and Tranquil revokes the whole session when one is used twice.
 - A local read never gets the session object, and during a refresh the guard neither
-  extends the session nor stamps its Device.
+  extends the session nor stamps its Device. It also marks the request as unconfirmed.
+  Up Next then leaves out its side effects: warming streaming availability and storing
+  missing poster colors. They run as before once the session is confirmed.
 - Everything else still waits: every write, every read that uses the PDS, bootstrap
   credential sessions, and the routes for Devices, account deletion, Integrations and
   administration.
@@ -38,25 +43,35 @@ there is noticed at the next refresh, or when Opnshelf uses the PDS.
 
 ## Consequences
 
-- A session revoked at the PDS can read local data for at most 10 seconds longer than
-  before, counted from its first request after the token expired. That includes private
-  Watches, Notes, Library items and Lists that Opnshelf has indexed. It cannot write or
-  reach the PDS.
-- The OAuth client refreshes at a random moment 10 to 40 seconds before expiry. A Device
-  that only does local reads now always refreshes at 10 seconds, so compared with the
-  earliest moment a revocation could have been noticed, the limit is 40 seconds.
-- That limit is kept in memory, so each backend process counts for itself. The refresh
-  lock is also per process, as it was before: two processes, as during a deploy, can
-  still use the same refresh token.
+- A session revoked at the PDS keeps reading until its access token expires, as before.
+  After that, it can read local data once more: from the first local read its Device
+  sends, until the PDS refuses the refresh, and for at most 10 seconds. That moment can
+  be hours or days after the revocation, for as long as the session row is valid (14 days
+  after its last use). Waiting gave it nothing after the token expired.
+- "Once" holds per backend process, because the period is kept in memory. A restart or a
+  second process grants another period, but only while the PDS hasn't answered. Its
+  refusal deletes the row, and then there is nothing left to admit.
+- The local data includes private Watches, Notes, Library items and Lists that Opnshelf
+  has indexed. The session cannot write or reach the PDS.
+- The refresh lock is also per process, as it was before: two processes, as during a
+  deploy, can still use the same refresh token.
 - Signing out, revoking a Device and changing permissions delete the row, which the
   guard reads on every request. They still take effect at once.
 - While a PDS is slow or down, local reads work for up to 10 seconds and then fail as
   before.
-- A handler that needs `request.user.session` must not be marked. A test checks this for
-  every controller.
+- A handler that writes or needs `request.user.session` must not be marked. A test follows
+  every function a marked route can reach and fails on database writes and session use. It
+  doesn't see caches or calls through an interface.
+- An Up Next item whose Show has no stored colors comes back without them during a
+  refresh.
 
 ## Considered options
 
+- **A shorter period.** Three seconds would still cover the requests of an app that
+  opens. With a slow PDS, reads that arrive later would wait for the rest of the refresh.
+- **No period when the token expired long ago.** With a limit of a day, a Device revoked
+  while it was away for longer reads nothing. The first open after such an absence would
+  then wait for one refresh, about 0.6 seconds with a PDS at 80 ms and 2.2 at 300 ms.
 - **Refresh shortly before expiry.** It leaves the guard's guarantee alone, but needs a
   request in the minutes before expiry, and with five-minute tokens the app is usually
   opened later than that. Refreshing on a timer instead would keep idle sessions alive

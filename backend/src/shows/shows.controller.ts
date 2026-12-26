@@ -272,6 +272,7 @@ export class ShowsController {
 			query.sortOrder,
 			query.showId,
 			query.services,
+			req.user?.unconfirmed,
 		);
 	}
 

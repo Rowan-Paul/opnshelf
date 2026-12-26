@@ -51,7 +51,7 @@ export class AuthGuard implements CanActivate {
 		}
 
 		// A route that only reads our own database needs no PDS session, so it
-		// doesn't wait for a token refresh (ADR 0065). The method check keeps a
+		// doesn't wait for a token refresh (ADR 0066). The method check keeps a
 		// misplaced @LocalRead() from ever admitting a write.
 		const localRead =
 			(request.method === "GET" || request.method === "HEAD") &&
@@ -62,7 +62,11 @@ export class AuthGuard implements CanActivate {
 		if (admitted === "refreshing") {
 			// The PDS hasn't confirmed this session yet, so don't extend it or let
 			// it take over a device. The refresh itself slides the lifetime.
-			request.user = { did: sessionRecord.userDid, session: undefined };
+			request.user = {
+				did: sessionRecord.userDid,
+				session: undefined,
+				unconfirmed: true,
+			};
 			return true;
 		}
 

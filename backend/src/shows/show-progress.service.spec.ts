@@ -355,6 +355,32 @@ describe("ShowProgressService", () => {
 			).resolves.toMatchObject({ total: 1 });
 		});
 
+		it("only reads for a viewer the PDS still has to accept", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([upNextRow("missing")]);
+			vi.mocked(tmdb.getUpNextAvailability).mockClear();
+			const colors = vi.spyOn(catalogue, "ensureShowHasColors").mockClear();
+			const upNext = (readOnly: boolean) =>
+				service.getUserUpNext(
+					"did:plc:abc123",
+					1,
+					8,
+					"lastWatched",
+					"desc",
+					undefined,
+					undefined,
+					readOnly,
+				);
+
+			await expect(upNext(true)).resolves.toMatchObject({ total: 1 });
+			expect(colors).not.toHaveBeenCalled();
+			expect(tmdb.getUpNextAvailability).not.toHaveBeenCalled();
+
+			colors.mockResolvedValue(null);
+			await upNext(false);
+			expect(colors).toHaveBeenCalledOnce();
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledOnce();
+		});
+
 		it("ranks an undated show below a dated one even when logged later", async () => {
 			// show-1 was genuinely watched in 2024. show-2 is undated — the whole
 			// show marked watched during onboarding, so its createdAt is today.

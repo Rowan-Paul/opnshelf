@@ -323,7 +323,7 @@ export class AuthService {
 					throw error;
 				},
 			);
-		this.sessions.evictAllExcept(retainedSessionId);
+		this.sessions.evictAllExcept(retainedSessionId, did);
 	}
 
 	async disableIntegration(

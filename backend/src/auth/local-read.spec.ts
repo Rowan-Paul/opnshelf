@@ -1,3 +1,4 @@
+import type { NodeSavedSessionStore } from "@atproto/oauth-client-node";
 import { type ExecutionContext, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { mockEnvironment } from "../../test/env";
@@ -9,6 +10,7 @@ import {
 	DeviceSessionsService,
 	LOCAL_READ_GRACE_MS,
 	SESSION_SLIDE_MS,
+	SESSION_TTL_MS,
 } from "./device-sessions.service";
 import { LocalRead } from "./local-read";
 import { OAuthClientFactory } from "./oauth-client.factory";
@@ -20,6 +22,7 @@ vi.mock("../prisma/prisma.service", () => ({ PrismaService: vi.fn() }));
 // often, and what a refusal does to the row is decided by that library.
 const DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const PDS = "https://pds.test";
+const UNCONFIRMED = { did: DID, session: undefined, unconfirmed: true };
 
 interface Row {
 	id: string;
@@ -46,7 +49,7 @@ const json = (body: unknown, status = 200) =>
 		headers: { "content-type": "application/json" },
 	});
 
-describe("local reads while the PDS confirms a session (ADR 0065)", () => {
+describe("local reads while the PDS confirms a session (ADR 0066)", () => {
 	const rows = new Map<string, Row>();
 	const pds = {
 		answer: undefined as (() => Response | Promise<Response>) | undefined,
@@ -185,6 +188,17 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		});
 	const invalidGrant = () =>
 		json({ error: "invalid_grant", error_description: "revoked" }, 400);
+	/** Moves the monotonic clock only; the wall clock stays where it is. */
+	const letGracePass = () => {
+		const now = performance.now.bind(performance);
+		vi.spyOn(performance, "now").mockImplementation(
+			() => now() + LOCAL_READ_GRACE_MS,
+		);
+	};
+	const remembered = () =>
+		(sessions as unknown as { localReadGrace: Map<string, unknown> })
+			.localReadGrace;
+	const admit = (id: string) => sessions.admitLocalRead(rows.get(id) as Row);
 	const settled = async (promise: Promise<unknown>) => {
 		let done = false;
 		const mark = () => {
@@ -281,6 +295,7 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 	});
 	afterEach(() => {
 		vi.useRealTimers();
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
 
@@ -291,13 +306,12 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		const users = await Promise.all(
 			Array.from({ length: 25 }, () => ask("phone")),
 		);
-		expect(users).toEqual(
-			Array.from({ length: 25 }, () => ({ did: DID, session: undefined })),
-		);
+		expect(users).toEqual(Array.from({ length: 25 }, () => UNCONFIRMED));
 
 		// A write in the same burst joins that refresh instead of starting one.
 		const write = ask("phone", "pdsRead", "POST");
 		expect(await settled(write)).toBe(false);
+		await vi.waitFor(() => expect(pds.usedTokens).toHaveLength(1));
 		answer(newTokens());
 		expect((await write)?.session).toBeDefined();
 
@@ -331,10 +345,7 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		addSession("phone", -60_000);
 		pds.answer = invalidGrant;
 
-		await expect(ask("phone")).resolves.toEqual({
-			did: DID,
-			session: undefined,
-		});
+		await expect(ask("phone")).resolves.toEqual(UNCONFIRMED);
 		await vi.waitFor(() => expect(rows.has("phone")).toBe(false));
 
 		await expect(ask("phone")).rejects.toThrow(UnauthorizedException);
@@ -349,12 +360,7 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		const answer = holdPds();
 		await ask("phone");
 
-		const start = nowMs();
-		vi.useFakeTimers({
-			toFake: ["Date", "Temporal"],
-			now: start + LOCAL_READ_GRACE_MS + 1_000,
-		});
-		expect(nowMs()).toBeGreaterThan(start + LOCAL_READ_GRACE_MS);
+		letGracePass();
 		const late = ask("phone");
 		expect(await settled(late)).toBe(false);
 		answer(newTokens());
@@ -370,10 +376,7 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		addSession("phone", -60_000);
 		const phone = rows.get("phone") as Row;
 		expect(sessions.admitLocalRead(phone)).toBe("refreshing");
-		vi.useFakeTimers({
-			toFake: ["Date", "Temporal"],
-			now: nowMs() + LOCAL_READ_GRACE_MS,
-		});
+		letGracePass();
 		for (let i = 0; i < 1_500; i++)
 			sessions.admitLocalRead({ ...phone, id: `other-${i}` });
 		expect(sessions.admitLocalRead(phone)).toBeUndefined();
@@ -393,6 +396,100 @@ describe("local reads while the PDS confirms a session (ADR 0065)", () => {
 		pds.answer = undefined;
 		await expect(ask("phone")).resolves.toMatchObject({ did: DID });
 		expect(tokenOf("phone").access_token).toMatch(/^access-new/);
+	});
+
+	it("gives no grace period after a refresh a write was waiting for failed", async () => {
+		addSession("phone", -60_000);
+		pds.answer = () => json({ error: "server_error" }, 503);
+		await expect(ask("phone", "pdsRead", "POST")).rejects.toMatchObject({
+			status: 503,
+		});
+
+		const answer = holdPds();
+		const read = ask("phone");
+		expect(await settled(read)).toBe(false);
+		answer(newTokens());
+		await expect(read).resolves.toEqual({ did: DID, session: undefined });
+		expect(remembered().size).toBe(0);
+	});
+
+	it("remembers a failure when a later restore needed no refresh", async () => {
+		// The OAuth client refreshes 10 to 40 seconds early, at random.
+		addSession("phone", 25_000);
+		const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+		pds.answer = () => json({ error: "server_error" }, 503);
+		await expect(ask("phone", "pdsRead")).rejects.toMatchObject({
+			status: 503,
+		});
+		random.mockReturnValue(0);
+		await expect(ask("phone", "pdsRead")).resolves.toMatchObject({ did: DID });
+		expect(pds.usedTokens).toHaveLength(1);
+
+		vi.useFakeTimers({ toFake: ["Date", "Temporal"], now: nowMs() + 30_000 });
+		expect(admit("phone")).toBeUndefined();
+	});
+
+	it("forgets failures of sessions that ended, and only those", async () => {
+		pds.answer = () => json({ error: "server_error" }, 503);
+		const fail = async (id: string, overrides: Partial<Row> = {}) => {
+			addSession(id, -60_000, overrides);
+			await expect(ask(id, "pdsRead")).rejects.toMatchObject({ status: 503 });
+		};
+		await fail("other");
+		// Someone else's session: only its key matters here, not its tokens.
+		const others = remembered().get("other") as { userDid: string };
+		others.userDid = "did:plc:someoneelse";
+
+		await fail("signed-out");
+		await sessions.revokeBySessionId("signed-out");
+		expect([...remembered().keys()]).toEqual(["other"]);
+
+		await fail("replaced");
+		await fail("kept");
+		sessions.evictAllExcept("kept", DID);
+		expect([...remembered().keys()]).toEqual(["other", "kept"]);
+
+		await fail("superseded");
+		vi.spyOn(prisma.authSession, "findMany").mockResolvedValue([
+			{ id: "superseded" },
+		] as never);
+		await sessions.stampDevice({
+			sessionId: "kept",
+			userDid: DID,
+			deviceId: "install",
+			name: null,
+			platform: null,
+		});
+		expect([...remembered().keys()]).toEqual(["other", "kept"]);
+
+		// What the OAuth client does when a PDS rejects the access token itself.
+		await fail("dropped");
+		const stores = sessions as unknown as {
+			buildSessionStore: (slot: string) => NodeSavedSessionStore;
+		};
+		await stores.buildSessionStore("dropped").del(DID);
+		expect([...remembered().keys()]).toEqual(["other", "kept"]);
+
+		await fail("refused");
+		pds.answer = invalidGrant;
+		await expect(ask("refused", "pdsRead")).rejects.toThrow(
+			UnauthorizedException,
+		);
+		expect([...remembered().keys()]).toEqual(["other", "kept"]);
+	});
+
+	it("forgets failures of sessions that expired", async () => {
+		pds.answer = () => json({ error: "server_error" }, 503);
+		addSession("old", -60_000);
+		await expect(ask("old", "pdsRead")).rejects.toMatchObject({ status: 503 });
+
+		vi.useFakeTimers({
+			toFake: ["Date", "Temporal"],
+			now: nowMs() + SESSION_TTL_MS + SESSION_SLIDE_MS,
+		});
+		addSession("new", -60_000);
+		await expect(ask("new", "pdsRead")).rejects.toMatchObject({ status: 503 });
+		expect([...remembered().keys()]).toEqual(["new"]);
 	});
 
 	it("does not bring back a session signed out during its refresh", async () => {

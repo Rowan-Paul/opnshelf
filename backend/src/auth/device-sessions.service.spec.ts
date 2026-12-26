@@ -713,7 +713,7 @@ describe("DeviceSessionsService", () => {
 			credentialSessions.set("retained", {});
 			credentialSessions.set("other-credential", {});
 
-			service.evictAllExcept("retained");
+			service.evictAllExcept("retained", "did:plc:abc123");
 
 			expect([...oauthClients.keys()]).toEqual(["retained"]);
 			expect([...credentialSessions.keys()]).toEqual(["retained"]);
