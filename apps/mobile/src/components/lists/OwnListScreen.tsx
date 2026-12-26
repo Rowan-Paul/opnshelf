@@ -1,5 +1,6 @@
 import {
 	isListItemNoteTooLong,
+	isListOrderChanged,
 	type MediaInListDto,
 	privacyControllerStatusOptions,
 } from "@opnshelf/api";
@@ -164,8 +165,7 @@ export function OwnListScreen() {
 
 	// Reorder mode holds its own working copy of the ordered items; committing
 	// PUTs the full id list. The copy only ever comes from one full response,
-	// and `draftSource` remembers it: the server rejects a changed set of items,
-	// but would accept an outdated order over a newer one.
+	// and `draftSource` remembers it, so Done can tell whether the List changed.
 	const [reorderMode, setReorderMode] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
 	const [draftSource, setDraftSource] = useState("");
@@ -284,31 +284,36 @@ export function OwnListScreen() {
 			return;
 		}
 		// Ask the server: nothing else reports a change made on another device.
-		// One saved between this read and ours is still overwritten; only the
-		// server could refuse that.
+		// The server refuses the save if one lands between this read and ours.
 		setSaving(true);
 		const latest = await whole.refetch();
-		if (!latest) {
-			setSaving(false);
-			toast.error(
-				"Couldn't check this list for changes, so your new order wasn't saved. Please try again.",
-			);
-			return;
+		if (!latest || idsOf(latest.items) !== draftSource) {
+			restartReorder(latest?.items);
+		} else {
+			try {
+				await reorder.mutateAsync({
+					path: { slug },
+					body: {
+						ids: orderedItems.map((item) => item.id),
+						orderVersion: latest.orderVersion,
+					},
+				});
+				setReorderMode(false);
+			} catch (error) {
+				if (isListOrderChanged(error))
+					restartReorder((await whole.refetch())?.items);
+			}
 		}
-		if (idsOf(latest) !== draftSource) {
-			setSaving(false);
-			startDraft(latest);
-			toast.error(
-				"This list changed, so your new order wasn't saved. Here's the latest.",
-			);
-			return;
-		}
-		reorder.mutate(
-			{ path: { slug }, body: { ids: orderedItems.map((item) => item.id) } },
-			{
-				onSuccess: () => setReorderMode(false),
-				onSettled: () => setSaving(false),
-			},
+		setSaving(false);
+	};
+
+	/** Nothing was saved: go on from the latest order, or keep the draft. */
+	const restartReorder = (latest: MediaInListDto[] | undefined) => {
+		if (latest) startDraft(latest);
+		toast.error(
+			latest
+				? "This list changed, so your new order wasn't saved. Here's the latest."
+				: "Couldn't check this list for changes, so your new order wasn't saved. Please try again.",
 		);
 	};
 

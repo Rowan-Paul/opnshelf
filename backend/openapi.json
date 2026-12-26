@@ -3876,6 +3876,9 @@
           },
           "404": {
             "description": "List not found"
+          },
+          "409": {
+            "description": "The List changed since `orderVersion`; nothing was saved"
           }
         },
         "security": [
@@ -11448,6 +11451,10 @@
               "$ref": "#/components/schemas/MediaInListDto"
             }
           },
+          "orderVersion": {
+            "type": "string",
+            "description": "Opaque version of the items and their order. Only present when the response holds the whole List in `position` order; send it back when reordering."
+          },
           "total": {
             "type": "number",
             "description": "Total count of items"
@@ -11702,6 +11709,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "orderVersion": {
+            "type": "string",
+            "description": "`orderVersion` of the List response this order was based on. When the List has changed since, the request fails with 409 and code LIST_ORDER_CHANGED, and nothing is saved. Without it the order is saved unchecked, as older clients do."
           }
         },
         "required": [

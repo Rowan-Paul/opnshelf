@@ -51,6 +51,7 @@ export {
 	parseGenreDiscovery,
 } from "./genre-discovery";
 export * from "./letterboxd-transfer";
+export { isListOrderChanged, listReorderErrorMessage } from "./list-reorder";
 export {
 	getErrorMessage,
 	getHttpStatus,

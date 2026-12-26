@@ -238,6 +238,47 @@ it("notices a change made on another device when Done is pressed", async () => {
 	expect(draft()).toEqual(api.ids);
 });
 
+it("does not overwrite an order saved between the check and the save", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	const arrive = api.hold("save");
+	await pressDone();
+	await until(() => expect(api.requests).toContain("save"));
+	const newer = [...api.ids].reverse();
+	api.ids = newer;
+	arrive();
+	await until(() => expect(draft()).toEqual(newer));
+	await settle();
+	expect(api.ids).toEqual(newer);
+	expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(
+		expect.stringContaining("This list changed"),
+	);
+	expect(mocks.toast.success).not.toHaveBeenCalled();
+
+	await move(0, 1);
+	const pressed = draft();
+	await pressDone();
+	await until(() => expect(api.ids).toEqual(pressed));
+});
+
+it("keeps the draft when the List is too long to save", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	const pressed = draft();
+	const next = api.intercept;
+	api.intercept = async (name) =>
+		name === "save" ? json({ statusCode: 413 }, 413) : next(name);
+	await pressDone();
+	await until(() =>
+		expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(
+			"This list is too long to save a new order.",
+		),
+	);
+	await settle();
+	expect(draft()).toEqual(pressed);
+	expect(mocks.leaving.blocked).toBe(false);
+});
+
 it("ignores moves while Done checks and saves", async () => {
 	await openReorder(20);
 	await move(0, 1);
