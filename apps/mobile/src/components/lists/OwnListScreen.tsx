@@ -41,6 +41,7 @@ import {
 	LIST_NO_MATCHES_TITLE,
 	ListItemsToolbar,
 	useListItemsFilter,
+	useListSearch,
 } from "@/components/lists/ListItemsToolbar";
 import { ListSortSheet } from "@/components/lists/ListSortSheet";
 import { ReorderableItemGrid } from "@/components/lists/ReorderableItemGrid";
@@ -101,6 +102,8 @@ export function OwnListScreen() {
 	const { refreshing, onRefresh } = useRefreshActiveQueries();
 
 	const [sort, setSort] = useState<ListSort>("position");
+	const { search, setSearch, query } = useListSearch();
+	const [preparingReorder, setPreparingReorder] = useState(false);
 
 	const {
 		list,
@@ -110,10 +113,12 @@ export function OwnListScreen() {
 		isNotFound,
 		refetch,
 		isFetching,
-		fetchNextPage,
-		hasNextPage,
 		isFetchingNextPage,
-	} = useList(slug, sort);
+		allLoaded,
+		isLoadingAll,
+		loadAllFailed,
+		loadNextPage,
+	} = useList(slug, sort, !!query || preparingReorder);
 	const updateList = useUpdateList();
 	const deleteList = useDeleteList();
 	const noteMutation = useUpdateListItemNote();
@@ -150,33 +155,32 @@ export function OwnListScreen() {
 			setAddVisible(Boolean(addInput));
 	}, [slug, addInput, shortcutRequest]);
 	const [sortVisible, setSortVisible] = useState(false);
-	const { filter, setFilter, search, setSearch, filteredItems, isFiltered } =
-		useListItemsFilter(items, {
-			hasNextPage,
-			isFetchingNextPage,
-			fetchNextPage,
-		});
+	const { filter, setFilter, filteredItems, isFiltered } = useListItemsFilter(
+		items,
+		query,
+	);
 
 	// Reorder mode holds its own working copy of the ordered items; committing
-	// PUTs the full id list. Entering requires every page loaded, since the
+	// PUTs the full id list. Entering requires every item loaded, since the
 	// endpoint wants the complete ordered id set.
 	const [reorderMode, setReorderMode] = useState(false);
-	const [preparingReorder, setPreparingReorder] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
-	// Prepare-reorder pump: fetch remaining pages, then enter reorder mode.
+	// Enter reorder mode once the whole List is here and no refetch is still
+	// bringing in a change; the working copy would miss it.
 	useEffect(() => {
 		if (!preparingReorder) return;
-		if (hasNextPage) {
-			if (!isFetchingNextPage) void fetchNextPage();
-			return;
+		if (loadAllFailed) {
+			setPreparingReorder(false);
+			toast.error("Couldn't load the whole list. Please try again.");
+		} else if (allLoaded && !isFetching) {
+			setOrderedItems(items);
+			setReorderMode(true);
+			setPreparingReorder(false);
 		}
-		setOrderedItems(items);
-		setReorderMode(true);
-		setPreparingReorder(false);
-	}, [preparingReorder, hasNextPage, isFetchingNextPage, fetchNextPage, items]);
+	}, [preparingReorder, loadAllFailed, allLoaded, isFetching, items, toast]);
 
 	const handleRemove = (item: MediaInListDto) => {
 		removeItem.mutate({
@@ -231,12 +235,8 @@ export function OwnListScreen() {
 			toast.show("Switch to Order sort to reorder", "error");
 			return;
 		}
-		if (hasNextPage) {
-			setPreparingReorder(true);
-		} else {
-			setOrderedItems(items);
-			setReorderMode(true);
-		}
+		if (isError && !allLoaded) refetch();
+		setPreparingReorder(true);
 	};
 
 	const moveItem = (from: number, to: number) => {
@@ -416,9 +416,7 @@ export function OwnListScreen() {
 							/>
 						}
 						onEndReachedThreshold={0.5}
-						onEndReached={() => {
-							if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-						}}
+						onEndReached={loadNextPage}
 						ListHeaderComponent={
 							<View className="gap-3 px-1 pb-4">
 								<ListInfoCard {...list} showProgress={showProgress} isOwner />
@@ -465,7 +463,8 @@ export function OwnListScreen() {
 							</View>
 						}
 						ListEmptyComponent={
-							isFiltered ? (
+							// "No matches" is only true once every item was searched.
+							query && !allLoaded ? null : isFiltered ? (
 								<EmptyState
 									title={LIST_NO_MATCHES_TITLE}
 									message={LIST_NO_MATCHES_MESSAGE}
@@ -480,7 +479,7 @@ export function OwnListScreen() {
 						}
 						ListFooterComponent={
 							// Card-shaped placeholders, not a spinner, while more load.
-							isFetchingNextPage ? (
+							isFetchingNextPage || isLoadingAll ? (
 								<View className="px-3 pt-2">
 									<PosterGridSkeleton rows={1} columns={numColumns} />
 								</View>

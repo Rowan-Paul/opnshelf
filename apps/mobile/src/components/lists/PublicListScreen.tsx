@@ -11,6 +11,7 @@ import {
 	LIST_NO_MATCHES_TITLE,
 	ListItemsToolbar,
 	useListItemsFilter,
+	useListSearch,
 } from "@/components/lists/ListItemsToolbar";
 import { ListSortSheet } from "@/components/lists/ListSortSheet";
 import { PosterGridSkeleton } from "@/components/ui/skeletons";
@@ -67,6 +68,7 @@ export function PublicListScreen() {
 
 	const [sort, setSort] = useState<ListSort>("position");
 	const [sortVisible, setSortVisible] = useState(false);
+	const { search, setSearch, query } = useListSearch();
 
 	// A renamed list regenerates its slug, so a shared link can outlive the
 	// list it points at. That reads as missing, not as a broken app.
@@ -78,16 +80,15 @@ export function PublicListScreen() {
 		isNotFound,
 		refetch,
 		isFetching,
-		fetchNextPage,
-		hasNextPage,
 		isFetchingNextPage,
-	} = useProfileList(userDid, slug ?? "", sort);
-	const { filter, setFilter, search, setSearch, filteredItems, isFiltered } =
-		useListItemsFilter(items, {
-			hasNextPage,
-			isFetchingNextPage,
-			fetchNextPage,
-		});
+		allLoaded,
+		isLoadingAll,
+		loadNextPage,
+	} = useProfileList(userDid, slug ?? "", sort, !!query);
+	const { filter, setFilter, filteredItems, isFiltered } = useListItemsFilter(
+		items,
+		query,
+	);
 	const resolvingHandle = !isDid && profileQuery.isLoading;
 	const handleError = !isDid && profileQuery.isError;
 
@@ -152,9 +153,7 @@ export function PublicListScreen() {
 							/>
 						}
 						onEndReachedThreshold={0.5}
-						onEndReached={() => {
-							if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-						}}
+						onEndReached={loadNextPage}
 						ListHeaderComponent={
 							<View className="gap-3 px-1 pb-4">
 								<ListInfoCard
@@ -175,7 +174,8 @@ export function PublicListScreen() {
 							</View>
 						}
 						ListEmptyComponent={
-							isFiltered ? (
+							// "No matches" is only true once every item was searched.
+							query && !allLoaded ? null : isFiltered ? (
 								<EmptyState
 									title={LIST_NO_MATCHES_TITLE}
 									message={LIST_NO_MATCHES_MESSAGE}
@@ -186,7 +186,7 @@ export function PublicListScreen() {
 						}
 						ListFooterComponent={
 							// Card-shaped placeholders, not a spinner, while more load.
-							isFetchingNextPage ? (
+							isFetchingNextPage || isLoadingAll ? (
 								<View className="px-3 pt-2">
 									<PosterGridSkeleton rows={1} columns={numColumns} />
 								</View>

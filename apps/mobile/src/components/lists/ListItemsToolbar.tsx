@@ -1,6 +1,6 @@
 import type { MediaInListDto } from "@opnshelf/api";
 import { ArrowUpDown, Search, X } from "lucide-react-native";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
@@ -49,41 +49,27 @@ export function filterListItems(
 }
 
 /**
- * Search + filter state for a paged list screen. Filtering is client-side
- * (matching the web list page), so the remaining pages load eagerly while a
- * query is active — otherwise matches on unloaded pages stay invisible.
+ * Search field state. Filtering is client-side (matching the web list page),
+ * so the screen loads the whole List while `query` is set; otherwise matches
+ * on unloaded pages stay invisible.
  */
-export function useListItemsFilter(
-	items: MediaInListDto[],
-	paging: {
-		hasNextPage: boolean;
-		isFetchingNextPage: boolean;
-		fetchNextPage: () => unknown;
-	},
-) {
-	const [filter, setFilter] = useState<ListItemsFilter>("all");
+export function useListSearch() {
 	const [search, setSearch] = useState("");
-	const debouncedSearch = useDebounce(search.trim(), 350);
-	const { hasNextPage, isFetchingNextPage, fetchNextPage } = paging;
+	return { search, setSearch, query: useDebounce(search.trim(), 350) };
+}
 
+/** Media filter state, applied together with the search query. */
+export function useListItemsFilter(items: MediaInListDto[], query: string) {
+	const [filter, setFilter] = useState<ListItemsFilter>("all");
 	const filteredItems = useMemo(
-		() => filterListItems(items, filter, debouncedSearch),
-		[items, filter, debouncedSearch],
+		() => filterListItems(items, filter, query),
+		[items, filter, query],
 	);
-
-	useEffect(() => {
-		if (debouncedSearch && hasNextPage && !isFetchingNextPage) {
-			void fetchNextPage();
-		}
-	}, [debouncedSearch, hasNextPage, isFetchingNextPage, fetchNextPage]);
-
 	return {
 		filter,
 		setFilter,
-		search,
-		setSearch,
 		filteredItems,
-		isFiltered: !!debouncedSearch || filter !== "all",
+		isFiltered: !!query || filter !== "all",
 	};
 }
 

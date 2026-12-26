@@ -71,25 +71,18 @@ describe("filterListItems", () => {
 });
 
 describe("useListItemsFilter", () => {
-	it("loads the remaining pages while a search is active", () => {
-		const fetchNextPage = vi.fn();
+	it("filters by the search query", () => {
 		let state: ReturnType<typeof useListItemsFilter> | undefined;
-		function Probe() {
-			state = useListItemsFilter(items, {
-				hasNextPage: true,
-				isFetchingNextPage: false,
-				fetchNextPage,
-			});
+		function Probe({ query }: { query: string }) {
+			state = useListItemsFilter(items, query);
 			return null;
 		}
+		let view: ReturnType<typeof create> | undefined;
 		act(() => {
-			create(<Probe />);
+			view = create(<Probe query="" />);
 		});
-		expect(fetchNextPage).not.toHaveBeenCalled();
 		expect(state?.isFiltered).toBe(false);
-
-		act(() => state?.setSearch("sev"));
-		expect(fetchNextPage).toHaveBeenCalled();
+		act(() => view?.update(<Probe query="sev" />));
 		expect(state?.isFiltered).toBe(true);
 		expect(ids(state?.filteredItems ?? [])).toEqual(["3"]);
 	});
