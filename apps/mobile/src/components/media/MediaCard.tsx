@@ -2,7 +2,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { type Href, Link, router } from "expo-router";
 import { Check, Plus, Star, X } from "lucide-react-native";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { RatingSheet } from "@/components/detail/RatingSheet";
@@ -80,8 +80,12 @@ export type MediaCardItem = {
  * toggle for movies + a long-press quick-actions sheet). It's off by default so
  * the many read-only grid usages are visually and behaviourally unchanged; the
  * action wiring (and its data hooks) only mount when a screen opts in.
+ *
+ * Memoised because rows re-render for reasons a poster does not show, such as
+ * their tab gaining focus. It only skips when the caller keeps `item` and any
+ * callback stable.
  */
-export function MediaCard({
+export const MediaCard = memo(function MediaCard({
 	item,
 	actions = false,
 	watchCount,
@@ -127,7 +131,7 @@ export function MediaCard({
 			isRemoving={isRemoving}
 		/>
 	);
-}
+});
 
 function ReadOnlyShowMediaCard({
 	item,
@@ -359,9 +363,8 @@ function PosterCaption({ item }: { item: MediaCardItem }) {
 }
 
 /**
- * Action-enabled card. Mounts the watch/rating/note/list data hooks, overlays a
- * corner watched toggle for movies and episodes, and opens a quick-actions
- * sheet on long press. Split out from the base so opting out keeps the
+ * Action-enabled card. Mounts the watch data hooks, overlays a corner watched
+ * toggle for movies and episodes, and opens a quick-actions sheet on long press. Split out from the base so opting out keeps the
  * read-only path free of any data hooks. Episode cards (item.episode set) scope
  * every action to the single episode while keeping the show-based id.
  */
@@ -405,41 +408,11 @@ function MediaCardWithActions({
 		(showProgress?.episodesTotal ?? 0) > 0
 			? showProgress
 			: undefined;
-	// Episodes carry their coordinates so rating/note/list resolve to the episode
-	// (mediaType stays "show" + mediaId = showId; the coords narrow it).
-	const coords = ep
-		? { seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber }
-		: {};
-	// Rating, note and list membership are only read inside the quick-action
-	// sheets, so they wait for a long press. Fetching them on mount cost four
-	// requests per card, and one screen of posters was enough to spend the API's
-	// whole per-minute budget: the sheet then opened on a 429 and showed no lists
-	// at all. The corner watched badge is on the card itself, so that one stays.
+	// The sheets, and the rating, note and List hooks behind them, wait for the
+	// first long press. A screen of posters otherwise builds four closed sheets
+	// per card. Once mounted they stay, so a sheet can finish closing.
 	const [engaged, setEngaged] = useState(false);
-	const review = useReview({
-		mediaType: item.type,
-		mediaId,
-		...coords,
-		enabled: engaged,
-	});
-	const note = useNote({
-		mediaType: item.type,
-		mediaId,
-		...coords,
-		enabled: engaged,
-	});
-	const [listVisible, setListVisible] = useState(false);
-	const listMembership = useListMembership({
-		observePendingAdds: listVisible,
-		mediaType: item.type,
-		mediaId,
-		...coords,
-		enabled: engaged,
-	});
-
 	const [quickVisible, setQuickVisible] = useState(false);
-	const [ratingVisible, setRatingVisible] = useState(false);
-	const [noteVisible, setNoteVisible] = useState(false);
 
 	// Movie / episode: watched. Show: currently tracking (no single "watched").
 	const watched = isMovie
@@ -591,36 +564,93 @@ function MediaCardWithActions({
 				}
 			/>
 
+			{engaged ? (
+				<MediaCardSheets
+					item={item}
+					quickVisible={quickVisible}
+					onQuickDismiss={() => setQuickVisible(false)}
+					watched={watched}
+					isWatchPending={isWatchPending}
+					onToggleWatched={toggleWatched}
+				/>
+			) : null}
+		</>
+	);
+}
+
+/**
+ * The quick-actions sheet and the rating, List and note sheets it opens, with
+ * the data they read. Mounting this is what starts those reads: fetching them
+ * per card on mount was enough to spend the API's whole per-minute budget, and
+ * the sheet then opened on a 429 and showed no lists at all.
+ */
+function MediaCardSheets({
+	item,
+	quickVisible,
+	onQuickDismiss,
+	watched,
+	isWatchPending,
+	onToggleWatched,
+}: {
+	item: MediaCardItem;
+	quickVisible: boolean;
+	onQuickDismiss: () => void;
+	watched: boolean;
+	isWatchPending: boolean;
+	onToggleWatched: () => void;
+}) {
+	const mediaId = String(item.id);
+	const ep = item.episode;
+	// Episodes carry their coordinates so rating/note/list resolve to the episode
+	// (mediaType stays "show" + mediaId = showId; the coords narrow it).
+	const target = {
+		mediaType: item.type,
+		mediaId,
+		seasonNumber: ep?.seasonNumber,
+		episodeNumber: ep?.episodeNumber,
+	};
+	const [ratingVisible, setRatingVisible] = useState(false);
+	const [listVisible, setListVisible] = useState(false);
+	const [noteVisible, setNoteVisible] = useState(false);
+	const review = useReview(target);
+	const note = useNote(target);
+	const listMembership = useListMembership({
+		...target,
+		observePendingAdds: listVisible,
+	});
+
+	return (
+		<>
 			<MediaQuickActionsSheet
 				checkInTarget={
-					isMovie || ep
+					item.type === "movie" || ep
 						? {
-								mediaId: mediaId,
+								mediaId,
 								seasonNumber: ep?.seasonNumber,
 								episodeNumber: ep?.episodeNumber,
 							}
 						: undefined
 				}
 				visible={quickVisible}
-				onDismiss={() => setQuickVisible(false)}
+				onDismiss={onQuickDismiss}
 				title={item.title}
 				watched={watched}
 				isWatchPending={isWatchPending}
 				hasNote={!!note.note?.content}
 				onToggleWatched={() => {
-					toggleWatched();
-					setQuickVisible(false);
+					onToggleWatched();
+					onQuickDismiss();
 				}}
 				onRate={() => {
-					setQuickVisible(false);
+					onQuickDismiss();
 					setRatingVisible(true);
 				}}
 				onAddToList={() => {
-					setQuickVisible(false);
+					onQuickDismiss();
 					setListVisible(true);
 				}}
 				onEditNote={() => {
-					setQuickVisible(false);
+					onQuickDismiss();
 					setNoteVisible(true);
 				}}
 			/>

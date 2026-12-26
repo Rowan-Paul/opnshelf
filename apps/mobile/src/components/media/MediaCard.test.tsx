@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	showDialog: vi.fn(),
 	markShowWatched: vi.fn(),
 	confirmRemove: vi.fn(),
+	menuReads: vi.fn(() => ({})),
 }));
 function host(name: string) {
 	return ({ children, ...props }: PropsWithChildren) =>
@@ -20,7 +21,10 @@ vi.mock("react-native", () => ({
 	Pressable: host("Pressable"),
 	View: host("View"),
 }));
-vi.mock("expo-haptics", () => ({}));
+vi.mock("expo-haptics", () => ({
+	ImpactFeedbackStyle: { Medium: "medium" },
+	impactAsync: async () => {},
+}));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: host("Gradient") }));
 vi.mock("expo-router", () => ({
 	Link: host("Link"),
@@ -54,9 +58,9 @@ vi.mock("@/lib/posthog", () => ({ posthog: { capture: vi.fn() } }));
 vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => mocks.confirmRemove,
 }));
-vi.mock("@/lib/use-lists", () => ({ useListMembership: () => ({}) }));
-vi.mock("@/lib/use-note", () => ({ useNote: () => ({}) }));
-vi.mock("@/lib/use-review", () => ({ useReview: () => ({}) }));
+vi.mock("@/lib/use-lists", () => ({ useListMembership: mocks.menuReads }));
+vi.mock("@/lib/use-note", () => ({ useNote: mocks.menuReads }));
+vi.mock("@/lib/use-review", () => ({ useReview: mocks.menuReads }));
 vi.mock("@/lib/use-show-progress", () => ({
 	useShowProgressForShow: mocks.progress,
 	findShowProgress: (
@@ -98,15 +102,20 @@ function renderCard(items?: unknown[]) {
 		).props ?? {};
 	return {
 		toggle: find("Pressable", "accessibilityState"),
-		sheet: find("QuickActions", "onToggleWatched"),
+		longPress: () => act(() => find("Pressable", "onLongPress").onLongPress()),
+		sheets: () =>
+			view?.root.findAll((node) => (node.type as unknown) === "QuickActions") ??
+			[],
 	};
 }
 
 const triggers = {
 	"corner toggle": ({ toggle }: ReturnType<typeof renderCard>) =>
-		toggle.onPress({ stopPropagation: vi.fn() }),
-	"quick-action sheet": ({ sheet }: ReturnType<typeof renderCard>) =>
-		sheet.onToggleWatched(),
+		act(() => toggle.onPress({ stopPropagation: vi.fn() })),
+	"quick-action sheet": (card: ReturnType<typeof renderCard>) => {
+		card.longPress();
+		act(() => card.sheets()[0]?.props.onToggleWatched());
+	},
 };
 
 describe.each(
@@ -120,7 +129,7 @@ describe.each(
 		["unwatched", mocks.markShowWatched],
 	])("keeps its action for loaded %s progress", (state, action) => {
 		const card = renderCard([progress(state)]);
-		act(() => press(card));
+		press(card);
 
 		expect(card.toggle.accessibilityHint).toBeUndefined();
 		expect(action).toHaveBeenCalledTimes(1);
@@ -133,7 +142,7 @@ describe.each(
 		["is unavailable", [progress("unavailable")]],
 	])("opens the show when progress %s", (_case, items) => {
 		const card = renderCard(items);
-		act(() => press(card));
+		press(card);
 
 		expect(card.toggle.accessibilityHint).toBe(
 			"Opens the show to manage your shelf",
@@ -143,4 +152,45 @@ describe.each(
 		expect(mocks.confirmRemove).not.toHaveBeenCalled();
 		expect(mocks.markShowWatched).not.toHaveBeenCalled();
 	});
+});
+
+describe("card sheets", () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it("mounts them, and starts their reads, on the first long press", () => {
+		const card = renderCard([progress("partial")]);
+		expect(card.sheets()).toHaveLength(0);
+		expect(mocks.menuReads).not.toHaveBeenCalled();
+
+		card.longPress();
+
+		expect(card.sheets()[0]?.props.visible).toBe(true);
+		expect(mocks.menuReads).toHaveBeenCalledTimes(3);
+	});
+
+	it("keeps a dismissed sheet mounted so it can animate out and reopen", () => {
+		const card = renderCard([progress("partial")]);
+		card.longPress();
+		act(() => card.sheets()[0]?.props.onDismiss());
+		expect(card.sheets()[0]?.props.visible).toBe(false);
+
+		card.longPress();
+		expect(card.sheets()[0]?.props.visible).toBe(true);
+	});
+});
+
+it("skips the render when its row re-renders with the same item", () => {
+	const item = { id: 7, type: "show", title: "Severance" } as const;
+	mocks.progress.mockReturnValue({ data: undefined, isLoading: true });
+	let view: ReactTestRenderer | undefined;
+	act(() => {
+		view = create(<MediaCard item={item} actions />);
+	});
+	mocks.progress.mockClear();
+
+	act(() => view?.update(<MediaCard item={item} actions />));
+	expect(mocks.progress).not.toHaveBeenCalled();
+
+	act(() => view?.update(<MediaCard item={{ ...item, id: 8 }} actions />));
+	expect(mocks.progress).toHaveBeenCalled();
 });

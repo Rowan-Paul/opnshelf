@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement, type ReactNode } from "react";
+import { createElement, memo, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invalidateWatchActivityQueries } from "../../../../packages/api/src/watch-activity-queries";
@@ -101,6 +101,43 @@ describe("show progress scopes", () => {
 			query: { showIds: ["one", "two"] },
 			throwOnError: true,
 		});
+		client.clear();
+	});
+
+	it("leaves its cards alone when the scope's screen re-renders", async () => {
+		api.getProgress.mockResolvedValue({
+			data: {
+				items: [
+					{ showId: "one", episodesWatched: 1, episodesTotal: 3, seasons: [] },
+				],
+			},
+		});
+		const client = new QueryClient({
+			defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+		});
+		const rendered = vi.fn();
+		const Card = memo(() => {
+			rendered(useShowProgressForShow("one").data?.items[0]?.episodesWatched);
+			return null;
+		});
+		const screen = () => (
+			<QueryClientProvider client={client}>
+				<ShowProgressScope showIds={["one"]}>
+					<Card />
+				</ShowProgressScope>
+			</QueryClientProvider>
+		);
+		let renderer: ReactTestRenderer | undefined;
+		await act(async () => {
+			renderer = create(screen());
+		});
+		await vi.waitFor(() => expect(rendered).toHaveBeenLastCalledWith(1));
+		rendered.mockClear();
+
+		await act(async () => renderer?.update(screen()));
+
+		expect(rendered).not.toHaveBeenCalled();
+		act(() => renderer?.unmount());
 		client.clear();
 	});
 
