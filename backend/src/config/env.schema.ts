@@ -167,7 +167,7 @@ export const envSchema = z.object({
 		"Cloudflare account ID for notification delivery.",
 	),
 	TRAKT_API_KEY: production(text, "Trakt client ID for ongoing sync."),
-	FIRST_WATCH_EMAIL_FROM: z.iso
+	FIRST_WATCH_EMAIL_LAUNCH_AT: z.iso
 		.datetime()
 		.optional()
 		.describe(

@@ -20,7 +20,7 @@ export const FIRST_WATCH_BODY =
 export function firstWatchEligibility(
 	config: BackendEnv,
 ): Prisma.NotificationSettingsWhereInput | null {
-	if (!config.FIRST_WATCH_EMAIL_FROM) return null;
+	if (!config.FIRST_WATCH_EMAIL_LAUNCH_AT) return null;
 	return {
 		email: { not: null },
 		emailVerifiedAt: { not: null },
@@ -33,7 +33,7 @@ export function firstWatchEligibility(
 			{ emailStats: true },
 		],
 		user: {
-			createdAt: { gte: dbDateOf(config.FIRST_WATCH_EMAIL_FROM) },
+			createdAt: { gte: dbDateOf(config.FIRST_WATCH_EMAIL_LAUNCH_AT) },
 			trackedMovies: { none: {} },
 			trackedEpisodes: { none: {} },
 			watchingCheckIn: { is: null },
