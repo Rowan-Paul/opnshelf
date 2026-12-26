@@ -156,9 +156,10 @@ describe("a User change in another tab", () => {
 		const client = new QueryClient();
 		const options = currentUserQueryOptions();
 		let reader = "one";
+		const readLists = vi.fn(async () => `${reader}'s Lists`);
 		const unsubscribe = new QueryObserver(client, {
 			queryKey: ["lists"],
-			queryFn: async () => `${reader}'s Lists`,
+			queryFn: readLists,
 		}).subscribe(() => {});
 		client.setQueryData(["notes"], "one's notes");
 		answer("one");
@@ -176,6 +177,7 @@ describe("a User change in another tab", () => {
 		return {
 			client,
 			shown,
+			readLists,
 			check: () => client.fetchQuery({ ...options, staleTime: 0 }),
 			signInElsewhere: (did: string) => {
 				reader = did;
@@ -201,13 +203,37 @@ describe("a User change in another tab", () => {
 		tab.close();
 	});
 
-	it("notices it after a signed-out check in between", async () => {
+	it("drops the User's data once they are signed out", async () => {
 		const tab = await openTab();
+		tab.readLists.mockResolvedValue("nobody's Lists");
 		vi.mocked(authControllerMe).mockRejectedValueOnce({ status: 401 });
-		await tab.check();
-		tab.signInElsewhere("two");
-		await tab.check();
+		expect(await tab.check()).toBeNull();
 		expect(tab.client.getQueryData(["notes"])).toBeUndefined();
+		await vi.waitFor(() =>
+			expect(tab.client.getQueryData(["lists"])).toBe("nobody's Lists"),
+		);
+		expect(tab.shown).not.toContain("null: one's Lists");
+		tab.close();
+	});
+
+	it("drops data the server rendered when the first check says signed out", async () => {
+		const client = new QueryClient();
+		const options = currentUserQueryOptions();
+		client.setQueryData<unknown>(options.queryKey, { did: "one" });
+		client.setQueryData(["notes"], "one's notes");
+		vi.mocked(authControllerMe).mockRejectedValueOnce({ status: 401 });
+		await client.fetchQuery({ ...options, staleTime: 0 });
+		expect(client.getQueryData(["notes"])).toBeUndefined();
+		client.clear();
+		vi.mocked(authControllerMe).mockReset();
+	});
+
+	it("keeps everything when the check fails", async () => {
+		const tab = await openTab();
+		vi.mocked(authControllerMe).mockRejectedValueOnce(new Error("offline"));
+		await expect(tab.check()).rejects.toThrow("offline");
+		expect(tab.client.getQueryData(["notes"])).toBe("one's notes");
+		expect(tab.readLists).toHaveBeenCalledOnce();
 		tab.close();
 	});
 
@@ -229,6 +255,7 @@ describe("a User change in another tab", () => {
 		await tab.check();
 		expect(tab.client.getQueryData(["notes"])).toBe("one's notes");
 		expect(tab.client.getQueryData(["lists"])).toBe("one's Lists");
+		expect(tab.readLists).toHaveBeenCalledOnce();
 		tab.close();
 	});
 });

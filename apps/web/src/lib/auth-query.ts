@@ -33,20 +33,21 @@ export async function fetchCurrentUser(
 const lastUser = new WeakMap<QueryClient, string>();
 
 /**
- * Another tab can sign in as someone else, and most query keys do not name the
- * User. This runs before the session check answers, so this tab never shows
- * the new User with the previous one's data. A write that is still running
- * belongs to the previous User too, so its callbacks go.
+ * Another tab can sign out or sign in as someone else, and most query keys do
+ * not name the User. This runs before the session check answers, so this tab
+ * never shows the previous User's data after that. `did` is null when nobody is
+ * signed in; a check that failed says nothing and must not get here.
  */
 function dropPreviousUsersData(
 	queryClient: QueryClient,
 	sessionKey: QueryKey,
-	did: string,
+	did: string | null,
 ) {
 	const previous =
 		lastUser.get(queryClient) ??
 		queryClient.getQueryData<{ did: string } | null>(sessionKey)?.did;
-	lastUser.set(queryClient, did);
+	if (did) lastUser.set(queryClient, did);
+	else lastUser.delete(queryClient);
 	if (!previous || previous === did) return;
 	const sessionHash = hashKey(sessionKey);
 	queryClient.getMutationCache().clear();
@@ -85,12 +86,18 @@ export function currentUserQueryOptions(
 					signal: AbortSignal.any([context.signal, deadline.signal]),
 					throwOnError: true,
 				});
-				if (data)
-					dropPreviousUsersData(context.client, generated.queryKey, data.did);
+				dropPreviousUsersData(
+					context.client,
+					generated.queryKey,
+					data?.did ?? null,
+				);
 				return data ?? null;
 			} catch (error) {
 				// Cache signed-out state too; public navigation must not retry 401s.
-				if (isUnauthorizedError(error)) return null;
+				if (isUnauthorizedError(error)) {
+					dropPreviousUsersData(context.client, generated.queryKey, null);
+					return null;
+				}
 				throw error;
 			} finally {
 				clearTimeout(timer);
