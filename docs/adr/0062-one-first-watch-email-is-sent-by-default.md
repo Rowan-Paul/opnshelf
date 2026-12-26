@@ -18,7 +18,7 @@ external PDSes do not share an address, so a User may only add one later. The
 email is due 24 hours after `NotificationSettings.emailVerifiedAt`. Sign-in used
 to refresh that timestamp each time; it now changes only with the address.
 
-**`FIRST_WATCH_EMAIL_FROM` is both the switch and the cutoff.** Unset sends
+**`FIRST_WATCH_EMAIL_LAUNCH_AT` is both the switch and the cutoff.** Unset sends
 nothing. When set, only accounts created at or after it are eligible, so existing
 accounts are never backfilled.
 

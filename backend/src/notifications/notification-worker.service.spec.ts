@@ -751,7 +751,10 @@ describe("NotificationWorkerService", () => {
 		const enabledWorker = new NotificationWorkerService(
 			prisma as never,
 			email as never,
-			{ ...config, FIRST_WATCH_EMAIL_FROM: "2026-12-01T00:00:00Z" } as never,
+			{
+				...config,
+				FIRST_WATCH_EMAIL_LAUNCH_AT: "2026-12-01T00:00:00Z",
+			} as never,
 			movies as never,
 			shows as never,
 			discover as never,
