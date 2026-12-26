@@ -4,7 +4,9 @@ import {
 	Injectable,
 	UnauthorizedException,
 } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import { AuthService } from "./auth.service";
+import { LOCAL_READ } from "./local-read";
 import { extractSessionId } from "./session-id";
 import type { AuthenticatedRequest, AuthUser } from "./types";
 import { nowMs } from "../common/time";
@@ -20,7 +22,10 @@ function header(
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-	constructor(private readonly authService: AuthService) {}
+	constructor(
+		private readonly authService: AuthService,
+		private readonly reflector: Reflector,
+	) {}
 
 	async canActivate(context: ExecutionContext): Promise<boolean> {
 		const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -45,10 +50,29 @@ export class AuthGuard implements CanActivate {
 			throw new UnauthorizedException("Session not found or expired");
 		}
 
+		// A route that only reads our own database needs no PDS session, so it
+		// doesn't wait for a token refresh (ADR 0065). The method check keeps a
+		// misplaced @LocalRead() from ever admitting a write.
+		const localRead =
+			(request.method === "GET" || request.method === "HEAD") &&
+			this.reflector.get<boolean>(LOCAL_READ, context.getHandler()) === true;
+		const admitted = localRead
+			? this.authService.admitLocalRead(sessionRecord)
+			: undefined;
+		if (admitted === "refreshing") {
+			// The PDS hasn't confirmed this session yet, so don't extend it or let
+			// it take over a device. The refresh itself slides the lifetime.
+			request.user = { did: sessionRecord.userDid, session: undefined };
+			return true;
+		}
+
 		// Restore THIS device's session (OAuth or credential), refreshing
 		// tokens if needed. Per-device (by row id) so concurrent devices for
 		// the same DID don't clobber each other — see AuthService.restoreBySession.
-		const session = await this.authService.restoreBySession(sessionRecord);
+		const session =
+			admitted === "current"
+				? { did: sessionRecord.userDid }
+				: await this.authService.restoreBySession(sessionRecord);
 		if (!session || !session.did) {
 			throw new UnauthorizedException("Session not found or expired");
 		}
@@ -85,7 +109,9 @@ export class AuthGuard implements CanActivate {
 		// Attach user info to request
 		const authUser: AuthUser = {
 			did: session.did,
-			session,
+			// Always absent on a local read, not only during a refresh, so a handler
+			// that does need it fails in every test instead of once in a while.
+			session: localRead ? undefined : session,
 		};
 		request.user = authUser;
 

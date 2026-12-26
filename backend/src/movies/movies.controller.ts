@@ -33,6 +33,7 @@ import { AuthGuard } from "../auth/auth.guard";
 import { PUBLIC_CATALOGUE_CACHE_CONTROL } from "../common/cache-control";
 import { fromTmdbPage, parsePage } from "../common/pagination";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	DiscoverMoviesDto,
 	FullCreditsDto,
@@ -161,6 +162,7 @@ export class MoviesController {
 	}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard, WatchReadGuard)
 	@ApiOperation({ summary: "Get tracked movies for a user" })
@@ -272,6 +274,7 @@ export class MoviesController {
 	}
 
 	@Get("user/:userDid/watch-counts")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard, WatchReadGuard)
 	@ApiOperation({ summary: "Get how many times a user watched each movie" })
@@ -281,6 +284,7 @@ export class MoviesController {
 	}
 
 	@Get("user/:userDid/movie/:movieId/history")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get watch history for a specific movie" })
 	@ApiParam({ name: "userDid", description: "User DID" })

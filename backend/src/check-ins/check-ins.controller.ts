@@ -18,6 +18,7 @@ import {
 } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import { BlueskyCrossPostResultDto } from "../reviews/dto/review.dto";
 import type { ATSession } from "../reviews/reviews.service";
 import {
@@ -35,6 +36,7 @@ export class CheckInsController {
 	constructor(private readonly checkIns: CheckInsService) {}
 
 	@Get()
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOkResponse({ type: CheckInsDto })
 	own(@Req() request: AuthenticatedRequest) {
@@ -49,6 +51,7 @@ export class CheckInsController {
 	}
 
 	@Get("following")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiQuery({ name: "circleId", required: false })
 	@ApiOkResponse({ type: CheckInsDto })

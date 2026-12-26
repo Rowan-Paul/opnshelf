@@ -367,6 +367,16 @@ export class AuthService {
 		return this.sessions.restoreBySession(record);
 	}
 
+	/** See {@link DeviceSessionsService.admitLocalRead}. */
+	admitLocalRead(record: {
+		id: string;
+		userDid: string;
+		kind: string;
+		sessionData: string;
+	}) {
+		return this.sessions.admitLocalRead(record);
+	}
+
 	/** See {@link DeviceSessionsService.isKnownSession}. */
 	isKnownSession(sessionId: string): boolean {
 		return this.sessions.isKnownSession(sessionId);

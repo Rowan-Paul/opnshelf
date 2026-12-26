@@ -1,5 +1,6 @@
 import { WatchReadGuard } from "../privacy/watch-access";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
+import { LocalRead } from "../auth/local-read";
 import {
 	Controller,
 	Get,
@@ -24,6 +25,7 @@ export class ShelfController {
 	constructor(private readonly shelfService: ShelfService) {}
 
 	@Get()
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({
 		summary: "Get paginated shelf items for a user (movies and episodes)",
@@ -152,6 +154,7 @@ export class ShelfController {
 	}
 
 	@Get("activity-summary")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({
 		summary: "Get timezone-aware activity summary for a user's dashboard",
@@ -164,6 +167,7 @@ export class ShelfController {
 	}
 
 	@Get("sync-status")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({
 		summary:

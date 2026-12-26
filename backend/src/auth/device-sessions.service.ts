@@ -11,7 +11,13 @@ import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { OAuthClientFactory } from "./oauth-client.factory";
 import { pdsRequestError } from "../common/pds-request-error";
-import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
+import {
+	dbDateFromMs,
+	dbDateFromNow,
+	dbNow,
+	epochMs,
+	nowMs,
+} from "../common/time";
 
 /**
  * Absolute session lifetime, aligned with the 14-day session cookie maxAge set
@@ -36,6 +42,35 @@ export const SESSION_SLIDE_MS = 24 * 60 * 60 * 1000; // 1 day
  * ponytail: plain insertion-order Map eviction; a real LRU only earns its keep if churn shows up in profiling.
  */
 const MAX_CACHED_DEVICE_SESSIONS = 1000;
+
+/**
+ * How long a local read may go ahead while the PDS still has to accept an
+ * expired token's refresh (ADR 0065). This is the most a session revoked at the
+ * PDS can gain over waiting, so keep it just above what a slow PDS needs: a
+ * refresh takes about seven round trips.
+ */
+export const LOCAL_READ_GRACE_MS = 10_000;
+
+/**
+ * The OAuth client always refreshes a token this close to its expiry, and
+ * sometimes one up to 30 seconds further away.
+ */
+const TOKEN_REFRESH_MARGIN_MS = 10_000;
+
+/** When a stored OAuth session's access token expires; undefined if unusable. */
+function accessTokenExpiry(record: {
+	userDid: string;
+	sessionData: string;
+}): number | undefined {
+	try {
+		const { tokenSet } = JSON.parse(record.sessionData) as NodeSavedSession;
+		if (tokenSet.sub !== record.userDid || !tokenSet.expires_at) return;
+		const expiresAt = epochMs(tokenSet.expires_at);
+		return Number.isNaN(expiresAt) ? undefined : expiresAt;
+	} catch {
+		return undefined;
+	}
+}
 
 /**
  * Bounds on the client-supplied device headers (ADR-0015). The values reach us
@@ -101,6 +136,15 @@ export class DeviceSessionsService {
 		Promise<CredentialSession>
 	>();
 
+	/**
+	 * The last refresh a local read started, per session slot. It stays after it
+	 * settles, so one expired token never earns a second grace period.
+	 */
+	private readonly localReadRefreshes = new Map<
+		string,
+		{ tokenExpiresAt: number; startedAt: number; failed: boolean }
+	>();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
@@ -114,9 +158,25 @@ export class DeviceSessionsService {
 	 * the same DID never touch each other's tokens.
 	 */
 	private buildSessionStore(slot: string): NodeSavedSessionStore {
+		let loaded = false;
 		return {
 			set: async (sub: string, session: NodeSavedSession) => {
 				const expiresAt = dbDateFromNow(SESSION_TTL_MS);
+				if (loaded) {
+					// A token refresh. When the row is gone, the session was revoked
+					// while the PDS was answering: creating it again would undo that
+					// sign-out. Throwing makes the client revoke the new tokens.
+					const { count } = await this.prisma.authSession.updateMany({
+						where: { id: slot },
+						data: {
+							sessionData: JSON.stringify(session),
+							expiresAt,
+							lastUsedAt: dbNow(),
+						},
+					});
+					if (!count) throw new Error("Session was revoked during a refresh");
+					return;
+				}
 				await this.prisma.authSession.upsert({
 					where: { id: slot },
 					update: {
@@ -146,6 +206,7 @@ export class DeviceSessionsService {
 				});
 				// Guard against a slot/DID mismatch (e.g. a recycled cookie value).
 				if (!record || record.userDid !== sub) return undefined;
+				loaded = true;
 				return JSON.parse(record.sessionData) as NodeSavedSession;
 			},
 			del: async () => {
@@ -265,6 +326,67 @@ export class DeviceSessionsService {
 			);
 			return undefined;
 		}
+	}
+
+	/**
+	 * Whether a request that only reads our own database may go ahead without
+	 * waiting for the PDS (ADR 0065).
+	 *
+	 * - `current`: the access token is still valid. The PDS isn't asked about such
+	 *   a session on the awaited path either.
+	 * - `refreshing`: the token expired and its refresh is running, started by
+	 *   this call if needed. Ends when that refresh fails or after
+	 *   {@link LOCAL_READ_GRACE_MS}.
+	 * - `undefined`: the caller has to await {@link restoreBySession}.
+	 *
+	 * The refresh goes through restoreBySession, so the OAuth client's lock keeps
+	 * the single-use refresh token to one use, whoever else is asking.
+	 */
+	admitLocalRead(record: {
+		id: string;
+		userDid: string;
+		kind: string;
+		sessionData: string;
+	}): "current" | "refreshing" | undefined {
+		if (record.kind !== "oauth") return undefined;
+		const tokenExpiresAt = accessTokenExpiry(record);
+		if (tokenExpiresAt === undefined) return undefined;
+		if (tokenExpiresAt > nowMs() + TOKEN_REFRESH_MARGIN_MS) {
+			// Builds nothing but the client, which is what isKnownSession looks at.
+			this.getClientForSlot(record.id);
+			return "current";
+		}
+
+		let refresh = this.localReadRefreshes.get(record.id);
+		if (refresh?.tokenExpiresAt !== tokenExpiresAt) {
+			refresh = { tokenExpiresAt, startedAt: nowMs(), failed: false };
+			this.trackLocalReadRefresh(record, refresh);
+		}
+		return !refresh.failed && nowMs() - refresh.startedAt < LOCAL_READ_GRACE_MS
+			? "refreshing"
+			: undefined;
+	}
+
+	private trackLocalReadRefresh(
+		record: Parameters<DeviceSessionsService["restoreBySession"]>[0],
+		refresh: { tokenExpiresAt: number; startedAt: number; failed: boolean },
+	): void {
+		if (this.localReadRefreshes.size >= MAX_CACHED_DEVICE_SESSIONS) {
+			const oldest = this.localReadRefreshes.keys().next().value;
+			if (oldest) this.localReadRefreshes.delete(oldest);
+		}
+		this.localReadRefreshes.set(record.id, refresh);
+		void this.restoreBySession(record)
+			.then((session) => {
+				refresh.failed = !session;
+			})
+			.catch((error: unknown) => {
+				refresh.failed = true;
+				this.logger.warn(
+					`Background token refresh failed for ${record.userDid}`,
+					error,
+				);
+			});
 	}
 
 	/**

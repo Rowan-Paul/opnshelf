@@ -30,6 +30,7 @@ import {
 } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	AddToLibraryDto,
 	type LibraryFormat,
@@ -45,6 +46,7 @@ export class LibraryController {
 	constructor(private readonly libraryService: LibraryService) {}
 
 	@Get()
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get the authenticated user's library" })
@@ -57,6 +59,7 @@ export class LibraryController {
 	}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@ContentPrivacyCategory("library")
 	@UseGuards(OptionalAuthGuard, ContentPrivacyGuard)
 	@Header("Cache-Control", "private, no-store")
@@ -70,6 +73,7 @@ export class LibraryController {
 	}
 
 	@Get("for-item/:mediaType/:mediaId")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({
