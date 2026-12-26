@@ -91,7 +91,7 @@ test("the cap counts failed tests and load errors in report order", () => {
 			{
 				name: "/repo/group.test.ts",
 				status: "failed",
-				assertionResults: Array.from({ length: 26 }, (_, i) => ({
+				assertionResults: Array.from({ length: 24 }, (_, i) => ({
 					...passed,
 					status: "failed",
 					title: `case ${i}`,
@@ -104,9 +104,21 @@ test("the cap counts failed tests and load errors in report order", () => {
 				message: "load error",
 				assertionResults: [],
 			},
+			{
+				name: "/repo/overflow.test.ts",
+				status: "failed",
+				assertionResults: [{ ...passed, status: "failed", title: "hidden" }],
+			},
+			{
+				name: "/repo/hidden.test.ts",
+				status: "failed",
+				message: "hidden load error",
+				assertionResults: [],
+			},
 		],
 	});
-	assert.match(output, /FAIL group\.test\.ts > case 24/);
-	assert.doesNotMatch(output, /case 25|load error/);
+	assert.match(output, /FAIL group\.test\.ts > case 23/);
+	assert.match(output, /FAIL load\.test\.ts\n\nload error/);
+	assert.doesNotMatch(output, /overflow|hidden/);
 	assert.match(output, /2 more failures in the full report/);
 });

@@ -32,25 +32,19 @@ function codeBlock(text) {
 }
 
 export function renderReport({ results, workspace, reportUrl, root }) {
-	const failures = [];
-	let omitted = 0;
-	for (const file of results.testResults) {
-		const tests = file.assertionResults.filter((test) => test.status === "failed");
-		// A file that fails to load has a message but no failed tests.
-		if (!tests.length && file.status !== "failed") continue;
-		const remaining = MAX_FAILURES - failures.length;
-		omitted += Math.max(0, (tests.length || 1) - remaining);
-		if (!remaining) continue;
-
+	const failures = results.testResults.flatMap((file) => {
 		const path = relative(root, file.name);
-		if (!tests.length) failures.push({ name: path, message: file.message });
-		for (const test of tests.slice(0, remaining)) {
-			failures.push({
+		const tests = file.assertionResults
+			.filter((test) => test.status === "failed")
+			.map((test) => ({
 				name: [path, ...test.ancestorTitles, test.title].join(" > "),
 				message: test.failureMessages.join("\n\n"),
-			});
-		}
-	}
+			}));
+		// A file that fails to load has a message but no failed tests.
+		return file.status === "failed" && tests.length === 0
+			? [{ name: path, message: file.message }]
+			: tests;
+	});
 	const skipped = results.numPendingTests + results.numTodoTests;
 	const counts = [
 		results.numFailedTests && `${results.numFailedTests} failed`,
@@ -61,11 +55,14 @@ export function renderReport({ results, workspace, reportUrl, root }) {
 	const parts = [
 		`## ${results.success ? "✅" : "❌"} ${workspace}`,
 		counts.join(" · "),
-		...failures.map(({ name, message }) =>
-			codeBlock(`FAIL ${name}\n\n${shorten(message).replaceAll(`${root}/`, "")}`),
-		),
+		...failures
+			.slice(0, MAX_FAILURES)
+			.map(({ name, message }) =>
+				codeBlock(`FAIL ${name}\n\n${shorten(message).replaceAll(`${root}/`, "")}`),
+			),
 	];
-	if (omitted) parts.push(`${omitted} more failures in the full report.`);
+	if (failures.length > MAX_FAILURES)
+		parts.push(`${failures.length - MAX_FAILURES} more failures in the full report.`);
 	if (reportUrl) parts.push(`[Open the full report](${reportUrl})`);
 	return `${parts.join("\n\n")}\n`;
 }
