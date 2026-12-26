@@ -420,7 +420,7 @@ model Movie {
   releaseYear  Int?
   releaseDate  DateTime?
   overview     String?
-  colors       Json? // { primary, secondary, accent, muted }
+  colors       Json? // { primary, secondary, accent, muted, poster }
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
