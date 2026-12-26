@@ -272,6 +272,10 @@ export class ShelfService {
 				: byDay
 					? Prisma.sql`${episodeDay} <= (SELECT MAX("localDay") FROM nearest WHERE "type" = 'episode')`
 					: Prisma.sql`EXISTS (SELECT 1 FROM nearest WHERE "type" = 'episode')`;
+		// IS TRUE makes this a lookup per Watch instead of a second join to Show.
+		const inSearch = searchTerm
+			? Prisma.sql`AND (te."showId" IN (SELECT "showId" FROM "Show" WHERE title ILIKE ${`%${searchTerm}%`})) IS TRUE`
+			: Prisma.empty;
 		const candidates = grouped
 			? Prisma.sql`, nearest AS MATERIALIZED (
 				SELECT * FROM entries
@@ -285,7 +289,7 @@ export class ShelfService {
 					NULL::text, te."showId", te."seasonNumber", te."episodeNumber",
 					${byDay || withDayCounts ? episodeDay : noDay} AS "localDay"
 				FROM "TrackedEpisode" te
-				WHERE te."userDid" = ${userDid} ${episodeFilter} AND (
+				WHERE te."userDid" = ${userDid} ${inSearch} AND (
 					${upToPage} OR EXISTS (
 						SELECT 1 FROM nearest WHERE "type" = 'episode' AND "watchedDate" IS NULL
 					)
