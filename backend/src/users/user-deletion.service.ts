@@ -1,3 +1,4 @@
+import { CONTENT_PRIVACY_THROTTLE_JOB } from "../privacy/content-privacy-throttle";
 import { LIST_ADD_RETRY_JOB } from "../lists/list-add-retry-policy";
 import { BingersSyncService } from "../bingers-sync/bingers-sync.service";
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
@@ -221,7 +222,10 @@ export class UserDeletionService {
 				// session valid for the client's retry.
 				await this.authService.revoke(did);
 				await tx.backgroundJob.deleteMany({
-					where: { userDid: did, type: LIST_ADD_RETRY_JOB },
+					where: {
+						userDid: did,
+						type: { in: [LIST_ADD_RETRY_JOB, CONTENT_PRIVACY_THROTTLE_JOB] },
+					},
 				});
 				await tx.user.delete({ where: { did } });
 				if (options?.job) {

@@ -17,19 +17,22 @@ export const CONTENT_BATCH_SIZE = 5;
 type Scope = Pick<PrivacyScope, "id" | "userDid" | "category" | "listRkey">;
 const key = (ref: WatchReference) => `${ref.collection}/${ref.rkey}`;
 
+/** The List a List record or List Item belongs to. */
+export function listRkeyOf(
+	record: WatchReference & Pick<StoredWatch, "value">,
+) {
+	return record.collection === "xyz.opnshelf.list"
+		? record.rkey
+		: record.value.listRkey;
+}
+
 /** Every List shares one public repository, so a record only belongs to the
  * scope when the stored record says so. */
 export function inContentScope(
 	scope: Pick<PrivacyScope, "category" | "listRkey">,
-	ref: WatchReference,
-	value: Record<string, unknown>,
+	record: Parameters<typeof listRkeyOf>[0],
 ) {
-	return (
-		scope.category !== "lists" ||
-		(ref.collection === "xyz.opnshelf.list"
-			? ref.rkey === scope.listRkey
-			: value.listRkey === scope.listRkey)
-	);
+	return scope.category !== "lists" || listRkeyOf(record) === scope.listRkey;
 }
 
 /** Names records to try next, so a run need not read the whole repository.
@@ -132,14 +135,14 @@ export async function moveContentBatch(
 	target: WatchVisibility,
 	pds: ReversibleWatchMigrationRepository,
 	journal: WatchMigrationJournal,
-	oneAtATime = false,
+	limited = false,
 ): Promise<WatchReference[]> {
 	const scoped = (
 		read: (ref: WatchReference) => Promise<StoredWatch | undefined>,
 	) => {
 		return async (ref: WatchReference) => {
 			const record = await read(ref);
-			return record && inContentScope(scope, ref, record.value)
+			return record && inContentScope(scope, { ...ref, value: record.value })
 				? record
 				: undefined;
 		};
@@ -156,11 +159,23 @@ export async function moveContentBatch(
 		deletePublic: (ref, cid) => pds.deletePublic(ref, cid),
 		deletePrivate: (ref, cid) => pds.deletePrivate(ref, cid),
 	};
+	// Each receipt is a transaction that locks the scope row. The app has three
+	// database connections in total, so a batch uses one of them at a time.
+	let lastReceipt: Promise<void> = Promise.resolve();
+	const receipts: WatchMigrationJournal = {
+		assertDirection: (direction) => journal.assertDirection(direction),
+		load: (ref) => journal.load(ref),
+		recordVerifiedCopy: (receipt) => {
+			const write = lastReceipt.then(() => journal.recordVerifiedCopy(receipt));
+			lastReceipt = write.catch(() => undefined);
+			return write;
+		},
+	};
 	const absent: WatchReference[] = [];
 	const move = async (ref: WatchReference) => {
 		const result = await (target === "private"
-			? moveWatchToPrivate(ref, repository, journal)
-			: moveWatchToPublic(ref, repository, journal));
+			? moveWatchToPrivate(ref, repository, receipts)
+			: moveWatchToPublic(ref, repository, receipts));
 		if (result === "missing") absent.push(ref);
 	};
 	// Readers of the public repository skip an item whose List they do not know
@@ -168,9 +183,26 @@ export async function moveContentBatch(
 	const parents = refs.filter((ref) => ref.collection === "xyz.opnshelf.list");
 	for (const ref of parents) await move(ref);
 	const items = refs.filter((ref) => !parents.includes(ref));
-	if (oneAtATime) for (const ref of items) await move(ref);
+	if (limited) await settleAll(oneByOne(items, move));
 	else await settleAll(items.map(move));
 	return absent;
+}
+
+/** Start each move after the previous one, and none after a refusal. Another
+ * failure, such as a conflict, still does not stop the rest. */
+function oneByOne(
+	refs: WatchReference[],
+	move: (ref: WatchReference) => Promise<void>,
+) {
+	let previous: Promise<void> = Promise.resolve();
+	return refs.map((ref) => {
+		previous = previous
+			.catch((error: unknown) => {
+				if (isRateLimited(error)) throw error;
+			})
+			.then(() => move(ref));
+		return previous;
+	});
 }
 
 /** Like Promise.all, but waits for every promise before it throws. */
