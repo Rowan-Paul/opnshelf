@@ -5,8 +5,8 @@ describe("userByHandleOrDid", () => {
 		expect(userByHandleOrDid("did:plc:abc123")).toEqual({
 			did: "did:plc:abc123",
 		});
-		expect(userByHandleOrDid("did:web:example.com%3A3000:Alice")).toEqual({
-			did: "did:web:example.com%3A3000:Alice",
+		expect(userByHandleOrDid("did:web:Example.com")).toEqual({
+			did: "did:web:Example.com",
 		});
 	});
 
