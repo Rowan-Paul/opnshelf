@@ -137,7 +137,7 @@ export { ownCheckInPollMs, visibleCheckInsPollMs } from "./check-in-polling";
 export { getCheckInSuggestion } from "./check-in-suggestion";
 
 export { readListAddRetryOffer } from "./list-add-retry";
-export { cancelAndPatchQuery } from "./query-patch";
+export { patchQueryForMutation } from "./query-patch";
 export { useListAddRetry } from "./use-list-add-retry";
 export { useNoteDraft } from "./use-note-draft";
 export { knownForTitles } from "./known-for";

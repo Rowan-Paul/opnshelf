@@ -1,5 +1,4 @@
 import {
-	cancelAndPatchQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListMembershipDto,
@@ -9,6 +8,7 @@ import {
 	listsControllerGetPublicUserListsQueryKey,
 	listsControllerGetUserListsQueryKey,
 	listsControllerRemoveItemFromListMutation,
+	patchQueryForMutation,
 	readListAddRetryOffer,
 	useListAddRetry,
 } from "@opnshelf/api";
@@ -81,16 +81,20 @@ export function useListActions({
 
 	// Every card reads the one memberships cache, so an add or remove shows on
 	// every poster of this item at once, then settles with a refetch.
-	const applyOptimistic = (slug: string, isInList: boolean) =>
-		// The key does not name the User. Signing out empties the cache, and from
-		// then on neither this patch nor its restore touches the next User's.
-		cancelAndPatchQuery<ListMembershipDto[]>(
+	const applyOptimistic = (
+		variables: { path: { slug: string } },
+		isInList: boolean,
+	) =>
+		// The key does not name the User. Signing out clears every mutation, and one
+		// that was cleared no longer patches or restores what the next User sees.
+		patchQueryForMutation<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
+			variables,
 			(memberships) => {
 				const listId = queryClient
 					.getQueryData<ListSummaryDto[]>(userListsKey)
-					?.find((list) => list.slug === slug)?.id;
+					?.find((list) => list.slug === variables.path.slug)?.id;
 				return listId
 					? withMembership(memberships, item, listId, isInList)
 					: memberships;
@@ -149,7 +153,7 @@ export function useListActions({
 	const addToListMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, mediaId],
 		...listsControllerAddItemToListMutation(),
-		onMutate: (variables) => applyOptimistic(variables.path.slug, true),
+		onMutate: (variables) => applyOptimistic(variables, true),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success("Added to list");
@@ -208,7 +212,7 @@ export function useListActions({
 	const removeFromListMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, mediaId],
 		...listsControllerRemoveItemFromListMutation(),
-		onMutate: (variables) => applyOptimistic(variables.path.slug, false),
+		onMutate: (variables) => applyOptimistic(variables, false),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success("Removed from list");

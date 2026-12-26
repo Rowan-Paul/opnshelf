@@ -1,20 +1,25 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-export async function cancelAndPatchQuery<TData>(
+export async function patchQueryForMutation<TData>(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
+	variables: object,
 	patch: (data: TData) => TData,
 ) {
-	const find = () => queryClient.getQueryCache().find({ queryKey });
-	const query = find();
-	await queryClient.cancelQueries({ queryKey });
-	const data =
-		find() === query ? queryClient.getQueryData<TData>(queryKey) : undefined;
+	const isCurrent = () =>
+		queryClient
+			.getMutationCache()
+			.getAll()
+			.some((mutation) => mutation.state.variables === variables);
+	if (isCurrent()) await queryClient.cancelQueries({ queryKey });
+	const data = isCurrent()
+		? queryClient.getQueryData<TData>(queryKey)
+		: undefined;
 	if (data !== undefined)
 		queryClient.setQueryData<unknown>(queryKey, patch(data));
 	return {
 		restore: () => {
-			if (data !== undefined && find() === query)
+			if (data !== undefined && isCurrent())
 				queryClient.setQueryData<unknown>(queryKey, data);
 		},
 	};

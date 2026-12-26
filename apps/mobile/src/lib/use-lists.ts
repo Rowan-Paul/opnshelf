@@ -1,5 +1,4 @@
 import {
-	cancelAndPatchQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListItemRef,
@@ -21,6 +20,7 @@ import {
 	listsControllerUpdateListItemNoteMutation,
 	listsControllerUpdateListMutation,
 	listsForItem,
+	patchQueryForMutation,
 	readListAddRetryOffer,
 	useListAddRetry,
 	withMembership,
@@ -363,14 +363,20 @@ export function useListMembership(target: ListMembershipTarget) {
 	const listName = (slug: string) =>
 		memberships.find((l) => l.listSlug === slug)?.listName ?? "list";
 
-	const patchMembership = (slug: string, isInList: boolean) =>
-		// The key does not name the User. Signing out empties the cache, and from
-		// then on neither this patch nor its restore touches the next User's.
-		cancelAndPatchQuery<ListMembershipDto[]>(
+	const patchMembership = (
+		variables: { path: { slug: string } },
+		isInList: boolean,
+	) =>
+		// The key does not name the User. Signing out clears every mutation, and one
+		// that was cleared no longer patches or restores what the next User sees.
+		patchQueryForMutation<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
+			variables,
 			(memberships) => {
-				const listId = userListsQuery.data?.find((l) => l.slug === slug)?.id;
+				const listId = userListsQuery.data?.find(
+					(l) => l.slug === variables.path.slug,
+				)?.id;
 				return listId
 					? withMembership(memberships, item, listId, isInList)
 					: memberships;
@@ -421,7 +427,7 @@ export function useListMembership(target: ListMembershipTarget) {
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
 		...listsControllerAddItemToListMutation(),
-		onMutate: (variables) => patchMembership(variables.path.slug, true),
+		onMutate: (variables) => patchMembership(variables, true),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success(`Added to ${listName(variables.path.slug)}`);
@@ -476,7 +482,7 @@ export function useListMembership(target: ListMembershipTarget) {
 	const removeMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, target.mediaId],
 		...listsControllerRemoveItemFromListMutation(),
-		onMutate: (variables) => patchMembership(variables.path.slug, false),
+		onMutate: (variables) => patchMembership(variables, false),
 		onSuccess: (_data, variables) => {
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success(`Removed from ${listName(variables.path.slug)}`);
