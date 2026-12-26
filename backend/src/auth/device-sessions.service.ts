@@ -52,6 +52,13 @@ const MAX_CACHED_DEVICE_SESSIONS = 1000;
 export const LOCAL_READ_GRACE_MS = 10_000;
 
 /**
+ * A token that expired longer ago gets no grace period (ADR 0066): a session
+ * revoked during a long absence then reads nothing. The first open after such
+ * an absence waits for one refresh.
+ */
+export const LOCAL_READ_MAX_TOKEN_AGE_MS = 24 * 60 * 60 * 1000; // 1 day
+
+/**
  * The OAuth client always refreshes a token this close to its expiry, and
  * sometimes one up to 30 seconds further away.
  */
@@ -362,7 +369,8 @@ export class DeviceSessionsService {
 	 * - `refreshing`: the token expired and its refresh is running, started by
 	 *   this call if needed. Ends when that refresh fails or after
 	 *   {@link LOCAL_READ_GRACE_MS}.
-	 * - `undefined`: the caller has to await {@link restoreBySession}.
+	 * - `undefined`: the caller has to await {@link restoreBySession}. Always so
+	 *   for a token that expired over {@link LOCAL_READ_MAX_TOKEN_AGE_MS} ago.
 	 *
 	 * The refresh goes through restoreBySession, so the OAuth client's lock keeps
 	 * the single-use refresh token to one use, whoever else is asking.
@@ -381,6 +389,9 @@ export class DeviceSessionsService {
 			this.getClientForSlot(record.id);
 			return "current";
 		}
+
+		if (tokenExpiresAt < nowMs() - LOCAL_READ_MAX_TOKEN_AGE_MS)
+			return undefined;
 
 		let grace = this.localReadGrace.get(record.id);
 		if (grace?.tokenExpiresAt !== tokenExpiresAt) {
@@ -425,10 +436,9 @@ export class DeviceSessionsService {
 		tokenExpiresAt: number,
 		graceEndsAt: number,
 	) {
-		// Rows that expire are not deleted, so drop their entries here. A session's
-		// lifetime is only extended while its token is valid, so none is left this
-		// long after the token expired. The extra day is slack.
-		const oldest = nowMs() - SESSION_TTL_MS - SESSION_SLIDE_MS;
+		// A token this old gets no grace period anyway, so its entry can go. This
+		// also covers rows that expire, because those are not deleted.
+		const oldest = nowMs() - LOCAL_READ_MAX_TOKEN_AGE_MS;
 		for (const [slot, entry] of this.localReadGrace)
 			if (entry.tokenExpiresAt < oldest) this.localReadGrace.delete(slot);
 		const grace = { userDid, tokenExpiresAt, graceEndsAt };

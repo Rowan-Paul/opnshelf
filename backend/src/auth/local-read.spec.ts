@@ -9,8 +9,8 @@ import type { AuthService } from "./auth.service";
 import {
 	DeviceSessionsService,
 	LOCAL_READ_GRACE_MS,
+	LOCAL_READ_MAX_TOKEN_AGE_MS,
 	SESSION_SLIDE_MS,
-	SESSION_TTL_MS,
 } from "./device-sessions.service";
 import { LocalRead } from "./local-read";
 import { OAuthClientFactory } from "./oauth-client.factory";
@@ -398,6 +398,37 @@ describe("local reads while the PDS confirms a session (ADR 0066)", () => {
 		expect(tokenOf("phone").access_token).toMatch(/^access-new/);
 	});
 
+	it("still reads at once just under a day after the token expired", async () => {
+		addSession("phone", -LOCAL_READ_MAX_TOKEN_AGE_MS + 5_000);
+		holdPds();
+		await expect(ask("phone")).resolves.toEqual(UNCONFIRMED);
+	});
+
+	it("waits for the PDS once when the token expired over a day ago", async () => {
+		addSession("phone", -LOCAL_READ_MAX_TOKEN_AGE_MS - 1);
+		const answer = holdPds();
+		const reads = Promise.all([ask("phone"), ask("phone")]);
+		expect(await settled(reads)).toBe(false);
+		await vi.waitFor(() => expect(pds.usedTokens).toHaveLength(1));
+		answer(newTokens());
+		const confirmed = { did: DID, session: undefined };
+		await expect(reads).resolves.toEqual([confirmed, confirmed]);
+
+		await expect(ask("phone")).resolves.toEqual(confirmed);
+		expect(pds.usedTokens).toEqual(["refresh-phone"]);
+	});
+
+	it("reads nothing when a session was revoked over a day ago", async () => {
+		addSession("phone", -LOCAL_READ_MAX_TOKEN_AGE_MS - 1);
+		pds.answer = () => json({ error: "server_error" }, 503);
+		for (let i = 0; i < 2; i++)
+			await expect(ask("phone")).rejects.toMatchObject({ status: 503 });
+
+		pds.answer = invalidGrant;
+		await expect(ask("phone")).rejects.toThrow(UnauthorizedException);
+		expect(rows.has("phone")).toBe(false);
+	});
+
 	it("gives no grace period after a refresh a write was waiting for failed", async () => {
 		addSession("phone", -60_000);
 		pds.answer = () => json({ error: "server_error" }, 503);
@@ -478,14 +509,14 @@ describe("local reads while the PDS confirms a session (ADR 0066)", () => {
 		expect([...remembered().keys()]).toEqual(["other", "kept"]);
 	});
 
-	it("forgets failures of sessions that expired", async () => {
+	it("forgets failures of tokens too old for a grace period", async () => {
 		pds.answer = () => json({ error: "server_error" }, 503);
 		addSession("old", -60_000);
 		await expect(ask("old", "pdsRead")).rejects.toMatchObject({ status: 503 });
 
 		vi.useFakeTimers({
 			toFake: ["Date", "Temporal"],
-			now: nowMs() + SESSION_TTL_MS + SESSION_SLIDE_MS,
+			now: nowMs() + LOCAL_READ_MAX_TOKEN_AGE_MS,
 		});
 		addSession("new", -60_000);
 		await expect(ask("new", "pdsRead")).rejects.toMatchObject({ status: 503 });
