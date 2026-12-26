@@ -132,8 +132,8 @@ cases.
 
 Each refresh compares a twentieth of the older pages, so all of them are compared
 about every six hours. One differing page makes the same refresh read everything.
-Six hours costs a history of 60,000 Watches 31 extra requests per refresh, about
-35 seconds, and one of up to 2,100 Watches a single request. Comparing every page
+Besides the newest page, that is 30 requests per refresh for 60,000 Watches, about
+33 seconds, and one for 101 to 2,100 Watches. Comparing every page
 each time would bring back the eleven-minute read.
 
 The proof is stored in the existing provider-owned `remoteFeed` column. A change

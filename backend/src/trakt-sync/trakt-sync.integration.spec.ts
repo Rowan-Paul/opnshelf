@@ -3296,6 +3296,20 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		},
 	);
 
+	it("keeps the saved Watches when an older page reports a stale total", async () => {
+		trakt.intercept = (path) =>
+			path.startsWith("/sync/history?page=2")
+				? Response.json(trakt.history.slice(100, 200), {
+						headers: {
+							"x-pagination-item-count": "249",
+							"x-pagination-page-count": "3",
+						},
+					})
+				: undefined;
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+	});
+
 	it("starts over with the second page after the last one", async () => {
 		const compared = [];
 		for (let i = 0; i < 3; i++) {

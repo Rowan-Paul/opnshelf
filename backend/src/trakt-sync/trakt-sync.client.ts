@@ -388,8 +388,10 @@ export class TraktSyncClient implements IntegrationRemote<string> {
 				token,
 			);
 			const rows = z.array(z.unknown()).parse(data);
+			// Trakt can serve a stale total on the other pages.
 			if (
-				headers.get("x-pagination-item-count") !== String(saved.length) ||
+				(page === 1 &&
+					headers.get("x-pagination-item-count") !== String(saved.length)) ||
 				rows.length !== Math.min(saved.length - (page - 1) * 100, 100) ||
 				!rows.every((row) => {
 					const record = normalizeRemote(row, "watch");
