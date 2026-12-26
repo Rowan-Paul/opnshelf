@@ -3405,6 +3405,17 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 					pending: true,
 				},
 			],
+			[
+				"was being imported and then failed on a title TMDB did not have",
+				{
+					linked: false,
+					localKey: null,
+					localBase: Prisma.DbNull,
+					pending: true,
+					issue: TITLE_NOT_FOUND,
+					updatedAt: ago(HOUR),
+				},
+			],
 		])("never restores one that %s", async (_name, data) => {
 			await service.configure(userDid, { ...settings, direction: "inbound" });
 			await run();
@@ -3480,37 +3491,14 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		});
 	});
 
-	it.each([
-		["a new Trakt Watch", false],
-		["a Trakt Watch whose title TMDB did not have before", true],
-	])("still imports %s from a reused history", async (_name, retried) => {
+	it("still imports a new Trakt Watch from a reused history", async () => {
 		await service.configure(userDid, { ...settings, direction: "inbound" });
 		await run();
 		await run();
 		local = local.filter((r) => r.mediaId !== "3");
-		const where = { connection: { userDid }, remoteKey: "watch:3" };
-		const { id, remoteBase } = await db.integrationEntry.findFirstOrThrow({
-			where,
-		});
-		await db.integrationEntry.update({
-			where: { id },
-			data: {
-				linked: false,
-				localKey: null,
-				localBase: Prisma.DbNull,
-				...(retried
-					? {
-							issue: TITLE_NOT_FOUND,
-							updatedAt: ago(HOUR),
-							pending: {
-								direction: "pull",
-								desired: remoteBase as Prisma.InputJsonValue,
-								previous: null,
-								source: remoteBase as Prisma.InputJsonValue,
-							},
-						}
-					: {}),
-			},
+		await db.integrationEntry.updateMany({
+			where: { connection: { userDid }, remoteKey: "watch:3" },
+			data: { linked: false, localKey: null, localBase: Prisma.DbNull },
 		});
 		await age(HOUR);
 		await run();

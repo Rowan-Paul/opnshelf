@@ -331,7 +331,11 @@ The whole history is read again:
 - before a Watch is sent to Trakt or a new Opnshelf Watch is linked;
 - before a Watch that was deleted in Opnshelf is restored from Trakt, on a
   connection that only receives from Trakt. One complete read settles every
-  deletion made before it: it restores the Watch or finds it gone on Trakt too.
+  deletion made before it: it restores the Watch or finds it gone on Trakt too;
+- before an unfinished import is retried, because its Watch may have been written
+  and then deleted. An import that keeps failing, for example because TMDB lacks
+  the title, therefore causes a complete read about every fifteen minutes until it
+  is matched or ignored.
 
 A run that failed or yielded to a User action never leaves a history that can be
 reused. When the last complete read is at least fifteen minutes old, the next run

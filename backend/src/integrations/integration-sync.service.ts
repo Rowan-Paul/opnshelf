@@ -2183,9 +2183,9 @@ export abstract class IntegrationSyncService<Credential>
 				!entry.linked &&
 				!entry.localKey &&
 				!resolution &&
-				// An interrupted import may have been written and then deleted, unless
-				// it stopped because TMDB lacks the title.
-				(!entry.pending || entry.issue === TITLE_NOT_FOUND);
+				// An interrupted import may have been written and then deleted. Its
+				// issue only describes the last attempt, so it cannot rule that out.
+				!entry.pending;
 			if (!firstImport && this.needsFreshRead(c, entry.kind, decision)) {
 				freshReadNeeded = true;
 				stopped = true;
