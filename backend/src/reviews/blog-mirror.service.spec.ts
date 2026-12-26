@@ -121,14 +121,22 @@ describe("buildLeafletMirrorContent", () => {
 });
 
 describe("BlogMirrorService", () => {
-	const mockPrisma = { user: { findUnique: vi.fn() } };
+	const mockPrisma = {
+		user: { findUnique: vi.fn() },
+		review: { findUnique: vi.fn(), updateMany: vi.fn() },
+	};
+	const mockGetRecord = vi.fn();
 	const mockReviewMedia = { enrichMediaForReviews: vi.fn() };
 	const mockPutRecord = vi.fn();
 	const mockDeleteRecord = vi.fn();
 	const agent = {
 		com: {
 			atproto: {
-				repo: { putRecord: mockPutRecord, deleteRecord: mockDeleteRecord },
+				repo: {
+					getRecord: mockGetRecord,
+					putRecord: mockPutRecord,
+					deleteRecord: mockDeleteRecord,
+				},
 			},
 		},
 	} as unknown as Agent;
@@ -144,10 +152,14 @@ describe("BlogMirrorService", () => {
 		seasonNumber: 0,
 		episodeNumber: 0,
 		createdAt: new Date("2024-01-01"),
-		blogDocumentUri: "at://did:plc:abc123/site.standard.document/rkey-1",
-		blogDocumentCid: "cid-doc",
 		mirrorToBlog: true,
 	};
+	const pointer = {
+		blogDocumentUri: "at://did:plc:abc123/site.standard.document/mirror-1",
+		blogDocumentCid: "cid-doc",
+	};
+	const publicationUri =
+		"at://did:plc:abc123/site.standard.publication/leaflet";
 
 	let service: BlogMirrorService;
 
@@ -158,6 +170,13 @@ describe("BlogMirrorService", () => {
 			mockReviewMedia as unknown as ReviewMediaService,
 			parseEnvironment({}),
 		);
+		mockPrisma.review.findUnique.mockResolvedValue(pointer);
+		mockPrisma.user.findUnique.mockResolvedValue({
+			reviewsPublicationUri: publicationUri,
+		});
+		mockGetRecord.mockResolvedValue({
+			data: { value: { site: publicationUri } },
+		});
 	});
 
 	it("removes an existing mirror when no Publication is selected any more", async () => {
@@ -166,48 +185,54 @@ describe("BlogMirrorService", () => {
 		});
 		mockDeleteRecord.mockResolvedValue({});
 
-		const pointer = await service.sync("did:plc:abc123", agent, review);
+		const result = await service.sync("did:plc:abc123", agent, review);
 
 		expect(mockDeleteRecord).toHaveBeenNthCalledWith(1, {
 			repo: "did:plc:abc123",
 			collection: "site.standard.document",
-			rkey: "rkey-1",
+			rkey: "mirror-1",
 		});
 		// The Offprint native article is removed best-effort alongside it.
 		expect(mockDeleteRecord).toHaveBeenNthCalledWith(2, {
 			repo: "did:plc:abc123",
 			collection: "app.offprint.document.article",
-			rkey: "rkey-1",
+			rkey: "mirror-1",
 		});
-		expect(pointer).toEqual({ blogDocumentUri: null, blogDocumentCid: null });
+		expect(result).toEqual({ blogDocumentUri: null, blogDocumentCid: null });
 	});
 
 	it("keeps the stored pointer when a PDS write fails", async () => {
-		mockPrisma.user.findUnique.mockResolvedValue({
-			reviewsPublicationUri:
-				"at://did:plc:abc123/site.standard.publication/leaflet",
-		});
 		mockReviewMedia.enrichMediaForReviews.mockResolvedValue(new Map());
 		mockPutRecord.mockRejectedValue(new Error("PDS down"));
 
-		const pointer = await service.sync("did:plc:abc123", agent, review);
-
-		expect(pointer).toEqual({
-			blogDocumentUri: review.blogDocumentUri,
-			blogDocumentCid: review.blogDocumentCid,
-		});
+		expect(await service.sync("did:plc:abc123", agent, review)).toEqual(
+			pointer,
+		);
 	});
 
-	it("delete still removes an Offprint pointer when no mirror is stored", async () => {
-		await service.delete("did:plc:abc123", agent, {
-			rkey: "rkey-1",
+	it("does not write or delete when it cannot tell whose document it is", async () => {
+		mockGetRecord.mockRejectedValue(new Error("PDS down"));
+
+		await service.sync("did:plc:abc123", agent, review);
+		await service.sync("did:plc:abc123", agent, {
+			...review,
+			mirrorToBlog: false,
+		});
+		await service.delete("did:plc:abc123", agent, review);
+
+		expect(mockGetRecord).toHaveBeenCalledTimes(3);
+		expect(mockPutRecord).not.toHaveBeenCalled();
+		expect(mockDeleteRecord).not.toHaveBeenCalled();
+		expect(mockPrisma.review.updateMany).not.toHaveBeenCalled();
+	});
+
+	it("delete leaves the PDS alone when no mirror is stored", async () => {
+		mockPrisma.review.findUnique.mockResolvedValue({
 			blogDocumentUri: null,
+			blogDocumentCid: null,
 		});
-		expect(mockDeleteRecord).toHaveBeenCalledWith({
-			repo: "did:plc:abc123",
-			collection: "app.offprint.document.article",
-			rkey: "rkey-1",
-		});
+		await service.delete("did:plc:abc123", agent, review);
+		expect(mockDeleteRecord).not.toHaveBeenCalled();
 	});
 
 	it("delete swallows PDS failures", async () => {
@@ -218,7 +243,7 @@ describe("BlogMirrorService", () => {
 		expect(mockDeleteRecord).toHaveBeenCalledWith({
 			repo: "did:plc:abc123",
 			collection: "site.standard.document",
-			rkey: "rkey-1",
+			rkey: "mirror-1",
 		});
 	});
 });

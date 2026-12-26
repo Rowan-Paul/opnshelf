@@ -146,67 +146,79 @@ export class UsersService {
 			}
 		}
 
-		const updatedUser = await this.prisma.user.update({
-			where: { did },
-			data: {
-				...(dto.timezone !== undefined && { timezone: dto.timezone }),
-				...(dto.timeFormat !== undefined && {
-					timeFormat: dto.timeFormat,
-				}),
-				...(dto.watchCountry !== undefined && {
-					watchCountry: dto.watchCountry,
-				}),
-				...(dto.streamingServiceIds !== undefined && {
-					streamingServiceIds: [...new Set(dto.streamingServiceIds)],
-				}),
-				...(dto.alwaysShowSpoilers !== undefined && {
-					alwaysShowSpoilers: dto.alwaysShowSpoilers,
-				}),
-				...(dto.blueskyCheckInPosts != null && {
-					blueskyCheckInPosts: dto.blueskyCheckInPosts,
-				}),
-				...(dto.reviewsMirrorFormat !== undefined && {
-					reviewsMirrorFormat: dto.reviewsMirrorFormat as BlogMirrorFormat,
-				}),
-				...(dto.welcomeTourWebVersion !== undefined && {
-					welcomeTourWebVersion: dto.welcomeTourWebVersion,
-				}),
-				...(dto.welcomeTourMobileVersion !== undefined && {
-					welcomeTourMobileVersion: dto.welcomeTourMobileVersion,
-				}),
-				...reviewsPublicationPatch,
+		const { updatedUser, publicationChanged } = await this.prisma.$transaction(
+			async (tx) => {
+				const publicationChanged = await this.abandonBlogMirrors(
+					tx,
+					did,
+					reviewsPublicationPatch.reviewsPublicationUri,
+				);
+				const updatedUser = await tx.user.update({
+					where: { did },
+					data: {
+						...(dto.timezone !== undefined && { timezone: dto.timezone }),
+						...(dto.timeFormat !== undefined && {
+							timeFormat: dto.timeFormat,
+						}),
+						...(dto.watchCountry !== undefined && {
+							watchCountry: dto.watchCountry,
+						}),
+						...(dto.streamingServiceIds !== undefined && {
+							streamingServiceIds: [...new Set(dto.streamingServiceIds)],
+						}),
+						...(dto.alwaysShowSpoilers !== undefined && {
+							alwaysShowSpoilers: dto.alwaysShowSpoilers,
+						}),
+						...(dto.blueskyCheckInPosts != null && {
+							blueskyCheckInPosts: dto.blueskyCheckInPosts,
+						}),
+						...(dto.reviewsMirrorFormat !== undefined && {
+							reviewsMirrorFormat: dto.reviewsMirrorFormat as BlogMirrorFormat,
+						}),
+						...(dto.welcomeTourWebVersion !== undefined && {
+							welcomeTourWebVersion: dto.welcomeTourWebVersion,
+						}),
+						...(dto.welcomeTourMobileVersion !== undefined && {
+							welcomeTourMobileVersion: dto.welcomeTourMobileVersion,
+						}),
+						...reviewsPublicationPatch,
+					},
+					select: {
+						timezone: true,
+						timeFormat: true,
+						watchCountry: true,
+						streamingServiceIds: true,
+						alwaysShowSpoilers: true,
+						reviewsPublicationUri: true,
+						reviewsPublicationName: true,
+						reviewsMirrorFormat: true,
+						blogIntegrationEnabled: true,
+						blueskyCrossPostEnabled: true,
+						blueskyCheckInPosts: true,
+						welcomeTourWebVersion: true,
+						welcomeTourMobileVersion: true,
+					},
+				});
+				return { updatedUser, publicationChanged };
 			},
-			select: {
-				timezone: true,
-				timeFormat: true,
-				watchCountry: true,
-				streamingServiceIds: true,
-				alwaysShowSpoilers: true,
-				reviewsPublicationUri: true,
-				reviewsPublicationName: true,
-				reviewsMirrorFormat: true,
-				blogIntegrationEnabled: true,
-				blueskyCrossPostEnabled: true,
-				blueskyCheckInPosts: true,
-				welcomeTourWebVersion: true,
-				welcomeTourMobileVersion: true,
-			},
-		});
+		);
 
-		// Selecting a blog or changing its reader format backfills existing mirrors
-		// so they converge on the saved explicit choice (ADR-0013/0014).
-		// Best-effort — a mirror hiccup must not fail the settings save.
+		// Choosing the same Publication again or another reader format rewrites the
+		// managed mirrors, so they converge on the saved choice (ADR-0014). Another
+		// Publication performs no external writes (ADR-0013).
+		// Best-effort: a mirror hiccup must not fail the settings save.
 		if (
+			!publicationChanged &&
 			updatedUser.reviewsPublicationUri &&
 			(reviewsPublicationPatch.reviewsPublicationUri ||
 				dto.reviewsMirrorFormat !== undefined) &&
 			session
 		) {
 			try {
-				await this.reviewsService.backfillBlogMirror(did, session);
+				await this.reviewsService.resyncBlogMirrors(did, session);
 			} catch (error) {
 				this.logger.warn(
-					`Blog-mirror backfill failed for ${did}`,
+					`Blog Mirror resync failed for ${did}`,
 					error instanceof Error ? error.stack : undefined,
 				);
 			}
@@ -227,6 +239,29 @@ export class UsersService {
 			welcomeTourWebVersion: updatedUser.welcomeTourWebVersion,
 			welcomeTourMobileVersion: updatedUser.welcomeTourMobileVersion,
 		};
+	}
+
+	/**
+	 * Selecting another Publication leaves the existing mirror documents to the
+	 * User: only the pointers go (ADR-0013). Clearing the Publication pauses
+	 * instead and keeps them. Returns whether the Publication changes.
+	 */
+	private async abandonBlogMirrors(
+		tx: Prisma.TransactionClient,
+		did: string,
+		publicationUri: string | null | undefined,
+	): Promise<boolean> {
+		if (publicationUri === undefined) return false;
+		const [user] = await tx.$queryRaw<
+			{ reviewsPublicationUri: string | null }[]
+		>`SELECT "reviewsPublicationUri" FROM "User" WHERE "did" = ${did} FOR UPDATE`;
+		const previous = user?.reviewsPublicationUri ?? null;
+		if (previous && publicationUri && previous !== publicationUri)
+			// Raw, because Prisma would also bump `updatedAt`, which readers see.
+			await tx.$executeRaw`
+				UPDATE "Review" SET "blogDocumentUri" = NULL, "blogDocumentCid" = NULL
+				WHERE "userDid" = ${did} AND "blogDocumentUri" IS NOT NULL`;
+		return previous !== publicationUri;
 	}
 
 	async deletePrivateSettings(did: string, session: ATSession) {

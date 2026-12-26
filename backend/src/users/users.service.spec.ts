@@ -105,6 +105,9 @@ describe("UsersService", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prisma.$transaction = vi.fn((run: (tx: PrismaService) => unknown) =>
+			run(prisma),
+		) as never;
 		(listsService.hasAllDefaultLists as Mock).mockResolvedValue(true);
 		reviewsService = {
 			listMyPublications: vi.fn(),
