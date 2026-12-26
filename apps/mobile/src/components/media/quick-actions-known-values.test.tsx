@@ -654,3 +654,26 @@ it("queues a special's note writes from the Notes tab and its own page together"
 	await step(() => writes()[0].answer({ ...note, content: "From the page" }));
 	expect(writes()).toHaveLength(2);
 });
+
+it("answers a note save tried offline instead of holding it", async () => {
+	let hook!: ReturnType<typeof useNote>;
+	const Probe = () => {
+		hook = useNote({ mediaType: "movie", mediaId: "42" });
+		return null;
+	};
+	await render(<Probe />);
+	await step(() => latest("/notes").answer(null));
+	onlineManager.setOnline(false);
+	try {
+		let saved: boolean | undefined;
+		await step(() => {
+			void hook.saveNote("Mine").then((result) => {
+				saved = result;
+			});
+		});
+		await step(() => writes()[0].fail());
+		expect(saved).toBe(false);
+	} finally {
+		onlineManager.setOnline(true);
+	}
+});

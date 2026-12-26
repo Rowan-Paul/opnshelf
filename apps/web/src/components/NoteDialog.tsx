@@ -80,39 +80,47 @@ export function NoteDialog({
 	});
 
 	const dialogRef = useRef<HTMLDivElement>(null);
+	const owner = [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(
+		":",
+	);
 
 	// Once the User has typed, their text stays and a saved note they have not
 	// seen shows as `newerNote`, before a save replaces it.
 	const { content, setContent, newerNote, noteWasDeleted, takeNewerNote } =
 		useNoteDraft({
 			open: open && isKnown,
-			owner: [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(
-				":",
-			),
+			owner,
 			saved: note?.content ?? "",
 			writing: isPending,
 		});
 
+	// Closing after a write that worked would drop anything typed after the press,
+	// so the text is locked from the press until that write fails. A write from
+	// before the dialog closed or moved to another title locks nothing.
+	const [submitted, setSubmitted] = useState<symbol | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `open` and `owner` are the triggers, not read inside
+	useEffect(() => () => setSubmitted(null), [open, owner]);
+	const lockUntilFailed = (write: Promise<unknown>) => {
+		const id = Symbol();
+		setSubmitted(id);
+		write.catch(() =>
+			setSubmitted((current) => (current === id ? null : current)),
+		);
+	};
+
 	// Saving an empty text deletes the note. "Replace saved note" must not do that
 	// to one the User has only just seen; Delete is there for it.
 	const canSave =
-		isKnown && !isPending && !(newerNote !== null && !content.trim());
+		isKnown &&
+		!submitted &&
+		!isPending &&
+		!(newerNote !== null && !content.trim());
 
 	const startSave = useDialogOpening(open);
-
-	// The dialog closes once its write works, which would drop anything typed
-	// after the press. A write from an earlier opening closes nothing, so it locks
-	// nothing.
-	const [submitted, setSubmitted] = useState(false);
-	useEffect(() => {
-		if (!open) setSubmitted(false);
-	}, [open]);
-	const isLocked = submitted && isPending;
 
 	// A save that finishes after the dialog closed or reopened leaves it alone.
 	const closeOnSuccess = () => {
 		const isCurrent = startSave();
-		setSubmitted(true);
 		return () => {
 			if (isCurrent()) onOpenChange(false);
 			onSuccess?.();
@@ -123,39 +131,45 @@ export function NoteDialog({
 		const close = closeOnSuccess();
 		if (!content.trim()) {
 			if (note?.id) {
-				deleteMutation.mutate(
-					{ path: { noteId: note.id } },
-					{ onSuccess: close },
+				lockUntilFailed(
+					deleteMutation.mutateAsync(
+						{ path: { noteId: note.id } },
+						{ onSuccess: close },
+					),
 				);
 			} else {
 				close();
 			}
 			return;
 		}
-		upsertMutation.mutate(
-			{
-				body: {
-					mediaType:
-						episodeNumber != null
-							? "episode"
-							: seasonNumber != null
-								? "season"
-								: mediaType,
-					mediaId,
-					seasonNumber,
-					episodeNumber,
-					content: content.trim(),
+		lockUntilFailed(
+			upsertMutation.mutateAsync(
+				{
+					body: {
+						mediaType:
+							episodeNumber != null
+								? "episode"
+								: seasonNumber != null
+									? "season"
+									: mediaType,
+						mediaId,
+						seasonNumber,
+						episodeNumber,
+						content: content.trim(),
+					},
 				},
-			},
-			{ onSuccess: close },
+				{ onSuccess: close },
+			),
 		);
 	};
 
 	const handleDelete = () => {
 		if (!note?.id) return;
-		deleteMutation.mutate(
-			{ path: { noteId: note.id } },
-			{ onSuccess: closeOnSuccess() },
+		lockUntilFailed(
+			deleteMutation.mutateAsync(
+				{ path: { noteId: note.id } },
+				{ onSuccess: closeOnSuccess() },
+			),
 		);
 	};
 
@@ -180,7 +194,7 @@ export function NoteDialog({
 					<textarea
 						value={content}
 						onChange={(e) => setContent(e.target.value)}
-						readOnly={isLocked}
+						readOnly={submitted !== null}
 						placeholder="Write your thoughts about this..."
 						className="input min-h-[140px] w-full resize-none text-sm"
 						maxLength={5000}

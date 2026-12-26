@@ -1,5 +1,9 @@
 import { client } from "@opnshelf/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	onlineManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -293,7 +297,9 @@ it("keeps the last of two saves when the User leaves an episode and returns", as
 	await step(() => view.rerender(episode(2)));
 	await step(() => last("/notes").answer(null));
 	await step(() => view.rerender(episode(1)));
-	// The first save is still running, so a second cannot race it.
+	// The first save is still running, so a second cannot race it. It will not
+	// close this dialog, so the text is free.
+	expect(textarea().readOnly).toBe(false);
 	await type("Second");
 	expect(button("Save").disabled).toBe(true);
 	expect(writes()).toHaveLength(1);
@@ -350,4 +356,23 @@ it("gives up on a save that never answers, and lets the next one through", async
 	expect(textarea().value).toBe("My draft");
 	await click("Save");
 	expect(writes()).toHaveLength(2);
+});
+
+it("keeps the text free when a save is tried offline", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer(null));
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "My draft" } }),
+	);
+	onlineManager.setOnline(false);
+	try {
+		await click("Save");
+		expect(textarea().readOnly).toBe(true);
+		// Tried and failed, not held until the connection is back.
+		const write = requests.find((r) => r.method !== "GET");
+		await step(() => write?.fail());
+		expect(textarea()).toMatchObject({ readOnly: false, value: "My draft" });
+	} finally {
+		onlineManager.setOnline(true);
+	}
 });

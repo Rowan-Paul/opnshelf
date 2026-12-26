@@ -12,6 +12,7 @@ export function withWriteDeadline<TData, TError, TVariables extends object>(
 	if (!mutationFn) return options;
 	return {
 		...options,
+		networkMode: "always",
 		mutationFn: async (
 			variables: TVariables,
 			context: MutationFunctionContext,

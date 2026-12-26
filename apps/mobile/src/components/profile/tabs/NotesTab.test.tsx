@@ -28,6 +28,10 @@ vi.mock("@tanstack/react-query", () => ({
 			profile.mutate(...call);
 			onSuccess({});
 		},
+		mutateAsync: async (...call: unknown[]) => {
+			profile.mutate(...call);
+			onSuccess({});
+		},
 	}),
 	useQueryClient: () => ({ invalidateQueries: profile.invalidateQueries }),
 }));
@@ -274,9 +278,11 @@ describe("NotesTab", () => {
 		});
 
 		// Saving upserts the same media coordinates with the trimmed content.
-		act(() =>
-			renderer.root.findByType("note-editor" as never).props.onSave("  New  "),
-		);
+		act(() => {
+			void renderer.root
+				.findByType("note-editor" as never)
+				.props.onSave("  New  ");
+		});
 		expect(profile.mutate).toHaveBeenCalledWith(
 			{
 				body: {

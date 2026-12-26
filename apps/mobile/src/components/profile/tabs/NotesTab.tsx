@@ -173,10 +173,8 @@ function NoteCard({
 
 	const handleSave = (content: string) => {
 		const trimmed = content.trim();
-		if (!trimmed) return;
-		// A save that finishes after a close or reopen leaves the sheet alone.
-		const closeEditor = editor.closeIfCurrent();
-		upsertMutation.mutate(
+		if (!trimmed) return Promise.resolve(false);
+		const saved = upsertMutation.mutateAsync(
 			{
 				body: {
 					mediaType: note.mediaType,
@@ -187,13 +185,14 @@ function NoteCard({
 				},
 			},
 			{
-				onSuccess: () => {
-					closeEditor();
-					toast.success("Note saved");
-				},
+				onSuccess: () => toast.success("Note saved"),
 				onError: (error) =>
 					toast.error(getErrorMessage(error, "Failed to save note")),
 			},
+		);
+		return saved.then(
+			() => true,
+			() => false,
 		);
 	};
 

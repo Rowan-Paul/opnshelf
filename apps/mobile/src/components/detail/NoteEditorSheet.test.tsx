@@ -35,7 +35,7 @@ function open() {
 					visible={visible}
 					initialContent={initialContent}
 					onDismiss={() => {}}
-					onSave={() => {}}
+					onSave={async () => false}
 				/>
 			);
 			if (view) view.update(ui);
@@ -125,7 +125,7 @@ it.each([
 				isEditing
 				initialContent="Mine"
 				onDismiss={() => {}}
-				onSave={() => {}}
+				onSave={async () => false}
 				onDelete={() => {}}
 				{...{ [busy]: true }}
 			/>,
@@ -169,6 +169,8 @@ it("locks the text while its own save runs, and takes one press", async () => {
 		find("Button").onPress();
 	});
 	expect(onSave).toHaveBeenCalledOnce();
+	// At once, before the caller reports that it is saving.
+	expect(find("Input").editable).toBe(false);
 	act(() => view.update(sheet(true)));
 	expect(find("Input").editable).toBe(false);
 

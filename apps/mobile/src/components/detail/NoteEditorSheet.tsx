@@ -18,9 +18,9 @@ interface NoteEditorSheetProps {
 	initialContent?: string;
 	/** Whether the sheet is editing an existing note (vs. writing a new one). */
 	isEditing?: boolean;
-	/** Return whether the note was saved to have the sheet close itself then, and
-	 *  keep the text otherwise. Without a result the caller closes it. */
-	onSave: ((content: string) => void) | ((content: string) => Promise<boolean>);
+	/** Resolves to whether the note was saved: the sheet then closes itself, and
+	 *  keeps the text otherwise. */
+	onSave: (content: string) => Promise<boolean>;
 	/** Provided only when editing — deletes the note being edited. */
 	onDelete?: () => void;
 	isSaving?: boolean;
@@ -63,33 +63,36 @@ export function NoteEditorSheet({
 	// Every open and close starts a new opening. A save that finishes in a later
 	// one, or after the sheet moved to another title, leaves the sheet alone.
 	const opening = useRef(0);
+	// Closing would drop anything typed after the press, so the text is locked
+	// from the press until this opening's save fails. `isSaving` comes too late for
+	// that, and for a second press in the same render.
 	const [submitted, setSubmitted] = useState(false);
+	const sending = useRef(false);
 	useEffect(() => {
 		if (!visible) return;
 		return () => {
 			opening.current += 1;
+			sending.current = false;
 			setSubmitted(false);
 		};
 	}, [visible]);
-	// The sheet closes once its save works, which would drop anything typed after
-	// the press. A save from an earlier opening closes nothing, so it locks nothing.
-	const isLocked = submitted && (isSaving || isDeleting);
-	// `isSaving` arrives with the next render, too late for a second press.
-	const sending = useRef(false);
 	const handleSave = async () => {
 		if (sending.current) return;
 		sending.current = true;
 		setSubmitted(true);
 		const token = opening.current;
-		try {
-			const saved = await onSave(content);
-			if (saved === true && opening.current === token) onDismiss();
-		} finally {
-			sending.current = false;
+		const saved = await onSave(content).catch(() => false);
+		if (opening.current !== token) return;
+		if (saved) {
+			onDismiss();
+			return;
 		}
+		sending.current = false;
+		setSubmitted(false);
 	};
 
-	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
+	const canSave =
+		content.trim().length > 0 && !submitted && !isSaving && !isDeleting;
 
 	return (
 		<KeyboardSheetModal visible={visible} onRequestClose={onDismiss}>
@@ -111,7 +114,7 @@ export function NoteEditorSheet({
 						className="min-h-36"
 						value={content}
 						onChangeText={setContent}
-						editable={!isLocked}
+						editable={!submitted}
 						placeholder="Your thoughts about this title…"
 						maxLength={20000}
 					/>
