@@ -117,7 +117,7 @@ const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
 // Every run holds the connection lease, which User actions also need.
 const BUSY_RUN_MS = 5_000;
 const IDLE_RUN_MS = 2 * 60_000;
-const TITLE_NOT_FOUND =
+export const TITLE_NOT_FOUND =
 	"TMDB doesn’t have the title linked to this item. Find the matching title.";
 const CONFIRM_SAME_WATCH =
 	"Confirm whether these Watches are the same viewing.";
@@ -1912,7 +1912,11 @@ export abstract class IntegrationSyncService<Credential>
 					knownLocalKeys.has(l.key) || !this.needsFreshRead(c, l.kind, "push"),
 			);
 			localByKey = new Map(local.map((r) => [r.key, r]));
-			if (this.provider === "trakt" && c.watches)
+			if (
+				this.provider === "trakt" &&
+				c.watches &&
+				!this.needsFreshRead(c, "watch", "push")
+			)
 				recoveredWatchIds = await this.recoverTraktWatchIds(
 					c,
 					known,
@@ -2170,12 +2174,19 @@ export abstract class IntegrationSyncService<Credential>
 				}
 				continue;
 			}
-			// A reused read may miss a remote change. Creating a missing local record
-			// is safe; anything else waits for the complete read of the next run.
-			if (
-				(decision === "push" || l) &&
-				this.needsFreshRead(c, entry.kind, decision)
-			) {
+			// A reused read may miss a remote change. Only a remote record that never
+			// had a local copy is safe to import from it. Restoring one the User
+			// deleted, and anything else, waits for the complete read of the next run.
+			const firstImport =
+				decision === "pull" &&
+				!l &&
+				!entry.linked &&
+				!entry.localKey &&
+				!resolution &&
+				// An interrupted import may have been written and then deleted, unless
+				// it stopped because TMDB lacks the title.
+				(!entry.pending || entry.issue === TITLE_NOT_FOUND);
+			if (!firstImport && this.needsFreshRead(c, entry.kind, decision)) {
 				freshReadNeeded = true;
 				stopped = true;
 				remaining++;

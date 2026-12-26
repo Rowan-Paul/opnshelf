@@ -120,12 +120,13 @@ unchanged. The evidence differs per record type:
   order changes, which Sync also transfers. For the other types nothing is documented
   about removals or edits.
 
-A reused history can still miss a change Trakt did not report, so it may only add a
-missing Opnshelf Watch. Sending a Watch to Trakt, linking a Watch the User added,
-and changing or deleting an existing Watch on either side need a complete read: before a write to Trakt in the
-same run, otherwise at most fifteen minutes old, as before. Without one the run
-stops and the next run reads everything. A complete read also happens at least
-daily and after anything that leaves the saved state in doubt; the
+A reused history can still miss a change Trakt did not report, so it may only
+import a Trakt Watch that never had an Opnshelf copy. Sending a Watch to Trakt,
+linking a Watch the User added, restoring a Watch the User deleted, and changing or
+deleting an existing Watch on either side need a complete read: before a write to
+Trakt in the same run, otherwise at most fifteen minutes old, as before. Without
+one the run stops and the next run reads everything. A complete read also happens
+at least daily and after anything that leaves the saved state in doubt; the
 [runbook](../runbooks/trakt-sync.md#unchanged-watch-history-december-26) lists the
 cases.
 

@@ -1,4 +1,5 @@
 import { isSyncBusy } from "../integrations/integration-error";
+import { TITLE_NOT_FOUND } from "../integrations/integration-sync.service";
 import { Logger } from "@nestjs/common";
 import { encodeContent, isContentRecord } from "../integrations/content-value";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
@@ -15,7 +16,7 @@ import {
 	vi,
 } from "vitest";
 import { parseEnvironment } from "../config/env.schema";
-import { PrismaClient } from "../generated/client";
+import { Prisma, PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import type { LocalSyncRecords } from "../integrations/local-records.service";
@@ -3348,6 +3349,196 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			expect(watches().map((r) => r.mediaId)).toContain("903");
 		},
 	);
+
+	describe("when the User deletes a Watch in Opnshelf", () => {
+		/** Trakt swaps Watch 3 for an equally old one; dates, total and newest page agree. */
+		const swapOnTrakt = () => {
+			trakt.history = trakt.history.map((r) => (r.id === 3 ? row(903, 3) : r));
+		};
+		const deleteLocally = () => {
+			local = local.filter((r) => r.mediaId !== "3");
+		};
+		const entry = { connection: { userDid }, remoteKey: "watch:3" };
+		const titles = () => watches().map((r) => r.mediaId);
+
+		it.each([
+			["inbound", "before a refresh", HOUR, 16 * 60_000, 1],
+			["inbound", "during a refresh", HOUR, 16 * 60_000, 2],
+			["inbound", "before a run that asks Trakt nothing", HOUR, 0, 1],
+			["both", "before a refresh", HOUR, 16 * 60_000, 1],
+			["both", "during a refresh", HOUR, 16 * 60_000, 2],
+			["both", "before a run that asks Trakt nothing", HOUR, 0, 1],
+			["outbound", "before a refresh", HOUR, 16 * 60_000, 1],
+			["outbound", "during a refresh", HOUR, 16 * 60_000, 2],
+		] as const)(
+			"never restores it from a reused history (%s, %s)",
+			async (direction, _when, readAgo, checked, deletedAt) => {
+				await service.configure(userDid, { ...settings, direction });
+				await run();
+				await run();
+				swapOnTrakt();
+				await age(readAgo, checked);
+				let reads = 0;
+				onLocalRead = () => {
+					if (++reads === deletedAt) deleteLocally();
+				};
+				for (let i = 0; i < 4; i++) {
+					await run();
+					expect(titles()).not.toContain("3");
+				}
+				// What Trakt added instead still arrives, except when only sending.
+				expect(titles().includes("903")).toBe(direction !== "outbound");
+				expect(trakt.history.map((r) => r.id)).toContain(903);
+				expect(trakt.writes).toEqual([]);
+			},
+		);
+
+		it.each<[string, object]>([
+			["was matched but never linked", { linked: false }],
+			["was linked without a saved local key", { localKey: null }],
+			[
+				"was being imported when the run died",
+				{
+					linked: false,
+					localKey: null,
+					localBase: Prisma.DbNull,
+					pending: true,
+				},
+			],
+		])("never restores one that %s", async (_name, data) => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			const { id, remoteBase } = await db.integrationEntry.findFirstOrThrow({
+				where: entry,
+			});
+			await db.integrationEntry.update({
+				where: { id },
+				data: {
+					...data,
+					...("pending" in data
+						? {
+								pending: {
+									direction: "pull",
+									desired: remoteBase,
+									previous: null,
+									source: remoteBase,
+								},
+							}
+						: {}),
+				},
+			});
+			swapOnTrakt();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			expect(trakt.historyPages).toBe(1);
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			await run();
+			expect(titles()).not.toContain("3");
+		});
+
+		it("reads everything once when Trakt still has it, then settles", async () => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			expect(trakt.historyPages).toBe(1);
+			expect(titles()).not.toContain("3");
+			// Trakt is the source here, so its complete history restores the Watch.
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			expect(titles()).toContain("3");
+			for (let i = 0; i < 3; i++) {
+				await age(HOUR);
+				await run();
+				expect(trakt.historyPages).toBe(1);
+			}
+			expect((await connection()).remaining).toBe(0);
+		});
+
+		it("reads everything once when Trakt lost it too, then settles", async () => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			swapOnTrakt();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			await run();
+			for (let i = 0; i < 3; i++) {
+				await age(HOUR);
+				await run();
+				expect(trakt.historyPages).toBe(1);
+			}
+			expect((await connection()).remaining).toBe(0);
+		});
+	});
+
+	it.each([
+		["a new Trakt Watch", false],
+		["a Trakt Watch whose title TMDB did not have before", true],
+	])("still imports %s from a reused history", async (_name, retried) => {
+		await service.configure(userDid, { ...settings, direction: "inbound" });
+		await run();
+		await run();
+		local = local.filter((r) => r.mediaId !== "3");
+		const where = { connection: { userDid }, remoteKey: "watch:3" };
+		const { id, remoteBase } = await db.integrationEntry.findFirstOrThrow({
+			where,
+		});
+		await db.integrationEntry.update({
+			where: { id },
+			data: {
+				linked: false,
+				localKey: null,
+				localBase: Prisma.DbNull,
+				...(retried
+					? {
+							issue: TITLE_NOT_FOUND,
+							updatedAt: ago(HOUR),
+							pending: {
+								direction: "pull",
+								desired: remoteBase as Prisma.InputJsonValue,
+								previous: null,
+								source: remoteBase as Prisma.InputJsonValue,
+							},
+						}
+					: {}),
+			},
+		});
+		await age(HOUR);
+		await run();
+		expect(trakt.historyPages).toBe(1);
+		expect(watches().map((r) => r.mediaId)).toContain("3");
+	});
+
+	it("moves a link to a replaced Trakt ID only after a complete read", async () => {
+		const where = { connection: { userDid }, localKey: "movie:3" };
+		const linked = await db.integrationEntry.findFirstOrThrow({ where });
+		await db.integrationEntry.update({
+			where: { id: linked.id },
+			data: {
+				remoteKey: "watch:old",
+				remoteBase: { ...(linked.remoteBase as object), key: "watch:old" },
+			},
+		});
+		const link = async () =>
+			(await db.integrationEntry.findFirstOrThrow({ where })).remoteKey;
+		await run();
+		expect(trakt.historyPages).toBe(1);
+		expect(await link()).toBe("watch:old");
+		await age(24 * HOUR);
+		await run();
+		expect(await link()).toBe("watch:3");
+		expect(watches()).toHaveLength(250);
+		expect(trakt.writes).toEqual([]);
+	});
 
 	it("does not save a snapshot after another run took over the lease", async () => {
 		const saved = (await connection()).remoteSnapshot;

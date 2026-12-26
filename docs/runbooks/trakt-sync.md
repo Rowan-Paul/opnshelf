@@ -322,12 +322,25 @@ watchlist, Favorites, Notes, Library Items and Reviews are always read, because
 Trakt does not document that removals and edits move their dates. The reasoning
 and sources are in [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#unchanged-trakt-history-is-not-read-again-2026-12-26).
 
-The whole history is read again after 23 hours, after saving settings, Sync now,
-resuming (which includes reconnecting), resolving an item, any failed run, a run
-that yielded while relying on an older read, a run whose lease expired, and before
-a Watch is sent to Trakt or a new Opnshelf Watch is linked. A read taken
-within ten minutes of a history change is not reused either, because Trakt pages
-can lag its dates.
+The whole history is read again:
+
+- 23 hours after the last complete read;
+- after saving settings, Sync now, resuming (which includes reconnecting) or
+  resolving an item;
+- after a run whose lease expired;
+- before a Watch is sent to Trakt or a new Opnshelf Watch is linked;
+- before a Watch that was deleted in Opnshelf is restored from Trakt, on a
+  connection that only receives from Trakt. One complete read settles every
+  deletion made before it: it restores the Watch or finds it gone on Trakt too.
+
+A run that failed or yielded to a User action never leaves a history that can be
+reused. When the last complete read is at least fifteen minutes old, the next run
+reads everything. When it is newer, the next run may continue from that snapshot,
+and the next refresh reads everything. User actions that keep interrupting a long
+read therefore keep restarting it.
+
+A read taken within ten minutes of a history change is not reused either, because
+Trakt pages can lag its dates.
 
 The state is in the connection's `remoteFeed`: `activity` (the two dates), `readAt`
 (the last complete history read) and `settled` (whether it may be reused). To force
