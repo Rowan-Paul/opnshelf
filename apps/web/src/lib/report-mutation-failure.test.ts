@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { client } from "@opnshelf/api";
+import { client, notesControllerGetNoteQueryKey } from "@opnshelf/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -72,6 +72,19 @@ describe("app QueryClient mutation failure reporting", () => {
 			route: "/",
 			release: null,
 		});
+	});
+
+	it("leaves the User and title of a query key inside a mutation key out", async () => {
+		const noteKey = notesControllerGetNoteQueryKey({
+			path: { userDid: "did:plc:secret" },
+			query: { mediaType: "movie", mediaId: "42" },
+		});
+		await failMutation(["notes", "upsert", ...noteKey], { status: 500 });
+
+		const [error, properties] = mocks.captureException.mock.calls[0];
+		expect(error.message).toBe("notes/upsert failed with HTTP 500");
+		expect(properties.mutation_key).toBe("notes/upsert");
+		expect(JSON.stringify(properties)).not.toContain("did:plc:secret");
 	});
 
 	it("forwards safe diagnostics from an API failure and nothing secret", async () => {

@@ -5,7 +5,13 @@ import {
 	notesControllerGetUserNotesQueryKey,
 	notesControllerUpsertNoteMutation,
 } from "@opnshelf/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	hashKey,
+	useIsMutating,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 interface UseNoteOptions {
@@ -99,10 +105,16 @@ export function useUpsertNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "upsert", resolvedMediaType, mediaId],
+		// A save can finish after the User has moved to another episode. The full
+		// key keeps its answer out of that episode's cache.
+		mutationKey: ["notes", "upsert", ...noteKey],
+		// Writes for one note take turns, so a late answer cannot undo a newer one.
+		scope: { id: hashKey(noteKey) },
 		...notesControllerUpsertNoteMutation(),
-		onSuccess: () => {
+		onSuccess: (saved) => {
 			toast.success("Note saved");
+			// The refetch below can fail, and must not leave the old note behind.
+			queryClient.setQueryData(noteKey, saved);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},
@@ -147,10 +159,12 @@ export function useDeleteNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "delete", resolvedMediaType, mediaId],
+		mutationKey: ["notes", "delete", ...noteKey],
+		scope: { id: hashKey(noteKey) },
 		...notesControllerDeleteNoteMutation(),
 		onSuccess: () => {
 			toast.success("Note deleted");
+			queryClient.setQueryData(noteKey, null);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},
@@ -160,4 +174,33 @@ export function useDeleteNote({
 			);
 		},
 	});
+}
+
+/**
+ * Whether this note is being saved or deleted, by any dialog. A mutation's own
+ * `isPending` starts over when its dialog moves to another title and back.
+ */
+export function useIsNoteWriting({
+	userDid,
+	mediaType,
+	mediaId,
+	seasonNumber,
+	episodeNumber,
+}: UseNoteOptions) {
+	const scopeId = hashKey(
+		notesControllerGetNoteQueryKey({
+			path: { userDid },
+			query: {
+				mediaType: resolveMediaType(mediaType, seasonNumber, episodeNumber),
+				mediaId,
+				seasonNumber,
+				episodeNumber,
+			},
+		}),
+	);
+	return (
+		useIsMutating({
+			predicate: (mutation) => mutation.options.scope?.id === scopeId,
+		}) > 0
+	);
 }
