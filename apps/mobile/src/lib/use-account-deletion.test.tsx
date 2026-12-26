@@ -8,16 +8,29 @@ import {
 	useAccountDeletionGate,
 } from "./use-account-deletion";
 
+// React Query only polls where `window` exists, as it does in React Native.
+vi.hoisted(() => {
+	Object.assign(globalThis, { window: globalThis });
+});
+
 const api = vi.hoisted(() => ({ getDeletion: vi.fn() }));
 const auth = vi.hoisted(() => ({ signOut: vi.fn(), authenticated: true }));
 const recent = vi.hoisted(() => ({ forgetAccount: vi.fn() }));
 
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
-	usersControllerGetMyAccountDeletionOptions: () => ({
-		queryKey: ["users", "me", "account-deletion"],
-		queryFn: api.getDeletion,
+	usersControllerGetMyAccountDeletionQueryKey: () => [
+		"users",
+		"me",
+		"account-deletion",
+	],
+	usersControllerGetMyAccountDeletion: async () => ({
+		data: await api.getDeletion(),
 	}),
+}));
+
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => {} }) },
 }));
 
 vi.mock("@/lib/auth-context", () => ({
@@ -188,11 +201,11 @@ describe("useAccountDeletionGate", () => {
 		expect(hook.checking).toBe(true);
 		await act(async () => {
 			void hook.refetch();
-			await vi.waitFor(() => expect(hook.initialError).toBe(false));
+			await vi.waitFor(() => expect(api.getDeletion).toHaveBeenCalledTimes(2));
 		});
-		// Still no server response: the actual retry lifecycle must keep the
-		// root gate blocking, now with the neutral loader rather than error UI.
-		expect(api.getDeletion).toHaveBeenCalledTimes(2);
+		// Still no server response: the retry must keep the root gate blocking,
+		// and the message must not blink back to the neutral loader.
+		expect(hook.initialError).toBe(true);
 		expect(hook.checking).toBe(true);
 		expect(hook.current).toBeNull();
 
@@ -200,7 +213,24 @@ describe("useAccountDeletionGate", () => {
 			resolveRetry(null);
 			await vi.waitFor(() => expect(hook.checking).toBe(false));
 		});
+		expect(hook.initialError).toBe(false);
 		expect(hook.current).toBeNull();
+	});
+
+	it("checks again by itself after a failed initial check", async () => {
+		api.getDeletion
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValue(null);
+		const hook = renderHook();
+		await act(async () => {
+			await vi.waitFor(() => expect(hook.initialError).toBe(true));
+		});
+		await act(async () => {
+			await vi.waitFor(() => expect(hook.checking).toBe(false), {
+				timeout: 5_000,
+			});
+		});
+		expect(api.getDeletion).toHaveBeenCalledTimes(2);
 	});
 
 	it("reconciles an observed job with the latest failed attempt", async () => {

@@ -1,6 +1,6 @@
+import { useNoteDraft } from "@opnshelf/api";
 import { Trash2, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Button } from "@/components/ui/button";
 import { KeyboardSheetModal } from "@/components/ui/keyboard-sheet-modal";
@@ -42,18 +42,22 @@ export function NoteEditorSheet({
 }: NoteEditorSheetProps) {
 	const colors = useThemeColors();
 	useDetailLayoutLock(visible);
-	const [content, setContent] = useState(initialContent);
+	// Once the User has typed, their text stays and a saved note they have not
+	// seen shows as `newerNote`, before a save replaces it. Callers key the sheet
+	// by title and User, so a draft never needs another owner here.
+	const { content, setContent, newerNote, noteWasDeleted, takeNewerNote } =
+		useNoteDraft({
+			open: visible,
+			owner: "",
+			saved: initialContent,
+			writing: isSaving || isDeleting,
+		});
 	// The keyboard controller's KeyboardAvoidingView is third-party, so resolve
 	// its layout classes to a style object (Uniwind className only works on
 	// RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
 
-	// Re-sync local state whenever the sheet is (re)opened for a target.
-	useEffect(() => {
-		if (visible) setContent(initialContent);
-	}, [visible, initialContent]);
-
-	const canSave = content.trim().length > 0 && !isSaving;
+	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
 
 	return (
 		<KeyboardSheetModal visible={visible} onRequestClose={onDismiss}>
@@ -79,18 +83,53 @@ export function NoteEditorSheet({
 						maxLength={20000}
 					/>
 
+					{newerNote ? (
+						<View
+							accessibilityLiveRegion="polite"
+							className="gap-2 rounded-lg border border-border p-3"
+						>
+							<Text className="font-medium text-foreground text-sm">
+								Your saved note has changed. Saving replaces it:
+							</Text>
+							<ScrollView className="max-h-24">
+								<Text className="text-muted-foreground text-sm">
+									{newerNote}
+								</Text>
+							</ScrollView>
+							<Pressable
+								accessibilityRole="button"
+								onPress={takeNewerNote}
+								className="self-start rounded-lg border border-border px-4 py-2.5"
+							>
+								<Text className="font-semibold text-accent-text text-sm">
+									Use saved note
+								</Text>
+							</Pressable>
+						</View>
+					) : null}
+
+					{noteWasDeleted ? (
+						<Text
+							accessibilityLiveRegion="polite"
+							className="rounded-lg border border-border p-3 text-foreground text-sm"
+						>
+							Your saved note was deleted. Saving adds it again.
+						</Text>
+					) : null}
+
 					{isEditing && onDelete ? (
 						<Button
 							label="Delete note"
 							variant="destructive"
 							loading={isDeleting}
+							disabled={isSaving}
 							leading={<Trash2 color={colors.destructive} size={18} />}
 							onPress={onDelete}
 						/>
 					) : null}
 
 					<Button
-						label="Save"
+						label={newerNote ? "Replace saved note" : "Save"}
 						loadingLabel="Saving…"
 						loading={isSaving}
 						disabled={!canSave}

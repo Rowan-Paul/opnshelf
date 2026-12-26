@@ -16,7 +16,7 @@ export async function getCheckInSuggestion(
 	const {
 		userDid,
 		mediaId: showId,
-		startedAt,
+		rkey,
 		seasonNumber,
 		episodeNumber,
 	} = completed;
@@ -29,7 +29,7 @@ export async function getCheckInSuggestion(
 			exact: true,
 		});
 		const history = await client.fetchQuery({ ...movieHistory, staleTime: 0 });
-		if (!history.some((entry) => entry.watchedDate === startedAt)) return null;
+		if (!history.some((entry) => entry.rkey === rkey)) return null;
 		const { suggestion } = await client.fetchQuery(
 			moviesControllerGetWatchSuggestionOptions({
 				path: { movieId: completed.mediaId },
@@ -45,15 +45,7 @@ export async function getCheckInSuggestion(
 	});
 	await client.cancelQueries({ queryKey: showHistory.queryKey, exact: true });
 	const history = await client.fetchQuery({ ...showHistory, staleTime: 0 });
-	if (
-		!history.some(
-			(entry) =>
-				entry.seasonNumber === seasonNumber &&
-				entry.episodeNumber === episodeNumber &&
-				entry.watchedDate === startedAt,
-		)
-	)
-		return null;
+	if (!history.some((entry) => entry.rkey === rkey)) return null;
 
 	const current = await client.fetchQuery(
 		showsControllerGetEpisodeDetailsOptions({

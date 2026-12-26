@@ -4,22 +4,36 @@ import {
 	getBlockingAccountDeletionJob,
 	isActiveAccountDeletionStatus,
 	isUnauthorizedError,
-	usersControllerGetMyAccountDeletionOptions,
+	usersControllerGetMyAccountDeletion,
+	usersControllerGetMyAccountDeletionQueryKey,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { forgetAccount } from "@/lib/recent-accounts";
+import {
+	fetchWithDeadline,
+	launchCheckRetryDelay,
+	useRetryOnForeground,
+} from "@/lib/session-check";
 
 function useAccountDeletionQuery() {
 	const { isAuthenticated } = useAuth();
 	return useQuery({
-		...usersControllerGetMyAccountDeletionOptions(),
+		queryKey: usersControllerGetMyAccountDeletionQueryKey(),
+		queryFn: (context) =>
+			fetchWithDeadline(context, async (signal) => {
+				const { data } = await usersControllerGetMyAccountDeletion({
+					signal,
+					throwOnError: true,
+				});
+				return data;
+			}),
 		enabled: isAuthenticated,
 		refetchInterval: (query) =>
 			query.state.data && isActiveAccountDeletionStatus(query.state.data.status)
 				? 2000
-				: false,
+				: launchCheckRetryDelay(query),
 		retry: false,
 	});
 }
@@ -32,7 +46,7 @@ export function useAccountDeletionJob(): AccountDeletionJobDto | null {
  * also running the sign-out effect. */
 export function useAccountDeletionGate() {
 	const { isAuthenticated, user, signOut } = useAuth();
-	const { data, error, isFetching, isPending, refetch } =
+	const { data, error, errorUpdateCount, isPending, refetch } =
 		useAccountDeletionQuery();
 	const did = isAuthenticated ? user?.did : undefined;
 	const [observed, setObserved] = useState<{
@@ -83,7 +97,14 @@ export function useAccountDeletionGate() {
 		}
 	}, [did, job, signOut]);
 
-	const initialError = !!did && data === undefined && !!error && !isFetching;
+	// Stays true while the next attempt runs, so the message does not blink on
+	// every automatic retry.
+	const initialError =
+		!!did &&
+		data === undefined &&
+		errorUpdateCount > 0 &&
+		!isUnauthorizedError(error);
+	useRetryOnForeground(initialError, refetch);
 	return {
 		job,
 		checking: !!did && (isPending || (data === undefined && !!error)),

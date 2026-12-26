@@ -1,6 +1,7 @@
 import {
 	checkInsControllerFollowingOptions,
 	checkInsControllerProfileOptions,
+	visibleCheckInsPollMs,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
@@ -38,7 +39,8 @@ export function ProfileWatchingActivity({ did }: { did: string }) {
 	const { data } = useQuery({
 		...checkInsControllerProfileOptions({ path: { did } }),
 		enabled: !own,
-		refetchInterval: 10_000,
+		refetchInterval: ({ state }) => visibleCheckInsPollMs(state.data),
+		staleTime: 5_000,
 		retry: false,
 	});
 	const items = own
@@ -59,7 +61,8 @@ export function useFollowingWatchingActivity({
 	const { data } = useQuery({
 		...checkInsControllerFollowingOptions({ query: { circleId } }),
 		enabled,
-		refetchInterval: 10_000,
+		refetchInterval: ({ state }) => visibleCheckInsPollMs(state.data),
+		staleTime: 5_000,
 		retry: false,
 	});
 	return enabled ? (data?.items ?? []) : [];
