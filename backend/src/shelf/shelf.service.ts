@@ -375,7 +375,7 @@ export class ShelfService {
 					ORDER BY ${shelfOrder}
 				`);
 
-		// Catalogue upserts populate colors; scripts/backfill-catalogue-colors.cjs
+		// Catalogue upserts queue colors; scripts/backfill-catalogue-colors.cjs
 		// repairs legacy NULL palettes. List reads never download posters.
 		const items = rows.map((row) => {
 			if (row.type === "movie" && row.movieId) {

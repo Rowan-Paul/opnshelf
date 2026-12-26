@@ -16,8 +16,7 @@ import type {
 	TMDBCreditsSummary,
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
-import { ColorExtractionService } from "./color-extraction.service";
-import { newPosterColors } from "./poster-colors";
+import { PosterColorsService } from "./poster-colors.service";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -37,7 +36,7 @@ export class MoviesService {
 
 	constructor(
 		private prisma: PrismaService,
-		private colorExtraction: ColorExtractionService,
+		private posterColors: PosterColorsService,
 		private moviesTmdb: MoviesTmdbService,
 	) {}
 
@@ -150,10 +149,6 @@ export class MoviesService {
 	async upsertMovie(movieData: TMDBMovie) {
 		const movieId = movieData.id.toString();
 		const posterPath = movieData.poster_path ?? null;
-		const stored = await this.prisma.movie.findUnique({
-			where: { movieId },
-			select: { colors: true },
-		});
 		const data = {
 			title: movieData.title,
 			posterPath,
@@ -165,20 +160,18 @@ export class MoviesService {
 				? dbDateOf(movieData.release_date)
 				: null,
 			overview: movieData.overview ?? null,
-			colors: await newPosterColors(
-				this.colorExtraction,
-				posterPath,
-				stored?.colors,
-			),
 		};
 
-		return this.prisma.movie.upsert({
+		const movie = await this.prisma.movie.upsert({
 			where: { movieId },
 			create: { movieId, ...data },
 			update: data,
 		});
+		this.posterColors.refresh("movie", movieId, posterPath, movie.colors);
+		return movie;
 	}
 
+	/** The stored colors. Missing ones are read in the background, for a later request. */
 	async ensureMovieHasColors(movieId: string): Promise<{
 		primary?: string;
 		secondary?: string;
@@ -208,24 +201,13 @@ export class MoviesService {
 			return existingColors;
 		}
 
-		// Extract colors if missing
-		const colors = await this.colorExtraction.extractColorsFromPoster(
+		this.posterColors.refresh(
+			"movie",
+			movieId,
 			movie.posterPath,
+			existingColors,
 		);
-
-		if (!colors) {
-			return existingColors ?? null;
-		}
-
-		// Update the movie with extracted colors
-		await this.prisma.movie.update({
-			where: { movieId },
-			data: {
-				colors: colors,
-			},
-		});
-
-		return colors;
+		return existingColors;
 	}
 
 	/**

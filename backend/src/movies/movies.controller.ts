@@ -262,7 +262,7 @@ export class MoviesController {
 			return null;
 		}
 
-		// Ensure colors are extracted if missing (lazy backfill)
+		// Missing colors are read in the background, for a later request
 		const colors = await this.moviesService.ensureMovieHasColors(movieId);
 
 		return {

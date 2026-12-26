@@ -1,6 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ColorExtractionService } from "../movies/color-extraction.service";
-import { newPosterColors } from "../movies/poster-colors";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	ShowsTmdbService,
@@ -32,7 +31,7 @@ export class ShowCatalogueService {
 
 	constructor(
 		private prisma: PrismaService,
-		private colorExtraction: ColorExtractionService,
+		private posterColors: PosterColorsService,
 		private showsTmdb: ShowsTmdbService,
 	) {}
 
@@ -45,10 +44,6 @@ export class ShowCatalogueService {
 	async upsertShow(showData: TMDBShow) {
 		const showId = showData.id.toString();
 		const posterPath = showData.poster_path ?? null;
-		const stored = await this.prisma.show.findUnique({
-			where: { showId },
-			select: { colors: true },
-		});
 		const data = {
 			title: showData.name,
 			posterPath,
@@ -60,18 +55,15 @@ export class ShowCatalogueService {
 				? dbDateOf(showData.first_air_date)
 				: null,
 			overview: showData.overview ?? null,
-			colors: await newPosterColors(
-				this.colorExtraction,
-				posterPath,
-				stored?.colors,
-			),
 		};
 
-		return this.prisma.show.upsert({
+		const show = await this.prisma.show.upsert({
 			where: { showId },
 			create: { showId, ...data },
 			update: data,
 		});
+		this.posterColors.refresh("show", showId, posterPath, show.colors);
+		return show;
 	}
 
 	async syncShowMetadata(
@@ -307,6 +299,7 @@ export class ShowCatalogueService {
 		});
 	}
 
+	/** The stored colors. Missing ones are read in the background, for a later request. */
 	async ensureShowHasColors(showId: string): Promise<ShowColors | null> {
 		const show = await this.prisma.show.findUnique({
 			where: { showId },
@@ -325,18 +318,7 @@ export class ShowCatalogueService {
 			return existingColors;
 		}
 
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			show.posterPath,
-		);
-		if (!colors) {
-			return existingColors ?? null;
-		}
-
-		await this.prisma.show.update({
-			where: { showId },
-			data: { colors },
-		});
-
-		return colors;
+		this.posterColors.refresh("show", showId, show.posterPath, existingColors);
+		return existingColors;
 	}
 }
