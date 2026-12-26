@@ -9,6 +9,7 @@ import {
 	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
 	type YearInReviewTopTitleDto,
+	type YearInReviewWho,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
 	yearInReviewCardPath,
@@ -28,6 +29,7 @@ import {
 	yearInReviewSummary,
 	yearInReviewTitleDates,
 	yearInReviewWeekdayChart,
+	yearInReviewWho,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
@@ -77,6 +79,7 @@ export function YearInReview({
 	everyone,
 	hours,
 	timeFormat,
+	isOwner,
 	canShare,
 }: {
 	review: YearInReviewDto;
@@ -84,12 +87,15 @@ export function YearInReview({
 	/** Only the owner's own page has these; the public one never does. */
 	hours?: YearInReviewHoursDto;
 	timeFormat?: string;
+	/** The page then talks to the reader instead of about them. */
+	isOwner: boolean;
 	/** The same year over all public Watches; the section waits for it. */
 	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
 	canShare: boolean;
 }) {
 	const { handle } = owner;
+	const who = yearInReviewWho(nameOf(owner), isOwner);
 	const { previous, next } = neighbouringReviewYears(review);
 	const isEmpty = review.movieWatches + review.episodeWatches === 0;
 	const look = yearInReviewLook(review.year);
@@ -137,7 +143,7 @@ export function YearInReview({
 			</div>
 
 			<h1 className="sr-only">
-				{nameOf(owner)}'s {review.year} in Review
+				{who.title} {review.year} in Review
 			</h1>
 			<Opening year={review.year} covers={yearInReviewCovers(review)} />
 
@@ -145,7 +151,7 @@ export function YearInReview({
 				<p className="max-w-[22ch] text-balance font-bold font-display text-4xl leading-[1.08] sm:max-w-[26ch] sm:text-6xl">
 					{isEmpty
 						? `Nothing on the shelf for ${review.year}.`
-						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
+						: `${who.subject} watched ${yearInReviewSummary(review)} in ${review.year}.`}
 				</p>
 				{!isEmpty && !canShare && (
 					<p className="mt-5 text-(--foreground-muted) text-lg">
@@ -156,7 +162,7 @@ export function YearInReview({
 
 			{!isEmpty && (
 				<>
-					<Shelf months={review.months} name={nameOf(owner)} />
+					<Shelf months={review.months} who={who} />
 					<Display
 						title="Most-watched shows"
 						titles={review.topShows}
@@ -168,7 +174,7 @@ export function YearInReview({
 						year={review.year}
 					/>
 					<Habits
-						name={nameOf(owner)}
+						who={who}
 						byMonth={yearInReviewMonthChart(review)}
 						byWeekday={yearInReviewWeekdayChart(review)}
 						byHour={hours && yearInReviewHourChart(hours, timeFormat)}
@@ -176,18 +182,16 @@ export function YearInReview({
 					<section className="container-app pb-20 sm:pb-28">
 						<h2 className="sr-only">Days</h2>
 						<dl className="grid gap-10 md:grid-cols-2">
-							{yearInReviewFacts(review, nameOf(owner)).map(
-								({ headline, detail }) => (
-									<div key={detail}>
-										<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
-											{headline}
-										</dt>
-										<dd className="mt-2 max-w-[28ch] text-pretty text-(--foreground-muted) text-lg">
-											{detail}
-										</dd>
-									</div>
-								),
-							)}
+							{yearInReviewFacts(review, who).map(({ headline, detail }) => (
+								<div key={detail}>
+									<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
+										{headline}
+									</dt>
+									<dd className="mt-2 max-w-[28ch] text-pretty text-(--foreground-muted) text-lg">
+										{detail}
+									</dd>
+								</div>
+							))}
 						</dl>
 					</section>
 					<Bookends review={review} />
@@ -198,7 +202,7 @@ export function YearInReview({
 				<Everyone
 					everyone={everyone}
 					review={review}
-					name={nameOf(owner)}
+					who={who}
 					look={look}
 					// A private year is not part of the public totals.
 					comparable={canShare}
@@ -303,10 +307,10 @@ function Digits({
 /** Every title of the year as a case, filed by month; planks repeat per row. */
 function Shelf({
 	months,
-	name,
+	who,
 }: {
 	months: YearInReviewMonthDto[];
-	name: string;
+	who: YearInReviewWho;
 }) {
 	return (
 		<section className="pb-20 sm:pb-28">
@@ -315,8 +319,8 @@ function Shelf({
 					The whole shelf
 				</h2>
 				<p className="wrap-anywhere mt-2 max-w-[60ch] text-(--foreground-muted) text-lg">
-					Everything {name} watched, month by month. The thick ones are the
-					binges.
+					Everything {who.inline} watched, month by month. The thick ones are
+					the binges.
 				</p>
 			</div>
 			<div className="bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_227px,transparent_227px_256px)]">
@@ -582,12 +586,12 @@ function MonthBars({
 
 /** When the Watches happened. Months and weekdays share one bar width. */
 function Habits({
-	name,
+	who,
 	byMonth,
 	byWeekday,
 	byHour,
 }: {
-	name: string;
+	who: YearInReviewWho;
 	byMonth?: YearInReviewChart;
 	byWeekday?: YearInReviewChart;
 	byHour?: YearInReviewChart;
@@ -595,7 +599,7 @@ function Habits({
 	return (
 		<section className="container-app pb-20 sm:pb-28">
 			<h2 className="wrap-anywhere mb-8 font-bold font-display text-3xl sm:text-4xl">
-				When {name} watched
+				When {who.inline} watched
 			</h2>
 			<div className="grid gap-x-12 gap-y-14 lg:grid-cols-[12fr_7fr]">
 				{byMonth && <Chart chart={byMonth} />}
@@ -731,13 +735,13 @@ function Bookends({ review }: { review: YearInReviewDto }) {
 function Everyone({
 	everyone,
 	review,
-	name,
+	who,
 	look,
 	comparable,
 }: {
 	everyone: YearOnOpnshelfDto;
 	review: YearInReviewDto;
-	name: string;
+	who: YearInReviewWho;
 	look: YearInReviewLook;
 	comparable: boolean;
 }) {
@@ -768,7 +772,7 @@ function Everyone({
 				</p>
 				{share && (
 					<p className="wrap-anywhere mt-5 text-xl sm:text-2xl">
-						1 in every {share.toLocaleString("en-US")} of those was {name}'s.
+						1 in every {share.toLocaleString("en-US")} of those was {who.owned}.
 					</p>
 				)}
 				<div className="mt-12 grid gap-12 lg:grid-cols-2">
@@ -786,7 +790,7 @@ function Everyone({
 										titles={titles}
 										people={people}
 										own={own}
-										name={name}
+										who={who}
 									/>
 								</div>
 							),
@@ -802,12 +806,12 @@ function EveryoneTitles({
 	titles,
 	people,
 	own,
-	name,
+	who,
 }: {
 	titles: YearOnOpnshelfTitleDto[];
 	people: (count: number) => string;
 	own: ReadonlySet<string>;
-	name: string;
+	who: YearInReviewWho;
 }): ReactNode {
 	return (
 		<ol className="grid grid-cols-3">
@@ -826,7 +830,8 @@ function EveryoneTitles({
 					</Link>
 					<p className="wrap-anywhere mt-1 px-1.5 text-sm sm:px-3">
 						{people(title.watchers)}
-						{own.has(`${title.mediaType}:${title.mediaId}`) && `, ${name} too`}
+						{own.has(`${title.mediaType}:${title.mediaId}`) &&
+							`, ${who.inline} too`}
 					</p>
 				</li>
 			))}

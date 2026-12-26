@@ -48,6 +48,21 @@ export const yearInReviewSummary = (
 			: []),
 	].join(" and ");
 
+export type YearInReviewWho = {
+	subject: string;
+	inline: string;
+	title: string;
+	owned: string;
+};
+
+export const yearInReviewWho = (
+	name: string,
+	isOwner: boolean,
+): YearInReviewWho =>
+	isOwner
+		? { subject: "You", inline: "you", title: "Your", owned: "yours" }
+		: { subject: name, inline: name, title: `${name}'s`, owned: `${name}'s` };
+
 export type YearInReviewFact = { headline: string; detail: string };
 
 const formatDay = (date: string) =>
@@ -128,7 +143,7 @@ const streakDays = (start: string, days: number) => {
 
 export function yearInReviewFacts(
 	review: YearInReviewDto,
-	name: string,
+	who: YearInReviewWho,
 ): YearInReviewFact[] {
 	const active = `watched something on ${plural(review.activeDays, "day")}`;
 	return [
@@ -147,8 +162,8 @@ export function yearInReviewFacts(
 					: `${review.longestStreak} days in a row`,
 			detail:
 				review.longestStreak > 1 && review.longestStreakStart
-					? `Longest streak: ${streakDays(review.longestStreakStart, review.longestStreak)}. ${name} ${active} in total.`
-					: `No streaks, but ${name} ${active}.`,
+					? `Longest streak: ${streakDays(review.longestStreakStart, review.longestStreak)}. ${who.subject} ${active} in total.`
+					: `No streaks, but ${who.inline} ${active}.`,
 		},
 	];
 }

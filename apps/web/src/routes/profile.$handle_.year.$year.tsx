@@ -128,6 +128,7 @@ function ProfileYearInReviewPage() {
 				everyone={everyone}
 				hours={isOwner ? hours : undefined}
 				timeFormat={userSettings?.timeFormat}
+				isOwner={isOwner}
 				canShare={profile.watchesPublic === true}
 			/>
 		);

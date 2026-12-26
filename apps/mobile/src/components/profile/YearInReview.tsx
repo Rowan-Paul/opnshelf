@@ -10,6 +10,7 @@ import {
 	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
 	type YearInReviewTopTitleDto,
+	type YearInReviewWho,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
 	yearInReviewCase,
@@ -28,6 +29,7 @@ import {
 	yearInReviewSummary,
 	yearInReviewTitleDates,
 	yearInReviewWeekdayChart,
+	yearInReviewWho,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Image } from "expo-image";
@@ -96,6 +98,7 @@ export function YearInReview({
 	everyone,
 	hours,
 	timeFormat,
+	isOwner,
 	canShare,
 }: {
 	review: YearInReviewDto;
@@ -103,6 +106,8 @@ export function YearInReview({
 	/** Only the owner's own page has these; the public one never does. */
 	hours?: YearInReviewHoursDto;
 	timeFormat?: string;
+	/** The page then talks to the reader instead of about them. */
+	isOwner: boolean;
 	/** The same year over all public Watches; the section waits for it. */
 	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
@@ -114,6 +119,7 @@ export function YearInReview({
 	const isEmpty = review.movieWatches + review.episodeWatches === 0;
 	const otherYears = review.years.filter((year) => year !== review.year);
 	const { handle } = owner;
+	const who = yearInReviewWho(nameOf(owner), isOwner);
 
 	return (
 		<Page look={look}>
@@ -146,7 +152,7 @@ export function YearInReview({
 				>
 					{isEmpty
 						? `Nothing on the shelf for ${review.year}.`
-						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
+						: `${who.subject} watched ${yearInReviewSummary(review)} in ${review.year}.`}
 				</Ink>
 				{isEmpty ? null : canShare ? (
 					<ShareActions handle={handle} year={review.year} />
@@ -159,7 +165,7 @@ export function YearInReview({
 
 			{isEmpty ? null : (
 				<>
-					<Shelf months={review.months} name={nameOf(owner)} />
+					<Shelf months={review.months} who={who} />
 					<Display
 						title="Most-watched shows"
 						titles={review.topShows}
@@ -171,7 +177,7 @@ export function YearInReview({
 						year={review.year}
 					/>
 					<View className="gap-12 px-4 pb-20">
-						<Heading>{`When ${nameOf(owner)} watched`}</Heading>
+						<Heading>{`When ${who.inline} watched`}</Heading>
 						<Chart chart={yearInReviewMonthChart(review)} />
 						<Chart chart={yearInReviewWeekdayChart(review)} />
 						<Chart
@@ -180,18 +186,16 @@ export function YearInReview({
 						/>
 					</View>
 					<View className="gap-8 px-4 pb-20">
-						{yearInReviewFacts(review, nameOf(owner)).map(
-							({ headline, detail }) => (
-								<View key={detail} accessible className="gap-1">
-									<Ink className="font-display-bold text-4xl leading-11">
-										{headline}
-									</Ink>
-									<Ink muted className="text-lg">
-										{detail}
-									</Ink>
-								</View>
-							),
-						)}
+						{yearInReviewFacts(review, who).map(({ headline, detail }) => (
+							<View key={detail} accessible className="gap-1">
+								<Ink className="font-display-bold text-4xl leading-11">
+									{headline}
+								</Ink>
+								<Ink muted className="text-lg">
+									{detail}
+								</Ink>
+							</View>
+						))}
 					</View>
 					<Bookends review={review} />
 				</>
@@ -201,7 +205,7 @@ export function YearInReview({
 				<Everyone
 					everyone={everyone}
 					review={review}
-					name={nameOf(owner)}
+					who={who}
 					look={look}
 					// A private year is not part of the public totals.
 					comparable={canShare}
@@ -549,10 +553,10 @@ const PLANK_TOP = 224;
 /** Every title of the year as a case, filed by month; planks repeat per row. */
 function Shelf({
 	months,
-	name,
+	who,
 }: {
 	months: YearInReviewMonthDto[];
-	name: string;
+	who: YearInReviewWho;
 }) {
 	const { plank } = useContext(LookContext);
 	const [height, setHeight] = useState(ROW);
@@ -562,8 +566,8 @@ function Shelf({
 			<View className="mb-4 gap-2 px-4">
 				<Heading>The whole shelf</Heading>
 				<Ink muted className="text-lg">
-					Everything {name} watched, month by month. The thick ones are the
-					binges.
+					Everything {who.inline} watched, month by month. The thick ones are
+					the binges.
 				</Ink>
 			</View>
 			<View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
@@ -974,13 +978,13 @@ function Bookends({ review }: { review: YearInReviewDto }) {
 function Everyone({
 	everyone,
 	review,
-	name,
+	who,
 	look,
 	comparable,
 }: {
 	everyone: YearOnOpnshelfDto;
 	review: YearInReviewDto;
-	name: string;
+	who: YearInReviewWho;
 	look: YearInReviewLook;
 	comparable: boolean;
 }) {
@@ -999,7 +1003,7 @@ function Everyone({
 		`${count.toLocaleString("en-US")} ${count === 1 ? "person" : "people"}`;
 	const caption = (title: YearOnOpnshelfTitleDto) =>
 		own.has(`${title.mediaType}:${title.mediaId}`)
-			? `${people(title.watchers)}, ${name} too`
+			? `${people(title.watchers)}, ${who.inline} too`
 			: people(title.watchers);
 	const lists = [
 		{ label: "Most popular shows", titles: everyone.topShows },
@@ -1021,7 +1025,7 @@ function Everyone({
 				</Ink>
 				{share ? (
 					<Ink className="text-xl">
-						1 in every {share.toLocaleString("en-US")} of those was {name}'s.
+						1 in every {share.toLocaleString("en-US")} of those was {who.owned}.
 					</Ink>
 				) : null}
 				{lists.map(({ label, titles }) => (

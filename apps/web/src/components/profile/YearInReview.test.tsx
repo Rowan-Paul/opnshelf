@@ -84,7 +84,9 @@ const review: YearInReviewDto = {
 
 describe("YearInReview", () => {
 	it("offers the link, the image card and the nearest year with Watches", () => {
-		render(<YearInReview review={review} owner={owner} canShare />);
+		render(
+			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
+		);
 		expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
 		expect(
 			screen.getByRole("link", { name: "Image card" }).getAttribute("href"),
@@ -109,7 +111,9 @@ describe("YearInReview", () => {
 	});
 
 	it("stands on its own: names the owner and links back to the profile", () => {
-		render(<YearInReview review={review} owner={owner} canShare />);
+		render(
+			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
+		);
 		expect(
 			screen.getByRole("heading", { level: 1, name: "Ada's 2026 in Review" }),
 		).toBeTruthy();
@@ -119,7 +123,9 @@ describe("YearInReview", () => {
 	});
 
 	it("files each title under its month and says what was left out", () => {
-		render(<YearInReview review={review} owner={owner} canShare />);
+		render(
+			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
+		);
 		expect(
 			screen
 				.getByRole("link", { name: "A Show: 3 episodes in February" })
@@ -129,16 +135,36 @@ describe("YearInReview", () => {
 	});
 
 	it("tells when a top show was watched", () => {
-		render(<YearInReview review={review} owner={owner} canShare />);
+		render(
+			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
+		);
 		expect(screen.getByText("2 Feb to 5 Mar")).toBeTruthy();
 		expect(
 			screen.getByText("2 episodes in February, 1 episode in March"),
 		).toBeTruthy();
 	});
 
+	it("talks to the owner, and about them to anyone else", () => {
+		const props = { review, owner, everyone, canShare: true };
+		const { container, rerender } = render(<YearInReview {...props} isOwner />);
+		const about = container.textContent;
+		expect(about).toContain("Your 2026 in Review");
+		expect(about).toContain("You watched 1 movie and 3 episodes in 2026.");
+		expect(about).toContain("Everything you watched");
+		expect(about).toContain("When you watched");
+		expect(about).toContain("but you watched something on 2 days.");
+		expect(about).toContain("of those was yours.");
+		expect(about).toContain("4 people, you too");
+		// Only the link back to the profile still names them.
+		expect(about?.match(/Ada/g)).toHaveLength(1);
+
+		rerender(<YearInReview {...props} isOwner={false} />);
+		expect(container.textContent).not.toMatch(/\byou(rs?)?\b/i);
+	});
+
 	it("charts the hours only when it is given them", () => {
 		const props = { review, owner, canShare: true };
-		const { rerender } = render(<YearInReview {...props} />);
+		const { rerender } = render(<YearInReview isOwner={false} {...props} />);
 		expect(
 			screen.getByRole("heading", { name: "When Ada watched" }),
 		).toBeTruthy();
@@ -148,7 +174,11 @@ describe("YearInReview", () => {
 		const hourWatches = Array<number>(24).fill(0);
 		hourWatches[20] = 4;
 		rerender(
-			<YearInReview {...props} hours={{ hourWatches, untimedWatches: 0 }} />,
+			<YearInReview
+				isOwner={false}
+				{...props}
+				hours={{ hourWatches, untimedWatches: 0 }}
+			/>,
 		);
 		expect(
 			screen.getByRole("heading", { name: "20:00 to 21:00" }),
@@ -157,23 +187,34 @@ describe("YearInReview", () => {
 
 	it("sets the year beside everyone's, without counting private Watches", () => {
 		const props = { review, owner, everyone };
-		const { rerender } = render(<YearInReview {...props} canShare />);
+		const { rerender } = render(
+			<YearInReview isOwner={false} {...props} canShare />,
+		);
 		expect(
 			screen.getByText("12 people watched 10 movies and 10 episodes."),
 		).toBeTruthy();
 		expect(screen.getByText("1 in every 5 of those was Ada's.")).toBeTruthy();
 		expect(screen.getByText("4 people, Ada too")).toBeTruthy();
 
-		rerender(<YearInReview {...props} canShare={false} />);
+		rerender(<YearInReview isOwner={false} {...props} canShare={false} />);
 		expect(screen.queryByText(/1 in every/)).toBeNull();
 		expect(screen.queryByText(/Ada too/)).toBeNull();
 
-		rerender(<YearInReview {...props} everyone={undefined} canShare />);
+		rerender(
+			<YearInReview isOwner={false} {...props} everyone={undefined} canShare />,
+		);
 		expect(screen.queryByText("Meanwhile on Opnshelf")).toBeNull();
 	});
 
 	it("does not offer sharing while the Watches are private", () => {
-		render(<YearInReview review={review} owner={owner} canShare={false} />);
+		render(
+			<YearInReview
+				isOwner={false}
+				review={review}
+				owner={owner}
+				canShare={false}
+			/>,
+		);
 		expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
 		expect(screen.queryByRole("link", { name: "Image card" })).toBeNull();
 		expect(screen.getByText(/only you can see this page/)).toBeTruthy();
@@ -182,6 +223,7 @@ describe("YearInReview", () => {
 	it("shows an empty year without share actions", () => {
 		render(
 			<YearInReview
+				isOwner={false}
 				review={{ ...review, year: 2025, movieWatches: 0, episodeWatches: 0 }}
 				owner={owner}
 				canShare

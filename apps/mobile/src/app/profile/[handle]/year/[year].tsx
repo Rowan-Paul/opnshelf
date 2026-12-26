@@ -101,6 +101,7 @@ export default function YearInReviewScreen() {
 				everyone={everyone}
 				hours={isOwner ? hours : undefined}
 				timeFormat={settings?.timeFormat}
+				isOwner={isOwner}
 				canShare={watchesPublic}
 			/>
 		);

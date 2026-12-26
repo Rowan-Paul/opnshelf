@@ -17,6 +17,7 @@ import {
 	yearInReviewSummary,
 	yearInReviewTitleDates,
 	yearInReviewWeekdayChart,
+	yearInReviewWho,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
@@ -88,7 +89,7 @@ describe("Year in Review helpers", () => {
 			busiestDay: { date: "2026-02-02", count: 3 },
 			weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
 		} as YearInReviewDto;
-		expect(yearInReviewFacts(review, "Ada")).toEqual([
+		expect(yearInReviewFacts(review, yearInReviewWho("Ada", false))).toEqual([
 			{ headline: "2 February", detail: "Busiest day: 3 Watches." },
 			{
 				headline: "One day at a time",
@@ -145,7 +146,7 @@ describe("Year in Review helpers", () => {
 					longestStreakStart,
 					weekdayWatches: [],
 				} as unknown as YearInReviewDto,
-				"Ada",
+				yearInReviewWho("Ada", false),
 			)[0]?.detail;
 		expect(streak("2026-10-25", 2)).toBe(
 			"Longest streak: 25 to 26 October. Ada watched something on 14 days in total.",

@@ -90,7 +90,7 @@ const everyone: YearOnOpnshelfDto = {
 	topMovies: [],
 };
 
-function render(canShare: boolean) {
+function render(canShare: boolean, isOwner = false) {
 	let renderer!: ReactTestRenderer;
 	act(() => {
 		renderer = create(
@@ -98,6 +98,7 @@ function render(canShare: boolean) {
 				review={review}
 				owner={{ handle: "a.test", displayName: "Ada" }}
 				everyone={everyone}
+				isOwner={isOwner}
 				canShare={canShare}
 			/>,
 		);
@@ -134,6 +135,14 @@ describe("YearInReview", () => {
 		expect(text).toContain("12 people watched 10 movies and 10 episodes.");
 		expect(text).toContain("1 in every 5 of those was Ada's.");
 		expect(text).toContain("4 people, Ada too");
+	});
+
+	it("talks to the owner on their own page", () => {
+		const { text } = render(true, true);
+		expect(text).toContain("You watched 1 movie and 3 episodes in 2026.");
+		expect(text).toContain("When you watched");
+		expect(text).toContain("of those was yours.");
+		expect(text).toContain("4 people, you too");
 	});
 
 	it("neither shares nor compares a private year", () => {
