@@ -17,6 +17,7 @@ import { BackendEnv } from "../config/env.schema";
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { IngesterService } from "../ingester/ingester.service";
+import { toAccountDeletionJobDto } from "../users/background-job-data";
 import { UsersService } from "../users/users.service";
 import {
 	type AuthPlatform,
@@ -671,7 +672,10 @@ export class AuthController {
 			throw new BadRequestException("User not found in request");
 		}
 
-		const user = await this.authService.getUser(did);
+		const [user, deletionJob] = await Promise.all([
+			this.authService.getUser(did),
+			this.usersService.getCurrentDeletionJob(did),
+		]);
 		if (!user) {
 			// AuthSession has no FK to User, so a session can outlive its user row
 			// (account deletion, restored DB). That is an auth failure, not a bad
@@ -700,6 +704,9 @@ export class AuthController {
 			tangledProfileUrl: user.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			accountDeletion: deletionJob
+				? toAccountDeletionJobDto(deletionJob)
+				: null,
 		};
 	}
 

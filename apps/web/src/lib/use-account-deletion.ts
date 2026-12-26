@@ -11,10 +11,22 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "#/lib/auth-context";
 import { forgetAccount } from "#/lib/recent-accounts";
 
+/**
+ * `/auth/me` carries the deletion state, so the page is covered in the render
+ * that shows the account, and nobody waits for a second request. The query
+ * takes that state over as its first answer and asks the API from then on. It
+ * asks at once only when an older API left the field out, and the page stays
+ * usable meanwhile: the API refuses the account's writes itself (ADR 0064).
+ */
 function useAccountDeletionQuery() {
-	const { isAuthenticated } = useAuth();
-	return useQuery({
+	const { isAuthenticated, user } = useAuth();
+	// The generated query type leaves out the null that the API can answer.
+	const initialData = user?.accountDeletion as
+		| AccountDeletionJobDto
+		| undefined;
+	const { data, error } = useQuery({
 		...usersControllerGetMyAccountDeletionOptions(),
+		initialData,
 		enabled: isAuthenticated,
 		refetchInterval: (query) =>
 			query.state.data && isActiveAccountDeletionStatus(query.state.data.status)
@@ -22,6 +34,8 @@ function useAccountDeletionQuery() {
 				: false,
 		retry: false,
 	});
+	// The query takes `initialData` over in an effect, one paint after the user.
+	return { data: data === undefined ? initialData : data, error };
 }
 
 export function useAccountDeletionJob(): AccountDeletionJobDto | null {
@@ -32,8 +46,7 @@ export function useAccountDeletionJob(): AccountDeletionJobDto | null {
  * also running the sign-out effect. */
 export function useAccountDeletionGate() {
 	const { isAuthenticated, user, logout } = useAuth();
-	const { data, error, isFetching, isPending, refetch } =
-		useAccountDeletionQuery();
+	const { data, error } = useAccountDeletionQuery();
 	const did = isAuthenticated ? user?.did : undefined;
 	const [observed, setObserved] = useState<{
 		did: string;
@@ -83,13 +96,7 @@ export function useAccountDeletionGate() {
 		}
 	}, [did, job, logout]);
 
-	const initialError = !!did && data === undefined && !!error && !isFetching;
-	return {
-		job,
-		checking: !!did && (isPending || (data === undefined && !!error)),
-		initialError,
-		refetch,
-	};
+	return job;
 }
 
 export function isAccountDeletionRunning(
