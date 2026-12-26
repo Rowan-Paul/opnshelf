@@ -84,6 +84,5 @@
     "typescript": "^5.9.3",
     "unplugin-swc": "^1.6.0",
     "vitest": "^5.1.2"
-  },
-  "packageManager": "pnpm@10.28.2"
+  }
 }

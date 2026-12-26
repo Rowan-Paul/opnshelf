@@ -46,7 +46,7 @@ Run commands from the repository root. `pnpm typecheck` and `pnpm check` cover W
 | --- | --- |
 | Workspace code or shared workspace configuration | `pnpm typecheck`<br>`pnpm check` |
 | Web | `pnpm --filter web run test` |
-| Backend | `pnpm --filter backend run test`<br>`pnpm --filter backend run build` |
+| Backend | `pnpm --filter backend run test`<br>`pnpm --filter backend run build`<br>For dependency or deploy-image changes: `scripts/backend-image-gate.sh` |
 | Mobile | `pnpm --filter mobile run test` |
 | API client | `pnpm generate:api`<br>Review the intended changes in `backend/openapi.json` and `packages/api/src/generated`<br>`pnpm --filter @opnshelf/api exec tsc --noEmit`<br>`pnpm check:api-comments` |
 | Mail relay | `npm --prefix services/mail-relay ci`<br>`node --check services/mail-relay/index.js`<br>For deploy-image changes: `docker build --file services/mail-relay/Dockerfile .` |
