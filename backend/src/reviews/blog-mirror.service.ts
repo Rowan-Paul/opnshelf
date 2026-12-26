@@ -280,7 +280,7 @@ export type BlogMirrorPointer = {
 };
 
 /** A mirror document has its own record key: never derive it from the Review. */
-function documentRkeyOf(documentUri: string): string {
+export function documentRkeyOf(documentUri: string): string {
 	return documentUri.slice(documentUri.lastIndexOf("/") + 1);
 }
 

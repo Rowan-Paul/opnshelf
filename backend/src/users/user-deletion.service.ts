@@ -47,7 +47,10 @@ import { WatchAccountBusyError } from "../privacy/watch-account-lock";
 import type { IntegrationProviderId } from "../integrations/providers";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
 import { pdsRequestError } from "../common/pds-request-error";
-import { OFFPRINT_ARTICLE_COLLECTION } from "../reviews/blog-mirror.service";
+import {
+	documentRkeyOf,
+	OFFPRINT_ARTICLE_COLLECTION,
+} from "../reviews/blog-mirror.service";
 import {
 	accountDeletionRefusalMessage,
 	pdsRefusalStatus,
@@ -968,10 +971,10 @@ export class UserDeletionService {
 			where: { did: userDid },
 			select: { reviewsPublicationUri: true },
 		});
-		// The mirror reuses the Review's record key. Do not look the Review up
-		// again: ingestion may just have removed it.
+		// `rkey` is the document's own key, not the Review's. Do not look the Review
+		// up again: ingestion may just have removed it.
 		const uri = `at://${repoDid}/${DOCUMENT_COLLECTION}/${rkey}`;
-		const warnPrefix = `Failed to delete the Blog Mirror of Review ${rkey} from PDS`;
+		const warnPrefix = `Failed to delete Blog Mirror ${rkey} from PDS`;
 		const document = await this.readRecord(
 			agent,
 			repoDid,
@@ -1015,7 +1018,7 @@ export class UserDeletionService {
 					)) || removed;
 		}
 		await this.prisma.review.updateMany({
-			where: { userDid, rkey, blogDocumentUri: uri },
+			where: { userDid, blogDocumentUri: uri },
 			data: { blogDocumentUri: null, blogDocumentCid: null },
 		});
 		return removed;
@@ -1043,14 +1046,21 @@ export class UserDeletionService {
 		}
 	}
 
-	/** Reviews whose managed blog mirror has not been deleted yet. */
-	private async mirroredReviewRkeys(userDid: string): Promise<string[]> {
+	/** Reviews whose managed blog mirror has not been deleted yet, with the
+	 * mirror's own record key. */
+	private async mirroredReviews(
+		userDid: string,
+	): Promise<{ rkey: string; mirrorRkey: string }[]> {
 		const rows = await this.prisma.review.findMany({
 			where: { userDid, blogDocumentUri: { not: null } },
-			select: { rkey: true },
+			select: { rkey: true, blogDocumentUri: true },
 			orderBy: { rkey: "asc" },
 		});
-		return rows.map((row) => row.rkey);
+		return rows.flatMap(({ rkey, blogDocumentUri }) =>
+			blogDocumentUri
+				? [{ rkey, mirrorRkey: documentRkeyOf(blogDocumentUri) }]
+				: [],
+		);
 	}
 
 	/**
@@ -1241,7 +1251,9 @@ export class UserDeletionService {
 					repoDid,
 					REVIEW_COLLECTION,
 				);
-				const mirrored = new Set(await this.mirroredReviewRkeys(userDid));
+				const mirrored = new Set(
+					(await this.mirroredReviews(userDid)).map(({ rkey }) => rkey),
+				);
 				return {
 					collection: result.collection,
 					rkeys: result.rkeys.filter((rkey) => !mirrored.has(rkey)),
@@ -1264,7 +1276,9 @@ export class UserDeletionService {
 				return result;
 			}
 			case "review_mirrors": {
-				const rkeys = await this.mirroredReviewRkeys(userDid);
+				const rkeys = (await this.mirroredReviews(userDid)).map(
+					({ mirrorRkey }) => mirrorRkey,
+				);
 				await this.reconcileDynamicTotal(
 					jobId,
 					jobData,

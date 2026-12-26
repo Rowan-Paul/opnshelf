@@ -466,11 +466,13 @@ describe("UserDeletionService", () => {
 			});
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
 			const mirrorRows = Array.from({ length: 250 }, (_, index) => ({
-				rkey: `mirror-${String(index).padStart(3, "0")}`,
+				rkey: `review-${index}`,
+				mirrorRkey: `mirror-${index}`,
+				blogDocumentUri: `at://did:plc:test/site.standard.document/mirror-${index}`,
 			}));
-			const remaining = new Set(mirrorRows.map(({ rkey }) => rkey));
+			const remaining = new Set(mirrorRows.map((row) => row.mirrorRkey));
 			prisma.review.findMany = vi.fn(async () =>
-				mirrorRows.filter(({ rkey }) => remaining.has(rkey)),
+				mirrorRows.filter((row) => remaining.has(row.mirrorRkey)),
 			) as never;
 			mockGetRecord.mockImplementation(async ({ collection, rkey }) => {
 				if (collection !== "site.standard.document" || !remaining.has(rkey))

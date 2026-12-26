@@ -213,6 +213,46 @@ describe.skipIf(!url)("account deletion", () => {
 			expect(pds.left(did)).toEqual([`${DOCUMENTS}/old`]);
 		});
 
+		// After a Publication change the mirror has a key of its own, and the
+		// abandoned document can still have the Review's (ADR 0013).
+		describe("with another key than the Review", () => {
+			beforeEach(async () => {
+				await mirroredReview("r1", `at://${did}/site.standard.publication/old`);
+				const uri = `at://${did}/${DOCUMENTS}/fresh`;
+				await db.review.updateMany({
+					where: { userDid: did, rkey: "r1" },
+					data: { blogDocumentUri: uri },
+				});
+				pds.seed(did, DOCUMENTS, "fresh", { site: publication });
+				pds.seed(did, ARTICLES, "fresh", { document: { uri } });
+				pds.seed(did, ARTICLES, "r1", {
+					document: { uri: `at://${did}/${DOCUMENTS}/r1` },
+				});
+			});
+
+			it("deletes the managed document and leaves the abandoned one", async () => {
+				ingestImmediately();
+				await service.createDeletionJob(did, true);
+
+				expect((await runToEnd()).status).toBe("completed");
+				expect(pds.left(did).sort()).toEqual([
+					`${ARTICLES}/r1`,
+					`${DOCUMENTS}/r1`,
+				]);
+			});
+
+			it("names the document when it is refused, and keeps its Review", async () => {
+				pds.refused.add(`${DOCUMENTS}/fresh`);
+				ingestImmediately();
+				await service.createDeletionJob(did, true);
+
+				expect((await runToEnd()).status).toBe("failed");
+				expect((await jobData()).refused).toEqual([`${DOCUMENTS}/fresh`]);
+				expect(await pointer("r1")).toBe(`at://${did}/${DOCUMENTS}/fresh`);
+				expect(pds.left(did)).toContain(`${REVIEWS}/r1`);
+			});
+		});
+
 		it("leaves a document abandoned between a failed job and its retry", async () => {
 			await mirroredReview("r1");
 			pds.refused.add(`${DOCUMENTS}/r1`);

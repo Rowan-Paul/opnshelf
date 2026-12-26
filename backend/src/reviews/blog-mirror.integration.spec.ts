@@ -142,14 +142,17 @@ describe.skipIf(!url)("Blog Mirror and its Publication", () => {
 		{} as BlueskyCrossPostService,
 		{} as ReviewLikesService,
 	);
+	const unused = {} as never;
 	const users = new UsersService(
 		prisma,
-		...([{}, {}, {}, {}] as unknown as [never, never, never, never]),
-		{} as never,
-		{} as never,
+		unused,
+		unused,
+		unused,
+		reviews,
+		unused,
+		unused,
+		unused,
 	);
-	// The constructor's order is not this suite's concern.
-	Object.assign(users, { reviewsService: reviews });
 
 	let owner = fixtureOwner("blog-mirror");
 	let pds = new StubPds(owner.did);
