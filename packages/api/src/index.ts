@@ -129,6 +129,7 @@ export {
 	PICKER_GENRES,
 	type PickerFilters,
 	pickerEpisodeLabel,
+	pickFromNewSet,
 	pickerServiceLabel,
 	restorePickerFilters,
 } from "./watch-picker";

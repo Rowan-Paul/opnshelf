@@ -47,6 +47,17 @@ export function choosePickerItem(
 	const remaining = items.filter((item) => !skipped.includes(item.id));
 	return remaining[Math.floor(Math.random() * remaining.length)];
 }
+
+export function pickFromNewSet(
+	items: WatchPickerItemDto[],
+	skipped: string[],
+): { selection: WatchPickerItemDto | undefined; skipped: string[] } {
+	const unseen = choosePickerItem(items, skipped);
+	return unseen
+		? { selection: unseen, skipped }
+		: { selection: choosePickerItem(items, []), skipped: [] };
+}
+
 export function pickerEpisodeLabel(item: WatchPickerItemDto): string {
 	const first = item.episodes[0];
 	const last = item.episodes.at(-1);

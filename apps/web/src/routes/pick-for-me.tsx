@@ -7,6 +7,7 @@ import {
 	type PickerFilters,
 	pickerEpisodeLabel,
 	pickerServiceLabel,
+	pickFromNewSet,
 	restorePickerFilters,
 	slugifyName,
 	streamingServicesControllerListOptions,
@@ -22,7 +23,13 @@ import {
 	useLocation,
 	useNavigate,
 } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import {
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { UpNextServiceFilter } from "#/components/UpNextServiceFilter";
 import { ssrAuthOptions, ssrCanResolveSession } from "#/lib/api";
 import { useAuth } from "#/lib/auth-context";
@@ -222,12 +229,17 @@ export function Picker({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
-	useEffect(() => {
-		if (query.data && !query.isFetching) {
-			setSkipped([]);
-			setSelection(choosePickerItem(query.data.items, []));
-		}
-	}, [query.data, query.isFetching]);
+	const showPick = useEffectEvent((items: WatchPickerItemDto[]) => {
+		const next = pickFromNewSet(items, skipped);
+		setSkipped(next.skipped);
+		setSelection(next.selection);
+	});
+	// Before paint, so a new set never flashes the message about skipped picks.
+	// A failed fetch keeps the previous data, which is not a new set.
+	useLayoutEffect(() => {
+		if (query.data && !query.isFetching && !query.isError)
+			showPick(query.data.items);
+	}, [query.data, query.isFetching, query.isError]);
 	const change = (next: PickerFilters) => {
 		if (JSON.stringify(next) === JSON.stringify(filters)) return;
 		setFilters(next);
@@ -250,8 +262,10 @@ export function Picker({
 			resultStatus = `Your pick: ${selection.title}. ${selection.minutes} minutes.`;
 		} else if (query.data && !query.isFetching) {
 			resultStatus = skipped.length
-				? "You’ve tried every match. Reset your skips or change the filters."
+				? "You’ve skipped these picks. Look again to check for more titles, or change the filters."
 				: "No titles fit these filters. Try more time or clear filters.";
+		} else if (query.isFetching && skipped.length) {
+			resultStatus = "Looking for more titles.";
 		}
 	}
 	return (
@@ -544,12 +558,12 @@ export function Picker({
 						<div className="card space-y-3 p-6">
 							<h2 className="text-display-3">
 								{skipped.length
-									? "You’ve tried every match"
+									? "You’ve skipped these picks"
 									: "No titles fit these filters"}
 							</h2>
 							<p className="text-(--foreground-muted)">
 								{skipped.length
-									? "Reset your skips or change the filters to try something else."
+									? "Look again to check for more titles, or change the filters. Skipped titles may come back."
 									: "Try more time or clear filters. Add titles to your watchlist if you need more choices. Titles without a usable runtime cannot fit a time budget."}
 							</p>
 							{skipped.length > 0 && (
@@ -558,12 +572,12 @@ export function Picker({
 									type="button"
 									className="btn btn-secondary"
 									onClick={() => {
-										restoreActionFocus.current = true;
-										setSkipped([]);
-										setSelection(choosePickerItem(query.data?.items ?? [], []));
+										// This button goes away while the new titles load.
+										heading.current?.focus();
+										void query.refetch({ cancelRefetch: false });
 									}}
 								>
-									Reset skips
+									Look again
 								</button>
 							)}
 						</div>

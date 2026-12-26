@@ -16,23 +16,25 @@ const mocks = vi.hoisted(() => ({
 		filters?: string;
 		type?: "both" | "movie" | "show";
 	},
-	data: {
-		genres: [],
-		items: [
-			{
-				id: "movie:1",
-				mediaType: "movie",
-				mediaId: "1",
-				title: "Tonight’s movie",
-				minutes: 120,
-				estimated: false,
-				episodes: [],
-				services: [],
-			},
-		],
-	},
+	data: undefined as unknown,
+	fetching: false,
+	error: false,
+	refetch: vi.fn(),
 	request: undefined as unknown,
 }));
+const found = (...titles: string[]) => ({
+	genres: [],
+	items: titles.map((title) => ({
+		id: `movie:${title}`,
+		mediaType: "movie",
+		mediaId: "1",
+		title,
+		minutes: 120,
+		estimated: false,
+		episodes: [],
+		services: [],
+	})),
+});
 vi.mock("@tanstack/react-router", async () => ({
 	...(await vi.importActual<typeof import("@tanstack/react-router")>(
 		"@tanstack/react-router",
@@ -51,8 +53,9 @@ vi.mock("@tanstack/react-query", async () => ({
 		mocks.request = options.queryKey;
 		return {
 			data: options.enabled ? mocks.data : undefined,
-			isFetching: false,
-			isError: false,
+			isFetching: mocks.fetching,
+			isError: mocks.error,
+			refetch: mocks.refetch,
 		};
 	},
 }));
@@ -63,6 +66,10 @@ beforeEach(() => {
 	localStorage.clear();
 	mocks.result = false;
 	mocks.search = {};
+	mocks.data = found("Tonight’s movie");
+	mocks.fetching = false;
+	mocks.error = false;
+	mocks.refetch.mockReset();
 	mocks.navigate.mockReset();
 	vi.spyOn(Route, "useSearch").mockImplementation(() => mocks.search);
 });
@@ -142,7 +149,7 @@ it("moves focus to the result heading after submitting the picker", async () => 
 	expect(document.activeElement).toBe(heading);
 });
 
-it("restores a direct result request and supports skip exhaustion and reset", async () => {
+it("restores a direct result request and supports skipping every title", async () => {
 	mocks.result = true;
 	mocks.search = {
 		minutes: 150,
@@ -162,20 +169,67 @@ it("restores a direct result request and supports skip exhaustion and reset", as
 	expect(document.activeElement).toBe(document.body);
 	pickAgain.focus();
 	fireEvent.click(pickAgain);
-	expect(screen.getByText("You’ve tried every match")).toBeTruthy();
-	const reset = screen.getByRole("button", { name: "Reset skips" });
-	expect(document.activeElement).toBe(reset);
+	expect(screen.getByText("You’ve skipped these picks")).toBeTruthy();
+	expect(screen.queryByText(/every match/)).toBeNull();
+	expect(document.activeElement).toBe(
+		screen.getByRole("button", { name: "Look again" }),
+	);
 	expect(screen.getByRole("status")).toBe(status);
 	expect(screen.getByRole("status").textContent).toContain(
-		"You’ve tried every match",
+		"You’ve skipped these picks",
 	);
-	fireEvent.click(reset);
-	expect(screen.getByText("Tonight’s movie")).toBeTruthy();
-	expect(document.activeElement).toBe(
-		screen.getByRole("button", { name: "Pick again" }),
-	);
-	expect(screen.getByRole("status").textContent).toContain("Tonight’s movie");
 	expect(screen.getByRole("link", { name: "Change filters" })).toBeTruthy();
+});
+
+it.each([
+	[
+		"a title that was not skipped",
+		["Tonight’s movie", "Another movie"],
+		"Another movie",
+	],
+	["the same titles", ["Tonight’s movie"], "Tonight’s movie"],
+])("looks again and offers %s", async (_case, titles, expected) => {
+	mocks.result = true;
+	mocks.search = { minutes: 150 };
+	const savedIds: number[] = [];
+	const picker = () => (
+		<Picker userDid="did:plc:test" country="NL" savedIds={savedIds} />
+	);
+	const { rerender } = render(picker());
+	fireEvent.click(await screen.findByRole("button", { name: "Pick again" }));
+	fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+	expect(mocks.refetch).toHaveBeenCalledExactlyOnceWith({
+		cancelRefetch: false,
+	});
+	const heading = screen.getByRole("heading", { level: 1, name: "Your pick" });
+	expect(document.activeElement).toBe(heading);
+
+	mocks.fetching = true;
+	rerender(picker());
+	expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
+	expect(screen.getByText("Looking for more titles.")).toBeTruthy();
+
+	// A failed look keeps the skips, so trying again still avoids them.
+	mocks.fetching = false;
+	mocks.error = true;
+	rerender(picker());
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn't find suggestions",
+	);
+	expect(screen.queryByText(/You’ve skipped/)).toBeNull();
+
+	mocks.fetching = true;
+	rerender(picker());
+	mocks.fetching = false;
+	mocks.error = false;
+	mocks.data = found(...titles);
+	vi.spyOn(Math, "random").mockReturnValue(0);
+	rerender(picker());
+	expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(expected);
+	expect(screen.getByRole("status").textContent).toContain(
+		`Your pick: ${expected}.`,
+	);
+	expect(document.activeElement).toBe(heading);
 });
 
 it("prefills a variable budget and media type from the same picker URL", async () => {
