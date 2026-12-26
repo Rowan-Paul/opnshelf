@@ -68,6 +68,9 @@ export function NoteEditorSheet({
 	// that, and for a second press in the same render.
 	const [submitted, setSubmitted] = useState(false);
 	const sending = useRef(false);
+	// A closed sheet stays on screen until the keyboard has hidden. Nothing typed
+	// or pressed then belongs to an opening.
+	const canEdit = visible && !submitted;
 	useEffect(() => {
 		if (!visible) return;
 		return () => {
@@ -77,7 +80,7 @@ export function NoteEditorSheet({
 		};
 	}, [visible]);
 	const handleSave = async () => {
-		if (sending.current) return;
+		if (!visible || sending.current) return;
 		sending.current = true;
 		setSubmitted(true);
 		const token = opening.current;
@@ -92,7 +95,7 @@ export function NoteEditorSheet({
 	};
 
 	const canSave =
-		content.trim().length > 0 && !submitted && !isSaving && !isDeleting;
+		content.trim().length > 0 && canEdit && !isSaving && !isDeleting;
 
 	return (
 		<KeyboardSheetModal visible={visible} onRequestClose={onDismiss}>
@@ -114,7 +117,7 @@ export function NoteEditorSheet({
 						className="min-h-36"
 						value={content}
 						onChangeText={setContent}
-						editable={!submitted}
+						editable={canEdit}
 						placeholder="Your thoughts about this title…"
 						maxLength={20000}
 					/>

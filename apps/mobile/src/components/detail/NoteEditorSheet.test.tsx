@@ -187,3 +187,32 @@ it("locks the text while its own save runs, and takes one press", async () => {
 	await act(async () => finish(true));
 	expect(onDismiss).not.toHaveBeenCalled();
 });
+
+// A closed sheet stays on screen until the keyboard has hidden.
+it("takes no text or save while it is closing, and works when reopened", async () => {
+	const onSave = vi.fn(async () => true);
+	const sheet = (visible: boolean) => (
+		<NoteEditorSheet
+			visible={visible}
+			initialContent="Mine"
+			onDismiss={() => {}}
+			onSave={onSave}
+		/>
+	);
+	let view!: ReactTestRenderer;
+	act(() => {
+		view = create(sheet(true));
+	});
+	const find = (type: string) =>
+		view.root.find((node) => (node.type as unknown) === type).props;
+	await act(async () => find("Button").onPress());
+	act(() => view.update(sheet(false)));
+	expect(find("Input").editable).toBe(false);
+	expect(find("Button").disabled).toBe(true);
+	await act(async () => find("Button").onPress());
+	expect(onSave).toHaveBeenCalledOnce();
+
+	act(() => view.update(sheet(true)));
+	expect(find("Input").editable).toBe(true);
+	expect(find("Button").disabled).toBe(false);
+});
