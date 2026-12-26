@@ -19,6 +19,11 @@ shift that timestamp. An already accepted Watch retains its recorded date when
 local indexing is retried. Publication and local indexing follow the ordinary
 Watch path.
 
+The Watch keeps the check-in's record key. Watch history returns that key, and
+clients use it to recognise the Watch a check-in created, for the completion
+celebration and the next suggestion. They do not compare dates: the client does
+not know the completion timestamp, and the User can correct it.
+
 Amended 2026-12-24 (issue #972): the original policy dated Watches at check-in
 start. The completion timestamp supersedes that policy for new Watches; existing
 Watches are not retroactively changed.
