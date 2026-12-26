@@ -290,12 +290,12 @@ export function createScenarioServer(
 		}
 		if (url.pathname === "/__grant-bluesky") {
 			settings.blueskyCrossPostEnabled = true;
-			res.writeHead(302, { location: `${webOrigin}/auth/complete?permission=connections` }).end();
+			res.writeHead(302, { location: url.searchParams.has("mobile") ? "opnshelf://auth/complete?session=fixture-only" : `${webOrigin}/auth/complete?permission=connections` }).end();
 			return;
 		}
-		if (url.pathname === "/auth/permissions" && scenario === "watching-check-in" && body.integration === "bluesky" && !body.platform) {
+		if (url.pathname === "/auth/permissions" && scenario === "watching-check-in" && body.integration === "bluesky") {
 			settings.blueskyCrossPostEnabled = false;
-			json({ authorizationUrl: `http://${req.headers.host}/__grant-bluesky` });
+			json({ authorizationUrl: `http://${req.headers.host}/__grant-bluesky${body.platform ? "?mobile" : ""}` });
 			return;
 		}
 		if (url.pathname === "/auth/permissions") {
