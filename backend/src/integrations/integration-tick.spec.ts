@@ -117,7 +117,11 @@ it.each([
 			leaseUntil: new Date(0),
 			remoteReadAt,
 		};
-		const updateMany = vi.fn(async (_args: { data: object }) => ({ count: 1 }));
+		// Saved, so a run that yields leaves the invalidation to other processes.
+		const updateMany = vi.fn(async ({ data }: { data: object }) => {
+			Object.assign(connection, data);
+			return { count: 1 };
+		});
 		const update = vi.fn(async (_args: { data: object }) => connection);
 		const find = vi.fn(async () => ({ ...connection }));
 		const service = new (Service as unknown as typeof PopfeedSyncService)(

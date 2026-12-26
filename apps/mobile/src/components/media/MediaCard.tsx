@@ -673,10 +673,7 @@ function MediaCardWithActions({
 				onDismiss={() => setNoteVisible(false)}
 				initialContent={note.note?.content ?? ""}
 				isEditing={!!note.note?.content}
-				onSave={(content) => {
-					void note.saveNote(content);
-					setNoteVisible(false);
-				}}
+				onSave={note.saveNote}
 				onDelete={
 					note.note?.content
 						? () => {

@@ -23,6 +23,7 @@ import {
 import {
 	ApiAcceptedResponse,
 	ApiBearerAuth,
+	ApiConflictResponse,
 	ApiCreatedResponse,
 	ApiNotFoundResponse,
 	ApiNoContentResponse,
@@ -319,6 +320,9 @@ export class ListsController {
 	@ApiOperation({ summary: "Reorder the items in a list (owner only)" })
 	@ApiParam({ name: "slug", description: "List slug identifier" })
 	@ApiOkResponse({ description: "Items reordered" })
+	@ApiConflictResponse({
+		description: "The List changed since `orderVersion`; nothing was saved",
+	})
 	@ApiNotFoundResponse({ description: "List not found" })
 	@ApiUnauthorizedResponse({ description: "Not authenticated" })
 	async reorderListItems(
@@ -326,7 +330,12 @@ export class ListsController {
 		@Param("slug") slug: string,
 		@Body() dto: ReorderListItemsDto,
 	): Promise<{ success: boolean }> {
-		await this.listsService.reorderListItems(req.user.did, slug, dto.ids);
+		await this.listsService.reorderListItems(
+			req.user.did,
+			slug,
+			dto.ids,
+			dto.orderVersion,
+		);
 		return { success: true };
 	}
 

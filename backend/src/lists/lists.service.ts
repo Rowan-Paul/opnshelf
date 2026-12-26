@@ -52,6 +52,7 @@ import type {
 	UpdateListDto,
 } from "./dto/list.dto";
 import { mapItemToDto } from "./list-mappers";
+import { LIST_ORDER, listOrderChanged, orderVersion } from "./list-order";
 import { dbDateOf, dbNow, nowIso } from "../common/time";
 
 type ItemScope = {
@@ -261,14 +262,7 @@ export class ListsService {
 		} else {
 			items = await this.prisma.listItem.findMany({
 				where: { listId: list.id },
-				orderBy:
-					sort === "added"
-						? [{ createdAt: "desc" }]
-						: // `position` (default) is insertion/manual order; createdAt, then
-							// id, break ties between rows that share a position (possible
-							// from concurrent adds before any manual reorder). The List's
-							// cover in `itemSummaries` uses the same order.
-							[{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+				orderBy: sort === "added" ? [{ createdAt: "desc" }] : LIST_ORDER,
 				include: {
 					movie: true,
 					show: true,
@@ -341,6 +335,10 @@ export class ListsService {
 						: undefined;
 				return mapItemToDto(item, episodeName, watchState.watchCount(item));
 			}),
+			orderVersion:
+				sort === "position" && !shouldPaginate
+					? orderVersion(items.map((item) => item.id))
+					: undefined,
 			...pagination,
 			watchedCount: watchState.watchedCount,
 		};
@@ -517,6 +515,8 @@ export class ListsService {
 
 	/**
 	 * Reassigns list-item positions to match the given full ordering. Owner-only.
+	 * `basedOn` is the `orderVersion` the ordering started from; a List that
+	 * changed since is refused instead of overwritten.
 	 * `position` is a DB-only projection (not part of the AT Protocol list-item
 	 * record), so reordering does NOT touch the PDS.
 	 */
@@ -524,6 +524,7 @@ export class ListsService {
 		userDid: string,
 		slug: string,
 		ids: string[],
+		basedOn?: string,
 	): Promise<void> {
 		const list = await this.prisma.list.findFirst({
 			where: { userDid, slug },
@@ -535,8 +536,19 @@ export class ListsService {
 
 		const existing = await this.prisma.listItem.findMany({
 			where: { listId: list.id },
+			orderBy: LIST_ORDER,
 			select: { id: true },
 		});
+		// The caller holds the account's write lock (ContentPrivacyInterceptor),
+		// so no other request can change the order between this check and the save.
+		if (basedOn !== undefined) {
+			const current = existing.map((item) => item.id);
+			if (orderVersion(current) !== basedOn) {
+				// A repeat of a save whose answer got lost.
+				if (orderVersion(current) === orderVersion(ids)) return;
+				throw listOrderChanged();
+			}
+		}
 		const existingIds = new Set(existing.map((item) => item.id));
 
 		if (ids.length !== existingIds.size) {
@@ -566,10 +578,7 @@ export class ListsService {
 					WITH ORDINALITY AS ordering(id, ordinality)
 				WHERE item."listId" = ${list.id} AND item.id = ordering.id
 			`;
-			if (updated !== ids.length)
-				throw new ConflictException(
-					"List changed while reordering. Reload and retry.",
-				);
+			if (updated !== ids.length) throw listOrderChanged();
 		});
 
 		this.logger.log(`Reordered ${ids.length} items in list ${slug}`);

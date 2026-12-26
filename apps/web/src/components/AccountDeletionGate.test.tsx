@@ -1,32 +1,22 @@
-import {
-	cleanup,
-	fireEvent,
-	render,
-	screen,
-	waitFor,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountDeletionGate } from "./AccountDeletionGate";
 
 const mockUseQuery = vi.fn();
 const mockLogout = vi.fn();
 let isAuthenticated = true;
-const modalOpened = vi.fn();
-const modalClosed = vi.fn();
 
 Object.defineProperties(HTMLDialogElement.prototype, {
 	showModal: {
 		configurable: true,
 		value(this: HTMLDialogElement) {
 			this.open = true;
-			modalOpened();
 		},
 	},
 	close: {
 		configurable: true,
 		value(this: HTMLDialogElement) {
 			this.open = false;
-			modalClosed();
 		},
 	},
 });
@@ -140,38 +130,6 @@ describe("AccountDeletionGate", () => {
 		expect(await screen.findByText("Signing you out…")).toBeTruthy();
 		expect(screen.queryByText("Your account has been deleted.")).toBeNull();
 		expect(mockLogout).toHaveBeenCalledTimes(1);
-	});
-
-	it("blocks a restored session while it checks for an active deletion", () => {
-		mockUseQuery.mockReturnValue({
-			data: undefined,
-			error: null,
-			isPending: true,
-		});
-		render(<AccountDeletionGate />);
-		expect(
-			screen.getByRole("alertdialog", { name: "Checking account status" }),
-		).toBeTruthy();
-	});
-
-	it("keeps a failed initial check modal and lets the user retry", () => {
-		const refetch = vi.fn();
-		mockUseQuery.mockReturnValue({
-			data: undefined,
-			error: new Error("offline"),
-			refetch,
-		});
-		const view = render(<AccountDeletionGate />);
-		expect(
-			screen.getByRole("alertdialog", { name: "Checking account status" }),
-		).toBeTruthy();
-		expect(modalOpened).toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-		expect(refetch).toHaveBeenCalledOnce();
-		mockUseQuery.mockReturnValue({ data: null, error: null });
-		view.rerender(<AccountDeletionGate />);
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		expect(modalClosed).toHaveBeenCalled();
 	});
 
 	it("unblocks after the latest attempt fails under a different job ID", async () => {

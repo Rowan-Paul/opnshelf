@@ -56,6 +56,7 @@ export class FakeListApi {
 		const page = name === "full" ? 1 : Number(name.slice(5));
 		return json({
 			name: "Mine",
+			orderVersion: name === "full" ? this.ids.join() : undefined,
 			items: this.ids.slice((page - 1) * size, page * size).map((id) => ({
 				id,
 				mediaId: id.slice(5),
@@ -94,7 +95,12 @@ export class FakeListApi {
 			return json({ success: true });
 		}
 		if (request.method === "PUT") {
-			const { ids } = (await request.json()) as { ids: string[] };
+			const { ids, orderVersion } = (await request.json()) as {
+				ids: string[];
+				orderVersion?: string;
+			};
+			if (orderVersion !== undefined && orderVersion !== this.ids.join())
+				return json({ statusCode: 409, code: "LIST_ORDER_CHANGED" }, 409);
 			if ([...ids].sort().join() !== [...this.ids].sort().join())
 				return json({ statusCode: 400, message: "ids must match" }, 400);
 			this.ids = ids;

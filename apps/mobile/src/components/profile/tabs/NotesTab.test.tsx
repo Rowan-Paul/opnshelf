@@ -13,6 +13,8 @@ const profile = vi.hoisted(() => ({
 }));
 
 vi.mock("@opnshelf/api", () => ({
+	getErrorMessage: (_error: unknown, fallback: string) => fallback,
+	withWriteDeadline: (options: unknown) => options,
 	notesControllerDeleteNoteMutation: () => ({}),
 	notesControllerGetNoteQueryKey: () => ["notes", "item"],
 	notesControllerUpsertNoteMutation: () => ({}),
@@ -23,6 +25,10 @@ vi.mock("@tanstack/react-query", () => ({
 	useMutation: ({ onSuccess }: { onSuccess: (saved: unknown) => void }) => ({
 		isPending: false,
 		mutate: (...call: unknown[]) => {
+			profile.mutate(...call);
+			onSuccess({});
+		},
+		mutateAsync: async (...call: unknown[]) => {
 			profile.mutate(...call);
 			onSuccess({});
 		},
@@ -272,9 +278,11 @@ describe("NotesTab", () => {
 		});
 
 		// Saving upserts the same media coordinates with the trimmed content.
-		act(() =>
-			renderer.root.findByType("note-editor" as never).props.onSave("  New  "),
-		);
+		act(() => {
+			void renderer.root
+				.findByType("note-editor" as never)
+				.props.onSave("  New  ");
+		});
 		expect(profile.mutate).toHaveBeenCalledWith(
 			{
 				body: {
