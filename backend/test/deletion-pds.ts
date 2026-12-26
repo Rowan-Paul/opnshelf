@@ -135,6 +135,22 @@ export class DeletionPds {
 							{ error: "RecordNotFound", message: "Could not locate record" },
 							400,
 						);
+			case "applyWrites": {
+				// Applied whole or not at all.
+				const writes = JSON.parse(body ?? "{}").writes as {
+					collection: string;
+					rkey: string;
+				}[];
+				const keys = writes.map((w) => `${w.collection}/${w.rkey}`);
+				if (keys.some((k) => this.refused.has(k)))
+					return respond({ error: "Forbidden", message: "Not allowed" }, 403);
+				if (keys.some((k) => !records.has(k)))
+					return respond({ error: "InvalidRequest" }, 400);
+				for (const k of keys) records.delete(k);
+				for (const write of writes)
+					await this.afterDelete?.({ ...call, ...write });
+				return respond({});
+			}
 			case "deleteRecord":
 				if (this.refused.has(key))
 					return respond({ error: "Forbidden", message: "Not allowed" }, 403);

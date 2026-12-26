@@ -391,7 +391,9 @@ describe.skipIf(!url)("account deletion", () => {
 			pds.seed(did, MOVIES, "broken");
 			pds.seed(did, MOVIES, "z");
 			pds.before = ({ method, rkey }) =>
-				method === "deleteRecord" && rkey === "broken"
+				// The batch holding it fails too.
+				method === "applyWrites" ||
+				(method === "deleteRecord" && rkey === "broken")
 					? Promise.resolve(pdsError(500))
 					: undefined;
 			await service.createDeletionJob(did, true);

@@ -41,3 +41,7 @@ backend replica.
 - A second replica doubles the rate; move the pacer to Redis before adding one.
 - The movie and person cache keys changed, so the first reads after the deploy
   miss the cache.
+- One request must not fill the queue by itself. Up Next reads streaming
+  availability at most 50 Shows at a time, and an unfiltered view warms at most
+  50 Shows. The first filtered view of a long, uncached queue is slow instead of
+  failing.

@@ -39,7 +39,8 @@ crashed after this check repeats it, unless the sessions were already revoked.
 **A refused record is skipped, remembered and reported.** The rest is still
 deleted. The job then fails, names the public records, counts the private ones, and
 keeps the local account, because that holds the pointers a retry needs. Refused
-records never count as deleted. No answer, a 502, 503 or 504, a rate limit or an
+records never count as deleted. A refused batch says nothing about one record, so it
+is split until single deletes do. No answer, a 502, 503 or 504, a rate limit or an
 expired session is not a refusal. A 500 is one: a PDS that fails on one broken
 record does so every time. Twenty refusals in a row end that step, so a PDS that refuses everything
 is not asked thousands of times.
