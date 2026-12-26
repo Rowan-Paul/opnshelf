@@ -195,26 +195,67 @@ describe("ShowsController", () => {
 		expect(mockShowsService.getEpisodeWatchHistory).not.toHaveBeenCalled();
 	});
 
-	it("should unmark episodes in all mode", async () => {
+	it.each([
+		["a chosen date", "2024-01-10T08:30:00Z", "2024-01-10T08:30:00Z"],
+		["no date given", undefined, "2024-01-15T10:00:00Z"],
+		["an explicitly undated Watch", null, undefined],
+	])("keeps the Watch date for %s", async (_case, watchedAt, recordedAt) => {
 		const mockUser = {
 			did: "did:plc:abc123",
 			session: { did: "did:plc:abc123" },
 		};
-		mockShowsService.unmarkEpisodeWatched.mockResolvedValue({});
+		mockShowsService.markEpisodeWatched.mockResolvedValue({
+			uri: "at://uri",
+			cid: "cid",
+			rkey: "rkey",
+			record: { watchedAt: recordedAt },
+		});
+		await controller.markWatched(
+			{ showId: "123", seasonNumber: 1, episodeNumber: 2, watchedAt },
+			createMockRequest(mockUser),
+		);
+		expect(mockShowsService.markEpisodeWatched).toHaveBeenCalledWith(
+			"did:plc:abc123",
+			mockUser.session,
+			"123",
+			1,
+			2,
+			watchedAt,
+		);
+		expect(mockShowsService.indexTrackedEpisode).toHaveBeenCalledWith(
+			"at://uri",
+			"cid",
+			"rkey",
+			"did:plc:abc123",
+			"123",
+			1,
+			2,
+			recordedAt,
+		);
+	});
+
+	it.each([
+		["latest", "latest"],
+		["all", "all"],
+		[undefined, "latest"],
+	] as const)("removes Watches in mode %s as %s", async (mode, expected) => {
+		const mockUser = {
+			did: "did:plc:abc123",
+			session: { did: "did:plc:abc123" },
+		};
 
 		await controller.unmarkWatched(
 			"123",
-			"all",
+			mode,
 			"1",
 			"2",
 			createMockRequest(mockUser),
 		);
-
 		expect(mockShowsService.unmarkEpisodeWatched).toHaveBeenCalledWith(
 			"did:plc:abc123",
 			mockUser.session,
 			"123",
-			"all",
+			expected,
 			1,
 			2,
 		);

@@ -24,17 +24,14 @@ describe("MoviesController", () => {
 	let moviesService: Mocked<MoviesService>;
 
 	const mockMoviesService = {
-		searchMovies: vi.fn(),
 		getMovieDetails: vi.fn(),
 		getMovieCredits: vi.fn(),
 		getMovieCollection: vi.fn(),
-		getUserMovies: vi.fn(),
 		getMovieByTMDBId: vi.fn(),
 		getMovieWatchHistory: vi.fn(),
 		markWatched: vi.fn(),
 		indexTrackedMovie: vi.fn(),
 		unmarkWatched: vi.fn(),
-		ensureMovieHasColors: vi.fn(),
 		upsertMovie: vi.fn(),
 	};
 
@@ -148,6 +145,41 @@ describe("MoviesController", () => {
 	});
 
 	describe("markWatched", () => {
+		it.each([
+			["a chosen date", "2024-01-10T08:30:00Z", "2024-01-10T08:30:00Z"],
+			["no date given", undefined, "2024-01-15T10:00:00Z"],
+			["an explicitly undated Watch", null, undefined],
+		])("keeps the Watch date for %s", async (_case, watchedAt, recordedAt) => {
+			const mockUser = {
+				did: "did:plc:abc123",
+				session: { did: "did:plc:abc123" },
+			};
+			mockMoviesService.markWatched.mockResolvedValue({
+				uri: "at://uri",
+				cid: "cid",
+				rkey: "rkey",
+				record: { watchedAt: recordedAt },
+			});
+			await controller.markWatched(
+				{ movieId: "456", watchedAt },
+				createMockRequest(mockUser),
+			);
+			expect(mockMoviesService.markWatched).toHaveBeenCalledWith(
+				"did:plc:abc123",
+				mockUser.session,
+				"456",
+				watchedAt,
+			);
+			expect(mockMoviesService.indexTrackedMovie).toHaveBeenCalledWith(
+				"at://uri",
+				"cid",
+				"rkey",
+				"did:plc:abc123",
+				"456",
+				recordedAt,
+			);
+		});
+
 		it("should return minimal response when optimistic update fails", async () => {
 			const mockUser = {
 				did: "did:plc:abc123",
@@ -178,26 +210,25 @@ describe("MoviesController", () => {
 				userDid: "did:plc:abc123",
 			});
 		});
+	});
 
-		it("should unmark all movie watches with all mode", async () => {
+	describe("unmarkWatched", () => {
+		it.each([
+			["latest", "latest"],
+			["all", "all"],
+			[undefined, "latest"],
+		] as const)("removes Watches in mode %s as %s", async (mode, expected) => {
 			const mockUser = {
 				did: "did:plc:abc123",
 				session: { did: "did:plc:abc123" },
 			};
 
-			mockMoviesService.unmarkWatched.mockResolvedValue({
-				movieId: "123",
-				mode: "all",
-				deletedCount: 3,
-			});
-			const req = createMockRequest(mockUser);
-			await controller.unmarkWatched("123", "all", req);
-
+			await controller.unmarkWatched("123", mode, createMockRequest(mockUser));
 			expect(mockMoviesService.unmarkWatched).toHaveBeenCalledWith(
 				"did:plc:abc123",
 				mockUser.session,
 				"123",
-				"all",
+				expected,
 			);
 		});
 	});
