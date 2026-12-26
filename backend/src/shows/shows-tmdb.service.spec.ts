@@ -219,6 +219,7 @@ describe("Season posters in one request", () => {
 		count: number,
 		override: (url: URL, appended: string[]) => Response | undefined = () =>
 			undefined,
+		latencyMs = 0,
 	) {
 		const requests: string[][] = [];
 		vi.stubGlobal("fetch", async (input: string) => {
@@ -226,6 +227,8 @@ describe("Season posters in one request", () => {
 			const appended =
 				url.searchParams.get("append_to_response")?.split(",") ?? [];
 			requests.push(appended.length ? appended : [url.pathname]);
+			if (latencyMs)
+				await new Promise((resolve) => setTimeout(resolve, latencyMs));
 			const response = override(url, appended);
 			if (response) return response;
 			if (url.pathname.endsWith("/videos"))
@@ -332,6 +335,52 @@ describe("Season posters in one request", () => {
 		const next = posters(service.getShowDetails("1"));
 		await vi.runAllTimersAsync();
 		expect(await next).toEqual(english(40));
+	});
+
+	it("serves 20 cold 25-Season pages at once while TMDB takes a second", async () => {
+		vi.useFakeTimers();
+		const { service, requests } = setup(25, undefined, 1000);
+		const shows = Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				posters(service.getShowDetails(String(i + 1))),
+			),
+		);
+		await vi.runAllTimersAsync();
+		expect(await shows).toEqual(Array.from({ length: 20 }, () => english(25)));
+		expect(requests).toHaveLength(20 * 4);
+	});
+
+	it("waits out a 429 on a batch and still picks every poster", async () => {
+		vi.useFakeTimers();
+		const sentAt: number[] = [];
+		const { service } = setup(8, (_url, appended) => {
+			if (!appended.length) return undefined;
+			sentAt.push(performance.now());
+			return sentAt.length === 1
+				? new Response(null, { status: 429, headers: { "retry-after": "2" } })
+				: undefined;
+		});
+		const show = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		expect(await show).toEqual(english(8));
+		expect(sentAt).toHaveLength(2);
+		expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(2000);
+	});
+
+	it("leaves out a Season that a Season page is already reading", async () => {
+		vi.useFakeTimers();
+		const { service, requests } = setup(3, undefined, 100);
+		const season = service.getSeasonDetails("1", 1);
+		await vi.advanceTimersByTimeAsync(50);
+		const show = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		await season;
+		expect(await show).toEqual(english(3));
+		expect(requests.flat().filter((path) => path.includes("images"))).toEqual([
+			"/3/tv/1/season/1/images",
+			"season/0/images",
+			"season/2/images",
+		]);
 	});
 
 	it("fails a fresh read instead of handing the catalogue default posters", async () => {
