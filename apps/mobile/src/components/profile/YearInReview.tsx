@@ -717,7 +717,9 @@ function Display({
 								>
 									<Cover title={item} size={isFirst ? "w500" : "w342"} />
 								</View>
-								<View className={isFirst ? "gap-1 pt-3" : "gap-0.5 px-1 pt-2"}>
+								<View
+									className={isFirst ? "gap-1 pt-3" : "grow gap-0.5 px-1 pt-2"}
+								>
 									<Ink
 										numberOfLines={2}
 										className={
@@ -781,7 +783,7 @@ function MonthBars({
 				.filter(({ watches }) => watches)
 				.map(({ month, watches }) => `${watches} in ${month}`)
 				.join(", ")}
-			className={`flex-row items-end pt-2 ${isLarge ? "gap-1" : "gap-px"}`}
+			className={`mt-auto flex-row items-end pt-2 ${isLarge ? "gap-1" : "gap-px"}`}
 		>
 			{months.map(({ month, share }) => (
 				<View key={month} className="flex-1">

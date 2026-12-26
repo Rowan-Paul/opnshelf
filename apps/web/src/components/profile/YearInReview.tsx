@@ -446,7 +446,7 @@ function Display({
 							</div>
 						</Link>
 						<div
-							className={`mt-3 sm:h-(--caption) ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
+							className={`mt-3 flex grow flex-col sm:h-(--caption) ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
 						>
 							<p
 								aria-hidden
@@ -510,7 +510,12 @@ function MonthBars({
 					.map(({ label }) => label)
 					.join(", ")}
 			</p>
-			<div aria-hidden className="mt-3 flex max-w-72 items-end">
+			<div
+				aria-hidden
+				// At the bottom of the caption, so the bars of every show stand on one line.
+				// The small ones leave room for the letters under the large one.
+				className={`mt-auto flex max-w-72 items-end pt-3 ${isLarge ? "" : "sm:pb-4"}`}
+			>
 				{months.map(({ month, watches, share, label }) => {
 					// The gap is padding, so the pointer never falls between two bars.
 					const bar = (
