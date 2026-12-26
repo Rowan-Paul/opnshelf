@@ -87,7 +87,10 @@ collection.
   the PDS and skips one that is missing there or belongs to another List. When
   local rows do not fill a batch, the run reads the complete source as before.
   Only that read may conclude that the source is empty, so records Opnshelf does
-  not know still move, and the final comparison is unchanged.
+  not know still move, and the final comparison is unchanged. Later runs reuse
+  what it found as suggestions.
+- An item that another app puts in another List while it is being copied is a
+  conflict: the move stops and both copies stay.
 - Per record the order stays copy, verify, receipt, recheck, delete. A batch
   waits for every started move before it ends or releases the account lock. A
   List moves before its items, because readers of the public repository skip an

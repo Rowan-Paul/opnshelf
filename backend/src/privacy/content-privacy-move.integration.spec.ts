@@ -10,7 +10,7 @@ import { ListsService } from "../lists/lists.service";
 import { privacyPdsFixture } from "../../test/privacy-pds";
 import { dbDateFromNow } from "../common/time";
 import { privacyRepositoryConfig } from "./privacy-category";
-import { WatchAccountLock } from "./watch-account-lock";
+import { WatchAccountBusyError, WatchAccountLock } from "./watch-account-lock";
 import { ContentPrivacyCoordinator } from "./content-privacy-coordinator";
 import { ContentPrivacyProjection } from "./content-privacy-projection";
 import { ContentPrivacyService } from "./content-privacy.service";
@@ -435,6 +435,85 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 		},
 	);
 
+	it("reads the complete source once for records that only exist on the PDS", async () => {
+		const one = await account(18);
+		await db.listItem.deleteMany({ where: { userDid: one.did } });
+		const listed: number[] = [];
+		const privacy = service({
+			[one.did]: guarded(one, async (path, init) => {
+				const { method, private: isPrivate } = request(path, init);
+				if (method === "listRecords" && !isPrivate)
+					listed.push(one.source.size);
+				return one.pds.session.fetchHandler(path, init);
+			}),
+		});
+		await finish(privacy, one);
+		// Two collections each: to find the records, to fill the last batch with
+		// the remaining four, and twice to prove that the source is empty.
+		expect(listed).toEqual([19, 19, 4, 4, 0, 0, 0, 0]);
+	});
+
+	it.each(
+		(["private", "public"] as const).flatMap((target) =>
+			(["before its deletion", "after a crash"] as const).map(
+				(when) => [target, when] as const,
+			),
+		),
+	)(
+		"reports an item that changes List while it moves to %s, %s",
+		async (target, when) => {
+			const one = await account(3, target);
+			const key = `${ITEM}/item-1`;
+			const changed = { cid: "changed", value: one.item(1, "other") };
+			let receipts = 0;
+			const handler: Fetch = async (path, init) => {
+				const {
+					method,
+					key: requested,
+					private: isPrivate,
+				} = request(path, init);
+				if (receipts < 0) throw new Error("process is gone");
+				const toSource = isPrivate === (target === "public");
+				// The last request that can still see the change: the conditional
+				// public deletion, or the read before a private one (ADR 0048).
+				const last = target === "private" ? "deleteRecord" : "getRecord";
+				const copied =
+					method === last && requested === key && toSource && !receipts
+						? await db.privacyCopy.count({
+								where: { scopeId: one.scope.id, rkey: "item-1" },
+							})
+						: 0;
+				if (copied) {
+					receipts = copied;
+					one.source.set(key, changed);
+					if (when === "after a crash") {
+						receipts = -1;
+						throw new Error("process is gone");
+					}
+				}
+				return one.pds.session.fetchHandler(path, init);
+			};
+			await expect(
+				service({ [one.did]: handler }).runMigration(one.scope.id),
+			).rejects.toThrow();
+			expect(receipts).not.toBe(0);
+			await db.privacyScope.update({
+				where: { id: one.scope.id },
+				data: { status: "running", error: null },
+			});
+			const resumed = service({ [one.did]: one.pds.session.fetchHandler });
+			await expect(resumed.runMigration(one.scope.id)).rejects.toThrow(
+				"Both copies were preserved",
+			);
+			expect(await one.state()).toMatchObject({
+				status: "failed",
+				targetVisibility: target,
+			});
+			expect(one.source.get(key)).toEqual(changed);
+			expect(one.destination.get(key)).toEqual(one.original.get(key));
+		},
+	);
+
 	it("reports a conflict without hiding or stopping the other records", async () => {
 		const one = await account(9);
 		await service({ [one.did]: guarded(one) }).runMigration(one.scope.id);
@@ -497,7 +576,10 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 				new Promise((resolve) => setTimeout(() => resolve("open"), 200)),
 			]),
 		).toBe("open");
-		await expect(quiet.sync(one.scope.id)).rejects.toThrow("in progress");
+		// Without the lock, sync would refuse with another error.
+		await expect(quiet.sync(one.scope.id)).rejects.toBeInstanceOf(
+			WatchAccountBusyError,
+		);
 		release();
 		expect(await outcome).toBe("rejected");
 		expect(one.source.has(`${ITEM}/item-5`)).toBe(false);

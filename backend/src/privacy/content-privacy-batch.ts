@@ -41,6 +41,8 @@ export function inContentScope(
 export class ContentPrivacyHints {
 	/** Tried and not in the source, so a stale local row is tried once. */
 	private readonly absent = new Map<string, Set<string>>();
+	/** What the last complete read found, for records without a local row. */
+	private readonly found = new Map<string, WatchReference[]>();
 	/** Migrations whose previous run ended without error in this process. */
 	private readonly settled = new Set<string>();
 	constructor(private readonly prisma: PrismaService) {}
@@ -76,7 +78,11 @@ export class ContentPrivacyHints {
 			...(copied as WatchReference[]).map(key),
 			...(this.absent.get(migrationId) ?? []),
 		]);
-		const refs = (await this.local(scope))
+		const known = [
+			...(await this.local(scope)),
+			...(this.found.get(migrationId) ?? []),
+		];
+		const refs = [...new Map(known.map((ref) => [key(ref), ref])).values()]
 			.filter((ref) => !tried.has(key(ref)))
 			.slice(0, CONTENT_BATCH_SIZE);
 		// Too few for a full batch: let a complete read fill it, so records that
@@ -88,6 +94,10 @@ export class ContentPrivacyHints {
 		for (const ref of refs) absent.add(key(ref));
 		this.absent.set(migrationId, absent);
 	}
+	/** Remember a complete read, so the next runs need not repeat it. */
+	remember(migrationId: string, refs: WatchReference[]) {
+		this.found.set(migrationId, refs);
+	}
 	settle(migrationId: string) {
 		this.settled.add(migrationId);
 	}
@@ -97,6 +107,7 @@ export class ContentPrivacyHints {
 	finish(migrationId: string) {
 		this.settled.delete(migrationId);
 		this.absent.delete(migrationId);
+		this.found.delete(migrationId);
 	}
 	private async local(scope: Scope): Promise<WatchReference[]> {
 		const query = {
@@ -140,12 +151,19 @@ export async function moveContentBatch(
 	journal: WatchMigrationJournal,
 	limited = false,
 ): Promise<WatchReference[]> {
+	// The scope decides only whether to start on a record. Once a copy may exist,
+	// the mover must see what is in the source: an item that another app put in
+	// another List meanwhile is a conflict, not a missing record.
+	const started = new Set<string>();
 	const scoped = (
 		read: (ref: WatchReference) => Promise<StoredWatch | undefined>,
 	) => {
 		return async (ref: WatchReference) => {
 			const record = await read(ref);
-			return record && inContentScope(scope, { ...ref, value: record.value })
+			if (!record || started.has(key(ref))) return record;
+			started.add(key(ref));
+			return inContentScope(scope, { ...ref, value: record.value }) ||
+				(await journal.load(ref))
 				? record
 				: undefined;
 		};

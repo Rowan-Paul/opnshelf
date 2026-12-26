@@ -352,15 +352,10 @@ export class ContentPrivacyService {
 						const refs = await this.hints.next(
 							state,
 							generation,
-							async (ref) => {
-								const record = await (target === "private"
+							async (ref) =>
+								!!(await (target === "private"
 									? pds.readPublic(ref)
-									: pds.readPrivate(ref));
-								return (
-									!!record &&
-									inContentScope(state, { ...ref, value: record.value })
-								);
-							},
+									: pds.readPrivate(ref))),
 						);
 						const absent = await moveContentBatch(
 							refs,
@@ -401,11 +396,13 @@ export class ContentPrivacyService {
 						data: { totalRecords },
 					});
 					if (sources.length) {
+						const refs = sources.map(({ collection, rkey }) => ({
+							collection,
+							rkey,
+						}));
+						this.hints.remember(generation, refs);
 						await moveContentBatch(
-							sources.slice(0, CONTENT_BATCH_SIZE).map((record) => ({
-								collection: record.collection,
-								rkey: record.rkey,
-							})),
+							refs.slice(0, CONTENT_BATCH_SIZE),
 							state,
 							target,
 							pds,
