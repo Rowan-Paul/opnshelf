@@ -16,7 +16,7 @@
     "check": "turbo run check && node --run check:api-comments && node --run check:design-system && node --run check:temporal",
     "check:write": "turbo run check --force -- --write --unsafe",
     "typecheck": "turbo run typecheck",
-    "prepare": "husky && { [ -f .husky/pre-push ] || rm -f .husky/_/pre-push; }",
+    "prepare": "husky && node -e \"const fs=require('fs');fs.existsSync('.husky/pre-push')||fs.rmSync('.husky/_/pre-push',{force:true})\"",
     "dev:spaces": "node scripts/local-spaces.mjs start",
     "dev:spaces:setup": "node scripts/local-spaces.mjs setup",
     "dev:spaces:stop": "node scripts/local-spaces.mjs stop",
