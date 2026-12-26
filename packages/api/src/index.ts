@@ -59,6 +59,10 @@ export {
 	retryUnlessNotFound,
 } from "./http-errors";
 export {
+	ONBOARDING_NOTIFICATION_TOPICS,
+	type OnboardingNotificationTopic,
+} from "./onboarding-notifications";
+export {
 	filterLibraryItems,
 	LIBRARY_SORT_OPTIONS,
 	type LibrarySort,

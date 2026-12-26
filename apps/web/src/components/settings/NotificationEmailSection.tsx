@@ -34,11 +34,7 @@ const CATEGORIES = [
 	},
 ] as const;
 
-export function NotificationEmailSection({
-	onboarding = false,
-}: {
-	onboarding?: boolean;
-}) {
+export function NotificationEmailSection() {
 	const queryClient = useQueryClient();
 	const [pendingKey, setPendingKey] = useState<
 		keyof UpdateNotificationSettingsDto | null
@@ -98,20 +94,10 @@ export function NotificationEmailSection({
 	};
 
 	return (
-		<section className={onboarding ? "" : "p-5 sm:p-7"}>
-			<h2
-				className={
-					onboarding
-						? "mb-2 font-semibold text-2xl"
-						: "mb-1 font-semibold text-lg"
-				}
-			>
-				{onboarding ? "Stay up to date" : "Email delivery"}
-			</h2>
+		<section className="p-5 sm:p-7">
+			<h2 className="mb-1 font-semibold text-lg">Email delivery</h2>
 			<p className="mb-6 text-(--foreground-muted) text-sm">
-				{onboarding
-					? "Choose the emails you’d like to receive. You can change these in Settings anytime."
-					: "Choose which updates Opnshelf emails you."}
+				Choose which updates Opnshelf emails you.
 			</p>
 			{isLoading ? (
 				<div className="max-w-lg space-y-3" aria-hidden="true">
@@ -139,7 +125,7 @@ export function NotificationEmailSection({
 							</p>
 						)}
 						<div className="flex flex-wrap gap-3">
-							{settings.emailVerified && !onboarding && (
+							{settings.emailVerified && (
 								<button
 									type="button"
 									className="btn btn-secondary"
@@ -185,16 +171,14 @@ export function NotificationEmailSection({
 					</div>
 				</div>
 			)}
-			{!onboarding && (
-				<div className="mt-8 space-y-3 border-(--border) border-t pt-6">
-					<h3 className="font-semibold">Mobile notifications</h3>
-					<p className="text-(--foreground-muted) text-sm">
-						Open Settings → Notifications in the Mobile App to enable alerts on
-						your phone and send a test notification.
-					</p>
-					<StoreBadges className="justify-start" />
-				</div>
-			)}
+			<div className="mt-8 space-y-3 border-(--border) border-t pt-6">
+				<h3 className="font-semibold">Mobile notifications</h3>
+				<p className="text-(--foreground-muted) text-sm">
+					Open Settings → Notifications in the Mobile App to enable alerts on
+					your phone and send a test notification.
+				</p>
+				<StoreBadges className="justify-start" />
+			</div>
 		</section>
 	);
 }
