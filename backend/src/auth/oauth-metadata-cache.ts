@@ -25,7 +25,8 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_SERVERS = 1000;
 
 interface Entry {
-	metadata: OAuthAuthorizationServerMetadata;
+	/** Missing after an invalid answer; its order still refuses older answers. */
+	metadata: OAuthAuthorizationServerMetadata | undefined;
 	askedAt: number;
 	/** Orders requests, also within one millisecond. */
 	order: number;
@@ -97,7 +98,7 @@ export class OAuthMetadataCache {
 				if (this.skipsCache.getStore()) return undefined;
 				const url = new URL(AUTHORIZATION_SERVER_PATH, issuer).href;
 				const entry = this.entries.get(url);
-				if (entry?.metadata.issuer !== issuer) return undefined;
+				if (entry?.metadata?.issuer !== issuer) return undefined;
 				if (nowMs() - entry.askedAt >= maxAgeMs) return undefined;
 				this.entries.delete(url);
 				this.entries.set(url, entry);
@@ -143,7 +144,7 @@ export class OAuthMetadataCache {
 		// The server may have given a newer answer to a later request.
 		if ((this.entries.get(url)?.order ?? 0) > asked.order) return answer;
 		this.entries.delete(url);
-		if (metadata) this.entries.set(url, { metadata, ...asked });
+		this.entries.set(url, { metadata, ...asked });
 		if (this.entries.size > MAX_SERVERS) {
 			const oldest = this.entries.keys().next().value;
 			if (oldest) this.entries.delete(oldest);

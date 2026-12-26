@@ -378,6 +378,27 @@ describe("OAuthMetadataCache", () => {
 		expect(requests()).toHaveLength(2);
 	});
 
+	it("does not restore metadata from before a negative answer", async () => {
+		let answerLate: (response: Response) => void = () => {};
+		network.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					answerLate = resolve;
+				}),
+		);
+		const waiting = restore();
+		await vi.advanceTimersByTimeAsync(0);
+		network.mockImplementation(
+			async () => new Response("gone", { status: 404 }),
+		);
+		await strictly();
+		answerLate(Response.json(metadata()));
+		await waiting;
+
+		await expect(restore()).rejects.toThrow();
+		expect(requests()).toHaveLength(3);
+	});
+
 	it.each([
 		["an error page", 404, "text/html", 0],
 		["another content type", 200, "text/html", 0],
