@@ -131,13 +131,6 @@ function detectTimezone(): string | undefined {
 	}
 }
 
-function fetchMe(context: QueryFunctionContext): Promise<UserDto | null> {
-	return fetchWithDeadline(context, async (signal) => {
-		const { data } = await authControllerMe({ signal, throwOnError: true });
-		return data ?? null;
-	});
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
 
@@ -154,6 +147,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		setSavedUser(null);
 		setHasSessionToken(hasToken);
 	}, []);
+	// The sign-in being stored right now; a restore waits to see whether it lands.
+	const installing = useRef<Promise<void> | null>(null);
+	// Which session the confirmed user was requested with.
+	const confirmedToken = useRef<string | null>(null);
+	const fetchMe = useCallback(
+		(context: QueryFunctionContext): Promise<UserDto | null> =>
+			fetchWithDeadline(context, async (signal) => {
+				const token = getSessionToken();
+				const { data } = await authControllerMe({ signal, throwOnError: true });
+				if (getSessionToken() !== token)
+					throw new Error("The session changed while its user was loading");
+				confirmedToken.current = token;
+				return data ?? null;
+			}),
+		[],
+	);
 	const isExpiringSession = useRef(false);
 	const reauthorizing = useRef(false);
 	// A current-token 401 held back during re-authorization, settled when it ends.
@@ -235,7 +244,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		};
 		const restore = async () => {
 			const token = await loadSessionToken();
-			finish(token, token ? await loadSavedUser(token) : null);
+			const saved = token ? await loadSavedUser(token) : null;
+			await installing.current?.catch(() => undefined);
+			finish(token, saved);
 		};
 		void restore().catch(() => {
 			console.error("Failed to restore the persisted session");
@@ -308,14 +319,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		return () => setOnUnauthorized(null);
 	}, [expireSession]);
 
+	// Replaces the session. The caches go after the token is stored, so nothing
+	// requested under the previous session is left for the new one to join.
+	const installSession = useCallback(
+		(token: string) => {
+			const install = async () => {
+				await saveSessionToken(token);
+				isExpiringSession.current = false;
+				await resetIdentityCache();
+				replaceSession(true);
+			};
+			installing.current = install();
+			return installing.current;
+		},
+		[replaceSession, resetIdentityCache],
+	);
+
 	// Persist a session id and fetch the user. Shared by the in-app auth session
 	// result and the `auth/complete` deep-link route.
 	const completeSession = useCallback(
 		async (sessionId: string): Promise<UserDto | null> => {
-			await resetIdentityCache();
-			await saveSessionToken(sessionId);
-			isExpiringSession.current = false;
-			replaceSession(true);
+			await installSession(sessionId);
 			// Fetch the user immediately so callers can route on the result.
 			const fetchedUser = await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
@@ -324,7 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			});
 			return fetchedUser;
 		},
-		[queryClient, replaceSession, resetIdentityCache],
+		[fetchMe, installSession, queryClient],
 	);
 
 	// A handoff from redemption through installing its session, so a settling
@@ -491,17 +515,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			// Native apps can't use the httpOnly cookie the backend also sets, so we
 			// persist the opaque session id from the body and drive the API client
 			// off it (same Bearer-token path as the OAuth flow).
-			await resetIdentityCache();
-			await saveSessionToken(data.sessionId);
-			isExpiringSession.current = false;
-			replaceSession(true);
+			await installSession(data.sessionId);
 			await queryClient.fetchQuery({
 				queryKey: authControllerMeQueryKey(),
 				queryFn: fetchMe,
 				staleTime: 0,
 			});
 		},
-		[queryClient, replaceSession, resetIdentityCache],
+		[fetchMe, installSession, queryClient],
 	);
 
 	const performSignOut = useCallback(async () => {
@@ -569,7 +590,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		// after an explicit sign-out; the screen lets the user remove it.
 		void rememberAccount(confirmedUser);
 		const token = getSessionToken();
-		if (token) void saveConfirmedUser(token, confirmedUser);
+		if (token && token === confirmedToken.current)
+			void saveConfirmedUser(token, confirmedUser);
 		// The placeholder has done its work. Left in state, clearing it during a
 		// later re-authorization would re-render the tabs away.
 		setSavedUser(null);

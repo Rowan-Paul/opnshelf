@@ -2,14 +2,21 @@ import * as SecureStore from "expo-secure-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSessionToken, saveSessionToken } from "./api";
 
-const { forgetSavedUserMock, setSessionTokenMock } = vi.hoisted(() => ({
-	forgetSavedUserMock: vi.fn(),
-	setSessionTokenMock: vi.fn(),
-}));
+const { client, forgetSavedUserMock, setSessionTokenMock } = vi.hoisted(() => {
+	const client = { token: null as string | null };
+	return {
+		client,
+		forgetSavedUserMock: vi.fn(),
+		setSessionTokenMock: vi.fn((token: string | null) => {
+			client.token = token;
+		}),
+	};
+});
 
 vi.mock("@opnshelf/api", () => ({
 	configureApiClient: vi.fn(),
 	setDeviceIdentity: vi.fn(),
+	getSessionToken: () => client.token,
 	setSessionToken: setSessionTokenMock,
 }));
 
@@ -54,6 +61,29 @@ describe("loadSessionToken", () => {
 
 		await expect(loadSessionToken()).rejects.toBe(storageError);
 		expect(setSessionTokenMock).toHaveBeenCalledWith(null);
+	});
+
+	it.each([
+		"resolves with the old session",
+		"fails",
+	])("keeps a session saved during a slow read that %s", async (outcome) => {
+		let settle!: () => void;
+		vi.mocked(SecureStore.getItemAsync).mockReturnValue(
+			new Promise((resolve, reject) => {
+				settle = () =>
+					outcome === "fails"
+						? reject(new Error("test read failure"))
+						: resolve("old-session");
+			}),
+		);
+		const read = loadSessionToken();
+		await saveSessionToken(testSession);
+		settle();
+
+		// The caller gets the session that is in use, so the sign-in flow that
+		// polls for a new session still finds it.
+		await expect(read).resolves.toBe(testSession);
+		expect(client.token).toBe(testSession);
 	});
 });
 

@@ -1,5 +1,6 @@
 import {
 	configureApiClient,
+	getSessionToken,
 	setDeviceIdentity,
 	setSessionToken,
 } from "@opnshelf/api";
@@ -24,16 +25,23 @@ export function initializeApiClient(): void {
 		.catch(() => setDeviceIdentity(null));
 }
 
+/** Counts saves and wipes, so a slow read never undoes a newer one. */
+let tokenChanges = 0;
+
 /**
  * Load a persisted session token (native apps can't use cookies) and apply it
- * to the API client. Returns the token if present.
+ * to the API client. Returns the token if present. When the token changed during
+ * the read, that newer one is returned and stays in use.
  */
 export async function loadSessionToken(): Promise<string | null> {
+	const changesBefore = tokenChanges;
 	try {
 		const token = await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
+		if (tokenChanges !== changesBefore) return getSessionToken();
 		setSessionToken(token);
 		return token;
 	} catch (error) {
+		if (tokenChanges !== changesBefore) return getSessionToken();
 		setSessionToken(null);
 		throw error;
 	}
@@ -51,5 +59,6 @@ export async function saveSessionToken(token: string | null): Promise<void> {
 		await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
 		setSessionToken(null);
 	}
+	tokenChanges += 1;
 	await forgetSavedUser();
 }

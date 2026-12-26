@@ -1149,12 +1149,153 @@ describe("launch with a stored session", () => {
 		harness.unmount();
 	});
 
+	describe("a new sign-in while the old session is being restored", () => {
+		const signIns = [
+			[
+				"completeSession",
+				(auth: ReturnType<typeof useAuth>) =>
+					auth.completeSession("next-session"),
+			],
+			[
+				"register",
+				(auth: ReturnType<typeof useAuth>) => auth.register({} as RegisterDto),
+			],
+			[
+				"the Android handoff",
+				(auth: ReturnType<typeof useAuth>) => auth.completeHandoff("code"),
+			],
+		] as const;
+		let finishRestore: (user: UserDto) => void;
+		let finishSave: () => void;
+		let failSave: (error: Error) => void;
+		let answers: { token: string; send: (user: UserDto) => void }[];
+
+		beforeEach(() => {
+			mocks.authControllerRegister.mockResolvedValue({
+				data: { sessionId: "next-session" },
+			});
+			mocks.redeemHandoffCode.mockResolvedValue("next-session");
+			mocks.loadSavedUser.mockReturnValue(
+				new Promise((resolve) => {
+					finishRestore = resolve;
+				}),
+			);
+			mocks.saveSessionToken.mockImplementation(
+				(token) =>
+					new Promise<void>((resolve, reject) => {
+						finishSave = () => {
+							mocks.getSessionToken.mockReturnValue(token);
+							resolve();
+						};
+						failSave = reject;
+					}),
+			);
+			answers = [];
+			mocks.authControllerMe.mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						answers.push({
+							token: mocks.getSessionToken(),
+							send: (data) => resolve({ data }),
+						});
+					}),
+			);
+		});
+
+		it.each(
+			signIns,
+		)("%s never shows or saves the old account", async (_, signIn) => {
+			const harness = await renderAuth();
+			let done: Promise<unknown> | undefined;
+			await act(async () => {
+				done = signIn(harness.auth);
+				await vi.advanceTimersByTimeAsync(1);
+				// The restore ends while the new token is still being written.
+				finishRestore(savedTestUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			await act(async () => {
+				finishSave();
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			await act(async () => {
+				for (const { token, send } of answers)
+					send(token === "next-session" ? nextUser : testUser);
+				await vi.advanceTimersByTimeAsync(1);
+				await done;
+			});
+			await advance(1);
+
+			expect(answers.map(({ token }) => token)).toEqual(["next-session"]);
+			expect(harness.auth.user).toEqual(nextUser);
+			expect(mocks.saveConfirmedUser.mock.calls).toEqual([
+				["next-session", nextUser],
+			]);
+			harness.unmount();
+		});
+
+		it("still restores the old session when the new one cannot be stored", async () => {
+			const harness = await renderAuth();
+			await act(async () => {
+				const done = harness.auth.completeSession("next-session");
+				await vi.advanceTimersByTimeAsync(1);
+				finishRestore(savedTestUser);
+				failSave(new Error("disk full"));
+				await expect(done).rejects.toThrow("disk full");
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(savedTestUser);
+			harness.unmount();
+		});
+
+		it("drops an answer that was requested with another session", async () => {
+			mocks.loadSavedUser.mockResolvedValue(null);
+			const harness = await renderAuth();
+			await advance(1);
+			await act(async () => {
+				mocks.getSessionToken.mockReturnValue("next-session");
+				answers[0].send(testUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toBeNull();
+			expect(harness.auth.isLoading).toBe(true);
+			expect(mocks.saveConfirmedUser).not.toHaveBeenCalled();
+
+			// The retry asks for the session that is in use now.
+			await advance(1_001);
+			expect(answers[1].token).toBe("next-session");
+			await act(async () => {
+				answers[1].send(nextUser);
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(harness.auth.user).toEqual(nextUser);
+			harness.unmount();
+		});
+	});
+
+	it("never saves the old user for a session that is just being stored", async () => {
+		mocks.authControllerMe.mockResolvedValue({ data: testUser });
+		const harness = await renderAuth();
+		await advance(1);
+		expect(mocks.saveConfirmedUser).toHaveBeenCalledOnce();
+
+		mocks.getSessionToken.mockReturnValue("next-session");
+		harness.queryClient.setQueryData(["auth", "me"], {
+			...testUser,
+			displayName: "Changed",
+		});
+		await advance(1);
+		expect(harness.auth.user?.displayName).toBe("Changed");
+		expect(mocks.saveConfirmedUser).toHaveBeenCalledOnce();
+		harness.unmount();
+	});
+
 	it("signs out in bounded time when the server never answers", async () => {
 		mocks.authControllerMe.mockRejectedValue(offline);
 		mocks.authControllerLogout.mockImplementation(
-			({ signal }: { signal: AbortSignal }) =>
+			({ signal }: { signal?: AbortSignal }) =>
 				new Promise((_, reject) => {
-					signal.addEventListener("abort", () => reject(offline));
+					signal?.addEventListener("abort", () => reject(offline));
 				}),
 		);
 		vi.spyOn(console, "error").mockImplementationOnce(() => {});
@@ -1164,6 +1305,9 @@ describe("launch with a stored session", () => {
 			void harness.auth.signOut();
 			await vi.advanceTimersByTimeAsync(5_001);
 		});
+		expect(mocks.authControllerLogout.mock.calls[0]?.[0].signal?.aborted).toBe(
+			true,
+		);
 		expect(mocks.saveSessionToken).toHaveBeenCalledWith(null);
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
 		expect(harness.auth.sessionCheckFailed).toBe(false);
