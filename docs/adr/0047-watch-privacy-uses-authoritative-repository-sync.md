@@ -79,9 +79,10 @@ account wait for them, and one account adding several titles to a List took both
   holds at most one connection for each. Background work yields to a queued
   write, which PostgreSQL cannot see.
 - An interactive content write that reaches PostgreSQL still waits there, for at
-  most 4.5 seconds, and is then refused. Only background work or another replica
-  can hold the lock at that point. Polling could keep losing to a privacy move
-  that runs batch after batch.
+  most 4.5 seconds, and is then refused. At that point the lock can be held
+  by background work, a privacy change, account deletion or another replica, but
+  not by another content write in the same process. Polling could keep losing to
+  a privacy move that runs batch after batch.
 - Lock connections set `lock_timeout` just below the client's query timeout.
   PostgreSQL does not notice that a client abandoned a blocked lock and kept its
   connection open until the lock was granted, so the pool size was not the real

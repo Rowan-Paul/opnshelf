@@ -3,7 +3,8 @@ import { Pool } from "pg";
 import { env } from "../config/env";
 
 /** Every account lock keeps its connection for the whole PDS request, so this
- * number is how many accounts can write at once in one backend process.
+ * is how many lock operations can run at once in one backend process. One
+ * account can hold two: a Watch and a List, Library or Note write.
  * It comes on top of Prisma's pool and doubles while a deploy overlaps; see the
  * connection budget in ADR 0047 before changing it. */
 const LOCK_CONNECTIONS = 5;
@@ -22,6 +23,7 @@ export class WatchLockPool extends Pool implements OnModuleDestroy {
 			// PostgreSQL does not notice that a client gave up on a blocked lock:
 			// its connection stays open until the lock is granted, beyond this
 			// pool's maximum. End the wait on the server just before the client does.
+			// Not a connection option: PgBouncer refuses unknown startup parameters.
 			onConnect: async (client) => {
 				await client.query("SET lock_timeout = 4500");
 			},

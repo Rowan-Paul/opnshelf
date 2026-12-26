@@ -7,7 +7,7 @@ const { url } = vi.hoisted(() => ({
 	url: process.env.WATCH_PRIVACY_TEST_DATABASE_URL,
 }));
 vi.mock("../config/env", () => ({ env: { DATABASE_URL: url } }));
-if (url && !["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname))
+if (url && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname))
 	throw new Error("Use disposable local PostgreSQL");
 
 describe.skipIf(!url)("account lock connections on PostgreSQL", () => {
@@ -31,15 +31,21 @@ describe.skipIf(!url)("account lock connections on PostgreSQL", () => {
 
 	it("leaves no server connection behind when a blocked write gives up", async () => {
 		const owner = `did:plc:${crypto.randomUUID()}`;
-		const waiting = async () =>
+		const waiter = async () =>
 			(
-				await admin.query<{ count: number }>(
-					`SELECT count(*)::int AS count FROM pg_locks
+				await admin.query<{ pid: number }>(
+					`SELECT pid FROM pg_locks
 					 WHERE locktype = 'advisory' AND NOT granted
 					 AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 254)`,
 					[owner],
 				)
-			).rows[0]?.count;
+			).rows[0]?.pid;
+		const isConnected = async (pid: number | undefined) =>
+			(
+				await admin.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [
+					pid,
+				])
+			).rowCount === 1;
 		await admin.query("SELECT pg_advisory_lock(hashtextextended($1, 254))", [
 			owner,
 		]);
@@ -47,9 +53,15 @@ describe.skipIf(!url)("account lock connections on PostgreSQL", () => {
 		const blocked = expect(addToList(owner, work)).rejects.toBeInstanceOf(
 			WatchAccountBusyError,
 		);
-		await vi.waitFor(async () => expect(await waiting()).toBe(1));
+		const pid = await vi.waitFor(async () => {
+			const found = await waiter();
+			expect(found).toBeDefined();
+			return found;
+		});
+		expect(await isConnected(pid)).toBe(true);
 		await blocked;
-		expect(await waiting()).toBe(0);
+		// The other session still holds the lock, so only the timeout can end this.
+		await vi.waitFor(async () => expect(await isConnected(pid)).toBe(false));
 		expect(work).not.toHaveBeenCalled();
 	}, 15_000);
 

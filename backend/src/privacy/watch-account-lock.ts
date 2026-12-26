@@ -69,7 +69,7 @@ export class WatchAccountLock {
 	 * waiter cannot consume the connection another account needs.
 	 *
 	 * Content writes wait inside PostgreSQL instead, for at most the lock timeout:
-	 * only background work or another replica can hold the lock by then, and
+	 * no other content write of this process can hold the lock by then, and
 	 * polling could keep losing to a privacy move that runs batch after batch.
 	 */
 	async runForegroundWrite<T>(
