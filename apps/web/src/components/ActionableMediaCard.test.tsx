@@ -67,7 +67,7 @@ vi.mock("#/lib/hooks", () => ({
 		userLists: [],
 		listsForItem: [],
 	}),
-	useListActions: () => ({
+	useListActions: vi.fn(() => ({
 		addToList: vi.fn(),
 		removeFromList: vi.fn(),
 		toggleWatchlist: vi.fn(),
@@ -75,7 +75,7 @@ vi.mock("#/lib/hooks", () => ({
 		isPending: false,
 		pendingRetry: () => undefined,
 		cancelPendingAdd: vi.fn(),
-	}),
+	})),
 	useMediaWatchStatus: () => ({
 		isWatched: true,
 		movieWatchCount: showWatchHistory.length,
@@ -92,6 +92,19 @@ vi.mock("#/lib/hooks", () => ({
 		isError: false,
 	}),
 }));
+
+describe("ActionableMediaCard dialogs", () => {
+	it("mounts Manage lists only once it is opened", async () => {
+		const { useListActions } = await import("#/lib/hooks");
+		vi.mocked(useListActions).mockClear();
+		render(
+			<ActionableMediaCard id="1" title="Test Show" posterUrl="" type="show" />,
+		);
+		expect(useListActions).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Add to list" }));
+		screen.getByRole("dialog", { name: 'Add "Test Show" to lists' });
+	});
+});
 
 describe("ActionableMediaCard Watch count", () => {
 	it("renders partial show progress on the poster without a percentage badge", () => {

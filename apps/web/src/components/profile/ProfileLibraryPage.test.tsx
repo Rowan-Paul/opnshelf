@@ -20,6 +20,12 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 		] satisfies LibraryItemDto[],
 	}),
 }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	useRouter: () => ({
+		latestLocation: { pathname: "/", href: "/", state: {} },
+	}),
+}));
 vi.mock("../../components/ActionableMediaCard", () => ({
 	default: () => null,
 }));

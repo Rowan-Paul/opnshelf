@@ -13,6 +13,7 @@ import { Loader2, Pencil, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import ConfirmDialog from "#/components/ConfirmDialog";
 import { ContentState } from "#/components/ContentState";
+import { LoadMoreButton } from "#/components/LoadMoreButton";
 import { ProfileContentCard } from "#/components/ProfileContentCard";
 import { ReviewAuthorRating } from "#/components/ReviewAuthorRating";
 import { ReviewBody } from "#/components/ReviewBody";
@@ -123,16 +124,10 @@ function ProfileReviewsPage() {
 			)}
 
 			{hasNextPage && (
-				<div className="flex justify-center">
-					<button
-						type="button"
-						disabled={isFetchingNextPage}
-						onClick={() => void fetchNextPage()}
-						className="btn btn-secondary"
-					>
-						{isFetchingNextPage ? "Loading…" : "Load more"}
-					</button>
-				</div>
+				<LoadMoreButton
+					isLoading={isFetchingNextPage}
+					onLoadMore={() => void fetchNextPage()}
+				/>
 			)}
 		</div>
 	);
