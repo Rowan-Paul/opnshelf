@@ -27,8 +27,9 @@ migration and account deletion retain a PostgreSQL session advisory barrier
 (253). Watch privacy migration and account deletion take the barrier exclusively.
 Content privacy background jobs take it shared with a separate content mutex
 (254), so Library, Notes and List polling or migration cannot block Watch writes.
-Interactive content writes still take the exclusive barrier, excluding content
-background reconciliation. Content jobs remain serialized with each other.
+Interactive content writes take the same shared barrier and content mutex, so
+they exclude content background reconciliation. Content jobs remain serialized
+with each other.
 
 Watch polling holds the shared barrier throughout remote reads and catalogue
 preparation, but takes the Watch mutex only to capture the local fingerprint
@@ -50,10 +51,10 @@ still excludes a Watch privacy change and account deletion, and each transfer
 re-checks the local snapshot under the Watch mutex. Only an inbound transfer,
 which writes a Watch, still takes the barrier exclusively.
 
-The dedicated two-connection lock pool remains separate from Prisma's pool.
-Remote-phase operations share a process-local admission limit of at most
-`pool.max - 1` checked-out connections, reserving one connection for foreground
-work. Admission is released on both connection and callback failures.
+The dedicated lock pool remains separate from Prisma's pool; the 2026-12-26
+update below sets its size. Background operations share a process-local
+admission limit of one checked-out connection. Admission is released on both
+connection and callback failures.
 Interactive Watch writes queue per account in each server process before checking
 out a connection. PostgreSQL still enforces the same barrier and mutex across
 replicas; an occupied mutex releases the connection between attempts. The
@@ -64,6 +65,41 @@ on contention. Admission can retry only known pre-write contention, never a
 Watch callback or a write with an unknown outcome.
 Network verification runs before the short final database transaction, which
 commits visibility, local reconciliation and recovery cleanup together.
+
+Locking update (2026-12-26): a lock connection stays checked out for the whole
+PDS request, so with two connections two accounts on a slow PDS made every other
+account wait for them, and one account adding several titles to a List took both.
+
+- The lock pool has five connections instead of two. Background work stays
+  limited to one of them; the limit no longer grows with the pool.
+- Interactive List, Library and Note writes queue per account in the server
+  process before checking out a connection, as Watch writes already did, with
+  the same 30-second budget and up to 17 waiters per account. Watches and
+  content have separate queues because their mutexes are separate: one account
+  holds at most one connection for each. Background work yields to a queued
+  write, which PostgreSQL cannot see.
+- An interactive content write that reaches PostgreSQL still waits there, for at
+  most 4.5 seconds, and is then refused. Only background work or another replica
+  can hold the lock at that point. Polling could keep losing to a privacy move
+  that runs batch after batch.
+- Lock connections set `lock_timeout` just below the client's query timeout.
+  PostgreSQL does not notice that a client abandoned a blocked lock and kept its
+  connection open until the lock was granted, so the pool size was not the real
+  maximum.
+
+Connection budget per backend process: Prisma 3 plus locks 5, so 8 (was 5). While
+a deploy overlaps two processes run: 16 (was 10, plus abandoned waits). Idle
+connections close after ten seconds, so the extra ones exist only while accounts
+write at the same time. Check this against `max_connections` minus what the other
+clients of the same PostgreSQL server use before raising it again.
+
+We rejected holding many accounts' locks on one shared connection. Losing that
+connection would abort every write in progress instead of one, and PostgreSQL
+grants one session both the shared and the exclusive barrier, so writes and a
+privacy move in the same process would no longer exclude each other. We also
+rejected reserving a connection for accounts on a fast PDS: a write only proves
+slow after it has started. Five accounts on a slow PDS at the same moment can
+still make others wait.
 
 Both migration directions require the PDS capability
 `deleteRecord.swapRecord.v1`, so an account cannot enter a private repository it

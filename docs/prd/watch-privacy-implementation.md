@@ -68,7 +68,7 @@ in ADR 0047's locking update for #736. Watch writes hold shared barrier 252 plus
 mutex 253. Watch privacy migration and account deletion hold barrier 252
 exclusively. Content background jobs use shared 252 plus their own mutex 254,
 so they exclude each other without blocking Watch writes; interactive content
-writes retain exclusive 252.
+writes take the same two locks.
 
 Watch polling holds shared 252 during repository reads and catalogue preparation.
 It takes 253 only to capture a local Watch fingerprint and to index/reconcile.
@@ -84,8 +84,8 @@ Integration sync reads its local snapshot under shared 252 and takes 253 only
 to re-check that snapshot before each transfer. An inbound transfer holds 252
 exclusively while it writes the Watch.
 
-Remote phases admit at most `pool.max - 1` operations per lock pool, reserving
-one connection for foreground writes. Extra manual/background reads yield
+Remote phases admit one operation per lock pool, leaving the other connections
+to foreground writes. Extra manual/background reads yield
 before checking out a connection. Each admitted operation retains a dedicated
 checked-out connection until its callback settles. The lock pool must remain separate from the Prisma query pool and close
 with the application. Interactive Watch writes wait up to five seconds per lock

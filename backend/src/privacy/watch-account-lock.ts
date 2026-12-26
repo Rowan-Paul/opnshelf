@@ -10,6 +10,12 @@ import { ForegroundWatchQueue } from "./foreground-watch-queue";
 
 export type WithAccountWrite = <T>(operation: () => Promise<T>) => Promise<T>;
 export type AccountLockMode = "exclusive" | "write" | "shared";
+export type AccountLockScope = "watches" | "content";
+
+/** Background work may hold this many lock connections, whatever the pool size. */
+const MAX_BACKGROUND_OPERATIONS = 1;
+/** PostgreSQL's error code when lock_timeout ends a wait. */
+const LOCK_NOT_AVAILABLE = "55P03";
 
 export class WatchAccountBusyError extends ConflictException {
 	constructor() {
@@ -30,15 +36,19 @@ class WatchPoolBusyError extends ServiceUnavailableException {
 export class WatchAccountLock {
 	private readonly logger = new Logger(WatchAccountLock.name);
 	private remoteOperations = 0;
-	private readonly foreground: ForegroundWatchQueue;
+	/** Watches and content have separate mutexes, so each has its own queue: a
+	 * slow List write must not hold up the same account's Watch. */
+	private readonly foreground: Record<AccountLockScope, ForegroundWatchQueue>;
 	constructor(
 		private readonly pool: Pool,
 		foregroundWaitMs = 30_000,
 	) {
-		this.foreground = new ForegroundWatchQueue(
-			() => new WatchAccountBusyError(),
-			foregroundWaitMs,
-		);
+		const busy = () => new WatchAccountBusyError();
+		this.foreground = {
+			watches: new ForegroundWatchQueue(busy, foregroundWaitMs),
+			// Adding many titles at once sends one request per title.
+			content: new ForegroundWatchQueue(busy, foregroundWaitMs, 17),
+		};
 		if (
 			!pool.options.query_timeout ||
 			pool.options.query_timeout > 5000 ||
@@ -57,14 +67,20 @@ export class WatchAccountLock {
 	 * Serialize callers within this process. Across replicas, try the same
 	 * PostgreSQL locks, but release the session between busy attempts so a
 	 * waiter cannot consume the connection another account needs.
+	 *
+	 * Content writes wait inside PostgreSQL instead, for at most the lock timeout:
+	 * only background work or another replica can hold the lock by then, and
+	 * polling could keep losing to a privacy move that runs batch after batch.
 	 */
 	async runForegroundWrite<T>(
 		ownerDid: string,
 		operation: (signal: AbortSignal, withWrite: WithAccountWrite) => Promise<T>,
 		operationName: string,
 		admissionSignal?: AbortSignal,
+		scope: AccountLockScope = "watches",
 	): Promise<T> {
-		return this.foreground.run(
+		const wait = scope === "content";
+		return this.foreground[scope].run(
 			ownerDid,
 			async (deadline) => {
 				let started = false;
@@ -83,6 +99,8 @@ export class WatchAccountLock {
 							},
 							{
 								mode: "write",
+								scope,
+								wait,
 								operationName,
 								admissionSignal,
 							},
@@ -92,8 +110,10 @@ export class WatchAccountLock {
 						// Only retry before the callback and only for known contention.
 						if (
 							started ||
-							(!(error instanceof WatchAccountBusyError) &&
-								!(error instanceof WatchPoolBusyError)) ||
+							!(
+								error instanceof WatchPoolBusyError ||
+								(!wait && error instanceof WatchAccountBusyError)
+							) ||
 							remaining <= 0
 						)
 							throw error;
@@ -127,7 +147,7 @@ export class WatchAccountLock {
 		}: {
 			wait?: boolean;
 			mode?: AccountLockMode;
-			scope?: "watches" | "content";
+			scope?: AccountLockScope;
 			background?: boolean;
 			admissionSignal?: AbortSignal;
 			operationName?: string;
@@ -140,15 +160,18 @@ export class WatchAccountLock {
 			scope,
 		});
 		// Inbound sync still needs an exclusive account lock, but has the same
-		// lower pool priority as a snapshot. Keep one connection available for
+		// lower pool priority as a snapshot. Leave the other connections to
 		// foreground work and never add background work to a contended queue.
+		// Queued foreground writes are invisible to PostgreSQL, so yield to them here.
 		const remote =
 			!wait && (background || mode === "shared" || scope === "content");
 		const max = this.pool.options.max ?? 10;
 		if (
 			remote &&
-			((scope === "watches" && this.foreground.has(ownerDid)) ||
-				this.remoteOperations >= max - 1 ||
+			(this.foreground[scope].has(ownerDid) ||
+				// The exclusive barrier would hold up both kinds of writes.
+				(mode === "exclusive" && this.foreground.content.has(ownerDid)) ||
+				this.remoteOperations >= Math.min(MAX_BACKGROUND_OPERATIONS, max - 1) ||
 				this.pool.waitingCount > 0 ||
 				(this.pool.totalCount >= max && this.pool.idleCount === 0))
 		) {
@@ -203,7 +226,9 @@ export class WatchAccountLock {
 				.catch((error) => {
 					// Acquisition timeouts have an unknown outcome: abort and discard the session.
 					const timedOut =
-						error instanceof Error && error.message === "Query read timeout";
+						error instanceof Error &&
+						(error.message === "Query read timeout" ||
+							("code" in error && error.code === LOCK_NOT_AVAILABLE));
 					log(
 						"acquisition_failed",
 						namespace,
