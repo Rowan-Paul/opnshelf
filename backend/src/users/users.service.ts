@@ -1,3 +1,7 @@
+import {
+	AccountDeletingError,
+	AccountWriteGate,
+} from "../privacy/account-write-gate";
 import { PrivateSettingsService } from "../pds/private-settings.service";
 import { rebaseAvatarUrl } from "./avatar-url";
 import {
@@ -46,6 +50,7 @@ export class UsersService {
 		private readonly reviewsService: ReviewsService,
 		private readonly shelfService: ShelfService,
 		private readonly privateSettings: PrivateSettingsService,
+		private readonly accountWrites: AccountWriteGate,
 	) {}
 
 	/**
@@ -383,9 +388,17 @@ export class UsersService {
 			avatarUrl: string | null;
 		},
 	): Promise<void> {
-		await this.runProfileWriteWithDefaultLists(did, session, () =>
-			this.profileService.seedProfileForNewUser(did, session, seed),
-		);
+		try {
+			await this.accountWrites.run(did, () =>
+				this.runProfileWriteWithDefaultLists(did, session, () =>
+					this.profileService.seedProfileForNewUser(did, session, seed),
+				),
+			);
+		} catch (error) {
+			// Signing in on another device must not bring back a deleted profile.
+			if (error instanceof AccountDeletingError) return;
+			throw error;
+		}
 		// Discover social profiles asynchronously — don't block onboarding
 		void this.profileService.discoverSocialProfiles(did, seed.handle);
 	}

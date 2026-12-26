@@ -1,3 +1,4 @@
+import { AllowedDuringAccountDeletion } from "../privacy/account-write-gate";
 import {
 	Controller,
 	Delete,
@@ -50,6 +51,7 @@ export class DevicesController {
 	 * device keeps its session — settings already has a Sign out button for that.
 	 */
 	@Delete("auth/devices")
+	@AllowedDuringAccountDeletion()
 	@UseGuards(AuthGuard)
 	@ApiOperation({
 		operationId: "AuthController_revokeOtherDevices",
@@ -73,6 +75,7 @@ export class DevicesController {
 	 * successful revoke.
 	 */
 	@Delete("auth/devices/:deviceId")
+	@AllowedDuringAccountDeletion()
 	@UseGuards(AuthGuard)
 	@ApiOperation({
 		operationId: "AuthController_revokeDevice",

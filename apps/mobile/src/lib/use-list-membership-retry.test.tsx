@@ -1,3 +1,7 @@
+import {
+	type ListWithItemsDto,
+	listsControllerGetListQueryKey,
+} from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
@@ -119,4 +123,33 @@ it("requires opt-in and exposes cancellation on mobile without saying the item w
 		});
 		client.clear();
 	}
+});
+
+it("refreshes the owner's List when membership changes on another screen", async () => {
+	state.add.mockResolvedValueOnce({ success: true });
+	let hook!: ReturnType<typeof useListMembership>;
+	let renderer!: ReactTestRenderer;
+	const client = new QueryClient();
+	const listKey = listsControllerGetListQueryKey({
+		path: { slug: "watchlist" },
+		query: { sort: "position" },
+	});
+	client.setQueryData(listKey, {} as ListWithItemsDto);
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	await act(async () => hook.toggle("watchlist", false));
+	await vi.waitFor(() =>
+		expect(client.getQueryState(listKey)?.isInvalidated).toBe(true),
+	);
+	await act(async () => renderer.unmount());
+	client.clear();
 });

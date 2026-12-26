@@ -37,6 +37,7 @@ import { ListsService } from "../lists/lists.service";
 import { MoviesService } from "../movies/movies.service";
 import { createWatchDateParser } from "../popfeed-sync/popfeed-records";
 import { PrismaService } from "../prisma/prisma.service";
+import { AccountWriteGate } from "../privacy/account-write-gate";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
 import {
 	createWatchAgent,
@@ -158,6 +159,7 @@ export class LetterboxdTransferService
 		private readonly watchPrivacy: WatchPrivacyCoordinator,
 		private readonly contentPrivacy: ContentPrivacyCoordinator,
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
+		private readonly accountWrites: AccountWriteGate,
 	) {}
 
 	onModuleInit() {
@@ -779,7 +781,9 @@ export class LetterboxdTransferService
 				pause =
 					due.status === "matching"
 						? await this.match(due, leaseUntil)
-						: await this.transfer(due, leaseUntil);
+						: await this.accountWrites.run(due.userDid, () =>
+								this.transfer(due, leaseUntil),
+							);
 			} catch (error) {
 				this.logger.error(
 					`Letterboxd transfer ${due.id} run failed`,
