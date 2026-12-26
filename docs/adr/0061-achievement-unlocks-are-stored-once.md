@@ -1,4 +1,4 @@
-# ADR 0059: Achievement unlocks are stored once
+# ADR 0061: Achievement unlocks are stored once
 
 Status: Accepted
 

@@ -12,7 +12,7 @@ activity: the last 30 days, this month, the current Watch Streak. Nothing on it
 reflects what a User has built up over years, or marks the moment they get there.
 Achievements add named milestones that unlock, on Web and Mobile.
 
-[ADR 0059](../adr/0059-achievement-unlocks-are-stored-once.md) covers the main
+[ADR 0061](../adr/0061-achievement-unlocks-are-stored-once.md) covers the main
 technical choice: progress is calculated, and an unlock is stored once.
 
 ## Decided

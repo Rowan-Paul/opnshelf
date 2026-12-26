@@ -1,6 +1,6 @@
 /** Achievements and their tiers, the only place that holds their text and
  * thresholds. Tier keys are stored with unlocks and used in shared links, so a
- * tier may be renamed or tuned but its key never changes (ADR 0059). */
+ * tier may be renamed or tuned but its key never changes (ADR 0061). */
 
 export type AchievementKey =
 	| "movies"

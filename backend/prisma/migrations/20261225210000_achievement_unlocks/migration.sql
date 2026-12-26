@@ -1,5 +1,5 @@
 -- Existing Users stay NULL: their first check unlocks earlier history without a
--- date (ADR 0059). The default then marks every later account as started.
+-- date (ADR 0061). The default then marks every later account as started.
 ALTER TABLE "User" ADD COLUMN "achievementsStartedAt" TIMESTAMP(3);
 ALTER TABLE "User" ALTER COLUMN "achievementsStartedAt" SET DEFAULT CURRENT_TIMESTAMP;
 

@@ -41,7 +41,7 @@ model User {
   // Account-wide Release Notes watermark; null falls back to account creation.
   releaseNotesReadAt      DateTime?
   // Null only for accounts older than Achievements, until their first check
-  // unlocks existing history without a date (ADR 0059).
+  // unlocks existing history without a date (ADR 0061).
   achievementsStartedAt   DateTime?        @default(now())
   emailVerifiedAt         DateTime?
   // Backfill/sync tracking for the "syncing your watch history…" indicator.
@@ -978,7 +978,7 @@ model LetterboxdTransferItem {
   @@index([transferId, outcome, position])
 }
 
-// One Achievement Tier a User has reached (ADR 0059). Kept when the data behind
+// One Achievement Tier a User has reached (ADR 0061). Kept when the data behind
 // it is removed, and never written to the User's PDS.
 model AchievementUnlock {
   userDid     String

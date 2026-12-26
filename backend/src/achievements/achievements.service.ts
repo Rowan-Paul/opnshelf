@@ -20,7 +20,7 @@ const ownerSelect = {
 	achievementsStartedAt: true,
 } satisfies Prisma.UserSelect;
 
-/** Unlocks are stored once; progress is always calculated (ADR 0059). */
+/** Unlocks are stored once; progress is always calculated (ADR 0061). */
 @Injectable()
 export class AchievementsService {
 	constructor(private readonly prisma: PrismaService) {}
