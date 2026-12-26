@@ -19,6 +19,9 @@ It yields after 200 public deletes and waits out a PDS rate limit. The row store
 next run time, step, progress and refused records, so a restart resumes it. A job
 left in `running` by a crash is picked up again after five minutes.
 
+A job that stays active for days without failing or finishing can have an app writing
+faster than it deletes. Have the User disconnect that app; the job then goes on.
+
 ## A failed job
 
 The local account still exists, and the User can write and try again from Settings.

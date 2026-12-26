@@ -65,5 +65,10 @@ is not asked thousands of times.
   one.
 - After a crash between revoking the sessions and removing the local account, the
   job cannot reach the PDS any more. It finishes without repeating the check.
+- An app that keeps adding at least 20 private or 200 public records per worker turn
+  (about two seconds) keeps the job busy before it reaches the final check, so the
+  limit on extra passes does not apply. The job cannot tell this from a large
+  account, and a limit there would fail real deletions. PDS write limits normally
+  stop such an app first.
 - A failed job lets the account write again. A retry starts a new job, which lists
   everything again.
