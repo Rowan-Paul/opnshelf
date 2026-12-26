@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	save: vi.fn(),
 	wide: false,
 	loading: false,
+	updatedAt: 1,
 	error: false,
 	titles: [] as string[],
 	announce: vi.fn(),
@@ -129,6 +130,8 @@ vi.mock("@tanstack/react-query", () => {
 								? pickerResults(mocks.titles)
 								: undefined,
 				isFetching: picker && mocks.loading,
+				fetchStatus: picker && mocks.loading ? "fetching" : "idle",
+				dataUpdatedAt: mocks.updatedAt,
 				isError: picker && mocks.error,
 				refetch: mocks.refetch,
 				isLoading: false,
@@ -312,6 +315,7 @@ describe("Mobile picker session", () => {
 		mocks.loading = false;
 		mocks.error = false;
 		mocks.titles = titles;
+		mocks.updatedAt++;
 		vi.spyOn(Math, "random").mockReturnValue(0);
 		await act(async () => view.update(<PickerScreen result />));
 		expect(text()).toContain(expected);

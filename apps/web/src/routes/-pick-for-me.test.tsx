@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	},
 	data: undefined as unknown,
 	fetching: false,
+	updatedAt: 1,
 	error: false,
 	refetch: vi.fn(),
 	request: undefined as unknown,
@@ -54,6 +55,8 @@ vi.mock("@tanstack/react-query", async () => ({
 		return {
 			data: options.enabled ? mocks.data : undefined,
 			isFetching: mocks.fetching,
+			fetchStatus: mocks.fetching ? "fetching" : "idle",
+			dataUpdatedAt: mocks.updatedAt,
 			isError: mocks.error,
 			refetch: mocks.refetch,
 		};
@@ -223,6 +226,7 @@ it.each([
 	mocks.fetching = false;
 	mocks.error = false;
 	mocks.data = found(...titles);
+	mocks.updatedAt++;
 	vi.spyOn(Math, "random").mockReturnValue(0);
 	rerender(picker());
 	expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(expected);

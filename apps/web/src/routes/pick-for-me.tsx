@@ -229,17 +229,23 @@ export function Picker({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
+	const paused = query.fetchStatus === "paused";
+	const settled = query.fetchStatus === "idle" && !query.isError;
+	const shownDataAt = useRef(0);
 	const showPick = useEffectEvent((items: WatchPickerItemDto[]) => {
+		// Identical answers keep the same object, so the time tells sets apart.
+		if (shownDataAt.current === query.dataUpdatedAt) return;
+		shownDataAt.current = query.dataUpdatedAt;
 		const next = pickFromNewSet(items, skipped);
 		setSkipped(next.skipped);
 		setSelection(next.selection);
 	});
 	// Before paint, so a new set never flashes the message about skipped picks.
-	// A failed fetch keeps the previous data, which is not a new set.
+	// A failed or paused fetch keeps the previous data, which is not a new set.
 	useLayoutEffect(() => {
-		if (query.data && !query.isFetching && !query.isError)
+		if (query.data && query.dataUpdatedAt && settled)
 			showPick(query.data.items);
-	}, [query.data, query.isFetching, query.isError]);
+	}, [query.data, query.dataUpdatedAt, settled]);
 	const change = (next: PickerFilters) => {
 		if (JSON.stringify(next) === JSON.stringify(filters)) return;
 		setFilters(next);
@@ -257,7 +263,10 @@ export function Picker({
 			: "Enter how many minutes you have."
 		: undefined;
 	let resultStatus = "";
-	if (result && !query.isError) {
+	if (result && paused) {
+		resultStatus =
+			"Waiting for your connection. The search continues when you’re back online.";
+	} else if (result && !query.isError) {
 		if (selection) {
 			resultStatus = `Your pick: ${selection.title}. ${selection.minutes} minutes.`;
 		} else if (query.data && !query.isFetching) {
@@ -424,7 +433,7 @@ export function Picker({
 					>
 						Change filters
 					</Link>
-					{query.isError && (
+					{query.isError && !paused && (
 						<div role="alert" className="card space-y-3 p-5">
 							<p>Couldn't find suggestions. Try again.</p>
 							<button
@@ -436,7 +445,14 @@ export function Picker({
 							</button>
 						</div>
 					)}
-					{query.isFetching && !selection ? (
+					{paused ? (
+						<div className="card space-y-3 p-6">
+							<h2 className="text-display-3">Waiting for your connection</h2>
+							<p className="text-(--foreground-muted)">
+								The search continues when you’re back online.
+							</p>
+						</div>
+					) : query.isFetching && !selection ? (
 						<output
 							aria-label="Finding something to watch"
 							aria-busy="true"
