@@ -107,6 +107,60 @@ describe.skipIf(!url)("content Privacy Alpha on PostgreSQL", () => {
 			"existing",
 		);
 	});
+	it("makes a List Item Private that was added after all Lists were counted", async () => {
+		const pds = privacyPdsFixture(did, privacyRepositoryConfig("lists", "one"));
+		const privacy = new ContentPrivacyService(
+			db as PrismaService,
+			coordinator,
+			locks,
+			projection,
+			{ restore: vi.fn().mockResolvedValue(pds.session) },
+		);
+		const seedItem = (rkey: string, listRkey: string) =>
+			pds.seed("xyz.opnshelf.list.item", rkey, {
+				$type: "xyz.opnshelf.list.item",
+				listRkey,
+				mediaType: "movie",
+				mediaId: "550",
+				createdAt: date,
+			});
+		for (const rkey of ["one", "two"]) {
+			await db.list.create({
+				data: {
+					userDid: did,
+					rkey,
+					uri: `at://${did}/xyz.opnshelf.list/${rkey}`,
+					name: rkey,
+					slug: rkey,
+				},
+			});
+			pds.seed("xyz.opnshelf.list", rkey, {
+				$type: "xyz.opnshelf.list",
+				name: rkey,
+				slug: rkey,
+				isDefault: false,
+				createdAt: date,
+			});
+		}
+		seedItem("item-one", "one");
+		await privacy.startAllLists(did, pds.session, "private", false);
+		const one = await coordinator.scope(did, "lists", "one");
+		const two = await coordinator.scope(did, "lists", "two");
+		if (!one || !two) throw new Error("Expected both migrations");
+		expect([one.totalRecords, two.totalRecords]).toEqual([2, 1]);
+
+		// Another app writes to a List the worker has not reached yet.
+		seedItem("late", "two");
+		for (const { id } of [one, two]) {
+			await privacy.runMigration(id);
+			await privacy.runMigration(id);
+			expect(
+				(await db.privacyScope.findUniqueOrThrow({ where: { id } })).visibility,
+			).toBe("private");
+		}
+		expect(pds.publicRecords.size).toBe(0);
+		expect(pds.privateRecords.has("xyz.opnshelf.list.item/late")).toBe(true);
+	});
 	it.each(["library", "notes", "lists"] as const)(
 		"round trips %s with full values and stable identity using standard deletion",
 		async (category) => {
