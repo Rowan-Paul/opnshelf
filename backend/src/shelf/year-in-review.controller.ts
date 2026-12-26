@@ -12,6 +12,7 @@ import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
+import { LocalRead } from "../auth/local-read";
 import { WatchReadGuard } from "../privacy/watch-access";
 import {
 	YearInReviewDto,
@@ -28,6 +29,7 @@ export class YearInReviewController {
 	constructor(private readonly yearInReview: YearInReviewService) {}
 
 	@Get(":year")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({ summary: "Get a User's Year in Review" })
 	@ApiResponse({ status: 200, type: YearInReviewDto })
@@ -41,6 +43,7 @@ export class YearInReviewController {
 	}
 
 	@Get(":year/hours")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({ summary: "Get the hours of your own Year in Review" })
@@ -65,6 +68,7 @@ export class YearOnOpnshelfController {
 	constructor(private readonly yearOnOpnshelf: YearOnOpnshelfService) {}
 
 	@Get(":year")
+	@LocalRead()
 	@Header("Cache-Control", "public, max-age=600")
 	@ApiOperation({ summary: "Get a year's totals over all public Watches" })
 	@ApiResponse({ status: 200, type: YearOnOpnshelfDto })

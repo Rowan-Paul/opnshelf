@@ -11,7 +11,13 @@ import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { OAuthClientFactory } from "./oauth-client.factory";
 import { pdsRequestError } from "../common/pds-request-error";
-import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
+import {
+	dbDateFromMs,
+	dbDateFromNow,
+	dbNow,
+	epochMs,
+	nowMs,
+} from "../common/time";
 
 /**
  * Absolute session lifetime, aligned with the 14-day session cookie maxAge set
@@ -36,6 +42,42 @@ export const SESSION_SLIDE_MS = 24 * 60 * 60 * 1000; // 1 day
  * ponytail: plain insertion-order Map eviction; a real LRU only earns its keep if churn shows up in profiling.
  */
 const MAX_CACHED_DEVICE_SESSIONS = 1000;
+
+/**
+ * How long local reads may go ahead while the PDS still has to accept an
+ * expired token's refresh (ADR 0066). A session revoked at the PDS can read for
+ * this long when its Device returns, so keep it just above what a slow PDS
+ * needs: a refresh takes about seven round trips.
+ */
+export const LOCAL_READ_GRACE_MS = 10_000;
+
+/**
+ * A token that expired longer ago gets no grace period (ADR 0066): a session
+ * revoked during a long absence then reads nothing. The first open after such
+ * an absence waits for one refresh.
+ */
+export const LOCAL_READ_MAX_TOKEN_AGE_MS = 24 * 60 * 60 * 1000; // 1 day
+
+/**
+ * The OAuth client always refreshes a token this close to its expiry, and
+ * sometimes one up to 30 seconds further away.
+ */
+const TOKEN_REFRESH_MARGIN_MS = 10_000;
+
+/** When a stored OAuth session's access token expires; undefined if unusable. */
+function accessTokenExpiry(record: {
+	userDid: string;
+	sessionData: string;
+}): number | undefined {
+	try {
+		const { tokenSet } = JSON.parse(record.sessionData) as NodeSavedSession;
+		if (tokenSet.sub !== record.userDid || !tokenSet.expires_at) return;
+		const expiresAt = epochMs(tokenSet.expires_at);
+		return Number.isNaN(expiresAt) ? undefined : expiresAt;
+	} catch {
+		return undefined;
+	}
+}
 
 /**
  * Bounds on the client-supplied device headers (ADR-0015). The values reach us
@@ -99,6 +141,20 @@ export class DeviceSessionsService {
 	private readonly credentialRestoreInFlight = new Map<
 		string,
 		Promise<CredentialSession | undefined>
+	>();
+
+	/**
+	 * Until when local reads may go ahead on an expired token, per session slot;
+	 * 0 after a failed refresh. An entry is forgotten when new tokens are stored or
+	 * the session ends, never merely because time passed or others arrived: that
+	 * would give the same token another grace period. So there is no size limit;
+	 * each entry took a real login.
+	 *
+	 * `graceEndsAt` is on the monotonic clock, so a clock correction can't stretch it.
+	 */
+	private readonly localReadGrace = new Map<
+		string,
+		{ userDid: string; tokenExpiresAt: number; graceEndsAt: number }
 	>();
 
 	constructor(
@@ -168,6 +224,7 @@ export class DeviceSessionsService {
 				);
 				await this.prisma.authSession.deleteMany({ where: { id: slot } });
 				this.oauthClients.delete(slot);
+				this.localReadGrace.delete(slot);
 			},
 		};
 	}
@@ -191,6 +248,9 @@ export class DeviceSessionsService {
 				lastUsedAt: dbNow(),
 			},
 		});
+		// Only here, not after every successful restore: that can return a token
+		// that wasn't refreshed, while the last refresh did fail.
+		this.localReadGrace.delete(slot);
 		return count > 0;
 	}
 
@@ -288,6 +348,7 @@ export class DeviceSessionsService {
 		try {
 			return await client.restore(record.userDid);
 		} catch (error) {
+			await this.endLocalReadGrace(record);
 			const temporary = pdsRequestError(error);
 			if (temporary) throw temporary;
 			// The session id is the bearer credential — never log it.
@@ -297,6 +358,92 @@ export class DeviceSessionsService {
 			);
 			return undefined;
 		}
+	}
+
+	/**
+	 * Whether a request that only reads our own database may go ahead without
+	 * waiting for the PDS (ADR 0066).
+	 *
+	 * - `current`: the access token is still valid. The PDS isn't asked about such
+	 *   a session on the awaited path either.
+	 * - `refreshing`: the token expired and its refresh is running, started by
+	 *   this call if needed. Ends when that refresh fails or after
+	 *   {@link LOCAL_READ_GRACE_MS}.
+	 * - `undefined`: the caller has to await {@link restoreBySession}. Always so
+	 *   for a token that expired over {@link LOCAL_READ_MAX_TOKEN_AGE_MS} ago.
+	 *
+	 * The refresh goes through restoreBySession, so the OAuth client's lock keeps
+	 * the single-use refresh token to one use, whoever else is asking.
+	 */
+	admitLocalRead(record: {
+		id: string;
+		userDid: string;
+		kind: string;
+		sessionData: string;
+	}): "current" | "refreshing" | undefined {
+		if (record.kind !== "oauth") return undefined;
+		const tokenExpiresAt = accessTokenExpiry(record);
+		if (tokenExpiresAt === undefined) return undefined;
+		if (tokenExpiresAt > nowMs() + TOKEN_REFRESH_MARGIN_MS) {
+			// Builds nothing but the client, which is what isKnownSession looks at.
+			this.getClientForSlot(record.id);
+			return "current";
+		}
+
+		if (tokenExpiresAt < nowMs() - LOCAL_READ_MAX_TOKEN_AGE_MS)
+			return undefined;
+
+		let grace = this.localReadGrace.get(record.id);
+		if (grace?.tokenExpiresAt !== tokenExpiresAt) {
+			grace = this.setLocalReadGrace(
+				record,
+				tokenExpiresAt,
+				performance.now() + LOCAL_READ_GRACE_MS,
+			);
+			// A failure ends the grace period inside restoreBySession.
+			this.restoreBySession(record).catch((error: unknown) => {
+				this.logger.warn(
+					`Background token refresh failed for ${record.userDid}`,
+					error,
+				);
+			});
+		}
+		return performance.now() < grace.graceEndsAt ? "refreshing" : undefined;
+	}
+
+	/**
+	 * A refresh failed, whoever asked for it: local reads wait for the PDS until
+	 * one succeeds. Recorded before the row lookup, so no read slips in between.
+	 */
+	private async endLocalReadGrace(record: {
+		id: string;
+		userDid: string;
+		sessionData: string;
+	}): Promise<void> {
+		const tokenExpiresAt = accessTokenExpiry(record);
+		if (tokenExpiresAt === undefined) return;
+		this.setLocalReadGrace(record, tokenExpiresAt, 0);
+		try {
+			if (!(await this.getSessionById(record.id)))
+				this.localReadGrace.delete(record.id);
+		} catch {
+			// Unknown whether the session still exists, so keep the failure.
+		}
+	}
+
+	private setLocalReadGrace(
+		{ id, userDid }: { id: string; userDid: string },
+		tokenExpiresAt: number,
+		graceEndsAt: number,
+	) {
+		// A token this old gets no grace period anyway, so its entry can go. This
+		// also covers rows that expire, because those are not deleted.
+		const oldest = nowMs() - LOCAL_READ_MAX_TOKEN_AGE_MS;
+		for (const [slot, entry] of this.localReadGrace)
+			if (entry.tokenExpiresAt < oldest) this.localReadGrace.delete(slot);
+		const grace = { userDid, tokenExpiresAt, graceEndsAt };
+		this.localReadGrace.set(id, grace);
+		return grace;
 	}
 
 	/**
@@ -547,6 +694,7 @@ export class DeviceSessionsService {
 			for (const row of superseded) {
 				this.oauthClients.delete(row.id);
 				this.credentialSessions.delete(row.id);
+				this.localReadGrace.delete(row.id);
 			}
 		} catch {
 			this.logger.warn("Failed to stamp device on session");
@@ -619,6 +767,7 @@ export class DeviceSessionsService {
 		for (const row of doomed) {
 			this.oauthClients.delete(row.id);
 			this.credentialSessions.delete(row.id);
+			this.localReadGrace.delete(row.id);
 		}
 		return doomed.length;
 	}
@@ -640,17 +789,23 @@ export class DeviceSessionsService {
 	}
 
 	/**
-	 * Drop every live session manager except one. The caller has already deleted
-	 * the matching AuthSession rows (a permission change replaces every other
+	 * Drop every live session manager except one, and what is remembered about the
+	 * user's other sessions. The caller has already deleted the matching
+	 * AuthSession rows (a permission change replaces every other
 	 * device's session); this keeps the in-memory maps from serving a token
 	 * family whose row is gone.
 	 */
-	evictAllExcept(retainedSessionId: string): void {
+	evictAllExcept(retainedSessionId: string, userDid: string): void {
 		for (const [slot] of this.oauthClients) {
 			if (slot !== retainedSessionId) this.oauthClients.delete(slot);
 		}
 		for (const [slot] of this.credentialSessions) {
 			if (slot !== retainedSessionId) this.credentialSessions.delete(slot);
+		}
+		for (const [slot, entry] of this.localReadGrace) {
+			// Other users' sessions still exist, so their failures still count.
+			if (slot !== retainedSessionId && entry.userDid === userDid)
+				this.localReadGrace.delete(slot);
 		}
 	}
 

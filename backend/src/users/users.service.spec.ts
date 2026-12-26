@@ -168,9 +168,7 @@ describe("UsersService", () => {
 			privateSettingsEnabled: true,
 			timeFormat: "12h",
 		} as never);
-		const result = await service.getUserSettings("did:plc:owner", {
-			did: "did:plc:owner",
-		});
+		const result = await service.getUserSettings("did:plc:owner");
 		expect(result.timeFormat).toBe("12h");
 		expect(result).not.toHaveProperty("privateSettings");
 		expect(prisma.user.updateMany).not.toHaveBeenCalled();

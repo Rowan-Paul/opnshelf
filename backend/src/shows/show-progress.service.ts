@@ -145,6 +145,10 @@ export class ShowProgressService {
 		});
 	}
 
+	/**
+	 * @param readOnly - skip warming availability and storing missing colors, for
+	 * a viewer whose session the PDS still has to accept (ADR 0066)
+	 */
 	async getUserUpNext(
 		userDid: string,
 		page: number = 1,
@@ -153,6 +157,7 @@ export class ShowProgressService {
 		sortOrder: "asc" | "desc" = "desc",
 		showIdFilter?: string,
 		services?: string,
+		readOnly = false,
 	) {
 		const matchingItems = await this.loadUserUpNext(
 			userDid,
@@ -186,7 +191,7 @@ export class ShowProgressService {
 			clampPage(page),
 			clampPageSize(pageSize, 50),
 		);
-		if (!services) {
+		if (!services && !readOnly) {
 			// From this page on, so paging through the queue warms the rest of it.
 			const start = (pagination.page - 1) * pagination.pageSize;
 			this.warmAvailability(
@@ -196,6 +201,7 @@ export class ShowProgressService {
 		const pagedItems = pagination.items.map(
 			({ isUndated: _isUndated, ...item }) => item,
 		);
+		if (readOnly) return { ...pagination, items: pagedItems };
 		await Promise.all(
 			pagedItems.map(async (item) => {
 				if (item.show.colors?.primary) return;

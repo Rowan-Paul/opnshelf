@@ -2,6 +2,7 @@ import { Controller, Get, Header, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	WatchPickerQueryDto,
 	WatchPickerResponseDto,
@@ -13,6 +14,7 @@ import { WatchPickerService } from "./watch-picker.service";
 export class WatchPickerController {
 	constructor(private readonly picker: WatchPickerService) {}
 	@Get()
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({
 		summary: "Eligible watching sessions from your Up Next and watchlist",

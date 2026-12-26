@@ -12,6 +12,7 @@ import type { Request } from "express";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import { AchievementCheckDto, AchievementsDto } from "./achievements.dto";
 import { AchievementsService } from "./achievements.service";
 
@@ -21,6 +22,7 @@ export class AchievementsController {
 	constructor(private readonly achievements: AchievementsService) {}
 
 	@Get(":handle/achievements")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get a User's Achievements by handle" })
 	@ApiResponse({ status: 200, type: AchievementsDto })

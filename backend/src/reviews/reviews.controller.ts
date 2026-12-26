@@ -21,6 +21,7 @@ import {
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	CanonicalReviewResponseDto,
 	CreateReviewDto,
@@ -43,6 +44,7 @@ export class ReviewsController {
 	constructor(private readonly reviewsService: ReviewsService) {}
 
 	@Get("user/:userDid/reviews")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get paginated reviews for a user" })
 	@ApiOkResponse({
@@ -88,6 +90,7 @@ export class ReviewsController {
 	}
 
 	@Get("media")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get public reviews for a media item" })
 	@ApiOkResponse({
@@ -326,6 +329,7 @@ export class ReviewsController {
 	}
 
 	@Get(":reviewId/likes")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get likes for a review" })
 	@ApiOkResponse({

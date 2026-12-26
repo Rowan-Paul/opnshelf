@@ -20,6 +20,7 @@ import {
 } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	BatchRatingQueryDto,
 	BatchRatingResponseDto,
@@ -37,6 +38,7 @@ export class RatingsController {
 	constructor(private readonly ratingsService: RatingsService) {}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get a rating for a user and media item" })
