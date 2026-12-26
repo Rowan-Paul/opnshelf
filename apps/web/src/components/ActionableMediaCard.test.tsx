@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 	},
 	markShowWatched: vi.fn(),
 	unmarkShowWatched: vi.fn(),
+	markSeasonWatched: vi.fn(),
+	unmarkSeasonWatched: vi.fn(),
+	seasons: [] as unknown[],
 }));
 
 afterEach(() => {
@@ -25,6 +28,9 @@ afterEach(() => {
 	};
 	mocks.markShowWatched.mockReset();
 	mocks.unmarkShowWatched.mockReset();
+	mocks.markSeasonWatched.mockReset();
+	mocks.unmarkSeasonWatched.mockReset();
+	mocks.seasons = [];
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -49,6 +55,8 @@ vi.mock("#/lib/hooks/useWatchActions", () => ({
 		unmarkEpisodeWatched: vi.fn(),
 		markShowWatched: mocks.markShowWatched,
 		unmarkShowWatched: mocks.unmarkShowWatched,
+		markSeasonWatched: mocks.markSeasonWatched,
+		unmarkSeasonWatched: mocks.unmarkSeasonWatched,
 		isMarkShowPending: false,
 	}),
 }));
@@ -90,7 +98,7 @@ vi.mock("#/lib/hooks", () => ({
 	}),
 	useShowProgressForShow: () => ({
 		data: {
-			items: [{ showId: "1", ...mocks.showProgress, seasons: [] }],
+			items: [{ showId: "1", ...mocks.showProgress, seasons: mocks.seasons }],
 		},
 		isLoading: false,
 		isError: false,
@@ -225,4 +233,88 @@ describe("ActionableMediaCard Watch count", () => {
 			}).textContent,
 		).toContain("2");
 	});
+});
+
+describe("ActionableMediaCard for one Season", () => {
+	const season = (state: string, episodesWatched: number) => ({
+		seasonNumber: 2,
+		state,
+		episodesWatched,
+		episodesTotal: 9,
+		remainingEpisodes: 9 - episodesWatched,
+		percentage: 0,
+	});
+	const renderSeason = (seasonNumber = 2) =>
+		render(
+			<ActionableMediaCard
+				id="1"
+				title="Test Show"
+				posterUrl=""
+				type="show"
+				seasonNumber={seasonNumber}
+			/>,
+		);
+	afterEach(() => {
+		expect(mocks.markShowWatched).not.toHaveBeenCalled();
+		expect(mocks.unmarkShowWatched).not.toHaveBeenCalled();
+	});
+
+	it("removes only that Season, by name, after asking", () => {
+		mocks.showProgress.state = "partial";
+		mocks.seasons = [season("complete", 9)];
+		renderSeason();
+		fireEvent.click(screen.getByRole("button", { name: "Remove from shelf" }));
+		expect(screen.getByRole("dialog").textContent).toContain(
+			"This will remove all watches of Test Show Season 2.",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
+		expect(mocks.unmarkSeasonWatched).toHaveBeenCalledExactlyOnceWith(2);
+	});
+
+	it("marks only what remains of that Season", () => {
+		mocks.seasons = [season("partial", 3)];
+		renderSeason();
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "3 of 9 episodes watched. Mark remaining watched",
+			}),
+		);
+		screen.getByText(
+			"This will add Watches for the 6 remaining aired episodes of Test Show Season 2.",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Mark remaining" }));
+		expect(mocks.markSeasonWatched).toHaveBeenCalledExactlyOnceWith(2);
+	});
+
+	it("marks an unwatched Season of a watched show", () => {
+		mocks.seasons = [season("unwatched", 0)];
+		renderSeason();
+		fireEvent.click(screen.getByRole("button", { name: "Add to shelf" }));
+		expect(mocks.markSeasonWatched).toHaveBeenCalledExactlyOnceWith(2);
+	});
+
+	it("offers no check mark when the Season's progress is unknown", () => {
+		mocks.seasons = [season("complete", 9)];
+		renderSeason(0);
+		expect(screen.queryByRole("button", { name: /shelf|watched/ })).toBeNull();
+	});
+});
+
+// An older API, or a cached answer, leaves out the 0 of a special.
+it.each([
+	["episode", { episodeNumber: 1 }],
+	["episode", { seasonNumber: 2 }],
+	["season", {}],
+] as const)("offers no actions on an incomplete %s item %o", (mediaType, coords) => {
+	render(
+		<ActionableMediaCard
+			id="1"
+			title="Test Show"
+			posterUrl=""
+			type="show"
+			mediaType={mediaType}
+			{...coords}
+		/>,
+	);
+	expect(screen.queryAllByRole("button")).toEqual([]);
 });

@@ -75,7 +75,7 @@ export function ActivityCard({
 	const episodeLabel =
 		!bundled && activity.type === "episode"
 			? [
-					activity.seasonNumber && activity.episodeNumber
+					activity.seasonNumber != null && activity.episodeNumber != null
 						? `S${activity.seasonNumber}E${activity.episodeNumber}`
 						: undefined,
 					activity.episodeName,
@@ -210,19 +210,17 @@ export function ActivityCard({
 										id={String(activity.movieId)}
 										title={activity.title || ""}
 									/>
-								) : activity.showId ? (
+								) : activity.showId &&
+									activity.seasonNumber != null &&
+									activity.episodeNumber != null ? (
 									<MediaActionBar
 										type="show"
 										id={String(activity.showId)}
 										title={activity.showTitle || ""}
-										episode={
-											activity.seasonNumber && activity.episodeNumber
-												? {
-														seasonNumber: activity.seasonNumber,
-														episodeNumber: activity.episodeNumber,
-													}
-												: undefined
-										}
+										episode={{
+											seasonNumber: activity.seasonNumber,
+											episodeNumber: activity.episodeNumber,
+										}}
 									/>
 								) : null
 							) : null}

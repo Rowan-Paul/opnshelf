@@ -120,7 +120,7 @@ export function ActivityRow({
 	const episodeLabel =
 		count === 1 && activity.type === "episode"
 			? [
-					activity.seasonNumber && activity.episodeNumber
+					activity.seasonNumber != null && activity.episodeNumber != null
 						? `S${activity.seasonNumber}E${activity.episodeNumber}`
 						: undefined,
 					activity.episodeName,

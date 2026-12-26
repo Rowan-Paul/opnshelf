@@ -18,6 +18,7 @@ import {
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { mediaCoordinates } from "../common/media-coordinates";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
 import { LocalRead } from "../auth/local-read";
@@ -96,8 +97,7 @@ export class RatingsController {
 			rating: rating.rating,
 			mediaType: rating.mediaType,
 			mediaId: rating.mediaId,
-			seasonNumber: rating.seasonNumber || undefined,
-			episodeNumber: rating.episodeNumber || undefined,
+			...mediaCoordinates(rating),
 			createdAt: rating.createdAt.toISOString(),
 			updatedAt: rating.updatedAt.toISOString(),
 		};
@@ -162,8 +162,7 @@ export class RatingsController {
 			rating: rating.rating,
 			mediaType: rating.mediaType,
 			mediaId: rating.mediaId,
-			seasonNumber: rating.seasonNumber || undefined,
-			episodeNumber: rating.episodeNumber || undefined,
+			...mediaCoordinates(rating),
 			createdAt: rating.createdAt.toISOString(),
 			updatedAt: rating.updatedAt.toISOString(),
 		};

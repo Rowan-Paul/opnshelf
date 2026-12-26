@@ -158,9 +158,7 @@ export function ActivityCard({
 					{/* Episode identifier */}
 					{!bundled &&
 						activity.type === "episode" &&
-						(activity.seasonNumber ||
-							activity.episodeNumber ||
-							activity.episodeName) && (
+						(activity.episodeNumber != null || activity.episodeName) && (
 							<Link
 								to="/shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber"
 								params={{
@@ -171,11 +169,11 @@ export function ActivityCard({
 								}}
 								className="relative z-10 font-semibold text-(--foreground) text-sm hover:text-(--accent-text)"
 							>
-								{activity.seasonNumber && activity.episodeNumber
+								{activity.seasonNumber != null && activity.episodeNumber != null
 									? `S${activity.seasonNumber}E${activity.episodeNumber}`
 									: ""}
 								{activity.episodeName
-									? `${activity.seasonNumber && activity.episodeNumber ? " - " : ""}${activity.episodeName}`
+									? `${activity.seasonNumber != null && activity.episodeNumber != null ? " - " : ""}${activity.episodeName}`
 									: ""}
 							</Link>
 						)}
@@ -213,15 +211,16 @@ export function ActivityCard({
 									mediaId={String(activity.movieId)}
 									title={activity.title || ""}
 								/>
-							) : (
+							) : activity.seasonNumber != null &&
+								activity.episodeNumber != null ? (
 								<FeedItemActions
 									type="show"
 									mediaId={String(activity.showId)}
-									seasonNumber={Number(activity.seasonNumber || 0)}
-									episodeNumber={Number(activity.episodeNumber || 0)}
+									seasonNumber={activity.seasonNumber}
+									episodeNumber={activity.episodeNumber}
 									title={activity.showTitle || ""}
 								/>
-							)}
+							) : null}
 						</div>
 					)}
 				</div>

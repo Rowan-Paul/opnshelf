@@ -1013,9 +1013,7 @@ export function ProfileListsPage({
 										<BatchedCards
 											items={visibleItems}
 											getShowId={(item) =>
-												item.mediaType === "show" &&
-												item.seasonNumber === undefined &&
-												item.episodeNumber === undefined
+												item.mediaType === "show" || item.mediaType === "season"
 													? String(item.mediaId)
 													: undefined
 											}
@@ -1038,6 +1036,7 @@ export function ProfileListsPage({
 															type={
 																item.mediaType === "movie" ? "movie" : "show"
 															}
+															mediaType={item.mediaType}
 															tmdbRating={getRating(item.media)}
 															duration={formatDuration(
 																item.media.runtime as number | undefined,

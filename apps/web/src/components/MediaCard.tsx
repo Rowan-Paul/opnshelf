@@ -172,7 +172,6 @@ export default function MediaCard({
 		: undefined;
 	const isPartialShow =
 		episodeProgress !== undefined &&
-		seasonNumber === undefined &&
 		episodeNumber === undefined &&
 		episodeProgress.watched > 0 &&
 		episodeProgress.watched < episodeProgress.total;

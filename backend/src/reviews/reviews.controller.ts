@@ -18,6 +18,7 @@ import {
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { mediaCoordinates } from "../common/media-coordinates";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
@@ -74,8 +75,7 @@ export class ReviewsController {
 				description: review.description ?? undefined,
 				mediaType: review.mediaType,
 				mediaId: review.mediaId,
-				seasonNumber: review.seasonNumber || undefined,
-				episodeNumber: review.episodeNumber || undefined,
+				...mediaCoordinates(review),
 				// `mediaLabel` is for display, `mediaTitle` is the slug source.
 				mediaLabel: review.mediaLabel ?? undefined,
 				mediaTitle: review.mediaTitle ?? undefined,
@@ -155,8 +155,7 @@ export class ReviewsController {
 			description: review.description ?? undefined,
 			mediaType: review.mediaType,
 			mediaId: review.mediaId,
-			seasonNumber: review.seasonNumber || undefined,
-			episodeNumber: review.episodeNumber || undefined,
+			...mediaCoordinates(review),
 			mediaTitle: review.mediaTitle ?? undefined,
 			mediaLabel: review.mediaLabel ?? undefined,
 			posterPath: review.posterPath ?? undefined,
@@ -385,8 +384,7 @@ export class ReviewsController {
 			mirrorToBlog: review.mirrorToBlog,
 			mediaType: review.mediaType,
 			mediaId: review.mediaId,
-			seasonNumber: review.seasonNumber || undefined,
-			episodeNumber: review.episodeNumber || undefined,
+			...mediaCoordinates(review),
 			createdAt: review.createdAt.toISOString(),
 			updatedAt: review.updatedAt.toISOString(),
 		};

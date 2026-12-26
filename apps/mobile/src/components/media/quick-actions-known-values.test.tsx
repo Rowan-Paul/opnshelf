@@ -21,12 +21,17 @@ import { MediaActionBar } from "@/components/social/MediaActionBar";
 import { useNote } from "@/lib/use-note";
 import { useOwnedState } from "@/lib/use-owned-state";
 import { useReview } from "@/lib/use-review";
+import { ShowProgressScope } from "@/lib/use-show-progress";
 
 // The sheets behind a poster, a feed card and a detail screen all edit a value
 // that is still being read when they open. These run the real sheets and hooks
 // against a network the test answers, and pin that nothing can be replaced
 // before the User has seen it.
 
+const marks = vi.hoisted(() => ({
+	markShowWatched: vi.fn(),
+	markSeasonWatched: vi.fn(),
+}));
 const auth = vi.hoisted(() => ({
 	user: { did: "did:plc:one" } as { did: string } | null,
 }));
@@ -143,7 +148,7 @@ vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => () => {},
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
-vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => ({}) }));
+vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => marks }));
 vi.mock("@/lib/use-watch-status", () => ({
 	useWatchStatus: () => ({ episodeWatchCount: () => 0 }),
 }));
@@ -761,4 +766,150 @@ it("answers a note save tried offline instead of holding it", async () => {
 	} finally {
 		onlineManager.setOnline(true);
 	}
+});
+
+describe.each([
+	["show", undefined],
+	["Season", 2],
+	["specials (Season 0)", 0],
+])("shelf row of a %s card", (_name, seasonNumber) => {
+	it("waits for progress, and reads it again after a failure", async () => {
+		vi.clearAllMocks();
+		const progressReads = () =>
+			reads.filter((read) => read.path === "/shows/progress");
+		await render(
+			<MediaCard
+				item={{ id: 7, type: "show", title: "Severance", seasonNumber }}
+				actions
+			/>,
+		);
+		await openCard();
+		expect(button("Shelf Loading…")?.props.disabled).toBe(true);
+		expect(button(/Add to shelf Loading/)).toBeUndefined();
+
+		await step(() => progressReads()[0].fail());
+		await tap("Couldn’t load your progress. Try again");
+		expect(progressReads()).toHaveLength(2);
+		expect(button("Shelf Loading…")?.props.disabled).toBe(true);
+		expect(marks.markShowWatched).not.toHaveBeenCalled();
+		expect(marks.markSeasonWatched).not.toHaveBeenCalled();
+
+		const unwatched = {
+			state: "unwatched",
+			episodesWatched: 0,
+			episodesTotal: 9,
+			remainingEpisodes: 9,
+			percentage: 0,
+		};
+		await step(() =>
+			progressReads()[1].answer({
+				items: [
+					{
+						...unwatched,
+						showId: "7",
+						seasons: [{ ...unwatched, seasonNumber: 2 }],
+					},
+				],
+			}),
+		);
+		const row = all("Sheet")[0].findAll(
+			(node) =>
+				(node.type as unknown) === "Pressable" &&
+				/shelf|progress/i.test(text(node)),
+		);
+		if (seasonNumber === 0) {
+			expect(row).toEqual([]);
+			return;
+		}
+		expect(row).toHaveLength(1);
+		await step(() => row[0].props.onPress());
+		if (seasonNumber)
+			expect(marks.markSeasonWatched).toHaveBeenCalledExactlyOnceWith(2);
+		else expect(marks.markShowWatched).toHaveBeenCalledOnce();
+	});
+});
+
+it("keeps the cards usable whose own progress batch loaded", async () => {
+	// 51 shows take two requests: 100 to 149, and 150.
+	const showIds = Array.from({ length: 51 }, (_, index) => 100 + index);
+	const progressReads = () =>
+		reads.filter((read) => read.path === "/shows/progress");
+	const progress = (showId: number) => ({
+		items: [
+			{
+				showId: String(showId),
+				state: "unwatched",
+				episodesWatched: 0,
+				episodesTotal: 9,
+				remainingEpisodes: 9,
+				percentage: 0,
+				seasons: [],
+			},
+		],
+	});
+	await render(
+		<ShowProgressScope showIds={showIds}>
+			{[100, 150].map((id) => (
+				<MediaCard
+					key={id}
+					item={{ id, type: "show", title: `Show ${id}` }}
+					actions
+				/>
+			))}
+		</ShowProgressScope>,
+	);
+	await step(() => {
+		for (const node of all("Pressable")) node.props.onLongPress?.();
+	});
+	const shelfRow = (sheet: number) =>
+		all("Sheet")[sheet].findAll(
+			(node) =>
+				(node.type as unknown) === "Pressable" &&
+				/shelf|progress/i.test(text(node)),
+		)[0];
+	expect(progressReads()).toHaveLength(2);
+	await step(() => {
+		progressReads()[0].answer(progress(100));
+		progressReads()[1].fail();
+	});
+	expect(text(shelfRow(0))).toBe("Add to shelf");
+	expect(text(shelfRow(1))).toBe("Couldn’t load your progress Try again");
+
+	// Reading the failed batch again leaves the loaded one alone.
+	await step(() => shelfRow(1).props.onPress());
+	expect(progressReads()).toHaveLength(3);
+	expect(text(shelfRow(0))).toBe("Add to shelf");
+	expect(shelfRow(0).props.disabled).toBeFalsy();
+	expect(text(shelfRow(1))).toBe("Shelf Loading…");
+
+	await step(() => progressReads()[2].answer(progress(150)));
+	expect(text(shelfRow(1))).toBe("Add to shelf");
+});
+
+it("follows its Season's progress while its own props stay the same", async () => {
+	const progressReads = () =>
+		reads.filter((read) => read.path === "/shows/progress");
+	const progress = (state: string, episodesWatched: number) => {
+		const counts = {
+			state,
+			episodesWatched,
+			episodesTotal: 9,
+			remainingEpisodes: 9 - episodesWatched,
+			percentage: 0,
+		};
+		const seasons = [{ ...counts, seasonNumber: 2 }];
+		// The show itself stays the same: only the Season changes.
+		return {
+			items: [{ ...counts, state: "partial", showId: "7", seasons }],
+		};
+	};
+	const item = { id: 7, type: "show", title: "Severance", seasonNumber: 2 };
+	const children = <MediaCard item={item as never} actions />;
+	await render(<ShowProgressScope showIds={[7]}>{children}</ShowProgressScope>);
+	await step(() => progressReads()[0].answer(progress("unwatched", 0)));
+	expect(button("Add to shelf")).toBeDefined();
+
+	await step(() => void queryClient.invalidateQueries());
+	await step(() => progressReads()[1].answer(progress("complete", 9)));
+	expect(button("Remove from shelf")).toBeDefined();
 });

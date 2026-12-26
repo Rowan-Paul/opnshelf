@@ -56,7 +56,9 @@ function LibraryGrid({
 				items={items}
 				offset={offset}
 				getShowId={(item) =>
-					item.mediaType === "show" ? String(item.mediaId) : undefined
+					item.mediaType === "show" || item.mediaType === "season"
+						? String(item.mediaId)
+						: undefined
 				}
 			>
 				{(item) => (
@@ -64,9 +66,12 @@ function LibraryGrid({
 						fill
 						id={String(item.mediaId)}
 						title={libraryItemTitle(item)}
+						seasonNumber={item.seasonNumber}
+						episodeNumber={item.episodeNumber}
 						posterUrl={getPosterUrl(item.media)}
 						backdropUrl={getBackdropUrl(item.media)}
 						type={item.mediaType === "movie" ? "movie" : "show"}
+						mediaType={item.mediaType}
 					/>
 				)}
 			</BatchedCards>

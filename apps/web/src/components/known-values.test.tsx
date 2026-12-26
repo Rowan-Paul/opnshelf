@@ -415,3 +415,31 @@ it("starts the next title without the Box set typed for the last one", async () 
 	await step(() => view.rerender(bar("43")));
 	expect(textarea().value).toBe("");
 });
+
+it("reads a special's own Lists on a feed item, not its show's", async () => {
+	await show(
+		<FeedItemActions
+			type="show"
+			mediaId="7"
+			seasonNumber={0}
+			episodeNumber={5}
+		/>,
+	);
+	await step(() => {
+		for (const read of reads("/lists"))
+			read.answer(
+				read.path.includes("membership")
+					? [
+							{
+								mediaType: "episode",
+								mediaId: "7",
+								seasonNumber: 0,
+								episodeNumber: 5,
+								listIds: ["l1"],
+							},
+						]
+					: [{ id: "l1", slug: "mine", name: "Mine" }],
+			);
+	});
+	expect(button(/list/i).textContent).toBe("Manage lists");
+});

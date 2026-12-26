@@ -72,6 +72,9 @@ vi.mock("@/lib/use-watch-actions", () => ({
 	useWatchActions: () => ({ markShowWatched: mocks.markShowWatched }),
 }));
 vi.mock("@/lib/use-watch-status", () => ({ useWatchStatus: () => ({}) }));
+vi.mock("@/lib/use-retry-show-progress", () => ({
+	useRetryShowProgress: () => () => {},
+}));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 
 const progress = (state: string) => ({
