@@ -108,6 +108,17 @@ it("follows the scroll, and moves the item at its place in the whole List", () =
 	expect(onReorder).toHaveBeenCalledWith(1800, 1801);
 });
 
+it("still draws the visible rows after the screen is resized deep in the List", () => {
+	open(3600);
+	scrollTo(600 * ROW);
+	act(() =>
+		find("scroll")[0].props.onLayout({
+			nativeEvent: { layout: { height: SCREEN / 2 } },
+		}),
+	);
+	expect(labels()).toContain("Move item 1801 later");
+});
+
 it("offers no moves while disabled", () => {
 	open(9, vi.fn(), true);
 	expect(find("pressable").every((node) => node.props.disabled)).toBe(true);

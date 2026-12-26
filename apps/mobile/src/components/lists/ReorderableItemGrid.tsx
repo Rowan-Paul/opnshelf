@@ -38,6 +38,8 @@ const POSTER_RATIO = 3 / 2;
 const CELL_GUTTER = 8;
 /** Title line, label line, and the row gutter under them. */
 const CAPTION_HEIGHT = 52;
+/** Scrolling renders once per this many points. Fixed, so a resize keeps it true. */
+const SCROLL_STEP = 400;
 
 function ReorderCell({
 	item,
@@ -242,7 +244,7 @@ export function ReorderableItemGrid({
 	const dragY = useSharedValue(0);
 	const [grid, setGrid] = useState({ width: 0, y: 0 });
 	const [viewportHeight, setViewportHeight] = useState(0);
-	const [scrollStep, setScrollStep] = useState(0);
+	const [scrollTop, setScrollTop] = useState(0);
 
 	// Cells are a fixed size so the drag can turn a finger offset into an index
 	// without measuring each one.
@@ -255,18 +257,15 @@ export function ReorderableItemGrid({
 		};
 	}, [grid.width, columns]);
 
-	// Half a screen per step, so scrolling renders only when a step is crossed.
-	const stepHeight = viewportHeight / 2;
 	const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-		if (stepHeight > 0) {
-			setScrollStep(Math.floor(e.nativeEvent.contentOffset.y / stepHeight));
-		}
+		const { y } = e.nativeEvent.contentOffset;
+		setScrollTop(Math.floor(y / SCROLL_STEP) * SCROLL_STEP);
 	};
 	// One screen of spare rows on both sides of what is visible.
-	const top = scrollStep * stepHeight - grid.y;
+	const top = scrollTop - grid.y;
 	const { start, end } = itemsBetween(
 		top - viewportHeight,
-		top + stepHeight + 2 * viewportHeight,
+		top + SCROLL_STEP + 2 * viewportHeight,
 		items.length,
 		metrics,
 	);
