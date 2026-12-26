@@ -107,7 +107,7 @@ describe.skipIf(!url)("content Privacy Alpha on PostgreSQL", () => {
 			"existing",
 		);
 	});
-	it("makes a List Item Private that was added after all Lists were counted", async () => {
+	it("changes all Lists to Private and back, with a List Item added after the count", async () => {
 		const pds = privacyPdsFixture(did, privacyRepositoryConfig("lists", "one"));
 		const privacy = new ContentPrivacyService(
 			db as PrismaService,
@@ -160,6 +160,24 @@ describe.skipIf(!url)("content Privacy Alpha on PostgreSQL", () => {
 		}
 		expect(pds.publicRecords.size).toBe(0);
 		expect(pds.privateRecords.has("xyz.opnshelf.list.item/late")).toBe(true);
+
+		const records = new Map(pds.privateRecords);
+		await privacy.startAllLists(did, pds.session, "public", true);
+		expect((await coordinator.scope(did, "lists", "one"))?.totalRecords).toBe(
+			2,
+		);
+		expect((await coordinator.scope(did, "lists", "two"))?.totalRecords).toBe(
+			2,
+		);
+		for (const { id } of [one, two]) {
+			await privacy.runMigration(id);
+			await privacy.runMigration(id);
+			expect(
+				(await db.privacyScope.findUniqueOrThrow({ where: { id } })).visibility,
+			).toBe("public");
+		}
+		expect(pds.privateRecords.size).toBe(0);
+		expect(pds.publicRecords).toEqual(records);
 	});
 	it.each(["library", "notes", "lists"] as const)(
 		"round trips %s with full values and stable identity using standard deletion",

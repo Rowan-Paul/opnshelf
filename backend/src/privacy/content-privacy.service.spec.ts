@@ -21,6 +21,7 @@ function setup(
 		lists = ["a", "b", "c"],
 		privateLists = [] as string[],
 		repeatCursor = false,
+		spaces = {} as Record<string, Row[]>,
 	} = {},
 ) {
 	const reads: string[] = [];
@@ -34,14 +35,18 @@ function setup(
 			const query = url.searchParams;
 			const respond = (body: unknown, status = 200) =>
 				new Response(JSON.stringify(body), { status });
+			const space = query.get("space")?.split("/").at(-1);
 			if (url.pathname.endsWith("space.getSpace"))
-				return respond({ error: "SpaceNotFound" }, 400);
-			if (!url.pathname.endsWith("repo.listRecords"))
+				return space && spaces[space]
+					? respond({ policy: { $type: "com.atproto.personalspace.policy" } })
+					: respond({ error: "SpaceNotFound" }, 400);
+			if (!url.pathname.endsWith(".listRecords"))
 				throw new Error(`Unexpected request ${url.pathname}`);
 			reads.push(path);
+			const source = space ? (spaces[space] ?? []) : rows;
 			// Two records a page, so every List spans pages.
 			const start = Number(query.get("cursor") ?? 0);
-			const found = rows.filter(
+			const found = source.filter(
 				(row) => row.collection === query.get("collection"),
 			);
 			const more = start + 2 < found.length;
@@ -49,7 +54,9 @@ function setup(
 				records: found
 					.slice(start, start + 2)
 					.map(({ collection, rkey, listRkey }) => ({
-						uri: `at://${did}/${collection}/${rkey}`,
+						...(space
+							? { collection, rkey }
+							: { uri: `at://${did}/${collection}/${rkey}` }),
 						cid: `cid-${rkey}`,
 						value: { $type: collection, listRkey },
 					})),
@@ -79,7 +86,8 @@ function setup(
 	return {
 		reads,
 		startAllLists,
-		change: () => service.startAllLists(did, session, "private", false),
+		change: (target: "public" | "private" = "private") =>
+			service.startAllLists(did, session, target, target === "public"),
 	};
 }
 
@@ -130,5 +138,31 @@ describe("changing all Lists to Private", () => {
 		const { startAllLists, change } = setup(records, options);
 		await expect(change()).rejects.toThrow();
 		expect(startAllLists).not.toHaveBeenCalled();
+	});
+});
+
+describe("changing all Lists to Public", () => {
+	it("counts each private List from its own Space", async () => {
+		const { reads, startAllLists, change } = setup(
+			[list("c"), item("9", "a")],
+			{
+				privateLists: ["a", "b"],
+				spaces: {
+					a: [list("a"), item("1", "a"), item("2", "a"), item("3", "a")],
+					b: [list("b")],
+				},
+			},
+		);
+		await change("public");
+		expect(reads.every((path) => path.includes("space.listRecords"))).toBe(
+			true,
+		);
+		expect(startAllLists).toHaveBeenCalledExactlyOnceWith(
+			did,
+			["a", "b", "c"],
+			"public",
+			true,
+			{ a: 4, b: 1 },
+		);
 	});
 });
