@@ -494,8 +494,12 @@ export class ContentPrivacyService {
 							where: { id, migrationId: generation },
 							data: { status: "queued" },
 						});
-					else if (isRateLimited(error)) await this.stopRefused(state.userDid);
-					else if (!busy(error))
+					else if (isRateLimited(error)) {
+						this.hints.finish(generation);
+						await this.stopRefused(state.userDid);
+					} else if (!busy(error)) {
+						// The User may never retry, so do not keep the hints in memory.
+						this.hints.finish(generation);
 						await this.prisma.privacyScope.updateMany({
 							where: { id, migrationId: generation },
 							data: {
@@ -506,6 +510,7 @@ export class ContentPrivacyService {
 										: "This privacy change stopped. Retry to continue; recovery copies were retained.",
 							},
 						});
+					}
 					throw error;
 				}
 			},
