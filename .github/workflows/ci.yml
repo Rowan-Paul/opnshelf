@@ -23,6 +23,7 @@ jobs:
     outputs:
       web: ${{ steps.filter.outputs.web }}
       web_image: ${{ steps.filter.outputs.web_image }}
+      backend_image: ${{ steps.filter.outputs.backend_image }}
       backend: ${{ steps.filter.outputs.backend }}
       mobile: ${{ steps.filter.outputs.mobile }}
       api: ${{ steps.filter.outputs.api }}
@@ -74,6 +75,16 @@ jobs:
               - 'pnpm-workspace.yaml'
               - '.dockerignore'
               - 'scripts/web-image-gate.sh'
+              - '.github/workflows/ci.yml'
+            backend_image:
+              - 'backend/**'
+              - 'apps/*/package.json'
+              - 'packages/*/package.json'
+              - 'pnpm-lock.yaml'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - '.dockerignore'
+              - 'scripts/backend-image-gate.sh'
               - '.github/workflows/ci.yml'
             backend:
               - 'backend/**'
@@ -219,6 +230,19 @@ jobs:
         env:
           RAILWAY_GIT_COMMIT_SHA: ${{ github.sha }}
         run: scripts/web-image-gate.sh
+
+  backend-image:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend_image == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Builds backend/Dockerfile as Railway does, then migrates and starts it.
+      - name: Build and check the Backend production image
+        run: scripts/backend-image-gate.sh
 
   backend:
     needs: changes
@@ -428,7 +452,7 @@ jobs:
 
   ci:
     name: CI result
-    needs: [changes, web, web-image, backend, mobile, api, scripts, design-system, privacy-reference]
+    needs: [changes, web, web-image, backend, backend-image, mobile, api, scripts, design-system, privacy-reference]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -438,6 +462,7 @@ jobs:
           WEB_RESULT: ${{ needs.web.result }}
           WEB_IMAGE_RESULT: ${{ needs.web-image.result }}
           BACKEND_RESULT: ${{ needs.backend.result }}
+          BACKEND_IMAGE_RESULT: ${{ needs.backend-image.result }}
           MOBILE_RESULT: ${{ needs.mobile.result }}
           API_RESULT: ${{ needs.api.result }}
           SCRIPTS_RESULT: ${{ needs.scripts.result }}
@@ -449,7 +474,7 @@ jobs:
             exit 1
           fi
 
-          for result in "$WEB_RESULT" "$WEB_IMAGE_RESULT" "$BACKEND_RESULT" "$MOBILE_RESULT" "$API_RESULT" "$SCRIPTS_RESULT" "$DESIGN_SYSTEM_RESULT" "$REFERENCE_RESULT"; do
+          for result in "$WEB_RESULT" "$WEB_IMAGE_RESULT" "$BACKEND_RESULT" "$BACKEND_IMAGE_RESULT" "$MOBILE_RESULT" "$API_RESULT" "$SCRIPTS_RESULT" "$DESIGN_SYSTEM_RESULT" "$REFERENCE_RESULT"; do
             case "$result" in
               success|skipped) ;;
               *)
