@@ -156,9 +156,11 @@ any privacy change or account deletion.
 - The signature is taken before the reads it stands for. An edit during a run, or
   one still uncommitted, therefore differs next time.
 - A skip never replaces a remote read: it is only allowed while the last one is less
-  than fifteen minutes old. Every connection thus still has a complete run at least
-  every fifteen minutes, which bounds the effect of a hash collision (about 1 in
-  2^64 per change) and of transaction ID reuse.
+  than fifteen minutes old. The run after a skip follows two minutes later, so an
+  idle connection has a complete run about every seventeen minutes at most, plus
+  any time it waits for other connections. That bounds the effect of a hash
+  collision (about 1 in 2^64 per change) and of transaction ID reuse. It does not
+  shorten the day that an edit Trakt does not report can take, described above.
 - Only connections that sync nothing but Watches and Ratings qualify. Lists, the
   watchlist, Favorites, Notes, Library Items and Reviews are read from the User's
   repository, which the signature does not cover. An item in Needs attention, an
@@ -168,5 +170,5 @@ any privacy change or account deletion.
 Signatures live in the memory of the process and are dropped after fifteen
 minutes. A restart costs one complete run per connection. Two processes during a
 deploy can both hold one: whatever either of them writes changes the signature or
-`remoteReadAt`, so the other notices. An expired provider login can take up to
-fifteen minutes to show instead of two.
+`remoteReadAt`, so the other notices. An expired provider login can look healthy,
+with a recent last-synced time, for those seventeen minutes instead of two.

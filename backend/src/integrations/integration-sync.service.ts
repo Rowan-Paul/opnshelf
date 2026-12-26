@@ -1521,12 +1521,26 @@ export abstract class IntegrationSyncService<Credential>
 			await this.locked(candidate, async (lease, leaseId) => {
 				const owned = { id: candidate.id, leaseId };
 				const due = { ...owned, status: "active", nextRunAt: { lte: dbNow() } };
+				// Before the check for changes: a User action it blocks must be able to
+				// ask for the lease, or it would wait for the complete run that may follow.
+				const activeRun = { id: candidate.id, yieldRequested: false };
+				this.activeRun = activeRun;
 				const state = await this.prisma.integrationConnection.findUnique({
 					where: due,
 					omit: { remoteSnapshot: true, remoteFeed: true },
 				});
 				if (!state) return;
+				const finishYield = () =>
+					this.prisma.integrationConnection.updateMany({
+						where: owned,
+						data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
+					});
 				const signature = await this.idleSignature(state);
+				// After an expired lease, process() yields and records that it was unfinished.
+				if (activeRun.yieldRequested && !candidate.leaseUntil) {
+					await finishYield();
+					return;
+				}
 				// An expired lease belongs to a run that never finished: run completely.
 				if (
 					!candidate.leaseUntil &&
@@ -1544,17 +1558,13 @@ export abstract class IntegrationSyncService<Credential>
 				// never finished. Do not let Trakt's saved history vouch for it.
 				if (this.provider === "trakt" && candidate.leaseUntil)
 					c.remoteReadAt = null;
-				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
 					const idle = await this.process(c, lease, leaseId);
 					if (idle && signature)
 						this.idleRuns.remember(c.id, signature, c.remoteReadAt);
 				} catch (caught) {
 					if (caught instanceof SyncRunYield) {
-						await this.prisma.integrationConnection.updateMany({
-							where: owned,
-							data: { nextRunAt: dbDateFromNow(BUSY_RUN_MS) },
-						});
+						await finishYield();
 						return;
 					}
 					const error = integrationFailure(caught);

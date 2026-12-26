@@ -3733,27 +3733,11 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 				},
 			],
 			["an edit that leaves updatedAt alone", () => editRating()],
-			[
-				"an ignored item",
-				() =>
-					db.integrationEntry.updateMany({
-						where: ownedEntries(userDid, { remoteKey: "watch:1" }),
-						data: { ignored: true },
-					}),
-			],
 			["another direction", () => update({ direction: "inbound" })],
 			["another username", () => update({ username: "renamed" })],
 			["new credentials", () => update({ accessToken: "reconnected" })],
 			["an earlier error", () => update({ lastError: "Trakt was down." })],
 			["Sync now", () => service.action(userDid, "sync")],
-			[
-				"a last read of 15 minutes ago",
-				() => update({ remoteReadAt: ago(15 * 60_000) }),
-			],
-			[
-				"a last read in the future",
-				() => update({ remoteReadAt: ago(-60_000) }),
-			],
 			[
 				"a run whose process died",
 				() => update({ leaseId: "gone", leaseUntil: ago(60_000) }),
@@ -3786,12 +3770,77 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			expect((await connection()).lastError).not.toBeNull();
 		});
 
-		it("keeps reading while an item needs attention", async () => {
+		it.each([
+			["15 minutes ago", 15 * 60_000],
+			["in the future", -60_000],
+		])(
+			"reads everything when the last remote read is %s",
+			async (_when, ms) => {
+				const readAt = (await connection()).remoteReadAt?.getTime();
+				if (!readAt) throw new Error("Missing remote read");
+				// Move the clock, not the saved time, which would differ by itself.
+				const clock = vi
+					.spyOn(Temporal.Now, "instant")
+					.mockReturnValue(Temporal.Instant.fromEpochMilliseconds(readAt + ms));
+				try {
+					expect(await runReads()).toBe(true);
+				} finally {
+					clock.mockRestore();
+				}
+			},
+		);
+
+		it.each([
+			["needs attention", { issue: "Choose which watch date to keep." }],
+			["is ignored", { ignored: true }],
+		])("keeps reading while an item %s", async (_state, data) => {
 			await db.integrationEntry.updateMany({
 				where: ownedEntries(userDid, { remoteKey: "watch:1" }),
-				data: { issue: "Choose which watch date to keep." },
+				data,
 			});
+			// The first run sees the edit itself; the others only the item's state.
+			for (let i = 0; i < 3; i++) expect(await runReads()).toBe(true);
+		});
+
+		/** Run once, with a User action that needs the lease arriving during the check for changes. */
+		async function runInterrupted() {
+			const query = db.$queryRaw.bind(db) as (...args: unknown[]) => unknown;
+			let busy = false;
+			const check = vi.spyOn(db, "$queryRaw").mockImplementationOnce((async (
+				...args: unknown[]
+			) => {
+				await service.action(userDid, "pause").catch((error) => {
+					busy = isSyncBusy(error);
+				});
+				return query(...args);
+			}) as never);
+			try {
+				const reads = await runReads();
+				expect(busy).toBe(true);
+				return reads;
+			} finally {
+				check.mockRestore();
+			}
+		}
+
+		it("yields to a User action that arrives while it checks for changes", async () => {
+			await editRating();
+			expect(await runInterrupted()).toBe(false);
+			const c = await connection();
+			expect(c).toMatchObject({ leaseId: null, lastError: null });
+			const wait = c.nextRunAt.getTime() - Date.now();
+			expect(wait).toBeGreaterThan(0);
+			expect(wait).toBeLessThanOrEqual(5_000);
+			// The yield was for that action only: the next run is complete again.
 			expect(await runReads()).toBe(true);
+			await service.action(userDid, "pause");
+			expect((await connection()).status).toBe("paused");
+		});
+
+		it("keeps a yield from hiding that the previous run died", async () => {
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			await runInterrupted();
+			expect((await connection()).remoteFeed).toMatchObject({ settled: false });
 			expect(await runReads()).toBe(true);
 		});
 
