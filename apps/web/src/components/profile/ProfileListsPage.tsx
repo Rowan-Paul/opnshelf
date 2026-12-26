@@ -1,7 +1,10 @@
 import {
 	getHttpStatus,
 	isListItemNoteTooLong,
+	isListOrderChanged,
 	isPrivateRecordUri,
+	type ListWithItemsDto,
+	listReorderErrorMessage,
 	listsControllerDeleteListMutation,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListQueryKey,
@@ -238,6 +241,8 @@ export function ProfileListsPage({
 	const [editDescription, setEditDescription] = useState("");
 	const [reorderMode, setReorderMode] = useState(false);
 	const [reorderItems, setReorderItems] = useState<MediaInListDto[]>([]);
+	// What the server needs to refuse this order if the List changed meanwhile.
+	const [reorderVersion, setReorderVersion] = useState<string>();
 	const [dragIndex, setDragIndex] = useState<number | null>(null);
 	const [dropIndex, setDropIndex] = useState<number | null>(null);
 	const touchPointer = useRef<number | null>(null);
@@ -443,9 +448,17 @@ export function ProfileListsPage({
 				}),
 			});
 		},
-		onError: (error) => {
+		onError: async (error) => {
+			if (!isListOrderChanged(error)) {
+				toast.error(listReorderErrorMessage(error));
+				return;
+			}
+			const latest = await refetchList();
+			if (latest.data && !latest.isError) startReorder(latest.data);
 			toast.error(
-				error instanceof Error ? error.message : "Failed to save order",
+				latest.isError
+					? "This list changed, so your new order wasn't saved. Please try again."
+					: "This list changed, so your new order wasn't saved. Here's the latest.",
 			);
 		},
 	});
@@ -502,10 +515,16 @@ export function ProfileListsPage({
 	const total = listDetails?.total ?? 0;
 	const watchedCount = listDetails?.watchedCount ?? 0;
 
+	const startReorder = (list: ListWithItemsDto) => {
+		setReorderItems(uniqueById(list.items));
+		setReorderVersion(list.orderVersion);
+	};
+
 	const enterReorderMode = () => {
+		if (!listDetails) return;
 		setSearchQuery("");
 		setFilter("all");
-		setReorderItems(dedupedItems);
+		startReorder(listDetails);
 		setReorderMode(true);
 	};
 
@@ -538,7 +557,10 @@ export function ProfileListsPage({
 		if (!selectedListSlug) return;
 		reorderMutation.mutate({
 			path: { slug: selectedListSlug },
-			body: { ids: reorderItems.map((item) => item.id) },
+			body: {
+				ids: reorderItems.map((item) => item.id),
+				orderVersion: reorderVersion,
+			},
 		});
 	};
 
