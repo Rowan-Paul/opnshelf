@@ -11,6 +11,7 @@ import { deleteFixtureOwner } from "./db-fixtures";
  * Excluded on purpose: FeaturedContent is one global selection with a cap of
  * five, so its suite owns that table outright (see featured.integration.spec). */
 const databaseUrls = [
+	"CATALOGUE_TEST_DATABASE_URL",
 	"TRAKT_SYNC_TEST_DATABASE_URL",
 	"WATCH_PRIVACY_TEST_DATABASE_URL",
 	"SOCIAL_TEST_DATABASE_URL",

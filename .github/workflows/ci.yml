@@ -238,6 +238,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      CATALOGUE_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       WATCH_PRIVACY_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       TRAKT_SYNC_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       SOCIAL_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test

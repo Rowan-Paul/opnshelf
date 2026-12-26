@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ColorExtractionService } from "../movies/color-extraction.service";
-import { saveWithPosterColors } from "../movies/poster-colors";
+import { newPosterColors } from "../movies/poster-colors";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	ShowsTmdbService,
@@ -39,6 +39,10 @@ export class ShowCatalogueService {
 	async upsertShow(showData: TMDBShow) {
 		const showId = showData.id.toString();
 		const posterPath = showData.poster_path ?? null;
+		const stored = await this.prisma.show.findUnique({
+			where: { showId },
+			select: { colors: true },
+		});
 		const data = {
 			title: showData.name,
 			posterPath,
@@ -50,25 +54,17 @@ export class ShowCatalogueService {
 				? dbDateOf(showData.first_air_date)
 				: null,
 			overview: showData.overview ?? null,
+			colors: await newPosterColors(
+				this.colorExtraction,
+				posterPath,
+				stored?.colors,
+			),
 		};
 
-		return saveWithPosterColors(this.colorExtraction, posterPath, {
-			read: () =>
-				this.prisma.show.findUnique({
-					where: { showId },
-					select: { posterPath: true, colors: true },
-				}),
-			upsert: (colors) =>
-				this.prisma.show.upsert({
-					where: { showId },
-					create: { showId, ...data, colors },
-					update: { ...data, colors },
-				}),
-			updateIf: (match, colors) =>
-				this.prisma.show.updateManyAndReturn({
-					where: { showId, ...match },
-					data: { ...data, colors },
-				}),
+		return this.prisma.show.upsert({
+			where: { showId },
+			create: { showId, ...data },
+			update: data,
 		});
 	}
 

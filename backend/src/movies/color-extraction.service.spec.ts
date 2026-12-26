@@ -211,6 +211,7 @@ describe("ColorExtractionService", () => {
 				secondary: "#60a5fa",
 				accent: "#60a5fa",
 				muted: "#60a5fa",
+				poster: "/gray-poster.jpg",
 			});
 		});
 	});

@@ -6,6 +6,8 @@ export interface ColorPalette {
 	secondary: string;
 	accent: string;
 	muted: string;
+	/** Path of the poster these colors were read from. */
+	poster: string;
 	[key: string]: string;
 }
 
@@ -150,6 +152,7 @@ export class ColorExtractionService {
 				secondary: this.rgbToHex(normalizedPalette.secondary),
 				accent: this.rgbToHex(normalizedPalette.accent),
 				muted: this.rgbToHex(normalizedPalette.muted),
+				poster: posterPath,
 			};
 		} catch (error) {
 			this.logger.error(

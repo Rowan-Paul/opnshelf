@@ -17,7 +17,7 @@ import type {
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
 import { ColorExtractionService } from "./color-extraction.service";
-import { saveWithPosterColors } from "./poster-colors";
+import { newPosterColors } from "./poster-colors";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -150,6 +150,10 @@ export class MoviesService {
 	async upsertMovie(movieData: TMDBMovie) {
 		const movieId = movieData.id.toString();
 		const posterPath = movieData.poster_path ?? null;
+		const stored = await this.prisma.movie.findUnique({
+			where: { movieId },
+			select: { colors: true },
+		});
 		const data = {
 			title: movieData.title,
 			posterPath,
@@ -161,25 +165,17 @@ export class MoviesService {
 				? dbDateOf(movieData.release_date)
 				: null,
 			overview: movieData.overview ?? null,
+			colors: await newPosterColors(
+				this.colorExtraction,
+				posterPath,
+				stored?.colors,
+			),
 		};
 
-		return saveWithPosterColors(this.colorExtraction, posterPath, {
-			read: () =>
-				this.prisma.movie.findUnique({
-					where: { movieId },
-					select: { posterPath: true, colors: true },
-				}),
-			upsert: (colors) =>
-				this.prisma.movie.upsert({
-					where: { movieId },
-					create: { movieId, ...data, colors },
-					update: { ...data, colors },
-				}),
-			updateIf: (match, colors) =>
-				this.prisma.movie.updateManyAndReturn({
-					where: { movieId, ...match },
-					data: { ...data, colors },
-				}),
+		return this.prisma.movie.upsert({
+			where: { movieId },
+			create: { movieId, ...data },
+			update: data,
 		});
 	}
 

@@ -85,7 +85,6 @@ describe("MoviesService", () => {
 			findUnique: vi.fn(),
 			upsert: vi.fn(),
 			update: vi.fn(),
-			updateManyAndReturn: vi.fn(),
 		},
 	};
 
@@ -443,16 +442,13 @@ describe("MoviesService", () => {
 				secondary: "#00ff00",
 				accent: "#0000ff",
 				muted: "#808080",
+				poster: "/poster.jpg",
 			};
 			mockPrismaService.movie.findUnique.mockResolvedValueOnce({
-				posterPath: "/poster.jpg",
 				colors,
 			});
 			mockColorExtractionService.extractColorsFromPoster.mockClear();
 
-			mockPrismaService.movie.updateManyAndReturn.mockResolvedValueOnce([
-				{ movieId: "123" },
-			]);
 			await service.upsertMovie({
 				id: 123,
 				title: "Test Movie",
@@ -465,14 +461,11 @@ describe("MoviesService", () => {
 			expect(
 				mockColorExtractionService.extractColorsFromPoster,
 			).not.toHaveBeenCalled();
-			expect(mockPrismaService.movie.updateManyAndReturn).toHaveBeenCalledWith({
-				where: {
-					movieId: "123",
-					posterPath: "/poster.jpg",
-					colors: { equals: colors },
-				},
-				data: expect.objectContaining({ posterPath: "/poster.jpg", colors }),
-			});
+			expect(mockPrismaService.movie.upsert).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					update: expect.objectContaining({ colors: undefined }),
+				}),
+			);
 		});
 
 		it("should handle movie without release date", async () => {
