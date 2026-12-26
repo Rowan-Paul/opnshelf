@@ -169,6 +169,22 @@ test("sync review queue pages single episodes and advances after resolution", as
 	}
 });
 
+test("the import fixture reports as many items as its review queue holds", async () => {
+	const server = createScenarioServer("trakt-sync-import");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}/integrations/trakt`;
+	try {
+		const read = async (path) => (await fetch(`${base}${path}`)).json();
+		assert.equal((await read("")).needsAttention, 44);
+		assert.equal(
+			(await read("/issues?view=attention&page=1&pageSize=1")).total,
+			44,
+		);
+	} finally {
+		server.close();
+	}
+});
+
 test("watch completion fixture advances only after a Watch and resets", async () => {
  const server = createScenarioServer("watch-completion");
  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));

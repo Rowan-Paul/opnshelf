@@ -16,6 +16,7 @@ export function TraktHistoryProgress({
 			<View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<Text
 					accessibilityRole="header"
+					accessibilityLiveRegion="polite"
 					className="font-semibold text-foreground text-sm"
 				>
 					{progress.heading}

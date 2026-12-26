@@ -88,11 +88,14 @@ export function IntegrationSyncManager({
 	connectionFailed = false,
 	embedded = false,
 	issuesOnly = false,
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connectionFailed?: boolean;
 	embedded?: boolean;
 	issuesOnly?: boolean;
+	/** Opens the ignored items straight away; only with `issuesOnly`. */
+	showIgnored?: boolean;
 }) {
 	const { id, name } = definition;
 	const rootKey = integrationKey(definition);
@@ -188,7 +191,11 @@ export function IntegrationSyncManager({
 				<h1 className="font-display font-semibold text-3xl">
 					Review sync items
 				</h1>
-				<SyncIssues integration={integration} connected={connected} />
+				<SyncIssues
+					integration={integration}
+					connected={connected}
+					showIgnored={showIgnored}
+				/>
 			</div>
 		);
 	// The failed return stays in the URL; anything done here since supersedes it.
@@ -416,7 +423,7 @@ export function IntegrationSyncManager({
 								.map(({ label }) => label)
 								.join(", ")}
 						</dd>
-						<dt className="text-(--foreground-muted)">Last check</dt>
+						<dt className="text-(--foreground-muted)">Last synced</dt>
 						<dd className="font-medium tabular-nums">
 							{data.lastSuccessAt
 								? displayValue(data.lastSuccessAt)
@@ -469,7 +476,7 @@ export function IntegrationSyncManager({
 							))}
 						<button
 							type="button"
-							className="btn btn-ghost -ml-4 max-w-full whitespace-normal text-(--destructive) sm:ml-auto"
+							className="btn btn-ghost -ml-4 max-w-full basis-full justify-start whitespace-normal text-(--destructive) sm:ml-auto sm:basis-auto"
 							onClick={() => setDisconnect(true)}
 						>
 							{words.stop}
@@ -481,6 +488,7 @@ export function IntegrationSyncManager({
 				<Link
 					to="/integrations/$provider/attention"
 					params={{ provider: id }}
+					search={{ view: "ignored" }}
 					className="inline-block text-(--foreground-muted) text-sm underline underline-offset-4 hover:text-(--foreground)"
 				>
 					{`View ${data.ignored.toLocaleString("en")} ignored ${data.ignored === 1 ? "item" : "items"}`}
@@ -904,13 +912,15 @@ function SyncIssues({
 	integration,
 	connected,
 	view = "attention",
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connected: boolean;
 	view?: "attention" | "ignored";
+	showIgnored?: boolean;
 }) {
 	const rootKey = integrationKey(integration);
-	const [ignoredOpen, setIgnoredOpen] = useState(false);
+	const [ignoredOpen, setIgnoredOpen] = useState(showIgnored);
 	const [page, setPage] = useState(1);
 	const result = useQuery({
 		queryKey: [...rootKey, "issues", view, page],

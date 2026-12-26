@@ -94,7 +94,9 @@ export function createScenarioServer(
  fixtureSyncState = "idle",
  fixtureIssue = true,
  fixtureIgnored = false;
- const reviewQueue = [1, 2, 3].map((episode) => ({ id: `episode-${episode}`, ignored: false, resolved: false, episode }));
+ const createReviewQueue = () => Array.from({ length: scenario === "trakt-sync-import" ? 44 : 3 }, (_, index) => ({ id: `episode-${index + 1}`, ignored: false, resolved: false, episode: index + 1 }));
+ let reviewQueue = createReviewQueue();
+ const hasReviewQueue = () => ["trakt-sync-attention", "trakt-sync-import"].includes(scenario);
 	const settings = {
 		...sampleSchema("UserSettingsDto"),
 		timezone: "Europe/Amsterdam",
@@ -188,7 +190,7 @@ export function createScenarioServer(
  watchedEpisodes.clear(); watchedEpisodes.add(1);
  fixtureSyncState = "idle";
  fixtureIssue = true;
- reviewQueue.forEach((item) => { item.ignored = false; item.resolved = false; });
+ reviewQueue = createReviewQueue();
  fixtureIgnored = false;
 			authorized = !["sheet-overlap", "delayed-auth"].includes(scenario);
 			completed = scenariosWithCompletedOnboarding.includes(scenario);
@@ -476,7 +478,7 @@ export function createScenarioServer(
 			json({}); return;
 		}
 		if (
-			scenario === "trakt-sync-attention" &&
+			hasReviewQueue() &&
 			url.pathname === "/trakt-sync/issues"
 		) {
 			const items = reviewQueue.filter(
@@ -528,7 +530,7 @@ export function createScenarioServer(
 			return;
 		}
 		if (
-			scenario === "trakt-sync-attention" &&
+			hasReviewQueue() &&
 			url.pathname.startsWith("/trakt-sync/issues/") &&
 			req.method === "POST"
 		) {
@@ -578,11 +580,10 @@ export function createScenarioServer(
  lastSuccessAt: scenario === "trakt-sync-import" ? "2026-12-20T17:57:20.000Z" : undefined,
  publicationConsent: true,
  listPublicationConsent: true,
- needsAttention: scenario === "trakt-sync-attention"
+ needsAttention: hasReviewQueue()
  ? reviewQueue.filter((item) => !item.resolved && !item.ignored).length
- : scenario === "trakt-sync-import" ? 44
  : scenario === "trakt-sync-recovery" && fixtureIssue && !fixtureIgnored ? 1 : 0,
- ignored: scenario === "trakt-sync-attention"
+ ignored: hasReviewQueue()
  ? reviewQueue.filter((item) => !item.resolved && item.ignored).length
  : scenario === "trakt-sync-recovery" && fixtureIssue && fixtureIgnored ? 1 : 0,
 							direction: scenario === "trakt-sync-import" ? "both" : "inbound",

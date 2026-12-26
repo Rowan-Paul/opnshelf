@@ -498,6 +498,22 @@ it("keeps retained attention visible after disconnecting", () => {
 	).toHaveLength(1);
 });
 
+it("opens ignored items straight away when asked to", () => {
+	act(() => {
+		renderer = create(
+			<IntegrationSyncManager
+				integration={TRAKT_INTEGRATION}
+				issuesOnly
+				showIgnored
+			/>,
+		);
+	});
+	expect(
+		renderer.root.findAllByType(Modal).filter((node) => node.props.visible),
+	).toHaveLength(1);
+	expect(JSON.stringify(renderer.toJSON())).toContain("Restore item");
+});
+
 it("puts items to review above the sync details and hides the card when there are none", () => {
 	mocks.active = true;
 	mocks.issues = true;

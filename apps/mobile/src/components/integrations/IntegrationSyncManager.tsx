@@ -162,11 +162,14 @@ export function IntegrationSyncManager({
 	connectionFailed = false,
 	embedded = false,
 	issuesOnly = false,
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connectionFailed?: boolean;
 	embedded?: boolean;
 	issuesOnly?: boolean;
+	/** Opens the ignored items straight away; only with `issuesOnly`. */
+	showIgnored?: boolean;
 }) {
 	const { id, name } = definition;
 	const rootKey = integrationKey(definition);
@@ -250,7 +253,13 @@ export function IntegrationSyncManager({
 	const connected =
 		data.status !== "disconnected" && data.status !== "reconnect";
 	if (issuesOnly)
-		return <SyncIssues integration={integration} connected={connected} />;
+		return (
+			<SyncIssues
+				integration={integration}
+				connected={connected}
+				showIgnored={showIgnored}
+			/>
+		);
 	// The failed return stays in the URL; anything done here since supersedes it.
 	const signInFailed =
 		connectionFailed && !connect.isSuccess && !action.isSuccess;
@@ -465,7 +474,7 @@ export function IntegrationSyncManager({
 								.map(({ label }) => label)
 								.join(", ")}
 						</Detail>
-						<Detail label="Last check">
+						<Detail label="Last synced">
 							{data.lastSuccessAt
 								? displayValue(data.lastSuccessAt)
 								: "No successful sync yet"}
@@ -523,7 +532,7 @@ export function IntegrationSyncManager({
 				<Link
 					href={{
 						pathname: "/integrations/[provider]/attention",
-						params: { provider: id },
+						params: { provider: id, view: "ignored" },
 					}}
 					className="px-4 py-3 text-muted-foreground text-sm underline"
 				>
@@ -992,13 +1001,15 @@ function SyncIssues({
 	integration,
 	connected,
 	view = "attention",
+	showIgnored = false,
 }: {
 	integration: IntegrationDefinition;
 	connected: boolean;
 	view?: "attention" | "ignored";
+	showIgnored?: boolean;
 }) {
 	const rootKey = integrationKey(integration);
-	const [ignoredOpen, setIgnoredOpen] = useState(false);
+	const [ignoredOpen, setIgnoredOpen] = useState(showIgnored);
 	const insets = useSafeAreaInsets();
 	const [page, setPage] = useState(1);
 	const result = useQuery({
