@@ -1,13 +1,63 @@
-# Account deletion worker rollback
+# Account deletion
 
-A queued deletion can yield after a batch or wait for a PDS rate-limit window.
-The job stores the next run time, step, and progress so a compatible worker
-can resume it. A worker from before the rate-limit change can read that state
-but will mark a new PDS 429 as a terminal failure.
+A User can delete only the local account, or also the Opnshelf records on their PDS.
+The second runs as an `account_deletion` row in `BackgroundJob`. The reasons behind
+the behavior are in [ADR 0063](../adr/0063-account-deletion-holds-writes-and-keeps-what-is-refused.md).
 
-Before rolling back across this change, inspect active `account_deletion` jobs
-(including `waiting_retry`). Let them drain or keep a compatible worker
-responsible for them. Do not clear the retry deadline to force a drain. If an
-older worker already marked a job failed, redeploying a compatible worker
-does not silently restart it. The user can retry in Settings after the PDS
-allows writes again.
+## What the job does
+
+1. Waits for writes of this account that were already running. New ones answer 409
+   until the job ends.
+2. Deletes private records and the retired Settings Space.
+3. Deletes the managed blog mirrors (`review_mirrors`), then the public collections,
+   and the profile last. A Review stays while its mirror is still there.
+4. Lists everything again and goes back for records that appeared meanwhile, at most
+   ten times.
+5. Removes the local account and reports `completed` in one transaction.
+
+It yields after 200 public deletes and waits out a PDS rate limit. The row stores the
+next run time, step, progress and refused records, so a restart resumes it. A job
+left in `running` by a crash is picked up again after five minutes.
+
+## A failed job
+
+The local account still exists, and the User can write and try again from Settings.
+A retry is a new job that lists everything again. `lastError` says what happened:
+
+| Message | Meaning |
+| --- | --- |
+| Your data store refused to delete … | The PDS answered an error for those records. Everything else is gone. `data.refused` holds the keys, also of private records: do not copy those into tickets or logs. |
+| Records kept appearing … | Another app writes faster than the job finishes. |
+| Your data store kept rate limiting … | Seven rate limits in a row without a successful delete. |
+| Anything else | No usable answer or an expired session. The job stopped where it was. |
+
+A refused blog mirror usually means that the User removed the blog permission.
+They have to connect it again, with the **same** Publication: selecting another one
+abandons the old documents, and Opnshelf then leaves them alone.
+
+Never clear `Review.blogDocumentUri` by hand to get a job through. It is the only
+pointer to the document.
+
+## What can still stay behind
+
+- Records that another app writes during or after the final check.
+- The mirror of a Review that another app deleted before the job reached it.
+- Mirrors in a Publication that is no longer selected. That is intended (ADR 0013).
+
+## Deploying and rolling back
+
+Inspect active `account_deletion` jobs, including `waiting_retry`, before deploying
+or rolling back across a change to this job. Let them drain, or keep a compatible
+worker responsible for them. Do not clear the retry deadline to force a drain.
+
+- **Deploying the ADR 0063 worker:** a job from the older worker resumes. If it was
+  already past its `reviews` step, ingestion may have removed the pointers, and those
+  blog documents have to be deleted by the User.
+- **Rolling back to a worker from before ADR 0063:** it ignores `refused`, and can
+  report success after another attempt at the same record. It restarts a job that is
+  in `review_mirrors` from the first step, and deletes Reviews before their mirrors.
+- **Rolling back to a worker from before the rate-limit change:** it marks a new PDS
+  429 as a terminal failure.
+
+If an older worker already marked a job failed, a compatible worker does not restart
+it. The User can retry in Settings.

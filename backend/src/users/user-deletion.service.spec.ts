@@ -1,4 +1,7 @@
-import { mockWatchCoordinator } from "../../test/watch-privacy";
+import {
+	mockWatchCoordinator,
+	openAccountWriteGate,
+} from "../../test/watch-privacy";
 import { isSyncBusy } from "../integrations/integration-error";
 import { WatchAccountBusyError } from "../privacy/watch-account-lock";
 import type { WatchPrivacyCoordinator } from "../privacy/watch-privacy-coordinator";
@@ -8,6 +11,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { BackendEnv } from "../config/env.schema";
 
 const mockDeleteRecord = vi.fn();
+const mockGetRecord = vi.fn();
 const mockListRecords = vi.fn();
 const mockRemoveRepos = vi.fn();
 
@@ -18,6 +22,7 @@ vi.mock("@atproto/api", () => ({
 				repo: {
 					listRecords: mockListRecords,
 					deleteRecord: mockDeleteRecord,
+					getRecord: mockGetRecord,
 				},
 			},
 		};
@@ -62,6 +67,7 @@ describe("UserDeletionService", () => {
 		},
 		review: {
 			findMany: vi.fn(),
+			updateMany: vi.fn(),
 			count: vi.fn(),
 		},
 		rating: {
@@ -146,6 +152,7 @@ describe("UserDeletionService", () => {
 			config,
 			new PrivateSettingsService(),
 			mockWatchCoordinator(prisma),
+			openAccountWriteGate(),
 		);
 	});
 
@@ -236,6 +243,7 @@ describe("UserDeletionService", () => {
 				config,
 				new PrivateSettingsService(),
 				watch,
+				openAccountWriteGate(),
 				sync.trakt as never,
 				sync.popfeed as never,
 				sync.bingers as never,
@@ -452,14 +460,20 @@ describe("UserDeletionService", () => {
 				deletePdsData: true,
 				totalRecords: 251,
 				deletedRecords: 0,
-				currentStep: "blog_mirrors",
 			});
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
 			const mirrorRows = Array.from({ length: 250 }, (_, index) => ({
 				rkey: `mirror-${String(index).padStart(3, "0")}`,
 			}));
 			const remaining = new Set(mirrorRows.map(({ rkey }) => rkey));
-			prisma.review.findMany = vi.fn().mockResolvedValue(mirrorRows);
+			prisma.review.findMany = vi.fn(async () =>
+				mirrorRows.filter(({ rkey }) => remaining.has(rkey)),
+			) as never;
+			mockGetRecord.mockImplementation(async ({ collection, rkey }) => {
+				if (collection !== "site.standard.document" || !remaining.has(rkey))
+					throw { status: 400, error: "RecordNotFound" };
+				return { data: { value: {} } };
+			});
 			mockDeleteRecord.mockImplementation(
 				({ collection, rkey }: { collection: string; rkey: string }) => {
 					if (collection !== "site.standard.document") return;
@@ -484,13 +498,17 @@ describe("UserDeletionService", () => {
 		it("runs the full PDS pipeline, then revokes the session and deletes the user", async () => {
 			queueJob({ deletePdsData: true, totalRecords: 1, deletedRecords: 0 });
 			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:test" });
+			const deleted = new Set<string>();
+			mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+				deleted.add(rkey);
+			});
 			mockListRecords.mockImplementation(
 				({ collection }: { collection: string }) => ({
 					data: {
 						records:
-							collection === "xyz.opnshelf.movie"
+							collection === "xyz.opnshelf.movie" && !deleted.has("m1")
 								? [{ uri: `at://did:plc:test/${collection}/m1` }]
-								: collection === "xyz.opnshelf.rating"
+								: collection === "xyz.opnshelf.rating" && !deleted.has("r1")
 									? [{ uri: `at://did:plc:test/${collection}/r1` }]
 									: [],
 					},

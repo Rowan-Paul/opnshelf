@@ -1,4 +1,5 @@
 import { ProductAnalyticsInterceptor } from "./analytics/product-analytics.interceptor";
+import { AccountWriteInterceptor } from "./privacy/account-write-gate";
 import { WatchPrivacyModule } from "./privacy/watch-privacy.module";
 import { FeaturedModule } from "./featured/featured.module";
 import { WatchPickerModule } from "./watch-picker/watch-picker.module";
@@ -84,6 +85,7 @@ import { LetterboxdTransferModule } from "./letterboxd-transfer/letterboxd-trans
 	],
 	providers: [
 		{ provide: APP_INTERCEPTOR, useClass: ProductAnalyticsInterceptor },
+		{ provide: APP_INTERCEPTOR, useClass: AccountWriteInterceptor },
 		// Must run before route handlers so an operator can freeze every unsafe
 		// request before a PDS database/blob cutover. See PdsMaintenanceGuard.
 		{

@@ -1,3 +1,4 @@
+import { openAccountWriteGate } from "../../test/watch-privacy";
 import { mockEnvironment } from "../../test/env";
 import type { Mock } from "vitest";
 import {
@@ -118,6 +119,7 @@ describe("UsersService", () => {
 			reviewsService,
 			shelfService,
 			privateSettings,
+			openAccountWriteGate(),
 		);
 	});
 
