@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteFixtureOwner, fixtureOwner } from "../../test/db-fixtures";
@@ -16,6 +17,8 @@ describe.skipIf(!url)("Shelf pages on PostgreSQL", () => {
 	});
 	const service = new ShelfService(db as unknown as PrismaService);
 	const { did, handle, prefix } = fixtureOwner("shelf");
+	// tmdbId is globally unique; negative values never meet a real catalogue row.
+	const catalogueId = -randomInt(1, 2 ** 31);
 	const id = (name: string) => `${prefix}-${name}`;
 	const watch = (name: string, watched: string | null, created: string) => ({
 		id: id(name),
@@ -53,6 +56,25 @@ describe.skipIf(!url)("Shelf pages on PostgreSQL", () => {
 				showId: id(name),
 				title: name,
 			})),
+		});
+		await db.season.create({
+			data: {
+				tmdbId: catalogueId,
+				showId: id("alpha"),
+				seasonNumber: 1,
+				name: "Season 1",
+				episodes: {
+					create: {
+						tmdbId: catalogueId,
+						showId: id("alpha"),
+						seasonNumber: 1,
+						episodeNumber: 3,
+						name: "The third",
+						overview: "Third overview",
+						stillPath: "/third.jpg",
+					},
+				},
+			},
 		});
 		await db.movie.create({ data: { movieId: id("film"), title: "film" } });
 		await db.trackedEpisode.createMany({
@@ -175,11 +197,46 @@ describe.skipIf(!url)("Shelf pages on PostgreSQL", () => {
 		});
 	});
 
+	it.each([
+		[undefined, 9, 5, ["undated-b"]],
+		["day", 6, 3, ["film-undated", "undated-a"]],
+		["show", 4, 2, ["beta-old", "film-undated"]],
+	] as const)(
+		"clamps a page past the end (grouped by %s)",
+		async (mode, total, lastPage, names) => {
+			const result = await service.getUserShelf(
+				did,
+				999,
+				2,
+				undefined,
+				undefined,
+				"desc",
+				mode,
+			);
+			expect(result).toMatchObject({
+				total,
+				page: lastPage,
+				totalPages: lastPage,
+				hasNextPage: false,
+			});
+			expect(
+				result.items.map((item) => item.id.split(`${prefix}-`)[1]),
+			).toEqual(names);
+		},
+	);
+
 	it("fills in the catalogue fields for both kinds of entry", async () => {
 		const { items } = await service.getUserShelf(did, 1, 2);
 		expect(items[0]).toMatchObject({
 			type: "episode",
-			data: { showId: id("alpha"), showTitle: "alpha", watchCount: 1 },
+			data: {
+				showId: id("alpha"),
+				showTitle: "alpha",
+				episodeTitle: "The third",
+				overview: "Third overview",
+				stillPath: "/third.jpg",
+				watchCount: 1,
+			},
 		});
 		expect(items[1]).toMatchObject({
 			type: "movie",

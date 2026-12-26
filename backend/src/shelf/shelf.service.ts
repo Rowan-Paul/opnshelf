@@ -259,6 +259,8 @@ export class ShelfService {
 		// A group's position follows its latest Watch, whose tie-breakers are unknown until
 		// that Watch is found. Find it only for groups dated up to the end of this page;
 		// WITH TIES keeps every entry that the tie-breakers could still move onto the page.
+		// COALESCE to infinity, which no Watch date is, compares undated Watches with an
+		// equality PostgreSQL can hash; IS NOT DISTINCT FROM would compare every pair.
 		const candidates = grouped
 			? Prisma.sql`, nearest AS MATERIALIZED (
 				SELECT * FROM entries
@@ -273,7 +275,6 @@ export class ShelfService {
 					nearest."localDay"
 				FROM nearest
 				JOIN "TrackedEpisode" te ON te."showId" = nearest."showId"
-					-- Hashable null-safe equality; a Watch date is never infinite.
 					AND COALESCE(te."watchedDate", 'infinity') = COALESCE(nearest."watchedDate", 'infinity')
 				WHERE te."userDid" = ${userDid}
 				ORDER BY nearest."showId", nearest."watchedDate", te."createdAt" DESC, te.id DESC)
@@ -286,7 +287,7 @@ export class ShelfService {
 					COUNT(*)::int AS "groupedWatches"
 				FROM page
 				JOIN "TrackedEpisode" te ON te."showId" = page."showId"
-					${byDay ? Prisma.sql`AND ${episodeDay} IS NOT DISTINCT FROM page."localDay"` : Prisma.empty}
+					${byDay ? Prisma.sql`AND COALESCE(${episodeDay}, 'infinity') = COALESCE(page."localDay", 'infinity')` : Prisma.empty}
 				WHERE te."userDid" = ${userDid}
 				GROUP BY page."trackedId"
 			)`
