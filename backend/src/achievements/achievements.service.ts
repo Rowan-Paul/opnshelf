@@ -120,11 +120,6 @@ export class AchievementsService {
 					SELECT DISTINCT "showId", "seasonNumber", "episodeNumber"
 					FROM "TrackedEpisode"
 					WHERE "userDid" = ${did} AND "status" = 'watched'
-				), season_watch AS (
-					SELECT "showId", "seasonNumber", COUNT(*) AS episodes
-					FROM watched_episode
-					WHERE "seasonNumber" > 0
-					GROUP BY "showId", "seasonNumber"
 				), days AS (
 					SELECT DISTINCT ("watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date AS day
 					FROM (
@@ -148,21 +143,21 @@ export class AchievementsService {
 					(SELECT COUNT(*)::integer FROM watched_episode) AS episodes,
 					-- A season counts once its whole stored catalogue has aired and
 					-- is watched, unlike "caught up" in show progress.
-					(SELECT COUNT(*)::integer
-						FROM season_watch sw
-						JOIN "Season" s ON s."showId" = sw."showId"
-							AND s."seasonNumber" = sw."seasonNumber"
-						WHERE s."episodeCount" > 0 AND sw.episodes >= s."episodeCount"
-							AND (SELECT COUNT(*) FROM "Episode" e WHERE e."seasonId" = s."id") = s."episodeCount"
-							AND NOT EXISTS (
-								SELECT 1 FROM "Episode" e
-								LEFT JOIN watched_episode w ON w."showId" = s."showId"
-									AND w."seasonNumber" = s."seasonNumber"
-									AND w."episodeNumber" = e."episodeNumber"
-								WHERE e."seasonId" = s."id"
-									AND (e."airDate" IS NULL OR e."airDate" > now() AT TIME ZONE 'UTC'
-										OR w."showId" IS NULL)
-							)) AS seasons,
+					(SELECT COUNT(*)::integer FROM (
+						SELECT 1
+						FROM watched_episode w
+						JOIN "Season" s ON s."showId" = w."showId"
+							AND s."seasonNumber" = w."seasonNumber"
+						JOIN "Episode" e ON e."showId" = w."showId"
+							AND e."seasonNumber" = w."seasonNumber"
+							AND e."episodeNumber" = w."episodeNumber"
+							AND e."seasonId" = s."id"
+						WHERE w."seasonNumber" > 0 AND s."episodeCount" > 0
+							AND e."airDate" <= now() AT TIME ZONE 'UTC'
+						GROUP BY s."id"
+						HAVING COUNT(*) = s."episodeCount"
+							AND (SELECT COUNT(*) FROM "Episode" c WHERE c."seasonId" = s."id") = s."episodeCount"
+					) complete) AS seasons,
 					(SELECT COALESCE(MAX(length), 0)::integer FROM runs) AS streak
 			`),
 			this.prisma.review.count({ where: { userDid: did } }),

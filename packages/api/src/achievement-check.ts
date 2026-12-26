@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { achievementsControllerCheckAchievements } from "./generated/sdk.gen";
 import type { AchievementUnlockDto } from "./generated/types.gen";
@@ -8,6 +8,16 @@ const listeners = new Set<() => void>();
 
 export function requestAchievementCheck() {
 	for (const listener of listeners) listener();
+}
+
+async function refreshShelves(queryClient: QueryClient) {
+	const queryKey = [{ _id: "achievementsControllerGetAchievements" }];
+	const firstLoadRunning = queryClient
+		.getQueryCache()
+		.findAll({ queryKey, fetchStatus: "fetching" })
+		.some((query) => query.state.data === undefined);
+	await queryClient.invalidateQueries({ queryKey });
+	if (firstLoadRunning) await queryClient.invalidateQueries({ queryKey });
 }
 
 export function useAchievementCheck(
@@ -41,9 +51,7 @@ export function useAchievementCheck(
 			running = false;
 			if (!active) return;
 			if (progressChanged || unlocks.length > 0) {
-				void queryClient.invalidateQueries({
-					queryKey: [{ _id: "achievementsControllerGetAchievements" }],
-				});
+				void refreshShelves(queryClient);
 			}
 			if (unlocks.length > 0) announce.current(unlocks);
 			if (requested) schedule();

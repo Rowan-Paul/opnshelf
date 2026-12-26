@@ -35,9 +35,8 @@ export function AchievementShelf({
 		refetchOnMount: "always",
 	});
 	const [selectedKey, setSelectedKey] = useState(openTier);
-	useEffect(() => {
-		if (openTier) setSelectedKey(openTier);
-	}, [openTier]);
+	// Back removes the tier from the address, which closes its case too.
+	useEffect(() => setSelectedKey(openTier), [openTier]);
 
 	if (!data) {
 		if (isPending) return <AchievementShelfSkeleton />;

@@ -7,7 +7,7 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, Text as RNText, View } from "react-native";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
@@ -43,23 +43,33 @@ export function AchievementShelf({
 	onClose?: () => void;
 }) {
 	const columnWidth = useWideLayout() ? "33.33%" : "50%";
-	const { data, isPending, isError, refetch } = useQuery(
+	const { data, isPending, isError, isFetchedAfterMount, refetch } = useQuery(
 		achievementsControllerGetAchievementsOptions({ path: { handle } }),
 	);
 	const [selectedKey, setSelectedKey] = useState<string>();
+	const linkTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useFocusEffect(
 		useCallback(() => {
-			const timer = openTier
-				? setTimeout(() => setSelectedKey(openTier), LINK_DELAY_MS)
-				: undefined;
+			// The owner may have made the Shelf Private since it was cached.
+			void refetch({ cancelRefetch: false });
+			if (openTier)
+				linkTimer.current = setTimeout(
+					() => setSelectedKey(openTier),
+					LINK_DELAY_MS,
+				);
 			// A link opens the next screen on top of this one, and an open sheet
 			// would cover it.
 			return () => {
-				clearTimeout(timer);
+				clearTimeout(linkTimer.current);
 				setSelectedKey(undefined);
 			};
-		}, [openTier]),
+		}, [openTier, refetch]),
 	);
+	const select = (tierKey: string | undefined) => {
+		clearTimeout(linkTimer.current);
+		setSelectedKey(tierKey);
+	};
+	const waitsForVisibility = selectedKey === openTier && !isFetchedAfterMount;
 
 	if (!data) {
 		if (isPending)
@@ -106,7 +116,7 @@ export function AchievementShelf({
 									key={item.tier.key}
 									item={item}
 									isNext={item.index === unlocked}
-									onSelect={() => setSelectedKey(item.tier.key)}
+									onSelect={() => select(item.tier.key)}
 								/>
 							))}
 						</View>
@@ -120,12 +130,16 @@ export function AchievementShelf({
 				))}
 			</View>
 			<AchievementSheet
-				selected={openTrack?.cases.find(({ tier }) => tier.key === selectedKey)}
+				selected={
+					waitsForVisibility
+						? undefined
+						: openTrack?.cases.find(({ tier }) => tier.key === selectedKey)
+				}
 				cases={openTrack?.cases ?? []}
 				handle={handle}
 				isOwner={shelf.isOwner}
 				onSelect={(tierKey) => {
-					setSelectedKey(tierKey);
+					select(tierKey);
 					if (!tierKey) onClose?.();
 				}}
 			/>

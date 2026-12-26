@@ -174,7 +174,7 @@ export function usePrivacy(
 				client.setQueryData(privacyControllerStatusOptions().queryKey, data);
 			void client.invalidateQueries({
 				predicate: (query) =>
-					/(?:privacyController|watchPrivacyController|usersControllerGetUser|shelfController|moviesControllerGetUser|showsControllerGetUser|listsController|notesController|libraryController)/.test(
+					/(?:achievementsController|privacyController|watchPrivacyController|usersControllerGetUser|shelfController|moviesControllerGetUser|showsControllerGetUser|listsController|notesController|libraryController)/.test(
 						JSON.stringify(query.queryKey),
 					),
 			});

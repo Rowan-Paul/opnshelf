@@ -816,8 +816,13 @@ body {
   }
 
   .achievement-front,
-  .achievement-disc {
+  .achievement-disc,
+  .achievement-set-small .achievement-disc {
     animation: none;
+  }
+
+  .achievement-set-small .achievement-disc {
+    transform: translateX(-42px);
   }
 }
 

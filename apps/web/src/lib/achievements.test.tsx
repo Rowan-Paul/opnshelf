@@ -9,7 +9,11 @@ import {
 	requestAchievementCheck,
 	useAchievementCheck,
 } from "@opnshelf/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	useQuery,
+} from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -156,6 +160,38 @@ describe("useAchievementCheck", () => {
 		requestAchievementCheck();
 		await settle();
 		expect(onUnlock).toHaveBeenCalledTimes(1);
+	});
+
+	it("reloads a shelf whose first load started before the unlock", async () => {
+		const client = new QueryClient();
+		let finish = (_: unknown) => {};
+		const load = vi
+			.fn()
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+			)
+			.mockResolvedValue("unlocked");
+		check.mockResolvedValue({ data: { unlocks: [unlock("Pilot")] } });
+		const { result } = renderHook(
+			() => {
+				useAchievementCheck("did:plc:a", vi.fn());
+				return useQuery({
+					queryKey: [{ _id: "achievementsControllerGetAchievements" }],
+					queryFn: load,
+				}).data;
+			},
+			{
+				wrapper: ({ children }) => (
+					<QueryClientProvider client={client}>{children}</QueryClientProvider>
+				),
+			},
+		);
+		await settle();
+		finish("locked");
+		await settle();
+		expect(result.current).toBe("unlocked");
 	});
 
 	it("does nothing while signed out", async () => {

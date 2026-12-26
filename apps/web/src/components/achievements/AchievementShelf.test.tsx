@@ -115,3 +115,17 @@ it("offers the owner a retry and hides a failure from others", async () => {
 	const { container } = show({ isOwner: false });
 	await waitFor(() => expect(container.innerHTML).toBe(""));
 });
+
+it("closes a linked case when Back removes it from the address", async () => {
+	api.load = async () => ({ items: [movies(true)] });
+	const client = new QueryClient();
+	const shelf = (openTier?: string) => (
+		<QueryClientProvider client={client}>
+			<AchievementShelf handle="rowan.test" isOwner openTier={openTier} />
+		</QueryClientProvider>
+	);
+	const { rerender } = render(shelf("opening-night"));
+	expect(await screen.findByRole("dialog")).toBeTruthy();
+	rerender(shelf());
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
