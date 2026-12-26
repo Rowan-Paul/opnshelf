@@ -126,7 +126,7 @@ export function useBlueskyCheckInPrompt() {
 		resumed.current = true;
 		const pending = readBlueskyCheckIn();
 		forgetBlueskyCheckIn();
-		if (connected && pending?.did === user.did)
+		if (connected && pending?.granted && pending.did === user.did)
 			void saveAnswer(pending.rkey, true);
 	}, [user, connected]);
 
@@ -148,6 +148,10 @@ export function useBlueskyCheckInPrompt() {
 				const { authorizationUrl } = await permission.mutateAsync({
 					body: { integration: "bluesky", action: "connect" },
 				});
+				// Closed while the request was running.
+				const current = client.getQueryData<BlueskyPrompt | null>(queryKey);
+				if (current?.step !== "permission" || current.rkey !== prompt.rkey)
+					return;
 				rememberBlueskyCheckIn({
 					did: user.did,
 					rkey: prompt.rkey,

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
+	grantBlueskyCheckIn,
 	readBlueskyCheckIn,
 	rememberBlueskyCheckIn,
 } from "./bluesky-connect-return";
@@ -215,6 +216,7 @@ it("explains the permission after a yes, and saves nothing before leaving", asyn
 
 it("finishes the yes once after coming back connected", async () => {
 	rememberBlueskyCheckIn({ did: "did:plc:test", rkey: "key", returnTo: "/" });
+	expect(grantBlueskyCheckIn()).toBe("/");
 	state.connected = true;
 	setup();
 	await waitFor(() => expect(state.post).toHaveBeenCalledOnce());
@@ -229,10 +231,70 @@ it.each([
 	["the permission was declined", "did:plc:test", false],
 	["another account came back", "did:plc:other", true],
 ])("drops the yes when %s", async (_, did, connected) => {
-	rememberBlueskyCheckIn({ did, rkey: "key", returnTo: "/" });
+	rememberBlueskyCheckIn({ did, rkey: "key", returnTo: "/", granted: true });
 	state.connected = connected;
 	setup();
 	await waitFor(() => expect(readBlueskyCheckIn()).toBeNull());
 	expect(state.save).not.toHaveBeenCalled();
 	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("ignores an abandoned authorization after connecting elsewhere", async () => {
+	rememberBlueskyCheckIn({ did: "did:plc:test", rkey: "key", returnTo: "/" });
+	state.connected = true;
+	setup();
+	await waitFor(() => expect(readBlueskyCheckIn()).toBeNull());
+	expect(state.save).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("stays on the page when the permission is dismissed while starting", async () => {
+	startReturns("connect");
+	const assign = vi.fn();
+	vi.stubGlobal("location", { pathname: "/movies/42/dune", assign });
+	let resolve!: (value: { authorizationUrl: string }) => void;
+	state.permission.mockReturnValue(
+		new Promise((done) => {
+			resolve = done;
+		}),
+	);
+	try {
+		const { menu, prompt } = setup();
+		await act(() => menu.result.current.start({ mediaId: "42" }));
+		await waitFor(() => expect(prompt.current.step).toBe("ask"));
+		await act(() => prompt.current.answer(true));
+		await waitFor(() => expect(prompt.current.step).toBe("permission"));
+		let connecting!: Promise<void>;
+		act(() => {
+			connecting = prompt.current.connect();
+		});
+		act(() => prompt.current.dismiss());
+		resolve({ authorizationUrl: "https://host/ok" });
+		await act(() => connecting);
+		expect(assign).not.toHaveBeenCalled();
+		expect(readBlueskyCheckIn()).toBeNull();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("survives a browser that blocks storage", () => {
+	vi.stubGlobal("sessionStorage", {
+		getItem: () => {
+			throw new Error("blocked");
+		},
+		setItem: () => {
+			throw new Error("blocked");
+		},
+		removeItem: () => {
+			throw new Error("blocked");
+		},
+	});
+	try {
+		state.connected = true;
+		expect(() => setup()).not.toThrow();
+		expect(state.save).not.toHaveBeenCalled();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
