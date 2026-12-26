@@ -118,3 +118,39 @@ it.each(
 	expect(queryClient.getQueryData(key)).toEqual(nextUsers);
 	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
 });
+
+it("leaves memberships alone that arrive while an add cancels the read", async () => {
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	client.setConfig({
+		baseUrl: "https://api.test",
+		fetch: async () => new Response("{}", { status: 500 }),
+	});
+	const queryClient = new QueryClient();
+	const key = listsControllerGetListMembershipsQueryKey();
+	queryClient.setQueryData<unknown>(key, []);
+	queryClient.setQueryData<unknown>(listsControllerGetUserListsQueryKey(), [
+		{ id: "l1", slug: "watchlist", name: "Watchlist" },
+	]);
+	const seen: unknown[] = [];
+	// Another tab changed the User, so nothing here was cleared.
+	vi.spyOn(queryClient, "cancelQueries").mockImplementationOnce(async () => {
+		queryClient.setQueryData<unknown>(key, nextUsers);
+		queryClient
+			.getQueryCache()
+			.subscribe(() => seen.push(queryClient.getQueryData(key)));
+	});
+	const { result } = renderHook(
+		() => useListActions({ mediaType: "movie", mediaId: "42" }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={queryClient}>
+					{children}
+				</QueryClientProvider>
+			),
+		},
+	);
+	act(() => result.current.toggleWatchlist(false));
+	await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+	await waitFor(() => expect(result.current.isPending).toBe(false));
+	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
+});

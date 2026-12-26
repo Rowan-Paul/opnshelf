@@ -6,22 +6,22 @@ export async function patchQueryForMutation<TData>(
 	variables: object,
 	patch: (data: TData) => TData,
 ) {
-	const isCurrent = () =>
-		queryClient
-			.getMutationCache()
-			.getAll()
-			.some((mutation) => mutation.state.variables === variables);
-	if (isCurrent()) await queryClient.cancelQueries({ queryKey });
-	const data = isCurrent()
-		? queryClient.getQueryData<TData>(queryKey)
-		: undefined;
-	const patched =
-		data !== undefined &&
-		queryClient.setQueryData<unknown>(queryKey, patch(data));
+	const read = () => queryClient.getQueryData<TData>(queryKey);
+	const wasCleared = !queryClient
+		.getMutationCache()
+		.getAll()
+		.some((mutation) => mutation.state.variables === variables);
+	if (wasCleared) return { restore: () => {} };
+
+	const before = read();
+	await queryClient.cancelQueries({ queryKey });
+	if (before === undefined || read() !== before) return { restore: () => {} };
+
+	const patched = queryClient.setQueryData<unknown>(queryKey, patch(before));
 	return {
 		restore: () => {
-			if (data !== undefined && queryClient.getQueryData(queryKey) === patched)
-				queryClient.setQueryData<unknown>(queryKey, data);
+			if (read() === patched)
+				queryClient.setQueryData<unknown>(queryKey, before);
 		},
 	};
 }
