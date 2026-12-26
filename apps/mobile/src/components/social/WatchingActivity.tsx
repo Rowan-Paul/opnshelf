@@ -1,6 +1,7 @@
 import {
 	checkInsControllerFollowingOptions,
 	checkInsControllerProfileOptions,
+	visibleCheckInsPollMs,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
+import { useForeground } from "@/lib/use-foreground";
 import { useWatchingCheckIn } from "@/lib/use-watching-check-in";
 
 export function WatchingActivity({
@@ -42,14 +44,16 @@ export function WatchingActivity({
 
 export function ProfileWatchingActivity({ did }: { did: string }) {
 	const { user } = useAuth();
+	const foreground = useForeground();
 	// The profile endpoint answers for the public, so it hides the check-in of
 	// a Private Shelf. Its owner still sees it, from their own session.
 	const own = !!did && user?.did === did;
-	const { active } = useWatchingCheckIn(own, own);
+	const { active } = useWatchingCheckIn(own, own && foreground);
 	const { data } = useQuery({
 		...checkInsControllerProfileOptions({ path: { did } }),
-		enabled: !!did && !own,
-		refetchInterval: 10_000,
+		enabled: !!did && !own && foreground,
+		refetchInterval: ({ state }) => visibleCheckInsPollMs(state.data),
+		staleTime: 5_000,
 		retry: false,
 	});
 	const items = own
@@ -66,10 +70,12 @@ export function useFollowingWatchingActivity({
 	circleId?: string;
 }) {
 	const { user } = useAuth();
+	const foreground = useForeground();
 	const { data } = useQuery({
 		...checkInsControllerFollowingOptions({ query: { circleId } }),
-		enabled: !!user,
-		refetchInterval: 10_000,
+		enabled: !!user && foreground,
+		refetchInterval: ({ state }) => visibleCheckInsPollMs(state.data),
+		staleTime: 5_000,
 		retry: false,
 	});
 	return user ? (data?.items ?? []) : [];

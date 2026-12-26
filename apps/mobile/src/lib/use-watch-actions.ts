@@ -187,6 +187,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 					(old) =>
 						insertWatchEntry(old ?? [], {
 							id: `optimistic-${nowMs()}`,
+							rkey: "",
 							watchedDate,
 						}),
 				);
@@ -324,6 +325,7 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 						insertWatchEntry(old ?? [], {
 							episodeNumber,
 							id: `optimistic-${nowMs()}`,
+							rkey: "",
 							seasonNumber,
 							watchedDate,
 						}),

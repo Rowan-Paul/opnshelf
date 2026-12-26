@@ -4,6 +4,7 @@ import { Prisma } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { CirclesService } from "./circles.service";
 import type { SocialUserCardDto } from "./dto/social.dto";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import { SocialUsersService } from "./social-users.service";
 
 describe("CirclesService", () => {
@@ -31,7 +32,10 @@ describe("CirclesService", () => {
 	}
 
 	function buildService(prisma: PrismaService) {
-		return new CirclesService(prisma, new SocialUsersService(prisma));
+		return new CirclesService(
+			prisma,
+			new SocialUsersService(prisma, new BlueskyFollowsService()),
+		);
 	}
 
 	it("rejects a member who the viewer does not follow", async () => {

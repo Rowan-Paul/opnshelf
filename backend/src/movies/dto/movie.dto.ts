@@ -441,6 +441,12 @@ export class WatchHistoryItemDto {
 	@ApiProperty()
 	id: string;
 
+	@ApiProperty({
+		description:
+			"Record key of the Watch. A Watch logged by a check-in has the check-in's key.",
+	})
+	rkey: string;
+
 	@ApiPropertyOptional({ type: String, format: "date-time" })
 	watchedDate?: string;
 }

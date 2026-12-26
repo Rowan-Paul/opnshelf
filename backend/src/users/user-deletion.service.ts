@@ -571,6 +571,11 @@ export class UserDeletionService {
 				"Your sign-in session expired. Could not delete PDS data.",
 			);
 		}
+		// Every delete below goes to the repository of this session.
+		if (session.did !== userDid)
+			throw new Error(
+				"The restored session belongs to another account. Nothing was deleted.",
+			);
 
 		if (
 			(await this.deletePrivateData(jobId, userDid, session, jobData)) ===

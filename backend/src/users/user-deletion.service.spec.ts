@@ -1003,13 +1003,27 @@ describe("UserDeletionService", () => {
 			mockApplyWrites.mockImplementation(async ({ repo: did, writes }) => {
 				expect(did).toBe(DID);
 				expect(writes.length).toBeLessThanOrEqual(200);
-				for (const { $type } of writes)
+				for (const { $type, collection } of writes) {
 					expect($type).toBe("com.atproto.repo.applyWrites#delete");
+					expect(collection).toBe(writes[0].collection);
+					expect(collection).toMatch(/^xyz\.opnshelf\./);
+				}
 				remove(
 					writes[0].collection,
 					writes.map((write: { rkey: string }) => write.rkey),
 				);
 			});
+		});
+
+		it("deletes nothing with the session of another account", async () => {
+			start({ [EPISODES]: keys("e", 3) });
+			authService.restore = vi.fn().mockResolvedValue({ did: "did:plc:other" });
+			await run();
+			expect(job.status).toBe("failed");
+			expect(job.lastError).toContain("belongs to another account");
+			expect(mockApplyWrites).not.toHaveBeenCalled();
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
+			expect(accountDeleted()).toBe(false);
 		});
 
 		it("lists only what one tick can delete", async () => {

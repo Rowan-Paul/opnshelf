@@ -252,6 +252,10 @@ export type MovieWatchCountDto = {
 
 export type WatchHistoryItemDto = {
     id: string;
+    /**
+     * Record key of the Watch. A Watch logged by a check-in has the check-in's key.
+     */
+    rkey: string;
     watchedDate?: string;
 };
 
@@ -917,6 +921,10 @@ export type ShowProgressBatchResponseDto = {
 
 export type EpisodeHistoryItemDto = {
     id: string;
+    /**
+     * Record key of the Watch. A Watch logged by a check-in has the check-in's key.
+     */
+    rkey: string;
     watchedDate?: string;
     seasonNumber: number;
     episodeNumber: number;

@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryTmdbCacheStore } from "./tmdb-cache.store";
-import {
-	TMDB_CACHE_MAX_ENTRIES,
-	TMDB_REQUEST_BURST,
-	TMDB_REQUESTS_PER_SECOND,
-	TmdbHttpClient,
-} from "./tmdb-http";
+import { TMDB_CACHE_MAX_ENTRIES, TmdbHttpClient } from "./tmdb-http";
+import { TMDB_REQUEST_BURST, TMDB_REQUESTS_PER_SECOND } from "./tmdb-pacer";
 
 function jsonResponse(body: unknown, status = 200) {
 	return {
