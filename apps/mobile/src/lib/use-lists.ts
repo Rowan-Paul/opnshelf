@@ -9,6 +9,7 @@ import {
 	listsControllerGetListInfiniteOptions,
 	listsControllerGetListMembershipsOptions,
 	listsControllerGetListMembershipsQueryKey,
+	listsControllerGetListOptions,
 	listsControllerGetListQueryKey,
 	listsControllerGetPublicUserListQueryKey,
 	listsControllerGetPublicUserListsQueryKey,
@@ -20,7 +21,6 @@ import {
 	listsControllerUpdateListMutation,
 	listsForItem,
 	readListAddRetryOffer,
-	retryUnlessNotFound,
 	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
@@ -35,6 +35,7 @@ import { useMemo } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { posthog } from "@/lib/posthog";
+import { LIST_PAGE_SIZE, usePagedList } from "@/lib/use-paged-list";
 
 function errorMessage(error: unknown, fallback: string) {
 	return error instanceof Error ? error.message : fallback;
@@ -94,18 +95,19 @@ export function useUserLists() {
 export type ListSort = "position" | "added" | "title" | "year";
 
 /**
- * A single list with its items (infinite). `sort` is folded into the query key
- * so switching order refetches from page 1 rather than reusing stale pages.
+ * A single list with its items, page by page; `loadAll` reads the rest at once.
+ * `sort` is folded into the query key so switching order refetches from page 1
+ * rather than reusing stale pages.
  */
 export function useList(
 	slug: string,
 	sort: ListSort = "position",
-	pageSize = 30,
+	loadAll = false,
 ) {
 	const query = useInfiniteQuery({
 		...listsControllerGetListInfiniteOptions({
 			path: { slug },
-			query: { pageSize, sort },
+			query: { pageSize: LIST_PAGE_SIZE, sort },
 		}),
 		enabled: !!slug,
 		initialPageParam: 1,
@@ -114,23 +116,12 @@ export function useList(
 		// leaves no page behind to dereference.
 		getNextPageParam: (lastPage) =>
 			lastPage.hasNextPage ? lastPage.page + 1 : undefined,
-		retry: retryUnlessNotFound,
 	});
-	const first = query.data?.pages[0];
-	return {
-		list: first,
-		items: query.data?.pages.flatMap((p) => p.items) ?? [],
-		isLoading: query.isLoading,
-		isError: query.isError,
-		// A dead slug is worth saying out loud: "this list is gone" is a
-		// different instruction to the reader than "try again".
-		isNotFound: getHttpStatus(query.error) === 404,
-		fetchNextPage: query.fetchNextPage,
-		hasNextPage: query.hasNextPage,
-		isFetchingNextPage: query.isFetchingNextPage,
-		refetch: query.refetch,
-		isFetching: query.isFetching,
-	};
+	return usePagedList(
+		query,
+		listsControllerGetListOptions({ path: { slug }, query: { sort } }),
+		loadAll,
+	);
 }
 
 /** Create a list. */
@@ -387,6 +378,12 @@ export function useListMembership(target: ListMembershipTarget) {
 	const settle = (slug?: string) => {
 		queryClient.invalidateQueries({ queryKey: membershipsKey });
 		queryClient.invalidateQueries({ queryKey: userListsKey });
+		// The List screen can sit below this one, still loading its items.
+		if (slug) {
+			queryClient.invalidateQueries({
+				queryKey: listsControllerGetListQueryKey({ path: { slug } }),
+			});
+		}
 		invalidatePublicListQueries(queryClient, user?.did, slug);
 	};
 
