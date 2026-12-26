@@ -145,7 +145,7 @@ export function YearInReview({
 					className="font-display-bold text-4xl leading-10"
 				>
 					{isEmpty
-						? `No dated Watches in ${review.year}.`
+						? `Nothing on the shelf for ${review.year}.`
 						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
 				</Ink>
 				{isEmpty ? null : canShare ? (
@@ -159,7 +159,7 @@ export function YearInReview({
 
 			{isEmpty ? null : (
 				<>
-					<Shelf months={review.months} />
+					<Shelf months={review.months} name={nameOf(owner)} />
 					<Display
 						title="Most-watched shows"
 						titles={review.topShows}
@@ -180,16 +180,18 @@ export function YearInReview({
 						/>
 					</View>
 					<View className="gap-8 px-4 pb-20">
-						{yearInReviewFacts(review).map(({ headline, detail }) => (
-							<View key={detail} accessible className="gap-1">
-								<Ink className="font-display-bold text-4xl leading-11">
-									{headline}
-								</Ink>
-								<Ink muted className="text-lg">
-									{detail}
-								</Ink>
-							</View>
-						))}
+						{yearInReviewFacts(review, nameOf(owner)).map(
+							({ headline, detail }) => (
+								<View key={detail} accessible className="gap-1">
+									<Ink className="font-display-bold text-4xl leading-11">
+										{headline}
+									</Ink>
+									<Ink muted className="text-lg">
+										{detail}
+									</Ink>
+								</View>
+							),
+						)}
 					</View>
 					<Bookends review={review} />
 				</>
@@ -545,7 +547,13 @@ const ROW = 256;
 const PLANK_TOP = 224;
 
 /** Every title of the year as a case, filed by month; planks repeat per row. */
-function Shelf({ months }: { months: YearInReviewMonthDto[] }) {
+function Shelf({
+	months,
+	name,
+}: {
+	months: YearInReviewMonthDto[];
+	name: string;
+}) {
 	const { plank } = useContext(LookContext);
 	const [height, setHeight] = useState(ROW);
 	const rows = Array.from({ length: Math.round(height / ROW) }, (_, i) => i);
@@ -554,8 +562,8 @@ function Shelf({ months }: { months: YearInReviewMonthDto[] }) {
 			<View className="mb-4 gap-2 px-4">
 				<Heading>The whole shelf</Heading>
 				<Ink muted className="text-lg">
-					Every title, filed under the month it was watched. A thicker case
-					means more Watches.
+					Everything {name} watched, month by month. The thick ones are the
+					binges.
 				</Ink>
 			</View>
 			<View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
@@ -994,8 +1002,8 @@ function Everyone({
 			? `${people(title.watchers)}, ${name} too`
 			: people(title.watchers);
 	const lists = [
-		{ label: "Shows with the most viewers", titles: everyone.topShows },
-		{ label: "Movies with the most viewers", titles: everyone.topMovies },
+		{ label: "Most popular shows", titles: everyone.topShows },
+		{ label: "Most popular movies", titles: everyone.topMovies },
 	].filter(({ titles }) => titles.length > 0);
 	return (
 		<LookContext.Provider
@@ -1013,8 +1021,7 @@ function Everyone({
 				</Ink>
 				{share ? (
 					<Ink className="text-xl">
-						1 in every {share.toLocaleString("en-US")} of those Watches was{" "}
-						{name}'s.
+						1 in every {share.toLocaleString("en-US")} of those was {name}'s.
 					</Ink>
 				) : null}
 				{lists.map(({ label, titles }) => (
@@ -1050,7 +1057,7 @@ function Everyone({
 						</View>
 					</View>
 				))}
-				<Ink>Only public Watches count here.</Ink>
+				<Ink>Private Watches aren't counted.</Ink>
 			</View>
 		</LookContext.Provider>
 	);

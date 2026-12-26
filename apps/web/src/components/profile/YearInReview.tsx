@@ -144,7 +144,7 @@ export function YearInReview({
 			<div className="wrap-anywhere container-app pt-8 pb-16 sm:pt-12 sm:pb-24">
 				<p className="max-w-[22ch] text-balance font-bold font-display text-4xl leading-[1.08] sm:max-w-[26ch] sm:text-6xl">
 					{isEmpty
-						? `No dated Watches in ${review.year}.`
+						? `Nothing on the shelf for ${review.year}.`
 						: `${nameOf(owner)} watched ${yearInReviewSummary(review)} in ${review.year}.`}
 				</p>
 				{!isEmpty && !canShare && (
@@ -156,7 +156,7 @@ export function YearInReview({
 
 			{!isEmpty && (
 				<>
-					<Shelf months={review.months} />
+					<Shelf months={review.months} name={nameOf(owner)} />
 					<Display
 						title="Most-watched shows"
 						titles={review.topShows}
@@ -176,16 +176,18 @@ export function YearInReview({
 					<section className="container-app pb-20 sm:pb-28">
 						<h2 className="sr-only">Days</h2>
 						<dl className="grid gap-10 md:grid-cols-2">
-							{yearInReviewFacts(review).map(({ headline, detail }) => (
-								<div key={detail}>
-									<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
-										{headline}
-									</dt>
-									<dd className="mt-2 max-w-[28ch] text-pretty text-(--foreground-muted) text-lg">
-										{detail}
-									</dd>
-								</div>
-							))}
+							{yearInReviewFacts(review, nameOf(owner)).map(
+								({ headline, detail }) => (
+									<div key={detail}>
+										<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
+											{headline}
+										</dt>
+										<dd className="mt-2 max-w-[28ch] text-pretty text-(--foreground-muted) text-lg">
+											{detail}
+										</dd>
+									</div>
+								),
+							)}
 						</dl>
 					</section>
 					<Bookends review={review} />
@@ -299,16 +301,22 @@ function Digits({
 }
 
 /** Every title of the year as a case, filed by month; planks repeat per row. */
-function Shelf({ months }: { months: YearInReviewMonthDto[] }) {
+function Shelf({
+	months,
+	name,
+}: {
+	months: YearInReviewMonthDto[];
+	name: string;
+}) {
 	return (
 		<section className="pb-20 sm:pb-28">
 			<div className="container-app mb-8">
 				<h2 className="font-bold font-display text-3xl sm:text-4xl">
 					The whole shelf
 				</h2>
-				<p className="mt-2 max-w-[60ch] text-(--foreground-muted) text-lg">
-					Every title, filed under the month it was watched. A thicker case
-					means more Watches.
+				<p className="wrap-anywhere mt-2 max-w-[60ch] text-(--foreground-muted) text-lg">
+					Everything {name} watched, month by month. The thick ones are the
+					binges.
 				</p>
 			</div>
 			<div className="bg-[repeating-linear-gradient(to_bottom,transparent_0_224px,var(--plank)_224px_227px,transparent_227px_256px)]">
@@ -760,15 +768,14 @@ function Everyone({
 				</p>
 				{share && (
 					<p className="wrap-anywhere mt-5 text-xl sm:text-2xl">
-						1 in every {share.toLocaleString("en-US")} of those Watches was{" "}
-						{name}'s.
+						1 in every {share.toLocaleString("en-US")} of those was {name}'s.
 					</p>
 				)}
 				<div className="mt-12 grid gap-12 lg:grid-cols-2">
 					{(
 						[
-							["Shows with the most viewers", everyone.topShows],
-							["Movies with the most viewers", everyone.topMovies],
+							["Most popular shows", everyone.topShows],
+							["Most popular movies", everyone.topMovies],
 						] as const
 					).map(
 						([label, titles]) =>
@@ -785,7 +792,7 @@ function Everyone({
 							),
 					)}
 				</div>
-				<p className="mt-10">Only public Watches count here.</p>
+				<p className="mt-10">Private Watches aren't counted.</p>
 			</div>
 		</section>
 	);

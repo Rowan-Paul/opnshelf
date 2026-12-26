@@ -88,11 +88,11 @@ describe("Year in Review helpers", () => {
 			busiestDay: { date: "2026-02-02", count: 3 },
 			weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
 		} as YearInReviewDto;
-		expect(yearInReviewFacts(review)).toEqual([
-			{ headline: "2 February", detail: "The busiest day, with 3 Watches." },
+		expect(yearInReviewFacts(review, "Ada")).toEqual([
+			{ headline: "2 February", detail: "Busiest day: 3 Watches." },
 			{
 				headline: "One day at a time",
-				detail: "The longest streak, out of 2 days with a Watch.",
+				detail: "No streaks, but Ada watched something on 2 days.",
 			},
 		]);
 	});
@@ -106,7 +106,7 @@ describe("Year in Review helpers", () => {
 		});
 		expect(months).toMatchObject({
 			headline: "February",
-			detail: "The busiest month, with 3 of 6 Watches.",
+			detail: "Busiest month: 3 of 6 Watches.",
 			summary: "February: 3, May: 3",
 		});
 		expect(months?.bars).toHaveLength(12);
@@ -116,7 +116,7 @@ describe("Year in Review helpers", () => {
 			yearInReviewWeekdayChart({ weekdayWatches: [1, 0, 0, 0, 0, 0, 4] }),
 		).toMatchObject({
 			headline: "Sundays",
-			detail: "The favourite day of the week, with 4 of 5 Watches.",
+			detail: "Most popular day: 4 of 5 Watches.",
 		});
 		expect(yearInReviewMonthChart({ months: [] })).toBeUndefined();
 	});
@@ -128,23 +128,27 @@ describe("Year in Review helpers", () => {
 			yearInReviewHourChart({ hourWatches, untimedWatches }, timeFormat);
 		expect(chart(0, "24h")).toMatchObject({
 			headline: "23:00 to 00:00",
-			detail:
-				"The favourite time to watch, with 2 of 2 Watches. Only you can see this chart.",
+			detail: "Most popular time: 2 of 2 Watches. Only you can see this.",
 		});
 		expect(chart(1, "12h")?.headline).toBe("11 pm to 12 am");
-		expect(chart(1)?.detail).toContain("1 Watch without a time is left out.");
+		expect(chart(1)?.detail).toContain(
+			"1 more has no time, so it's not in here.",
+		);
 	});
 
 	it("says which days the longest streak covered", () => {
 		const streak = (longestStreakStart: string, longestStreak: number) =>
-			yearInReviewFacts({
-				activeDays: 14,
-				longestStreak,
-				longestStreakStart,
-				weekdayWatches: [],
-			} as unknown as YearInReviewDto)[0]?.detail;
+			yearInReviewFacts(
+				{
+					activeDays: 14,
+					longestStreak,
+					longestStreakStart,
+					weekdayWatches: [],
+				} as unknown as YearInReviewDto,
+				"Ada",
+			)[0]?.detail;
 		expect(streak("2026-10-25", 2)).toBe(
-			"25 to 26 October. The longest streak, out of 14 days with a Watch.",
+			"Longest streak: 25 to 26 October. Ada watched something on 14 days in total.",
 		);
 		expect(streak("2026-10-30", 4)).toContain("30 October to 2 November.");
 	});

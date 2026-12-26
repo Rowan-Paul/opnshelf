@@ -126,13 +126,17 @@ const streakDays = (start: string, days: number) => {
 	return `${from} to ${formatDay(last.toString())}`;
 };
 
-export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
+export function yearInReviewFacts(
+	review: YearInReviewDto,
+	name: string,
+): YearInReviewFact[] {
+	const active = `watched something on ${plural(review.activeDays, "day")}`;
 	return [
 		...(review.busiestDay && review.busiestDay.count > 1
 			? [
 					{
 						headline: formatDay(review.busiestDay.date),
-						detail: `The busiest day, with ${plural(review.busiestDay.count, "Watch", "Watches")}.`,
+						detail: `Busiest day: ${plural(review.busiestDay.count, "Watch", "Watches")}.`,
 					},
 				]
 			: []),
@@ -141,11 +145,10 @@ export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 				review.longestStreak === 1
 					? "One day at a time"
 					: `${review.longestStreak} days in a row`,
-			detail: `${
+			detail:
 				review.longestStreak > 1 && review.longestStreakStart
-					? `${streakDays(review.longestStreakStart, review.longestStreak)}. `
-					: ""
-			}The longest streak, out of ${plural(review.activeDays, "day")} with a Watch.`,
+					? `Longest streak: ${streakDays(review.longestStreakStart, review.longestStreak)}. ${name} ${active} in total.`
+					: `No streaks, but ${name} ${active}.`,
 		},
 	];
 }
@@ -187,7 +190,7 @@ export const yearInReviewMonthChart = ({
 		}),
 		(peak, share) => ({
 			headline: peak,
-			detail: `The busiest month, with ${share}.`,
+			detail: `Busiest month: ${share}.`,
 		}),
 	);
 
@@ -202,7 +205,7 @@ export const yearInReviewWeekdayChart = ({
 		})),
 		(peak, share) => ({
 			headline: `${peak}s`,
-			detail: `The favourite day of the week, with ${share}.`,
+			detail: `Most popular day: ${share}.`,
 		}),
 	);
 
@@ -223,13 +226,15 @@ export function yearInReviewHourChart(
 		(peak, share) => ({
 			headline: peak,
 			detail: [
-				`The favourite time to watch, with ${share}.`,
+				`Most popular time: ${share}.`,
 				...(untimedWatches
 					? [
-							`${plural(untimedWatches, "Watch", "Watches")} without a time ${untimedWatches === 1 ? "is" : "are"} left out.`,
+							untimedWatches === 1
+								? "1 more has no time, so it's not in here."
+								: `${untimedWatches} more have no time, so they're not in here.`,
 						]
 					: []),
-				"Only you can see this chart.",
+				"Only you can see this.",
 			].join(" "),
 		}),
 	);

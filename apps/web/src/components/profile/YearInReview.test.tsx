@@ -143,7 +143,7 @@ describe("YearInReview", () => {
 			screen.getByRole("heading", { name: "When Ada watched" }),
 		).toBeTruthy();
 		expect(screen.getByRole("heading", { name: "Mondays" })).toBeTruthy();
-		expect(screen.queryByText(/favourite time/)).toBeNull();
+		expect(screen.queryByText(/popular time/)).toBeNull();
 
 		const hourWatches = Array<number>(24).fill(0);
 		hourWatches[20] = 4;
@@ -161,9 +161,7 @@ describe("YearInReview", () => {
 		expect(
 			screen.getByText("12 people watched 10 movies and 10 episodes."),
 		).toBeTruthy();
-		expect(
-			screen.getByText("1 in every 5 of those Watches was Ada's."),
-		).toBeTruthy();
+		expect(screen.getByText("1 in every 5 of those was Ada's.")).toBeTruthy();
 		expect(screen.getByText("4 people, Ada too")).toBeTruthy();
 
 		rerender(<YearInReview {...props} canShare={false} />);
@@ -189,7 +187,7 @@ describe("YearInReview", () => {
 				canShare
 			/>,
 		);
-		expect(screen.getByText("No dated Watches in 2025.")).toBeTruthy();
+		expect(screen.getByText("Nothing on the shelf for 2025.")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
 	});
 });
