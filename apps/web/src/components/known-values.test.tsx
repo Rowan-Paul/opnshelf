@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { step as race } from "#/test/async-races";
+import AddToLibraryDialog from "./AddToLibraryDialog";
 import FeedItemActions from "./FeedItemActions";
 import ManageListsDialog from "./ManageListsDialog";
 import MediaActionsBar from "./MediaActionsBar";
@@ -375,4 +376,16 @@ it("keeps the text free when a save is tried offline", async () => {
 	} finally {
 		onlineManager.setOnline(true);
 	}
+});
+
+it("does not call a failed Library read owning nothing", async () => {
+	await show(<AddToLibraryDialog {...target} {...open} />);
+	await step(() => last("/library").fail());
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your library",
+	);
+	expect(screen.queryByRole("button", { name: "Blu-ray" })).toBeNull();
+	await click("Try again");
+	await step(() => last("/library").answer([{ format: "bluray" }]));
+	expect(button("Blu-ray")).toBeTruthy();
 });

@@ -1,8 +1,13 @@
 import {
 	type ListWithItemsDto,
+	listsControllerGetListMembershipsQueryKey,
 	listsControllerGetListQueryKey,
 } from "@opnshelf/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	MutationCache,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 import { useListMembership } from "./use-lists";
@@ -150,6 +155,102 @@ it("refreshes the owner's List when membership changes on another screen", async
 	await vi.waitFor(() =>
 		expect(client.getQueryState(listKey)?.isInvalidated).toBe(true),
 	);
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+// Signing out empties the cache, and the memberships key does not name a User.
+it.each([
+	["restores the memberships", "stays"],
+	["leaves the next User's memberships alone", "signs out"],
+	["leaves memberships read since alone", "changes in another tab"],
+])("after a failed add, %s when the User %s", async (_result, user) => {
+	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	let fail!: (error: Error) => void;
+	state.add.mockReturnValueOnce(
+		new Promise((_resolve, reject) => {
+			fail = reject;
+		}),
+	);
+	const client = new QueryClient({
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	client.setQueryData(["memberships"], before);
+	client.setQueryData(["lists"], [list]);
+	const key = listsControllerGetListMembershipsQueryKey();
+	client.setQueryData<unknown>(key, before);
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	await act(async () => hook.toggle("watchlist", false));
+	expect(client.getQueryData(key)).toHaveLength(2);
+	if (user === "signs out") client.clear();
+	if (user !== "stays") client.setQueryData<unknown>(key, nextUsers);
+	await act(async () => fail(new Error("Network")));
+	expect(client.getQueryData(key)).toEqual(
+		user === "stays" ? before : nextUsers,
+	);
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+// Signing out can land at any point after the press. The clients' shared
+// mutation callbacks add steps of their own before the optimistic change.
+it.each(
+	Array.from({ length: 12 }, (_, steps) => steps),
+)("leaves the next User's memberships alone when signing out %i steps after an add", async (steps) => {
+	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
+	state.add.mockRejectedValueOnce(new Error("Network"));
+	const client = new QueryClient({
+		mutationCache: new MutationCache({ onMutate: () => {} }),
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	client.setQueryData(["memberships"], before);
+	client.setQueryData(["lists"], [list]);
+	const key = listsControllerGetListMembershipsQueryKey();
+	client.setQueryData<unknown>(key, before);
+	const seen: unknown[] = [];
+	const signOut = async () => {
+		for (let step = 0; step < steps; step += 1) await null;
+		client.clear();
+		client.setQueryData<unknown>(key, nextUsers);
+		client.getQueryCache().subscribe(() => seen.push(client.getQueryData(key)));
+	};
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	state.error.mockClear();
+	await act(async () => {
+		hook.toggle("watchlist", false);
+		await signOut();
+	});
+	await vi.waitFor(() => expect(state.error).toHaveBeenCalled());
+	expect(client.getQueryData(key)).toEqual(nextUsers);
+	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
 	await act(async () => renderer.unmount());
 	client.clear();
 });

@@ -200,7 +200,11 @@ export function MoreActionsButton({
 							icon={Disc}
 							active={ownedCount > 0}
 							label={
-								ownedCount > 0 ? `Owned · ${ownedCount}` : "Add to library"
+								!library.isKnown
+									? "Library"
+									: ownedCount > 0
+										? `Owned · ${ownedCount}`
+										: "Add to library"
 							}
 							opensSheet
 							onPress={() => closeMoreThen(() => setSheet("library"))}
@@ -252,7 +256,9 @@ export function MoreActionsButton({
 				visible={sheet === "library"}
 				onDismiss={close}
 				ownedFormats={library.ownedFormats}
-				isLoading={library.isLoading}
+				isLoading={!library.isKnown}
+				isLoadError={library.isLoadError}
+				onRetry={() => void library.refetch()}
 				onToggle={library.toggle}
 			/>
 			<AddToListSheet
