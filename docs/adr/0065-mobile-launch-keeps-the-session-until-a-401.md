@@ -32,10 +32,24 @@ session token. The next launch uses them to start the tabs and their requests wh
 - If `/auth/me` names another account, the app ends the session.
 - Analytics and the login screen's recent accounts still wait for `/auth/me`.
 
+**Ending a session does not wait for storage.** On a sign-out or a 401 the app
+drops the token and the caches and opens the login screen at once. It deletes the
+stored token in the background and retries after 1, 5 and 30 seconds.
+
+- Before the delete, a small file outside SecureStore notes the last eight
+  characters of the ended session id. If the token is still there at the next
+  launch, the app ignores it and deletes it again.
+- Storage writes run one after another. A write that hangs holds up the next for
+  two seconds. If it lands later, the app writes the session in use again.
+- The sign-in or sign-out that started last wins. The clean-up of an older one
+  only touches its own session.
+
 ## Alternatives rejected
 
 - **Listen for reconnects.** This needs a native module, so a store build. Polling
   every 15 seconds costs one small request and ships over the air.
+- **Keep the User signed in when the token cannot be deleted.** After a 401 that
+  session is dead, and after a sign-out the server has usually revoked it.
 - **Save the whole user or the query cache.** That puts settings and private content
   on the device. Showing Home offline is a separate decision.
 - **Show the app to a guest after a few failures.** The app cannot tell a dead
