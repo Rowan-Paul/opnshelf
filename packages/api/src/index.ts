@@ -140,6 +140,7 @@ export { readListAddRetryOffer } from "./list-add-retry";
 export { patchQueryForMutation } from "./query-patch";
 export { useListAddRetry } from "./use-list-add-retry";
 export { useNoteDraft } from "./use-note-draft";
+export { withWriteDeadline } from "./write-deadline";
 export { knownForTitles } from "./known-for";
 export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel, shelfItemKey } from "./shelf-grouping";
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";

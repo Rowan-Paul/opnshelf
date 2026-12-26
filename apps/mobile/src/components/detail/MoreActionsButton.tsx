@@ -240,10 +240,7 @@ export function MoreActionsButton({
 				onDismiss={close}
 				isEditing={hasNote}
 				initialContent={note?.content ?? ""}
-				onSave={(content) => {
-					saveNote(content);
-					close();
-				}}
+				onSave={saveNote}
 				onDelete={
 					note?.id
 						? () => {
