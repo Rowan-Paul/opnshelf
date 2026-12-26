@@ -243,14 +243,101 @@ it.each(
 			</QueryClientProvider>,
 		);
 	});
-	state.error.mockClear();
+	state.add.mockClear();
 	await act(async () => {
 		hook.toggle("watchlist", false);
 		await signOut();
 	});
-	await vi.waitFor(() => expect(state.error).toHaveBeenCalled());
+	await vi.waitFor(() => expect(state.add).toHaveBeenCalled());
+	await act(() => new Promise((done) => setTimeout(done)));
 	expect(client.getQueryData(key)).toEqual(nextUsers);
 	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+// Two Lists changed right after each other, before either has been answered.
+it("undoes only the add that failed when two overlap", async () => {
+	const lists = [
+		{ id: "l1", slug: "watchlist", name: "Watchlist" },
+		{ id: "l2", slug: "favorites", name: "Favorites" },
+	];
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	const fail: Record<string, () => void> = {};
+	state.add.mockImplementation(
+		({ path }: { path: { slug: string } }) =>
+			new Promise((_resolve, reject) => {
+				fail[path.slug] = () => reject(new Error("Network"));
+			}),
+	);
+	const client = new QueryClient({
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	client.setQueryData(["memberships"], before);
+	client.setQueryData(["lists"], lists);
+	const key = listsControllerGetListMembershipsQueryKey();
+	client.setQueryData<unknown>(key, before);
+	const shown = () =>
+		client
+			.getQueryData<{ listIds: string[]; mediaId: string }[]>(key)
+			?.find((row) => row.mediaId === "42")?.listIds;
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	await act(async () => hook.toggle("watchlist", false));
+	await act(async () => hook.toggle("favorites", false));
+	expect(shown()).toEqual(["l1", "l2"]);
+	await act(async () => fail.watchlist());
+	expect(shown()).toEqual(["l2"]);
+	await act(async () => fail.favorites());
+	expect(client.getQueryData(key)).toEqual(before);
+	await act(async () => renderer.unmount());
+	client.clear();
+});
+
+it.each([
+	"works",
+	"fails",
+])("says nothing about an add that %s after signing out", async (outcome) => {
+	let settle!: () => void;
+	state.add.mockImplementation(
+		() =>
+			new Promise((resolve, reject) => {
+				settle = () =>
+					outcome === "works" ? resolve({}) : reject(new Error("Network"));
+			}),
+	);
+	const client = new QueryClient();
+	let hook!: ReturnType<typeof useListMembership>;
+	function Fixture() {
+		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
+		return null;
+	}
+	let renderer!: ReactTestRenderer;
+	await act(async () => {
+		renderer = create(
+			<QueryClientProvider client={client}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	state.success.mockClear();
+	state.error.mockClear();
+	await act(async () => hook.toggle("watchlist", false));
+	client.clear();
+	await act(async () => settle());
+	expect(state.success).not.toHaveBeenCalled();
+	expect(state.error).not.toHaveBeenCalled();
 	await act(async () => renderer.unmount());
 	client.clear();
 });

@@ -10,7 +10,9 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
+import { posthog } from "#/integrations/posthog/provider";
 import { useListActions } from "./useListActions";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -153,4 +155,73 @@ it("leaves memberships alone that arrive while an add cancels the read", async (
 	await waitFor(() => expect(seen.length).toBeGreaterThan(0));
 	await waitFor(() => expect(result.current.isPending).toBe(false));
 	for (const memberships of seen) expect(memberships).toEqual(nextUsers);
+});
+
+/** The hook against a network where each List's write waits for an answer. */
+function renderHeld(queryClient: QueryClient) {
+	const answer: Record<string, (status: number) => void> = {};
+	client.setConfig({
+		baseUrl: "https://api.test",
+		fetch: (request) =>
+			new Promise((resolve) => {
+				const slug =
+					new URL((request as Request).url).pathname.split("/")[2] ?? "";
+				answer[slug] = (status) => resolve(new Response("{}", { status }));
+			}),
+	});
+	const { result } = renderHook(
+		() => useListActions({ mediaType: "movie", mediaId: "42" }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={queryClient}>
+					{children}
+				</QueryClientProvider>
+			),
+		},
+	);
+	return { result, answer };
+}
+
+// Two Lists changed right after each other, before either has been answered.
+it("undoes only the add that failed when two overlap", async () => {
+	const queryClient = new QueryClient();
+	// First, because it sets the API address that query keys contain.
+	const { result, answer } = renderHeld(queryClient);
+	const key = listsControllerGetListMembershipsQueryKey();
+	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
+	queryClient.setQueryData<unknown>(key, before);
+	queryClient.setQueryData<unknown>(listsControllerGetUserListsQueryKey(), [
+		{ id: "l1", slug: "watchlist", name: "Watchlist" },
+		{ id: "l2", slug: "favorites", name: "Favorites" },
+	]);
+	const shown = () =>
+		queryClient
+			.getQueryData<{ listIds: string[]; mediaId: string }[]>(key as never)
+			?.find((row) => row.mediaId === "42")?.listIds;
+	act(() => result.current.toggleWatchlist(false));
+	await waitFor(() => expect(shown()).toEqual(["l1"]));
+	act(() => result.current.toggleFavorites(false));
+	await waitFor(() => expect(Object.keys(answer)).toHaveLength(2));
+	expect(shown()).toEqual(["l1", "l2"]);
+	act(() => answer.watchlist(500));
+	await waitFor(() => expect(shown()).toEqual(["l2"]));
+	act(() => answer.favorites(500));
+	await waitFor(() => expect(queryClient.getQueryData(key)).toEqual(before));
+});
+
+it.each([
+	["works", 200],
+	["fails", 500],
+])("says nothing about an add that %s after signing out", async (_outcome, status) => {
+	const queryClient = new QueryClient();
+	const { result, answer } = renderHeld(queryClient);
+	act(() => result.current.toggleWatchlist(false));
+	await waitFor(() => expect(answer.watchlist).toBeDefined());
+	vi.clearAllMocks();
+	queryClient.clear();
+	act(() => answer.watchlist(status));
+	await waitFor(() => expect(result.current.isPending).toBe(false));
+	expect(toast.success).not.toHaveBeenCalled();
+	expect(toast.error).not.toHaveBeenCalled();
+	expect(posthog.capture).not.toHaveBeenCalled();
 });

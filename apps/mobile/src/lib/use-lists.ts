@@ -1,6 +1,7 @@
 import {
 	getErrorMessage,
 	getHttpStatus,
+	isMutationCurrent,
 	type ListItemRef,
 	type ListMembershipDto,
 	listsControllerAddItemToListMutation,
@@ -425,15 +426,19 @@ export function useListMembership(target: ListMembershipTarget) {
 			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
 	};
 
+	// Signing out clears a running change. Its outcome is then no news for
+	// whoever uses the app next, so every callback stops there.
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
 		...listsControllerAddItemToListMutation(),
 		onMutate: (variables) => patchMembership(variables, true),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success(`Added to ${listName(variables.path.slug)}`);
 		},
 		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
@@ -477,7 +482,10 @@ export function useListMembership(target: ListMembershipTarget) {
 					: errorMessage(error, "Failed to add to list"),
 			);
 		},
-		onSettled: (_data, _error, variables) => settle(variables?.path.slug),
+		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			settle(variables.path.slug);
+		},
 	});
 
 	const removeMutation = useMutation({
@@ -485,14 +493,19 @@ export function useListMembership(target: ListMembershipTarget) {
 		...listsControllerRemoveItemFromListMutation(),
 		onMutate: (variables) => patchMembership(variables, false),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success(`Removed from ${listName(variables.path.slug)}`);
 		},
-		onError: (error, _vars, context) => {
+		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			toast.error(errorMessage(error, "Failed to remove from list"));
 		},
-		onSettled: (_data, _error, variables) => settle(variables?.path.slug),
+		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			settle(variables.path.slug);
+		},
 	});
 
 	const toggle = (slug: string, isInList: boolean) => {

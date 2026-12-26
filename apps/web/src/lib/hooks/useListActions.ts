@@ -1,6 +1,7 @@
 import {
 	getErrorMessage,
 	getHttpStatus,
+	isMutationCurrent,
 	type ListMembershipDto,
 	type ListSummaryDto,
 	listsControllerAddItemToListMutation,
@@ -151,15 +152,19 @@ export function useListActions({
 			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
 	};
 
+	// Signing out clears a running change. Its outcome is then no news for
+	// whoever uses the app next, so every callback stops there.
 	const addToListMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, mediaId],
 		...listsControllerAddItemToListMutation(),
 		onMutate: (variables) => applyOptimistic(variables, true),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success("Added to list");
 		},
 		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
@@ -204,9 +209,10 @@ export function useListActions({
 			);
 		},
 		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			queryClient.invalidateQueries({ queryKey: membershipsKey });
 			queryClient.invalidateQueries({ queryKey: userListsKey });
-			invalidatePublicLists(variables?.path?.slug);
+			invalidatePublicLists(variables.path.slug);
 		},
 	});
 
@@ -215,19 +221,22 @@ export function useListActions({
 		...listsControllerRemoveItemFromListMutation(),
 		onMutate: (variables) => applyOptimistic(variables, false),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success("Removed from list");
 		},
-		onError: (error, _variables, context) => {
+		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);
 		},
 		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			queryClient.invalidateQueries({ queryKey: membershipsKey });
 			queryClient.invalidateQueries({ queryKey: userListsKey });
-			invalidatePublicLists(variables?.path?.slug);
+			invalidatePublicLists(variables.path.slug);
 		},
 	});
 
