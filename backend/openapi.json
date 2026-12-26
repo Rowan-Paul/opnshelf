@@ -7145,7 +7145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WatchingCheckInDto"
+                  "$ref": "#/components/schemas/StartedCheckInDto"
                 }
               }
             }
@@ -7236,6 +7236,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckInsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
+    "/check-ins/{rkey}/bluesky-prompt": {
+      "post": {
+        "operationId": "CheckInsController_answerBlueskyPrompt",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerBlueskyPromptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyPromptResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
+    "/check-ins/{rkey}/bluesky-post": {
+      "post": {
+        "operationId": "CheckInsController_postToBluesky",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyCrossPostResultDto"
                 }
               }
             }
@@ -10363,6 +10433,11 @@
           "blueskyCrossPostEnabled": {
             "type": "boolean"
           },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet",
+            "nullable": true
+          },
           "welcomeTourWebVersion": {
             "type": "number",
             "description": "Welcome Tour version the Web App has finished; 0 means it has never run"
@@ -10383,6 +10458,7 @@
           "reviewsMirrorFormat",
           "blogIntegrationEnabled",
           "blueskyCrossPostEnabled",
+          "blueskyCheckInPosts",
           "welcomeTourWebVersion",
           "welcomeTourMobileVersion"
         ]
@@ -10416,6 +10492,10 @@
           "alwaysShowSpoilers": {
             "type": "boolean",
             "description": "Reader preference: always show spoiler content, suppressing Spoiler Shields"
+          },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Post new check-ins to Bluesky while Cross-posts are connected"
           },
           "reviewsPublicationUri": {
             "type": "string",
@@ -14606,6 +14686,94 @@
         },
         "required": [
           "mediaId"
+        ]
+      },
+      "StartedCheckInDto": {
+        "type": "object",
+        "properties": {
+          "rkey": {
+            "type": "string"
+          },
+          "userDid": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seasonNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "episodeNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishing": {
+            "type": "boolean"
+          },
+          "blueskyPosting": {
+            "type": "string",
+            "description": "What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.",
+            "enum": [
+              "unavailable",
+              "ask",
+              "connect",
+              "always",
+              "never"
+            ]
+          }
+        },
+        "required": [
+          "rkey",
+          "userDid",
+          "handle",
+          "mediaId",
+          "title",
+          "seasonNumber",
+          "episodeNumber",
+          "startedAt",
+          "endsAt",
+          "finishing",
+          "blueskyPosting"
+        ]
+      },
+      "AnswerBlueskyPromptDto": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "type": "boolean",
+            "description": "Post this and later check-ins to Bluesky"
+          }
+        },
+        "required": [
+          "post"
+        ]
+      },
+      "BlueskyPromptResultDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "description": "False when the check-in is gone or another choice was already made"
+          }
+        },
+        "required": [
+          "saved"
         ]
       },
       "UnifiedSearchResponseDto": {

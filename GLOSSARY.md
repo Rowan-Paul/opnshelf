@@ -23,7 +23,7 @@ An AT Protocol access-control and synchronization boundary. Each author has a se
 
 **Release Notes**:
 Opnshelf's user-facing announcements explaining product changes, available in the Web App and Mobile App. They are the complete version of the shorter release announcements published on Bluesky.
-_Avoid_: Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review announcement)
+_Avoid_: Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review or Watching Check-in announcement)
 
 **Rating**:
 A user's numeric 1–10 score for a specific media item, with no text. Its own first-class entity. Each user has at most one Rating per media item. A Rating can exist with no Review and a Review with no Rating — the two are independent.
@@ -47,7 +47,7 @@ The reader-facing cover shown in place of a flagged Review's body (excerpt cards
 _Avoid_: Spoiler overlay, blur (implementation details), spoiler warning (ambiguous with the Flag)
 
 **Bluesky Cross-post**:
-An optional, one-time Bluesky post announcing a newly created Review and linking to its canonical Review page. It is an independent post, not a synchronized mirror: later Review edits or deletion do not change or delete it.
+An optional, one-time Bluesky post published with a newly created Review the User selects, linking to its canonical Review page, or with each new **Watching Check-in** on a Public Shelf once the User has chosen to post check-ins, linking to the movie or episode. It is an independent post, not a synchronized mirror: later Review edits or deletion, and finishing, cancelling or replacing the check-in, do not change or delete it.
 _Avoid_: Share (too broad), Bluesky mirror (implies ongoing synchronization)
 
 **Your Reviews**:

@@ -10,6 +10,13 @@ import { CheckInsService } from "./check-ins.service";
 
 vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
 const repo = vi.hoisted(() => ({ getRecord: vi.fn(), putRecord: vi.fn() }));
+const bluesky = vi.hoisted(() => ({ putRecord: vi.fn() }));
+vi.mock("@atproto/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@atproto/api")>()),
+	Agent: class {
+		com = { atproto: { repo: bluesky } };
+	},
+}));
 vi.mock("../privacy/watch-operation", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../privacy/watch-operation")>()),
 	createWatchAgent: () => ({ com: { atproto: { repo } } }),
@@ -33,6 +40,7 @@ function fixture() {
 	};
 	const table = {
 		findUnique: vi.fn().mockResolvedValue(row),
+		findFirst: vi.fn().mockResolvedValue(row),
 		findMany: vi.fn().mockResolvedValue([row]),
 		update: vi.fn().mockResolvedValue(row),
 		upsert: vi.fn().mockResolvedValue(row),
@@ -57,9 +65,16 @@ function fixture() {
 			run: (visibility: "public", signal: AbortSignal) => Promise<T>,
 		) => run("public", new AbortController().signal),
 	};
-	const shows = { indexTrackedEpisode: vi.fn().mockResolvedValue({}) };
+	const shows = {
+		indexTrackedEpisode: vi.fn().mockResolvedValue({}),
+		getShowDetails: vi.fn().mockResolvedValue({ name: "Pokémon" }),
+	};
+	const users = {
+		findFirst: vi.fn().mockResolvedValue(null),
+		updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+	};
 	const service = new CheckInsService(
-		{ watchingCheckIn: table } as unknown as PrismaService,
+		{ watchingCheckIn: table, user: users } as unknown as PrismaService,
 		movies as unknown as MoviesService,
 		shows as unknown as ShowsService,
 		{
@@ -68,7 +83,7 @@ function fixture() {
 		coordinator as unknown as WatchPrivacyCoordinator,
 		mockEnvironment(),
 	);
-	return { service, table, movies, shows, row, userDid };
+	return { service, table, movies, shows, users, row, userDid };
 }
 
 describe("Watching Check-ins", () => {
@@ -486,5 +501,189 @@ describe("Watching Check-ins", () => {
 				},
 			}),
 		);
+	});
+
+	it("posts an active check-in at its own record key", async () => {
+		const { service, table, row, userDid } = fixture();
+		const uri = `at://${userDid}/app.bsky.feed.post/${row.rkey}`;
+		bluesky.putRecord
+			.mockReset()
+			.mockResolvedValue({ data: { uri, cid: "cid" } });
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({
+			status: "posted",
+			uri,
+			url: `https://bsky.app/profile/${userDid}/post/${row.rkey}`,
+		});
+		expect(table.findFirst).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					userDid,
+					rkey: row.rkey,
+					user: {
+						blueskyCrossPostEnabled: true,
+						blueskyCheckInPosts: true,
+						watchVisibility: "public",
+						watchPrivacyMigration: { is: null },
+					},
+					finishingAt: null,
+					OR: [{ endsAt: null }, { endsAt: { gt: expect.any(Date) } }],
+				},
+			}),
+		);
+		expect(bluesky.putRecord).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				repo: userDid,
+				collection: "app.bsky.feed.post",
+				rkey: row.rkey,
+				record: expect.objectContaining({
+					text: "Now watching Fixture film\n\nSee it on Opnshelf",
+					createdAt: row.startedAt.toISOString(),
+					embed: {
+						$type: "app.bsky.embed.external",
+						external: {
+							uri: "https://opnshelf.xyz/movies/42/fixture-film",
+							title: "Fixture film",
+							description: "@watcher.test is watching this on Opnshelf.",
+						},
+					},
+				}),
+			}),
+			{ signal: expect.any(AbortSignal) },
+		);
+	});
+
+	it("names the show and links the episode when posting an episode", async () => {
+		const { service, table, row, userDid } = fixture();
+		table.findFirst.mockResolvedValue({
+			...row,
+			title: "Pilot",
+			seasonNumber: 1,
+			episodeNumber: 2,
+		});
+		bluesky.putRecord
+			.mockReset()
+			.mockResolvedValue({ data: { uri: "at://post", cid: "cid" } });
+		await service.postToBluesky(userDid, row.rkey, { did: userDid } as never);
+		const { record } = bluesky.putRecord.mock.calls[0][0];
+		expect(record.text).toBe(
+			"Now watching Pokémon — S1E2: Pilot\n\nSee it on Opnshelf",
+		);
+		expect(record.embed.external.uri).toBe(
+			"https://opnshelf.xyz/shows/42/pokemon/seasons/1/episodes/2",
+		);
+	});
+
+	it("posts nothing once the check-in ended or posting is not allowed", async () => {
+		const { service, table, row, userDid } = fixture();
+		table.findFirst.mockResolvedValue(null);
+		bluesky.putRecord.mockReset();
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({ status: "not_requested" });
+		expect(bluesky.putRecord).not.toHaveBeenCalled();
+	});
+
+	it("posts nothing when the check-in stops being postable during preparation", async () => {
+		const { service, table, movies, row, userDid } = fixture();
+		bluesky.putRecord.mockReset();
+		let resume!: (movie: { title: string }) => void;
+		movies.getMovieDetails.mockReturnValue(
+			new Promise((resolve) => {
+				resume = resolve;
+			}),
+		);
+		const post = service.postToBluesky(userDid, row.rkey, {
+			did: userDid,
+		} as never);
+		await vi.waitFor(() => expect(movies.getMovieDetails).toHaveBeenCalled());
+		// Cancelled, replaced or made Private while the media was loading.
+		table.findFirst.mockResolvedValue(null);
+		resume({ title: row.title });
+		await expect(post).resolves.toEqual({ status: "not_requested" });
+		expect(bluesky.putRecord).not.toHaveBeenCalled();
+	});
+
+	it("reports a failed post without touching the check-in", async () => {
+		const { service, table, row, userDid } = fixture();
+		bluesky.putRecord.mockReset().mockRejectedValue(new Error("PDS down"));
+		await expect(
+			service.postToBluesky(userDid, row.rkey, { did: userDid } as never),
+		).resolves.toEqual({ status: "failed" });
+		expect(table.update).not.toHaveBeenCalled();
+		expect(table.deleteMany).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["asks a connected User who has not chosen", null, true, true, "ask"],
+		["posts for a connected User who chose to", true, true, true, "always"],
+		["stays quiet after a no", false, true, true, "never"],
+		[
+			"stays quiet after a no without a connection",
+			false,
+			false,
+			true,
+			"never",
+		],
+		["offers to connect a Bluesky User", null, false, true, "connect"],
+		[
+			"asks nothing without a Bluesky profile",
+			null,
+			false,
+			false,
+			"unavailable",
+		],
+		["respects a later disconnect", true, false, true, "unavailable"],
+	])(
+		"on starting, %s",
+		async (_, choice, connected, profile, blueskyPosting) => {
+			const { service, users, row, userDid } = fixture();
+			users.findFirst.mockResolvedValue({
+				blueskyCheckInPosts: choice,
+				blueskyCrossPostEnabled: connected,
+				blueskyProfileUrl: profile ? "https://bsky.app/profile/a" : null,
+			});
+			await expect(
+				service.start(userDid, { mediaId: "1", replaceId: row.rkey }),
+			).resolves.toMatchObject({ rkey: row.rkey, blueskyPosting });
+		},
+	);
+
+	it("never asks while the Shelf is not Public", async () => {
+		const { service, users, row, userDid } = fixture();
+		users.findFirst.mockResolvedValue(null);
+		await expect(
+			service.start(userDid, { mediaId: "1", replaceId: row.rkey }),
+		).resolves.toMatchObject({ blueskyPosting: "unavailable" });
+		expect(users.findFirst).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					did: userDid,
+					watchVisibility: "public",
+					watchPrivacyMigration: { is: null },
+				},
+			}),
+		);
+	});
+
+	it("saves the first-time answer only for the check-in that asked", async () => {
+		const { service, users, row, userDid } = fixture();
+		await expect(
+			service.answerBlueskyPrompt(userDid, row.rkey, true),
+		).resolves.toEqual({ saved: true });
+		// Another account's session or a newer choice matches no row.
+		expect(users.updateMany).toHaveBeenCalledWith({
+			where: {
+				did: userDid,
+				watchingCheckIn: { is: { rkey: row.rkey } },
+				OR: [{ blueskyCheckInPosts: null }, { blueskyCheckInPosts: true }],
+			},
+			data: { blueskyCheckInPosts: true },
+		});
+		users.updateMany.mockResolvedValue({ count: 0 });
+		await expect(
+			service.answerBlueskyPrompt(userDid, "stale", true),
+		).resolves.toEqual({ saved: false });
 	});
 });

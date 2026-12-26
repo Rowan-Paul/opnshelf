@@ -1133,6 +1133,10 @@ export type UserSettingsDto = {
     blogIntegrationEnabled: boolean;
     blueskyCrossPostEnabled: boolean;
     /**
+     * Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet
+     */
+    blueskyCheckInPosts: boolean | null;
+    /**
      * Welcome Tour version the Web App has finished; 0 means it has never run
      */
     welcomeTourWebVersion: number;
@@ -1163,6 +1167,10 @@ export type UpdateUserSettingsDto = {
      * Reader preference: always show spoiler content, suppressing Spoiler Shields
      */
     alwaysShowSpoilers?: boolean;
+    /**
+     * Post new check-ins to Bluesky while Cross-posts are connected
+     */
+    blueskyCheckInPosts?: boolean;
     /**
      * AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.
      */
@@ -2940,6 +2948,37 @@ export type StartCheckInDto = {
     seasonNumber?: number;
     episodeNumber?: number;
     replaceId?: string;
+};
+
+export type StartedCheckInDto = {
+    rkey: string;
+    userDid: string;
+    handle: string;
+    mediaId: string;
+    title: string;
+    seasonNumber: number | null;
+    episodeNumber: number | null;
+    startedAt: string;
+    endsAt: string | null;
+    finishing: boolean;
+    /**
+     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.
+     */
+    blueskyPosting: 'unavailable' | 'ask' | 'connect' | 'always' | 'never';
+};
+
+export type AnswerBlueskyPromptDto = {
+    /**
+     * Post this and later check-ins to Bluesky
+     */
+    post: boolean;
+};
+
+export type BlueskyPromptResultDto = {
+    /**
+     * False when the check-in is gone or another choice was already made
+     */
+    saved: boolean;
 };
 
 export type UnifiedSearchResponseDto = {
@@ -7193,7 +7232,7 @@ export type CheckInsControllerStartData = {
 };
 
 export type CheckInsControllerStartResponses = {
-    201: WatchingCheckInDto;
+    201: StartedCheckInDto;
 };
 
 export type CheckInsControllerStartResponse = CheckInsControllerStartResponses[keyof CheckInsControllerStartResponses];
@@ -7242,6 +7281,36 @@ export type CheckInsControllerFinishResponses = {
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
+
+export type CheckInsControllerAnswerBlueskyPromptData = {
+    body: AnswerBlueskyPromptDto;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-prompt';
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponses = {
+    201: BlueskyPromptResultDto;
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponse = CheckInsControllerAnswerBlueskyPromptResponses[keyof CheckInsControllerAnswerBlueskyPromptResponses];
+
+export type CheckInsControllerPostToBlueskyData = {
+    body?: never;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-post';
+};
+
+export type CheckInsControllerPostToBlueskyResponses = {
+    201: BlueskyCrossPostResultDto;
+};
+
+export type CheckInsControllerPostToBlueskyResponse = CheckInsControllerPostToBlueskyResponses[keyof CheckInsControllerPostToBlueskyResponses];
 
 export type CheckInsControllerCancelData = {
     body?: never;

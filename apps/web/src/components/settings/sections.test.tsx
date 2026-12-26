@@ -17,6 +17,7 @@ const storedSettings = vi.hoisted(() => ({
 	streamingServiceIds: [],
 	alwaysShowSpoilers: false,
 	blueskyCrossPostEnabled: false,
+	blueskyCheckInPosts: null as boolean | null,
 }));
 vi.mock("#/lib/auth-context", () => ({
 	useAuth: () => ({
@@ -136,6 +137,22 @@ describe("settings sections", () => {
 			screen.getByRole("heading", { name: "Bluesky Cross-posts" }),
 		).toBeDefined();
 		expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
+		expect(screen.queryByRole("switch", { name: "Post check-ins" })).toBeNull();
+	});
+
+	it("offers the check-in preference once Bluesky is connected", () => {
+		storedSettings.blueskyCrossPostEnabled = true;
+		try {
+			render(<BlueskyCrossPostsSection />, { wrapper: Wrapper });
+			// Not asked yet reads as off.
+			expect(
+				screen
+					.getByRole("switch", { name: "Post check-ins" })
+					.getAttribute("aria-checked"),
+			).toBe("false");
+		} finally {
+			storedSettings.blueskyCrossPostEnabled = false;
+		}
 	});
 
 	it("renders the danger zone without an active deletion job", () => {

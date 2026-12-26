@@ -842,18 +842,46 @@ export function SettingsCategoryScreen({
 
 							<SettingsSection
 								title="Bluesky Cross-posts"
-								description="Connect once, then choose which Reviews should also appear on Bluesky when you publish them."
+								description="Connect once, then choose which Reviews should also appear on Bluesky, and whether your check-ins do."
 							>
 								<IntegrationPermissionRow
 									integration="bluesky"
 									name="Bluesky Cross-posts"
-									description="Allow Opnshelf to post to Bluesky for Reviews you explicitly select."
+									description="Allow Opnshelf to post to Bluesky for Reviews you select, and for check-ins if you turn that on."
 									connected={settings?.blueskyCrossPostEnabled ?? false}
 									disabled={permissionChangeMutation.isPending}
 									onConfirm={(action) =>
 										requestPermissionChange("bluesky", action)
 									}
 								/>
+								{settings?.blueskyCrossPostEnabled && (
+									<View className="flex-row items-center justify-between">
+										<View className="flex-1 pr-4">
+											<Text className="font-medium text-foreground text-sm">
+												Post check-ins
+											</Text>
+											<Text className="text-muted-foreground text-sm">
+												Post to Bluesky each time you start watching something.
+												Only while your Shelf is Public.
+											</Text>
+										</View>
+										<Switch
+											accessibilityLabel="Post check-ins"
+											value={settings.blueskyCheckInPosts ?? false}
+											onValueChange={(checked) =>
+												updateSettingsMutation.mutate({
+													body: { blueskyCheckInPosts: checked },
+												})
+											}
+											disabled={settingsBusy}
+											trackColor={{
+												false: colors.borderStrong,
+												true: colors.accent,
+											}}
+											thumbColor="#ffffff"
+										/>
+									</View>
+								)}
 							</SettingsSection>
 						</>
 					)}
