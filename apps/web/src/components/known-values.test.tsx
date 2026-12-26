@@ -387,7 +387,33 @@ it("does not call a failed Library read owning nothing", async () => {
 	expect(screen.queryByRole("button", { name: "Blu-ray" })).toBeNull();
 	await click("Try again");
 	await step(() => last("/library").answer([{ format: "bluray" }]));
-	expect(button("Blu-ray")).toBeTruthy();
+	// Pressed, so a screen reader says which formats are owned.
+	expect(button("Blu-ray").getAttribute("aria-pressed")).toBe("true");
+	expect(button("DVD").getAttribute("aria-pressed")).toBe("false");
+});
+
+it("starts the next title without the Box set typed for the last one", async () => {
+	const bar = (mediaId: string) => (
+		<QueryClientProvider client={queryClient}>
+			<MediaActionsBar mediaType="movie" mediaId={mediaId} />
+		</QueryClientProvider>
+	);
+	let view!: ReturnType<typeof render>;
+	await step(() => {
+		view = render(bar("42"));
+	});
+	await step(() =>
+		fireEvent.keyDown(button("More media actions"), { key: "Enter" }),
+	);
+	await step(() =>
+		fireEvent.click(screen.getByRole("menuitem", { name: "Library" })),
+	);
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "Trilogy" } }),
+	);
+	expect(textarea().value).toBe("Trilogy");
+	await step(() => view.rerender(bar("43")));
+	expect(textarea().value).toBe("");
 });
 
 it("reads a special's own Lists on a feed item, not its show's", async () => {

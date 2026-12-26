@@ -530,7 +530,27 @@ describe("detail screen", () => {
 
 		await tap("Try again");
 		await step(() => latest("/library").answer([{ format: "bluray" }]));
-		expect(button("Blu-ray")).toBeDefined();
+		// A checkbox, so a screen reader says which formats are owned.
+		const format = (label: string) => button(label)?.props;
+		expect(format("Blu-ray")).toMatchObject({
+			accessibilityRole: "checkbox",
+			accessibilityState: { checked: true },
+		});
+		expect(format("DVD")?.accessibilityState).toEqual({ checked: false });
+	});
+
+	it("starts the next title without the Box set typed for the last one", async () => {
+		const openLibrary = async () => {
+			await tap("More actions");
+			await tap("Library");
+		};
+		await render(<MoreActionsButton target={target} />);
+		await openLibrary();
+		await step(() => input()?.onChangeText("Trilogy"));
+		expect(input()?.value).toBe("Trilogy");
+		await render(<MoreActionsButton target={{ ...target, mediaId: "43" }} />);
+		await openLibrary();
+		expect(input()?.value).toBe("");
 	});
 
 	it("does not offer to add to the Watchlist before membership is known", async () => {

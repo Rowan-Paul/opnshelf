@@ -87,6 +87,27 @@ describe("app QueryClient mutation failure reporting", () => {
 		expect(JSON.stringify(properties)).not.toContain("did:plc:secret");
 	});
 
+	it.each([
+		[["movies", "27205", "markWatched"], "movies/markWatched"],
+		[["ratings", "episode", "1396", 2, 5, "set"], "ratings/episode/set"],
+		[
+			["notes", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "update"],
+			"notes/update",
+		],
+		[["reviews", "3mb2kq7xzfs2a", "like"], "reviews/like"],
+		[["notes", "cmjabcdefabcdabcdabcdefgh", "delete"], "notes/delete"],
+		[["social", "did:plc:secret", "follow"], "social/follow"],
+		[["social", "unfollow", "someone.example.com"], "social/unfollow"],
+		[["lists", { slug: "secret" }, "addItem"], "lists/addItem"],
+		[["trakt-sync", "issues", "resolve"], "trakt-sync/issues/resolve"],
+	])("groups %j by its steps, without the title or User", async (key, step) => {
+		await failMutation(key, { status: 500 });
+
+		const [error, properties] = mocks.captureException.mock.calls[0];
+		expect(error.message).toBe(`${step} failed with HTTP 500`);
+		expect(properties.mutation_key).toBe(step);
+	});
+
 	it("forwards safe diagnostics from an API failure and nothing secret", async () => {
 		vi.stubEnv("VITE_RELEASE_SHA", "c94eadeac1c820d9809e74bc20e0563c44b76702");
 		window.history.pushState(

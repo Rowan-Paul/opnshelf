@@ -20,7 +20,7 @@ export function createReportingMutationCache(): MutationCache {
 			remove: () => void;
 		}
 	>();
-	return new MutationCache({
+	const cache = new MutationCache({
 		onMutate: (_variables, mutation) => {
 			if (!posthog) return;
 			const lifecycle = {
@@ -40,6 +40,9 @@ export function createReportingMutationCache(): MutationCache {
 		},
 		onError: (error, _variables, _onMutateResult, mutation) => {
 			if (!posthog) return;
+			// Signing out clears the cache, and failures from before it would be
+			// reported under whoever uses the app next.
+			if (!cache.getAll().some((running) => running === mutation)) return;
 			const report = describeMutationFailure(
 				error,
 				mutation.options.mutationKey,
@@ -58,6 +61,7 @@ export function createReportingMutationCache(): MutationCache {
 			}
 		},
 	});
+	return cache;
 }
 
 function appState(): "active" | "inactive" | "background" | "unknown" {

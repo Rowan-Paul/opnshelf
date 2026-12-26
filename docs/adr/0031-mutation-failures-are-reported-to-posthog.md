@@ -1,6 +1,6 @@
 # ADR 0031: Failed mutations are reported to PostHog as exceptions
 
-Both clients wire a TanStack Query `MutationCache` that reports every failed mutation to PostHog through `captureException`. The shared `describeMutationFailure` helper in `packages/api` builds the report, so Web and Mobile send the same shape: a synthetic `MutationFailedError` whose message is the mutation key plus the HTTP status, with `mutation_key`, `http_status`, and `error_name` as properties. A 401 is not reported, because session expiry is already handled by the unauthorized flow. Each client keeps its existing environment gate, so only the production origin and the production API report.
+Both clients wire a TanStack Query `MutationCache` that reports every failed mutation to PostHog through `captureException`. The shared `describeMutationFailure` helper in `packages/api` builds the report, so Web and Mobile send the same shape: a synthetic `MutationFailedError` whose message is the mutation key plus the HTTP status, with `mutation_key`, `http_status`, and `error_name` as properties. A 401 is not reported, because session expiry is already handled by the unauthorized flow. A save that fails after the User signed out is not reported either: the report would land under whoever uses the app next. Each client keeps its existing environment gate, so only the production origin and the production API report.
 
 PostHog's exception autocapture only sees uncaught errors and unhandled rejections. Every mutation in this repo catches its error and shows a toast, so a write that failed on every attempt produced no telemetry at all. The avatar upload limit in #283 returned 400 for every User for weeks and was found by hand. One cache-level hook covers every mutation, present and future, and relies on the existing rule that mutations carry stable array keys.
 
@@ -114,3 +114,18 @@ being retried, which was not logged at the time.
 Saves now wait at most three seconds for that refresh, which then finishes in
 the background, and TMDB timeout and network retries are logged. A client that
 disconnects within that window can still report a failed save that succeeded.
+
+## Amendment: leave identifiers out of the reported mutation key
+
+Mutation keys contain whatever makes a mutation unique: a TMDB or note ID, a
+handle, a DID, a List slug. Since reports are fingerprinted by message, one bug
+became an issue per title, and a report could name a User or a List. The
+reported key now keeps only its steps: strings of letters, optionally joined by
+hyphens. `movies/27205/markWatched` is reported as `movies/markWatched`. A note
+or Review ID can happen to have no digits, so 20 lowercase letters in a row are
+never a step.
+
+A List slug can look like a step, so a mutation key wraps it in an object
+(`["lists", { slug }, "addItem"]`), which is left out. Do the same for any other
+value a User chooses. Affected issues get a new fingerprint once, so the old
+per-title issues stop receiving events and can be resolved.

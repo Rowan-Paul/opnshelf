@@ -2,6 +2,7 @@ import {
 	getErrorMessage,
 	getHttpStatus,
 	isListOrderChanged,
+	isMutationCurrent,
 	type ListItemRef,
 	type ListMembershipDto,
 	listReorderErrorMessage,
@@ -24,8 +25,10 @@ import {
 	listsForItem,
 	patchQueryForMutation,
 	readListAddRetryOffer,
+	settlePatch,
 	useListAddRetry,
 	withMembership,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import {
 	useInfiniteQuery,
@@ -201,9 +204,11 @@ export function useRemoveListItem(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "removeItem"],
+		// A List's slug is what its User named it. Failure reports leave objects out.
+		mutationKey: ["lists", { slug }, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "removed", variables.path.mediaType);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
@@ -217,8 +222,10 @@ export function useRemoveListItem(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to remove from list")),
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			toast.error(errorMessage(error, "Failed to remove from list"));
+		},
 	});
 }
 
@@ -228,9 +235,10 @@ export function useAddListItem(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "addItem"],
+		mutationKey: ["lists", { slug }, "addItem"],
 		...listsControllerAddItemToListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(slug, "added", variables.body.mediaType);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
@@ -244,8 +252,10 @@ export function useAddListItem(slug: string) {
 			});
 			invalidatePublicListQueries(queryClient, user?.did, slug);
 		},
-		onError: (error) =>
-			toast.error(errorMessage(error, "Failed to add to list")),
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			toast.error(errorMessage(error, "Failed to add to list"));
+		},
 	});
 }
 
@@ -278,7 +288,7 @@ export function useReorderListItems(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "reorder"],
+		mutationKey: ["lists", { slug }, "reorder"],
 		...listsControllerReorderListItemsMutation(),
 		onSuccess: () => {
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
@@ -389,15 +399,16 @@ export function useListMembership(target: ListMembershipTarget) {
 			},
 		);
 
-	const settle = (slug?: string) => {
-		queryClient.invalidateQueries({ queryKey: membershipsKey });
+	const settle = (variables: { path: { slug: string } }) => {
+		const { slug } = variables.path;
+		// Memberships are read again after the last overlapping change. A read
+		// before that answers without the others and takes them off the screen.
+		settlePatch(queryClient, membershipsKey, variables);
 		queryClient.invalidateQueries({ queryKey: userListsKey });
 		// The List screen can sit below this one, still loading its items.
-		if (slug) {
-			queryClient.invalidateQueries({
-				queryKey: listsControllerGetListQueryKey({ path: { slug } }),
-			});
-		}
+		queryClient.invalidateQueries({
+			queryKey: listsControllerGetListQueryKey({ path: { slug } }),
+		});
 		invalidatePublicListQueries(queryClient, user?.did, slug);
 	};
 
@@ -415,10 +426,11 @@ export function useListMembership(target: ListMembershipTarget) {
 		targetId: string,
 	) => {
 		try {
-			await retry.cancel({
+			const outcome = await retry.cancel({
 				path: { slug },
 				body: { mediaType, mediaId: targetId, token },
 			});
+			if (outcome === "signed-out") return;
 			toast.success("Pending add cancelled");
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
@@ -430,15 +442,19 @@ export function useListMembership(target: ListMembershipTarget) {
 			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
 	};
 
+	// Signing out clears a running change. Its outcome is then no news for
+	// whoever uses the app next, so every callback stops there.
 	const addMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, target.mediaId],
-		...listsControllerAddItemToListMutation(),
+		...withWriteDeadline(listsControllerAddItemToListMutation()),
 		onMutate: (variables) => patchMembership(variables, true),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success(`Added to ${listName(variables.path.slug)}`);
 		},
 		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
@@ -448,16 +464,20 @@ export function useListMembership(target: ListMembershipTarget) {
 					action: {
 						label: "Try later",
 						onPress: () => {
+							// The message can outlive the session it was shown in.
+							if (!isMutationCurrent(queryClient, variables)) return;
 							void (async () => {
 								try {
-									await retry.accept({
+									const outcome = await retry.accept({
 										path: { slug },
 										body: { mediaType, mediaId: targetId, token: offer.token },
 									});
+									if (outcome === "signed-out") return;
 									toast.show("Add queued. It is not saved yet.", "success", {
 										action: {
 											label: "Cancel",
 											onPress: () => {
+												if (!isMutationCurrent(queryClient, variables)) return;
 												void cancelRetry(
 													slug,
 													offer.token,
@@ -482,22 +502,30 @@ export function useListMembership(target: ListMembershipTarget) {
 					: errorMessage(error, "Failed to add to list"),
 			);
 		},
-		onSettled: (_data, _error, variables) => settle(variables?.path.slug),
+		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			settle(variables);
+		},
 	});
 
 	const removeMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, target.mediaId],
-		...listsControllerRemoveItemFromListMutation(),
+		...withWriteDeadline(listsControllerRemoveItemFromListMutation()),
 		onMutate: (variables) => patchMembership(variables, false),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success(`Removed from ${listName(variables.path.slug)}`);
 		},
-		onError: (error, _vars, context) => {
+		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			context?.restore();
 			toast.error(errorMessage(error, "Failed to remove from list"));
 		},
-		onSettled: (_data, _error, variables) => settle(variables?.path.slug),
+		onSettled: (_data, _error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			settle(variables);
+		},
 	});
 
 	const toggle = (slug: string, isInList: boolean) => {

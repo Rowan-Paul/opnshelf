@@ -15,6 +15,7 @@ import { NoteDialog } from "./NoteDialog";
 // may and may not do to a dialog the user has since closed or reopened.
 
 const mocks = vi.hoisted(() => ({
+	note: null as { id: string; content: string } | null,
 	upsert: undefined as unknown as ReturnType<typeof deferredCalls>,
 	onOpenChange: vi.fn(),
 	onSuccess: vi.fn(),
@@ -25,7 +26,7 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
 	notesControllerGetNoteOptions: () => ({
 		queryKey: ["note"],
-		queryFn: () => Promise.resolve(null),
+		queryFn: () => Promise.resolve(mocks.note),
 	}),
 	notesControllerGetNoteQueryKey: () => ["note"],
 	notesControllerGetUserNotesQueryKey: () => ["notes"],
@@ -60,6 +61,7 @@ function Harness() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.note = null;
 	mocks.upsert = deferredCalls();
 	render(
 		<QueryClientProvider client={new QueryClient()}>
@@ -161,4 +163,62 @@ it("locks the text while its own save runs, not one from an earlier opening", as
 	await close();
 	await openDialog();
 	expect(textarea().readOnly).toBe(false);
+});
+
+it("sends one save for two presses in the same render", async () => {
+	await openDialog();
+	await type("Edited");
+	const press = () =>
+		step(() => {
+			const button = saveButton();
+			button.click();
+			button.click();
+		});
+	await press();
+	await step(() => mocks.upsert.calls[0].reject(new Error("Network")));
+	expect(mocks.upsert.calls).toHaveLength(1);
+	await waitFor(() => expect(saveButton().disabled).toBe(false));
+	await press();
+	await step(() => mocks.upsert.calls[1].resolve({}));
+	expect(mocks.upsert.calls).toHaveLength(2);
+});
+
+// A browser keeps a closed dialog on screen until its animation ends.
+it("takes no second save or delete while the dialog animates closed", async () => {
+	const computed = window.getComputedStyle.bind(window);
+	const spy = vi
+		.spyOn(window, "getComputedStyle")
+		.mockImplementation((element, pseudo) => {
+			const style = computed(element, pseudo);
+			return new Proxy(style, {
+				get: (target, key) =>
+					key === "animationName"
+						? (element.getAttribute("data-state") ?? "none")
+						: Reflect.get(target, key),
+			});
+		});
+	try {
+		await openDialog();
+		await type("Edited");
+		await save();
+		const saved = { id: "n1", content: "Edited" };
+		mocks.note = saved;
+		await step(() => mocks.upsert.calls[0].resolve(saved));
+		await waitFor(() =>
+			expect(screen.getByRole("dialog").dataset.state).toBe("closed"),
+		);
+		expect(textarea().readOnly).toBe(true);
+		expect(saveButton().disabled).toBe(true);
+		expect(
+			(
+				(await screen.findByRole("button", {
+					name: "Delete",
+				})) as HTMLButtonElement
+			).disabled,
+		).toBe(true);
+		await save();
+		expect(mocks.upsert.calls).toHaveLength(1);
+	} finally {
+		spy.mockRestore();
+	}
 });
