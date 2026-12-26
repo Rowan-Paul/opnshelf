@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteFixtureOwner, fixtureOwner } from "../../test/db-fixtures";
-import { PrismaClient } from "../generated/client";
+import { Prisma, PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { ShelfService } from "./shelf.service";
 
@@ -265,6 +265,73 @@ describe.skipIf(!url)("Shelf pages on PostgreSQL", () => {
 					data: { groupedEpisodes: 1, watchCount: 2 },
 				});
 			} finally {
+				await deleteFixtureOwner(db, owner.did);
+			}
+		},
+	);
+
+	it.each(["asc", "desc"] as const)(
+		"never compares every Watch with every group, whatever PostgreSQL expects (%s)",
+		async (sortOrder) => {
+			const owner = fixtureOwner("shelf-plan");
+			const showId = `${prefix}-daily-${sortOrder}`;
+			const days = 1500;
+			// Outdated statistics about a large account make PostgreSQL choose nested loops.
+			const nestedLoops = new PrismaClient({
+				adapter: new PrismaPg({
+					connectionString: url,
+					options: "-c enable_hashjoin=off -c enable_mergejoin=off",
+				}),
+			});
+			await db.user.create({ data: { did: owner.did, handle: owner.handle } });
+			try {
+				await db.show.create({ data: { showId, title: "daily" } });
+				await db.trackedEpisode.createMany({
+					data: Array.from({ length: days }, (_, index) => ({
+						...watch(`daily-${sortOrder}-${index}`, null, "2026-04-01"),
+						watchedDate: new Date(Date.UTC(2020, 0, 1 + index, 12)),
+						userDid: owner.did,
+						showId,
+						seasonNumber: 1,
+						episodeNumber: index + 1,
+					})),
+				});
+				const plans: unknown[] = [];
+				const explaining = new Proxy(nestedLoops, {
+					get: (client, key) =>
+						key === "$queryRaw"
+							? async (sql: Prisma.Sql) => {
+									plans.push(
+										await client.$queryRaw(
+											Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`,
+										),
+									);
+									return client.$queryRaw(sql);
+								}
+							: Reflect.get(client, key),
+				});
+				// The last page: every group is a candidate for it.
+				const { items } = await new ShelfService(
+					explaining as unknown as PrismaService,
+				).getUserShelf(
+					owner.did,
+					days,
+					20,
+					undefined,
+					undefined,
+					sortOrder,
+					"day",
+				);
+				expect(items).toHaveLength(20);
+				const discarded = [
+					...JSON.stringify(plans).matchAll(
+						/"Rows Removed by Join Filter":(\d+)/g,
+					),
+				].reduce((sum, [, count]) => sum + Number(count), 0);
+				// A few passes per row of the page, where all pairs would be 2,250,000.
+				expect(discarded).toBeLessThan(100 * days);
+			} finally {
+				await nestedLoops.$disconnect();
 				await deleteFixtureOwner(db, owner.did);
 			}
 		},

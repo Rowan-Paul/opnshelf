@@ -7,7 +7,7 @@ vi.mock("../prisma/prisma.service", () => ({
 }));
 
 import type { MockInstance } from "vitest";
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { isBackground, runInBackground } from "../tmdb/tmdb-pacer";
 import { ShowCatalogueService } from "./show-catalogue.service";
@@ -47,13 +47,14 @@ describe("ShowCatalogueService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		mockFetch.mockReset();
+		mockPrismaService.show.upsert.mockResolvedValue({ colors: null });
 		mockPrismaService.season.findMany.mockResolvedValue([]);
 		mockPrismaService.episode.findMany.mockResolvedValue([]);
 
@@ -64,8 +65,8 @@ describe("ShowCatalogueService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -77,10 +78,6 @@ describe("ShowCatalogueService", () => {
 		it.each([true, false])(
 			"preserves create and update metadata with optional fields present: %s",
 			async (hasMetadata) => {
-				const colors = hasMetadata ? { primary: "#123456" } : null;
-				mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-					colors,
-				);
 				const show = {
 					id: 123,
 					name: "Test Show",
@@ -97,6 +94,8 @@ describe("ShowCatalogueService", () => {
 						: {}),
 				};
 
+				mockPrismaService.show.upsert.mockResolvedValue({ colors: null });
+
 				await service.upsertShow(show);
 
 				const expected = {
@@ -106,11 +105,10 @@ describe("ShowCatalogueService", () => {
 					firstAirYear: hasMetadata ? 2024 : null,
 					firstAirDate: hasMetadata ? new Date("2024-06-15") : null,
 					overview: hasMetadata ? "A test show" : null,
-					colors: colors ?? undefined,
 				};
-				expect(
-					mockColorExtractionService.extractColorsFromPoster.mock.calls,
-				).toEqual(hasMetadata ? [["/poster.jpg"]] : []);
+				expect(mockPosterColors.refresh.mock.calls).toEqual([
+					["show", "123", expected.posterPath, null],
+				]);
 				expect(mockPrismaService.show.upsert).toHaveBeenCalledWith({
 					where: { showId: "123" },
 					create: { showId: "123", ...expected },
@@ -118,37 +116,6 @@ describe("ShowCatalogueService", () => {
 				});
 			},
 		);
-
-		it("does not download the poster again when it is unchanged", async () => {
-			const colors = {
-				primary: "#ff0000",
-				secondary: "#00ff00",
-				accent: "#0000ff",
-				muted: "#808080",
-				poster: "/poster.jpg",
-			};
-			mockPrismaService.show.findUnique.mockResolvedValueOnce({
-				colors,
-			});
-
-			await service.upsertShow({
-				id: 123,
-				name: "Test Show",
-				poster_path: "/poster.jpg",
-				popularity: 1,
-				vote_average: 7,
-				vote_count: 10,
-			});
-
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).not.toHaveBeenCalled();
-			expect(mockPrismaService.show.upsert).toHaveBeenLastCalledWith(
-				expect.objectContaining({
-					update: expect.objectContaining({ colors: undefined }),
-				}),
-			);
-		});
 	});
 
 	describe("syncShowMetadata", () => {
@@ -162,9 +129,6 @@ describe("ShowCatalogueService", () => {
 			const getSeason = vi
 				.spyOn(showsTmdb, "getSeasonDetails")
 				.mockResolvedValue({ id: 1, name: "Season 1", episodes: [] } as never);
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
 			mockPrismaService.season.upsert.mockResolvedValue({ id: "season-1" });
 
 			await service.syncShowMetadata("123");
@@ -226,9 +190,6 @@ describe("ShowCatalogueService", () => {
 
 		it("should upsert the show before upserting seasons", async () => {
 			mockPrismaService.season.findFirst.mockResolvedValue(null);
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
 			mockPrismaService.show.upsert.mockResolvedValue({
 				showId: "123",
 				title: "Test Show",
