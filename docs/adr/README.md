@@ -83,3 +83,4 @@ Numbering notes:
 | [0063-year-in-review-is-a-live-public-page.md](0063-year-in-review-is-a-live-public-page.md) | 0063 | Year in Review is a live public page | Accepted; implemented |
 | [0064-account-deletion-holds-writes-and-keeps-what-is-refused.md](0064-account-deletion-holds-writes-and-keeps-what-is-refused.md) | 0064 | Account deletion holds writes and keeps the account while something is refused | Accepted; extends 0013 and 0048 |
 | [0065-mobile-launch-keeps-the-session-until-a-401.md](0065-mobile-launch-keeps-the-session-until-a-401.md) | 0065 | The Mobile App keeps a session until a 401, and starts with the saved user | Accepted |
+| [0066-local-reads-do-not-wait-for-a-token-refresh.md](0066-local-reads-do-not-wait-for-a-token-refresh.md) | 0066 | Local reads do not wait for a token refresh | Accepted |

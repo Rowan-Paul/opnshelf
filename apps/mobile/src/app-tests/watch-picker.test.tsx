@@ -22,7 +22,10 @@ const mocks = vi.hoisted(() => ({
 	save: vi.fn(),
 	wide: false,
 	loading: false,
+	updatedAt: 1,
 	error: false,
+	titles: [] as string[],
+	announce: vi.fn(),
 	refetch: vi.fn(),
 	request: undefined as unknown,
 	dismissKeyboard: vi.fn(),
@@ -35,6 +38,28 @@ const mocks = vi.hoisted(() => ({
 	authLoading: false,
 	queryEnabled: [] as boolean[],
 }));
+const pickerResults = vi.hoisted(() => {
+	// One object per set of titles, as the query cache keeps it.
+	const sets = new Map<string, unknown>();
+	return (titles: string[]) => {
+		const key = titles.join();
+		if (!sets.has(key))
+			sets.set(key, {
+				genres: ["Drama"],
+				items: titles.map((title) => ({
+					id: `movie:${title}`,
+					mediaType: "movie",
+					mediaId: "1",
+					title,
+					minutes: 120,
+					estimated: false,
+					episodes: [],
+					services: [],
+				})),
+			});
+		return sets.get(key);
+	};
+});
 function host(name: string) {
 	return ({ children, ...props }: PropsWithChildren) =>
 		createElement(name, props, children);
@@ -44,6 +69,7 @@ vi.mock("@/lib/use-wide-layout", () => ({
 	usePaneWidth: () => 447.5,
 }));
 vi.mock("react-native", () => ({
+	AccessibilityInfo: { announceForAccessibility: mocks.announce },
 	View: host("View"),
 	ScrollView: host("ScrollView"),
 	Keyboard: { dismiss: mocks.dismissKeyboard },
@@ -88,21 +114,6 @@ vi.mock("@/components/up-next/UpNextServiceFilter", () => ({
 vi.mock("@tanstack/react-query", () => {
 	const settings = { watchCountry: "NL", streamingServiceIds: [8] };
 	const services = { services: [{ id: 8, name: "Netflix" }] };
-	const results = {
-		genres: ["Drama"],
-		items: [
-			{
-				id: "movie:1",
-				mediaType: "movie",
-				mediaId: "1",
-				title: "Tonight’s movie",
-				minutes: 120,
-				estimated: false,
-				episodes: [],
-				services: [],
-			},
-		],
-	};
 	return {
 		queryOptions: (options: unknown) => options,
 		useQuery: (options: { queryKey: { _id: string }[]; enabled: boolean }) => {
@@ -116,9 +127,11 @@ vi.mock("@tanstack/react-query", () => {
 						: options.queryKey[0]._id === "streamingServicesControllerList"
 							? services
 							: options.enabled
-								? results
+								? pickerResults(mocks.titles)
 								: undefined,
 				isFetching: picker && mocks.loading,
+				fetchStatus: picker && mocks.loading ? "fetching" : "idle",
+				dataUpdatedAt: mocks.updatedAt,
 				isError: picker && mocks.error,
 				refetch: mocks.refetch,
 				isLoading: false,
@@ -152,6 +165,8 @@ beforeEach(() => {
 	mocks.wide = false;
 	mocks.loading = false;
 	mocks.error = false;
+	mocks.titles = ["Tonight’s movie"];
+	mocks.announce.mockClear();
 	mocks.refetch.mockClear();
 	mocks.dismissKeyboard.mockClear();
 	mocks.save.mockReset();
@@ -239,7 +254,7 @@ describe("Mobile picker session", () => {
 		expect(JSON.stringify(view.toJSON())).not.toContain("Tonight’s movie");
 		await act(async () => view.unmount());
 	});
-	it("shows results without filters, exhausts without repeats, resets skips, and returns to filters", async () => {
+	it("shows results without filters, exhausts without repeats, and returns to filters", async () => {
 		mocks.params = {
 			minutes: "180",
 			filters: JSON.stringify({
@@ -254,16 +269,58 @@ describe("Mobile picker session", () => {
 		expect(button(view, "Pick for me")).toBeUndefined();
 		expect(JSON.stringify(view.toJSON())).toContain("Tonight’s movie");
 		await act(async () => button(view, "Pick again").props.onPress());
-		expect(JSON.stringify(view.toJSON())).toContain("You’ve tried every match");
+		expect(JSON.stringify(view.toJSON())).toContain(
+			"You’ve skipped these picks",
+		);
+		expect(JSON.stringify(view.toJSON())).not.toContain("every match");
 		expect(button(view, "Pick again")).toBeUndefined();
-		await act(async () => button(view, "Reset skips").props.onPress());
-		expect(JSON.stringify(view.toJSON())).toContain("Tonight’s movie");
 		await act(async () => button(view, "Change filters").props.onPress());
 		expect(mocks.replace).toHaveBeenCalledWith({
 			pathname: "/pick-for-me",
 			params: mocks.params,
 		});
 		expect(mocks.back).not.toHaveBeenCalled();
+		await act(async () => view.unmount());
+	});
+	it.each([
+		[
+			"a title that was not skipped",
+			["Tonight’s movie", "Another movie"],
+			"Another movie",
+		],
+		["the same titles", ["Tonight’s movie"], "Tonight’s movie"],
+	])("looks again and offers %s", async (_case, titles, expected) => {
+		mocks.params = { minutes: "180" };
+		const view = await renderPicker(true);
+		const text = () => JSON.stringify(view.toJSON());
+		await act(async () => button(view, "Pick again").props.onPress());
+		await act(async () => button(view, "Look again").props.onPress());
+		expect(mocks.refetch).toHaveBeenCalledExactlyOnceWith({
+			cancelRefetch: false,
+		});
+		expect(mocks.announce).toHaveBeenLastCalledWith("Looking for more titles.");
+		mocks.loading = true;
+		await act(async () => view.update(<PickerScreen result />));
+		expect(text()).toContain("Finding something to watch");
+		expect(button(view, "Look again")).toBeUndefined();
+
+		// A failed look keeps the skips, so trying again still avoids them.
+		mocks.loading = false;
+		mocks.error = true;
+		await act(async () => view.update(<PickerScreen result />));
+		expect(text()).toContain("Couldn't find suggestions");
+		expect(text()).not.toContain("You’ve skipped");
+		mocks.loading = true;
+		await act(async () => view.update(<PickerScreen result />));
+		mocks.loading = false;
+		mocks.error = false;
+		mocks.titles = titles;
+		mocks.updatedAt++;
+		vi.spyOn(Math, "random").mockReturnValue(0);
+		await act(async () => view.update(<PickerScreen result />));
+		expect(text()).toContain(expected);
+		expect(mocks.announce).toHaveBeenLastCalledWith(`Your pick: ${expected}.`);
+		vi.mocked(Math.random).mockRestore();
 		await act(async () => view.unmount());
 	});
 	it.each([

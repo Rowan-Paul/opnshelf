@@ -10,6 +10,7 @@ import {
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	MarkReleaseNotesReadDto,
@@ -24,6 +25,7 @@ export class ReleaseNotesController {
 	constructor(private readonly prisma: PrismaService) {}
 
 	@Get()
+	@LocalRead()
 	@ApiOperation({ summary: "Get account-wide Release Notes read state" })
 	@ApiResponse({ status: 200, type: ReleaseNotesReadStateDto })
 	async getReadState(

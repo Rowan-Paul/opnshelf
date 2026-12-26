@@ -30,6 +30,7 @@ import type { Request, Response } from "express";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	CompleteOnboardingResponseDto,
 	ImportBlueskyFollowsResponseDto,
@@ -75,6 +76,7 @@ export class UsersController {
 	) {}
 
 	@Get(":handle/profile")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get a public user profile by handle" })
 	@ApiResponse({ status: 200, type: PublicUserProfileDto })
@@ -90,6 +92,7 @@ export class UsersController {
 	}
 
 	@Get(":handle/followers")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get public followers for a user by handle" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
@@ -109,6 +112,7 @@ export class UsersController {
 	}
 
 	@Get(":handle/following")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get public following for a user by handle" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
@@ -144,6 +148,7 @@ export class UsersController {
 	 * Get current user's settings
 	 */
 	@Get("me/settings")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get current user's settings" })
 	@ApiResponse({ status: 200, type: UserSettingsDto })
@@ -156,10 +161,7 @@ export class UsersController {
 			throw new Error("User not found in request");
 		}
 
-		return this.usersService.getUserSettings(
-			did,
-			req.user.session as ATSession,
-		);
+		return this.usersService.getUserSettings(did);
 	}
 
 	/**

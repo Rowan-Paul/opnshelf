@@ -45,6 +45,7 @@ import {
 	SESSION_COOKIE_NAME,
 } from "./session-id";
 import type { AuthenticatedRequest } from "./types";
+import { LocalRead } from "./local-read";
 
 /**
  * The OAuth sign-in surface: starting a login or PDS signup, the callback that
@@ -662,6 +663,7 @@ export class AuthController {
 	 * Get current authenticated user
 	 */
 	@Get("auth/me")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get current authenticated user" })
 	@ApiResponse({ status: 200, type: UserDto })

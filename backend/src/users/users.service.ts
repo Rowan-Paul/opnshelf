@@ -56,10 +56,7 @@ export class UsersService {
 	/**
 	 * Get user settings by DID
 	 */
-	async getUserSettings(
-		did: string,
-		_session?: ATSession,
-	): Promise<UserSettingsDto> {
+	async getUserSettings(did: string): Promise<UserSettingsDto> {
 		const user = await this.prisma.user.findUnique({
 			where: { did },
 			select: {

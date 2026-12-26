@@ -97,6 +97,7 @@ describe("ShowsController", () => {
 				undefined,
 				undefined,
 				services,
+				undefined,
 			);
 			mockShowsService.getUserUpNext.mockClear();
 			await expect(
@@ -107,6 +108,16 @@ describe("ShowsController", () => {
 			expect(mockShowsService.getUserUpNext).toHaveBeenCalled();
 		},
 	);
+
+	it("keeps Up Next read-only until the PDS has accepted the session", async () => {
+		const owner = createMockRequest({
+			did: "did:plc:owner",
+			session: { did: "did:plc:owner" },
+		});
+		owner.user.unconfirmed = true;
+		await controller.getUserUpNext("did:plc:owner", {}, owner);
+		expect(mockShowsService.getUserUpNext.mock.lastCall?.[7]).toBe(true);
+	});
 
 	const createMockRequest = (user: {
 		did: string;

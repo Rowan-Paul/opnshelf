@@ -325,7 +325,7 @@ export class AuthService {
 					throw error;
 				},
 			);
-		this.sessions.evictAllExcept(retainedSessionId);
+		this.sessions.evictAllExcept(retainedSessionId, did);
 	}
 
 	async disableIntegration(
@@ -367,6 +367,16 @@ export class AuthService {
 		sessionData: string;
 	}) {
 		return this.sessions.restoreBySession(record);
+	}
+
+	/** See {@link DeviceSessionsService.admitLocalRead}. */
+	admitLocalRead(record: {
+		id: string;
+		userDid: string;
+		kind: string;
+		sessionData: string;
+	}) {
+		return this.sessions.admitLocalRead(record);
 	}
 
 	/** See {@link DeviceSessionsService.isKnownSession}. */

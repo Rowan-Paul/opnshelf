@@ -38,6 +38,7 @@ import type { Request } from "express";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import { ListAddRetryService } from "./list-add-retry.service";
 import { ListsService, type ATSession } from "./lists.service";
 import {
@@ -67,6 +68,7 @@ export class ListsController {
 	) {}
 
 	@Get()
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get all lists for the authenticated user" })
@@ -101,6 +103,7 @@ export class ListsController {
 	}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@Header("Cache-Control", "private, no-store")
 	@ApiOperation({ summary: "Get public list summaries for a user" })
@@ -119,6 +122,7 @@ export class ListsController {
 	}
 
 	@Get("user/:userDid/:slug")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get a public list with its items for a user" })
@@ -153,6 +157,7 @@ export class ListsController {
 
 	// Two segments, and declared before `:slug`, so no list slug can shadow it.
 	@Get("items/memberships")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({
@@ -168,6 +173,7 @@ export class ListsController {
 	}
 
 	@Get(":slug")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get a specific list with its items" })
@@ -265,6 +271,7 @@ export class ListsController {
 	}
 
 	@Get("items/retries")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@Header("Cache-Control", "private, no-store")
@@ -414,6 +421,7 @@ export class ListsController {
 	}
 
 	@Get("for-item/:mediaType/:mediaId")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get all lists with membership status for an item" })
