@@ -1,16 +1,49 @@
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getScrollRestorationKey } from "#/lib/scroll-restoration";
 
 export const BATCH_SIZE = 60;
 
+const STORAGE_KEY = "opnshelf-expanded-counts";
+
 /**
  * How far each history entry was expanded. Kept under the router's scroll
  * restoration key, so Back finds a page as tall as the one the reader left.
- * Only effects write to it, so on the server it stays empty.
+ * Session storage carries it across a reload, like the router's own scroll
+ * positions. Only effects write to it, so on the server it stays empty.
  */
 const expandedCounts = new Map<string, number>();
+let storedCountsRead = false;
+
+/** Reads the stored counts once per document; true when this call did. */
+function readStoredCounts() {
+	if (storedCountsRead) return false;
+	storedCountsRead = true;
+	try {
+		const stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "{}");
+		for (const [entry, count] of Object.entries(stored ?? {}))
+			if (Number.isSafeInteger(count) && Number(count) > BATCH_SIZE)
+				expandedCounts.set(entry, Number(count));
+	} catch {
+		// Blocked or unreadable storage: a reload starts over at one batch.
+	}
+	return true;
+}
+
+function setExpandedCount(entry: string, count: number) {
+	if ((expandedCounts.get(entry) ?? BATCH_SIZE) === count) return;
+	if (count > BATCH_SIZE) expandedCounts.set(entry, count);
+	else expandedCounts.delete(entry);
+	try {
+		sessionStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify(Object.fromEntries(expandedCounts)),
+		);
+	} catch {
+		// Back still works from memory.
+	}
+}
 
 /**
  * Splits items at every BATCH_SIZE-th position of the whole page. `offset` is
@@ -60,9 +93,16 @@ export function useVisibleBatches<T>(items: T[], view: string) {
 		setState({ view, key, pathname, count });
 	}
 
+	// Not during render: the server sent one batch, and hydration has to match
+	// it. A layout effect still expands the page before the browser paints.
+	useLayoutEffect(() => {
+		if (!readStoredCounts()) return;
+		const stored = expandedCounts.get(key);
+		if (stored) setState((current) => ({ ...current, count: stored }));
+	}, [key]);
+
 	useEffect(() => {
-		if (state.count > BATCH_SIZE) expandedCounts.set(state.key, state.count);
-		else expandedCounts.delete(state.key);
+		setExpandedCount(state.key, state.count);
 	}, [state.key, state.count]);
 
 	const loadMore = () => {

@@ -1,7 +1,15 @@
 import type { LibraryItemDto, MediaInListDto } from "@opnshelf/api";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import { type ReactNode, useState } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileLibraryPage } from "./ProfileLibraryPage";
 import { ProfileListsPage } from "./ProfileListsPage";
 
@@ -39,26 +47,27 @@ vi.mock("#/components/settings/PrivacySection", () => ({
 }));
 vi.mock("#/components/AddListItemsDialog", () => ({ default: () => null }));
 vi.mock("../../components/ActionableMediaCard", () => ({
-	default: ({ title, onRemove }: { title: string; onRemove?: () => void }) => (
-		<article aria-label={title}>
-			<a href="/">{title}</a>
-			<button type="button" onClick={onRemove}>
-				{`Remove ${title}`}
-			</button>
-		</article>
-	),
+	default: ({ title, onRemove }: { title: string; onRemove?: () => void }) => {
+		const [open, setOpen] = useState(false);
+		return (
+			<article aria-label={title}>
+				<a href="/">{title}</a>
+				<button type="button" onClick={onRemove}>
+					{`Remove ${title}`}
+				</button>
+				<button type="button" onClick={() => setOpen(true)}>
+					{`Open ${title}`}
+				</button>
+				{open && <div role="dialog">{title}</div>}
+			</article>
+		);
+	},
 }));
 vi.mock("#/lib/hooks", async (importOriginal) => ({
 	...(await importOriginal<typeof import("#/lib/hooks")>()),
-	ShowProgressScope: ({
-		showIds,
-		children,
-	}: {
-		showIds: string[];
-		children: ReactNode;
-	}) => {
-		mocks.scopes.push(showIds);
-		return children;
+	useShowProgressBatches: (batches: string[][]) => {
+		mocks.scopes.push(...batches);
+		return batches.map(() => null);
 	},
 }));
 
@@ -101,6 +110,7 @@ const search = (value: string) =>
 beforeEach(() => {
 	mocks.entry += 1;
 	mocks.pathname = "/profile/test/lists/watchlist";
+	sessionStorage.clear();
 	mocks.scopes = [];
 	mocks.mutate.mockClear();
 });
@@ -252,6 +262,104 @@ it("keeps the Show progress request of loaded cards when more are shown", () => 
 	expect(mocks.scopes[1]).toHaveLength(30);
 });
 
+it("keeps a card and its open dialog when a removal moves it to the previous batch", () => {
+	const items = listItems(200);
+	showList(items);
+	const view = render(listPage());
+	loadMore();
+	loadMore();
+	fireEvent.click(screen.getByText("Open Title 60"));
+	const moving = ["Title 60", "Title 120"];
+	const cards = moving.map((title) => screen.getByLabelText(title));
+
+	showList(items.filter((item) => item.id !== "item-3"));
+	view.rerender(listPage());
+	expect(titles().indexOf("Title 60")).toBe(59);
+	expect(screen.getByRole("dialog").textContent).toBe("Title 60");
+	moving.forEach((title, index) => {
+		expect(screen.getByLabelText(title)).toBe(cards[index]);
+	});
+});
+
+describe("after a reload", () => {
+	/** A new document: module state is gone, session storage is not. */
+	const reload = async () => {
+		cleanup();
+		vi.resetModules();
+		return (await import("./ProfileListsPage")).ProfileListsPage;
+	};
+	const props = {
+		userDid: "did:test",
+		handle: "test",
+		selectedListSlug: "watchlist",
+		isOwner: true,
+	};
+
+	it("hydrates the first batch, then shows as many cards as before", async () => {
+		showList(listItems(200));
+		render(listPage());
+		loadMore();
+		loadMore();
+		const Page = await reload();
+
+		const container = document.body.appendChild(document.createElement("div"));
+		container.innerHTML = renderToString(<Page {...props} />);
+		expect(titles()).toHaveLength(60);
+		const recovered = vi.fn();
+		const root = await act(async () =>
+			hydrateRoot(container, <Page {...props} />, {
+				onRecoverableError: recovered,
+			}),
+		);
+		expect(titles()).toHaveLength(180);
+		expect(recovered).not.toHaveBeenCalled();
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	it("starts at one batch after a search, on another entry, or with unusable storage", async () => {
+		showList(listItems(200));
+		render(listPage());
+		loadMore();
+		mocks.entry += 1;
+		let Page = await reload();
+		render(<Page {...props} />);
+		expect(titles()).toHaveLength(60);
+
+		mocks.entry -= 1;
+		Page = await reload();
+		render(<Page {...props} />);
+		expect(titles()).toHaveLength(120);
+		search("title");
+		Page = await reload();
+		render(<Page {...props} />);
+		expect(titles()).toHaveLength(60);
+
+		loadMore();
+		for (const key of Object.keys(sessionStorage))
+			sessionStorage.setItem(key, "not json");
+		Page = await reload();
+		render(<Page {...props} />);
+		expect(titles()).toHaveLength(60);
+	});
+
+	it("still expands and goes Back when storage is blocked", async () => {
+		const blocked = () => {
+			throw new DOMException("blocked", "SecurityError");
+		};
+		vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+		vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+		const Page = await reload();
+		showList(listItems(200));
+		const first = render(<Page {...props} />);
+		loadMore();
+		first.unmount();
+		render(<Page {...props} />);
+		expect(titles()).toHaveLength(120);
+		vi.restoreAllMocks();
+	});
+});
+
 it("batches a grouped Library across its formats", () => {
 	const library = Array.from({ length: 150 }, (_, index) => ({
 		id: `copy-${index}`,
@@ -268,7 +376,6 @@ it("batches a grouped Library across its formats", () => {
 	loadMore();
 	expect(titles()).toHaveLength(120);
 
-	mocks.scopes = [];
 	fireEvent.click(screen.getByRole("button", { name: "Group by format" }));
 	expect(titles()).toHaveLength(60);
 	screen.getByRole("heading", { name: "Blu-ray" });

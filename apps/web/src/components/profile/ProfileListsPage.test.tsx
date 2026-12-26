@@ -65,7 +65,9 @@ vi.mock("../../components/ActionableMediaCard", () => ({
 	default: () => null,
 }));
 vi.mock("#/lib/hooks", () => ({
-	ShowProgressScope: ({ children }: { children: React.ReactNode }) => children,
+	ShowProgressProvider: ({ children }: { children: React.ReactNode }) =>
+		children,
+	useShowProgressBatches: (batches: unknown[]) => batches,
 }));
 afterEach(() => {
 	cleanup();
