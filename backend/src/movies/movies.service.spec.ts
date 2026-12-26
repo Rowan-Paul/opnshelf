@@ -59,7 +59,7 @@ vi.mock("../lexicons/xyz/opnshelf/movie", () => ({
 }));
 
 import { PrismaService } from "../prisma/prisma.service";
-import { ColorExtractionService } from "./color-extraction.service";
+import { PosterColorsService } from "./poster-colors.service";
 import { MoviesTmdbService } from "./movies-tmdb.service";
 import { MoviesService } from "./movies.service";
 
@@ -95,8 +95,8 @@ describe("MoviesService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
@@ -112,8 +112,8 @@ describe("MoviesService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -397,23 +397,18 @@ describe("MoviesService", () => {
 				releaseYear: 2024,
 				releaseDate: new Date("2024-06-15"),
 				overview: "A great test movie",
+				colors: null,
 			};
-			const mockColors = {
-				primary: "#ff0000",
-				secondary: "#00ff00",
-				accent: "#0000ff",
-				muted: "#808080",
-			};
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				mockColors,
-			);
 			mockPrismaService.movie.upsert.mockResolvedValue(mockUpsertedMovie);
 
 			const result = await service.upsertMovie(movieData);
 
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).toHaveBeenCalledWith("/poster.jpg");
+			expect(mockPosterColors.refresh).toHaveBeenCalledWith(
+				"movie",
+				"123",
+				"/poster.jpg",
+				null,
+			);
 			expect(result).toEqual(mockUpsertedMovie);
 			expect(mockPrismaService.movie.upsert).toHaveBeenCalledWith({
 				where: { movieId: "123" },
@@ -424,7 +419,6 @@ describe("MoviesService", () => {
 					backdropPath: "/backdrop.jpg",
 					releaseYear: 2024,
 					overview: "A great test movie",
-					colors: mockColors,
 				}),
 				update: expect.objectContaining({
 					title: "Test Movie",
@@ -434,38 +428,6 @@ describe("MoviesService", () => {
 					overview: "A great test movie",
 				}),
 			});
-		});
-
-		it("does not download the poster again when it is unchanged", async () => {
-			const colors = {
-				primary: "#ff0000",
-				secondary: "#00ff00",
-				accent: "#0000ff",
-				muted: "#808080",
-				poster: "/poster.jpg",
-			};
-			mockPrismaService.movie.findUnique.mockResolvedValueOnce({
-				colors,
-			});
-			mockColorExtractionService.extractColorsFromPoster.mockClear();
-
-			await service.upsertMovie({
-				id: 123,
-				title: "Test Movie",
-				poster_path: "/poster.jpg",
-				popularity: 1,
-				vote_average: 7,
-				vote_count: 10,
-			});
-
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).not.toHaveBeenCalled();
-			expect(mockPrismaService.movie.upsert).toHaveBeenLastCalledWith(
-				expect.objectContaining({
-					update: expect.objectContaining({ colors: undefined }),
-				}),
-			);
 		});
 
 		it("should handle movie without release date", async () => {
@@ -480,9 +442,6 @@ describe("MoviesService", () => {
 				vote_average: 7.0,
 				vote_count: 100,
 			};
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
 			mockPrismaService.movie.upsert.mockResolvedValue({
 				movieId: "456",
 				title: "Movie Without Date",
@@ -495,9 +454,6 @@ describe("MoviesService", () => {
 
 			await service.upsertMovie(movieData);
 
-			expect(
-				mockColorExtractionService.extractColorsFromPoster,
-			).not.toHaveBeenCalled();
 			expect(mockPrismaService.movie.upsert).toHaveBeenCalledWith({
 				where: { movieId: "456" },
 				create: expect.objectContaining({

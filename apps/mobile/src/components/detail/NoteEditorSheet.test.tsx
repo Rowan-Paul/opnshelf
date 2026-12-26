@@ -112,3 +112,29 @@ it("says the saved note was deleted while the User was editing it", () => {
 	expect(input().value).toBe("My draft");
 	expect(has("Your saved note was deleted. Saving adds it again.")).toBe(true);
 });
+
+it.each([
+	"isSaving",
+	"isDeleting",
+])("allows no second write while %s", (busy) => {
+	let view!: ReactTestRenderer;
+	act(() => {
+		view = create(
+			<NoteEditorSheet
+				visible
+				isEditing
+				initialContent="Mine"
+				onDismiss={() => {}}
+				onSave={() => {}}
+				onDelete={() => {}}
+				{...{ [busy]: true }}
+			/>,
+		);
+	});
+	const buttons = view.root.findAll(
+		(node) => (node.type as unknown) === "Button",
+	);
+	expect(buttons).toHaveLength(2);
+	for (const { props } of buttons)
+		expect(props.disabled || props.loading).toBe(true);
+});

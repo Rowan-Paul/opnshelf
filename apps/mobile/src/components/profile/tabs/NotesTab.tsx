@@ -6,8 +6,9 @@ import {
 	type UserNoteDto,
 } from "@opnshelf/api";
 import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, StickyNote, Trash2 } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { ProfileContentCard } from "@/components/profile/ProfileContentCard";
@@ -46,7 +47,22 @@ export function NotesTab({
 		isFetchNextPageError,
 	} = useInfiniteProfileNotes(userDid);
 
-	const notes = data?.pages.flatMap((page) => page.items) ?? [];
+	const loaded = data?.pages.flatMap((page) => page.items) ?? [];
+	// A refresh can drop the note being edited, deleted elsewhere or pushed to a
+	// page that is not loaded. Its row stays until the editor closes, or the
+	// draft would go with it.
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const lastEdited = useRef<{ userDid: string; note: UserNoteDto } | null>(
+		null,
+	);
+	const current = loaded.find((note) => note.id === editingId);
+	if (current) lastEdited.current = { userDid, note: current };
+	const last = lastEdited.current;
+	const dropped =
+		!current && last?.note.id === editingId && last?.userDid === userDid
+			? last?.note
+			: undefined;
+	const notes = dropped ? [...loaded, dropped] : loaded;
 	const loadMore = { hasNextPage, isFetchingNextPage, isFetchNextPageError };
 	useEndReached(() => {
 		if (canLoadMore(loadMore)) void fetchNextPage();
@@ -75,6 +91,7 @@ export function NotesTab({
 							note={note}
 							isOwner={isOwner}
 							userDid={userDid}
+							onEditingChange={setEditingId}
 						/>
 					))}
 				</View>
@@ -93,29 +110,39 @@ function NoteCard({
 	note,
 	isOwner,
 	userDid,
+	onEditingChange,
 }: {
 	note: UserNoteDto;
 	isOwner: boolean;
 	userDid: string;
+	onEditingChange: (noteId: string | null) => void;
 }) {
 	const colors = useThemeColors();
 	const { showDialog } = useDialog();
 	const queryClient = useQueryClient();
 	const toast = useToast();
 	const editor = useSheetOpening();
+	useEffect(() => {
+		if (!editor.visible) return;
+		onEditingChange(note.id);
+		return () => onEditingChange(null);
+	}, [editor.visible, note.id, onEditingChange]);
+
+	const noteKey = notesControllerGetNoteQueryKey({
+		path: { userDid },
+		query: {
+			mediaType: note.mediaType,
+			mediaId: note.mediaId,
+			seasonNumber: note.seasonNumber,
+			episodeNumber: note.episodeNumber,
+		},
+	});
+	// Shared with `useNote`, so this note's writes take turns across screens.
+	const scope = { id: hashKey(noteKey) };
 
 	// The list plus this item's own note query, so the detail screen's note
 	// button reflects the change too.
 	const invalidate = (saved: NoteResponseDto | null) => {
-		const noteKey = notesControllerGetNoteQueryKey({
-			path: { userDid },
-			query: {
-				mediaType: note.mediaType,
-				mediaId: note.mediaId,
-				seasonNumber: note.seasonNumber,
-				episodeNumber: note.episodeNumber,
-			},
-		});
 		cacheNote(queryClient, userDid, note.id, noteKey, saved);
 		invalidateUserNotesQueries(queryClient, userDid);
 		void queryClient.invalidateQueries({ queryKey: noteKey });
@@ -126,11 +153,13 @@ function NoteCard({
 	const upsertMutation = useMutation({
 		mutationKey: ["notes", note.id, "update"],
 		...notesControllerUpsertNoteMutation(),
+		scope,
 		onSuccess: (saved) => invalidate(saved),
 	});
 	const deleteMutation = useMutation({
 		mutationKey: ["notes", note.id, "delete"],
 		...notesControllerDeleteNoteMutation(),
+		scope,
 		onSuccess: () => invalidate(null),
 	});
 

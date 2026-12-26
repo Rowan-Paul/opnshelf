@@ -57,7 +57,7 @@ export function NoteEditorSheet({
 	// RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
 
-	const canSave = content.trim().length > 0 && !isSaving;
+	const canSave = content.trim().length > 0 && !isSaving && !isDeleting;
 
 	return (
 		<KeyboardSheetModal visible={visible} onRequestClose={onDismiss}>
@@ -122,6 +122,7 @@ export function NoteEditorSheet({
 							label="Delete note"
 							variant="destructive"
 							loading={isDeleting}
+							disabled={isSaving}
 							leading={<Trash2 color={colors.destructive} size={18} />}
 							onPress={onDelete}
 						/>

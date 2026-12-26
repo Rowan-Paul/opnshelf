@@ -2,13 +2,21 @@ import * as SecureStore from "expo-secure-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSessionToken, saveSessionToken } from "./api";
 
-const { setSessionTokenMock } = vi.hoisted(() => ({
-	setSessionTokenMock: vi.fn(),
-}));
+const { client, forgetSavedUserMock, setSessionTokenMock } = vi.hoisted(() => {
+	const client = { token: null as string | null };
+	return {
+		client,
+		forgetSavedUserMock: vi.fn(),
+		setSessionTokenMock: vi.fn((token: string | null) => {
+			client.token = token;
+		}),
+	};
+});
 
 vi.mock("@opnshelf/api", () => ({
 	configureApiClient: vi.fn(),
 	setDeviceIdentity: vi.fn(),
+	getSessionToken: () => client.token,
 	setSessionToken: setSessionTokenMock,
 }));
 
@@ -19,6 +27,8 @@ vi.mock("expo-secure-store", () => ({
 	setItemAsync: vi.fn(),
 	deleteItemAsync: vi.fn(),
 }));
+
+vi.mock("./saved-user", () => ({ forgetSavedUser: forgetSavedUserMock }));
 
 vi.mock("./env", () => ({ env: { apiUrl: "https://api.test.invalid" } }));
 
@@ -52,9 +62,53 @@ describe("loadSessionToken", () => {
 		await expect(loadSessionToken()).rejects.toBe(storageError);
 		expect(setSessionTokenMock).toHaveBeenCalledWith(null);
 	});
+
+	it.each([
+		"resolves with the old session",
+		"fails",
+	])("keeps a session saved during a slow read that %s", async (outcome) => {
+		let settle!: () => void;
+		vi.mocked(SecureStore.getItemAsync).mockReturnValue(
+			new Promise((resolve, reject) => {
+				settle = () =>
+					outcome === "fails"
+						? reject(new Error("test read failure"))
+						: resolve("old-session");
+			}),
+		);
+		const read = loadSessionToken();
+		await saveSessionToken(testSession);
+		settle();
+
+		// The caller gets the session that is in use, so the sign-in flow that
+		// polls for a new session still finds it.
+		await expect(read).resolves.toBe(testSession);
+		expect(client.token).toBe(testSession);
+	});
 });
 
 describe("saveSessionToken", () => {
+	it.each([
+		testSession,
+		null,
+	])("wipes the user saved for the previous session (%s)", async (token) => {
+		await saveSessionToken(token);
+		expect(forgetSavedUserMock).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		testSession,
+		null,
+	])("does not wait for that wipe once the token is in use (%s)", async (token) => {
+		forgetSavedUserMock.mockReturnValueOnce(new Promise(() => {}));
+		const outcome = await Promise.race([
+			saveSessionToken(token).then(() => "saved"),
+			new Promise((resolve) => setTimeout(() => resolve("waiting"), 20)),
+		]);
+		expect(outcome).toBe("saved");
+		expect(client.token).toBe(token);
+	});
+
 	it("persists a session before applying it in memory", async () => {
 		vi.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
 
