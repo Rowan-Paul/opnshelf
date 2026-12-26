@@ -330,9 +330,15 @@ describe("AuthService", () => {
 			sharedOAuthClient.callback.mockResolvedValue(mockResult);
 
 			const params = new URLSearchParams("code=abc&state=xyz");
+			const withoutCache = vi.spyOn(
+				OAuthClientFactory.prototype,
+				"withoutMetadataCache",
+			);
 			const result = await service.callback(params);
 
 			expect(sharedOAuthClient.callback).toHaveBeenCalledWith(params);
+			expect(withoutCache).toHaveBeenCalledOnce();
+			withoutCache.mockRestore();
 			expect(result.session).toEqual(mockResult.session);
 			expect(result.state).toBe("xyz");
 			// A new opaque per-device id is minted for the cookie.

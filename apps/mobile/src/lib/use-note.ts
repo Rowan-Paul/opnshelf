@@ -6,6 +6,7 @@ import {
 	notesControllerGetUserNotesQueryKey,
 	notesControllerUpsertNoteMutation,
 	type PaginatedNotesResponseDto,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import {
 	hashKey,
@@ -132,26 +133,28 @@ export function useNote(target: NoteTarget) {
 	};
 
 	// Writes for one note take turns, whichever editor sends them, so a late
-	// answer cannot undo a newer one.
+	// answer cannot undo a newer one. The deadline keeps one that never answers
+	// from blocking the rest.
 	const scope = { id: hashKey(noteKey) };
 
 	const upsertMutation = useMutation({
 		mutationKey: ["notes", "upsert", ...noteKey],
 		scope,
-		...notesControllerUpsertNoteMutation(),
+		...withWriteDeadline(notesControllerUpsertNoteMutation()),
 	});
 
 	const deleteMutation = useMutation({
 		mutationKey: ["notes", "delete", ...noteKey],
 		scope,
-		...notesControllerDeleteNoteMutation(),
+		...withWriteDeadline(notesControllerDeleteNoteMutation()),
 	});
 
-	/** Create or update the note for this media item. */
-	const saveNote = async (content: string) => {
-		if (!isAuthenticated) return;
+	/** Create or update the note for this media item. Resolves to whether it was
+	 *  saved, so an editor can keep the text when it was not. */
+	const saveNote = async (content: string): Promise<boolean> => {
+		if (!isAuthenticated) return false;
 		const trimmed = content.trim();
-		if (!trimmed) return;
+		if (!trimmed) return false;
 		try {
 			const saved = await upsertMutation.mutateAsync({
 				body: {
@@ -167,8 +170,10 @@ export function useNote(target: NoteTarget) {
 				Haptics.NotificationFeedbackType.Success,
 			).catch(() => {});
 			toast.success("Note saved");
+			return true;
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Failed to save");
+			return false;
 		} finally {
 			invalidate();
 		}

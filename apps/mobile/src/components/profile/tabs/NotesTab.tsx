@@ -1,9 +1,11 @@
 import {
+	getErrorMessage,
 	type NoteResponseDto,
 	notesControllerDeleteNoteMutation,
 	notesControllerGetNoteQueryKey,
 	notesControllerUpsertNoteMutation,
 	type UserNoteDto,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import { formatInstant, NUMERIC_DATE } from "@opnshelf/api/time";
 import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -142,33 +144,37 @@ function NoteCard({
 
 	// The list plus this item's own note query, so the detail screen's note
 	// button reflects the change too.
-	const invalidate = (saved: NoteResponseDto | null) => {
-		cacheNote(queryClient, userDid, note.id, noteKey, saved);
+	const refresh = () => {
 		invalidateUserNotesQueries(queryClient, userDid);
 		void queryClient.invalidateQueries({ queryKey: noteKey });
+	};
+	const apply = (saved: NoteResponseDto | null) => {
+		cacheNote(queryClient, userDid, note.id, noteKey, saved);
+		refresh();
 	};
 
 	// The cache is written here, not in the `mutate` calls below: a call's own
 	// callbacks are dropped when the User leaves the tab before the answer.
 	const upsertMutation = useMutation({
 		mutationKey: ["notes", note.id, "update"],
-		...notesControllerUpsertNoteMutation(),
+		...withWriteDeadline(notesControllerUpsertNoteMutation()),
 		scope,
-		onSuccess: (saved) => invalidate(saved),
+		onSuccess: (saved) => apply(saved),
+		// A write that timed out may still have landed.
+		onError: refresh,
 	});
 	const deleteMutation = useMutation({
 		mutationKey: ["notes", note.id, "delete"],
-		...notesControllerDeleteNoteMutation(),
+		...withWriteDeadline(notesControllerDeleteNoteMutation()),
 		scope,
-		onSuccess: () => invalidate(null),
+		onSuccess: () => apply(null),
+		onError: refresh,
 	});
 
 	const handleSave = (content: string) => {
 		const trimmed = content.trim();
-		if (!trimmed) return;
-		// A save that finishes after a close or reopen leaves the sheet alone.
-		const closeEditor = editor.closeIfCurrent();
-		upsertMutation.mutate(
+		if (!trimmed) return Promise.resolve(false);
+		const saved = upsertMutation.mutateAsync(
 			{
 				body: {
 					mediaType: note.mediaType,
@@ -179,12 +185,14 @@ function NoteCard({
 				},
 			},
 			{
-				onSuccess: () => {
-					closeEditor();
-					toast.success("Note saved");
-				},
-				onError: () => toast.error("Failed to save note"),
+				onSuccess: () => toast.success("Note saved"),
+				onError: (error) =>
+					toast.error(getErrorMessage(error, "Failed to save note")),
 			},
+		);
+		return saved.then(
+			() => true,
+			() => false,
 		);
 	};
 
@@ -193,7 +201,8 @@ function NoteCard({
 			{ path: { noteId: note.id } },
 			{
 				onSuccess: () => toast.success("Note deleted"),
-				onError: () => toast.error("Failed to delete note"),
+				onError: (error) =>
+					toast.error(getErrorMessage(error, "Failed to delete note")),
 			},
 		);
 

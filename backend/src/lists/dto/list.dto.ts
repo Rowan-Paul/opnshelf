@@ -190,6 +190,14 @@ export class ReorderListItemsDto {
 	@ArrayNotEmpty()
 	@IsString({ each: true })
 	ids: string[];
+
+	@ApiPropertyOptional({
+		description:
+			"`orderVersion` of the List response this order was based on. When the List has changed since, the request fails with 409 and code LIST_ORDER_CHANGED, and nothing is saved. Without it the order is saved unchecked, as older clients do.",
+	})
+	@IsOptional()
+	@IsString()
+	orderVersion?: string;
 }
 
 export class RemoveFromListDto {
@@ -391,6 +399,12 @@ export class ListWithItemsDto {
 
 	@ApiProperty({ type: [MediaInListDto] })
 	items: MediaInListDto[];
+
+	@ApiPropertyOptional({
+		description:
+			"Opaque version of the items and their order. Only present when the response holds the whole List in `position` order; send it back when reordering.",
+	})
+	orderVersion?: string;
 
 	@ApiProperty({ description: "Total count of items" })
 	total: number;

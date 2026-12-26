@@ -45,6 +45,14 @@ expired session is not a refusal. A 500 is one: a PDS that fails on one broken
 record does so every time. Twenty refusals in a row end that step, so a PDS that refuses everything
 is not asked thousands of times.
 
+**The session answer says that a deletion runs.** `/auth/me` carries the account's
+latest deletion job. The Web App covers the page with the deletion dialog in the same
+render that shows the account, on every device, and nobody else waits for a separate
+check. The cover is there to explain what happens; the backend is what stops writes.
+So when the state is unknown, because the API could not read it or is older and leaves
+the field out, Web asks separately and the page stays usable meanwhile. The Mobile
+App still makes the separate check before it shows the account.
+
 ## Considered options
 
 - **Save mirror keys in the job.** Rejected for the two reasons above.
@@ -54,6 +62,9 @@ is not asked thousands of times.
   connection for hours, and other apps do not take it.
 - **Register writes in PostgreSQL**, so that several processes see them. Rejected for
   now: Opnshelf runs one backend, and the final check covers the overlap of a deploy.
+- **Cover the page until a separate check answers.** Rejected for Web: every page load
+  of every signed-in User went blank for one more request, and one failed request
+  blocked the whole site for a healthy account.
 
 ## What remains
 

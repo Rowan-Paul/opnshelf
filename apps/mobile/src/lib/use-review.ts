@@ -14,6 +14,7 @@ import {
 	reviewsControllerGetMediaReviewsQueryKey,
 	reviewsControllerRetryBlueskyCrossPostMutation,
 	reviewsControllerUpdateReviewMutation,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import {
 	hashKey,
@@ -156,17 +157,17 @@ export function useReview(target: ReviewTarget) {
 	};
 
 	// Rating writes for one title take turns, so a late answer cannot undo a
-	// newer one.
+	// newer one. The deadline keeps one that never answers from blocking the rest.
 	const ratingScope = { id: hashKey(ratingKey) };
 	const setRatingMutation = useMutation({
 		mutationKey: ["ratings", "set", ...ratingKey],
 		scope: ratingScope,
-		...ratingsControllerSetRatingMutation(),
+		...withWriteDeadline(ratingsControllerSetRatingMutation()),
 	});
 	const clearRatingMutation = useMutation({
 		mutationKey: ["ratings", "clear", ...ratingKey],
 		scope: ratingScope,
-		...ratingsControllerClearRatingMutation(),
+		...withWriteDeadline(ratingsControllerClearRatingMutation()),
 	});
 	const createReviewMutation = useMutation({
 		mutationKey: ["reviews", "create", resolvedMediaType, target.mediaId],

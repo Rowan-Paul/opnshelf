@@ -1,4 +1,3 @@
-import { requestLocalLock } from "@atproto/oauth-client-node";
 import {
 	NodeOAuthClient,
 	type NodeSavedSession,
@@ -10,6 +9,7 @@ import {
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
+import { OAuthMetadataCache } from "./oauth-metadata-cache";
 import { declaredOAuthScope } from "./oauth-scopes";
 import { dbDateFromNow, dbNow } from "../common/time";
 
@@ -44,6 +44,8 @@ export class OAuthClientFactory implements OnModuleInit {
 	 */
 	private baseClient: NodeOAuthClient | null = null;
 
+	private readonly metadataCache = new OAuthMetadataCache();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
@@ -54,7 +56,10 @@ export class OAuthClientFactory implements OnModuleInit {
 		// shared state store + login client.
 		this.stateStore = this.buildStateStore();
 		try {
-			this.baseClient = this.buildClient(this.buildNoopSessionStore());
+			this.baseClient = this.buildClient(
+				this.buildNoopSessionStore(),
+				this.metadataCache.forLogin,
+			);
 		} catch (error) {
 			this.logger.error("Failed to initialize OAuth client", error);
 			throw error;
@@ -100,8 +105,11 @@ export class OAuthClientFactory implements OnModuleInit {
 		};
 	}
 
-	/** Build a client over the given session store, sharing the state store. */
-	buildClient(sessionStore: NodeSavedSessionStore): NodeOAuthClient {
+	/** Build a client over the given session store, sharing state and metadata. */
+	buildClient(
+		sessionStore: NodeSavedSessionStore,
+		authorizationServerMetadataCache = this.metadataCache.forSessions,
+	): NodeOAuthClient {
 		if (!this.stateStore) {
 			this.stateStore = this.buildStateStore();
 		}
@@ -116,7 +124,9 @@ export class OAuthClientFactory implements OnModuleInit {
 			clientMetadata,
 			stateStore: this.stateStore,
 			sessionStore,
-			requestLock: requestLocalLock,
+			requestLock: this.metadataCache.requestLock,
+			authorizationServerMetadataCache,
+			fetch: this.metadataCache.fetch,
 			allowHttp: oauthClientConfig.allowHttp,
 			...(this.configService.HANDLE_RESOLVER_URL && {
 				handleResolver: this.configService.HANDLE_RESOLVER_URL,
@@ -125,6 +135,11 @@ export class OAuthClientFactory implements OnModuleInit {
 				plcDirectoryUrl: this.configService.PLC_DIRECTORY_URL,
 			}),
 		});
+	}
+
+	/** Complete a login without metadata from the cache. */
+	withoutMetadataCache<T>(callback: () => T): T {
+		return this.metadataCache.withoutCache(callback);
 	}
 
 	/** Client for starting the login flow (authorize). Writes no session. */
