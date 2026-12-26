@@ -309,6 +309,10 @@ pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
 
+Locally, the backend and Web suites use half the cores so worktrees can test at
+the same time without running out of memory. On an idle machine, `--maxWorkers=9`
+is faster for Web.
+
 In CI, the pull request's Artifacts tab (a GitHub preview feature, enabled per
 account) shows the results and any failures. It links to a browsable HTML report
 per workspace, kept for 7 days and also linked from the run's annotations. Both
