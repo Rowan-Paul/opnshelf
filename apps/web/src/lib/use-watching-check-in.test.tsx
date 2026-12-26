@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	grantBlueskyCheckIn,
 	readBlueskyCheckIn,
@@ -13,6 +13,7 @@ import {
 } from "./use-watching-check-in";
 
 const state = vi.hoisted(() => ({
+	own: vi.fn(),
 	start: vi.fn(),
 	post: vi.fn(),
 	save: vi.fn(),
@@ -40,9 +41,7 @@ vi.mock("#/lib/watch-completion", () => ({
 }));
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
-	checkInsControllerOwn: async () => ({
-		data: { items: [] },
-	}),
+	checkInsControllerOwn: state.own,
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
 	authControllerPermissionsMutation: () => ({ mutationFn: state.permission }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
@@ -68,10 +67,67 @@ function startReturns(blueskyPosting: string) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	state.own.mockResolvedValue({ data: { items: [] } });
 	sessionStorage.clear();
 	state.connected = false;
 	state.save.mockResolvedValue({ saved: true });
 	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+function poll() {
+	vi.useFakeTimers();
+	const client = new QueryClient();
+	return renderHook(() => useWatchingCheckIn(true), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+}
+
+/** Requests for the User's own check-in made while this much time passes. */
+async function requestsDuring(ms: number) {
+	const before = state.own.mock.calls.length;
+	await act(() => vi.advanceTimersByTimeAsync(ms));
+	return state.own.mock.calls.length - before;
+}
+
+it("polls once a minute without a check-in", async () => {
+	poll();
+	await requestsDuring(1_000);
+	expect(state.own).toHaveBeenCalledOnce();
+	expect(await requestsDuring(300_000)).toBe(5);
+});
+
+it("polls every 10 seconds from the start of a check-in until it is gone", async () => {
+	const item = { rkey: "key", mediaId: "42" };
+	const { result } = poll();
+	await requestsDuring(1_000);
+
+	startReturns("never");
+	state.own.mockResolvedValue({ data: { items: [item] } });
+	await act(() => result.current.start({ mediaId: "42" }));
+	await requestsDuring(1_000);
+	expect(await requestsDuring(60_000)).toBe(6);
+
+	state.own.mockResolvedValue({ data: { items: [] } });
+	expect(await requestsDuring(10_000)).toBe(1);
+	expect(result.current.active).toBeUndefined();
+	expect(await requestsDuring(50_000)).toBe(0);
+});
+
+it("shows a check-in from another device at the next poll", async () => {
+	const { result } = poll();
+	await requestsDuring(1_000);
+	state.own.mockResolvedValue({
+		data: { items: [{ rkey: "key", mediaId: "42" }] },
+	});
+	await requestsDuring(60_000);
+	expect(result.current.active?.rkey).toBe("key");
+	expect(await requestsDuring(30_000)).toBe(3);
 });
 
 it.each([

@@ -26,3 +26,15 @@ Watches are not retroactively changed.
 Outside the owner's session, only active check-ins for a Public Shelf without
 a running Watch Privacy Migration are visible. The Activity Feed restricts
 these to the viewer's follows and respects its Circle filter.
+
+Amended 2026-12-26: clients find check-ins by polling, and the rate depends on
+what they show. A User's own check-in is polled every 10 seconds while there is
+one, because the dock offers to finish or cancel it and must notice when its
+Watch is logged. Without one, and for other people's check-ins, clients poll
+once a minute, and sooner when a visible check-in is about to end. Every client
+used to poll every 10 seconds, which made this the busiest request in the API
+while almost nobody was checked in. The cost is that a check-in started on
+another device, or by someone the viewer follows, can take up to a minute to
+appear on a screen that stays open. Returning to the tab or the app, opening a
+movie or episode page, and the User's own actions still refresh it right away.
+Hidden tabs and a backgrounded app do not poll.
