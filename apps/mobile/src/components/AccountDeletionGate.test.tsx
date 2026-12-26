@@ -3,13 +3,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountDeletionGate } from "./AccountDeletionGate";
 
 const gate = vi.hoisted(() => ({ useGate: vi.fn(), refetch: vi.fn() }));
+const auth = vi.hoisted(() => ({
+	user: { did: "did:plc:reader" } as { did: string } | null,
+	sessionCheckFailed: false,
+	retrySessionCheck: vi.fn(),
+	signOut: vi.fn(),
+}));
+
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => auth }));
 
 vi.mock("@/lib/use-account-deletion", () => ({
 	useAccountDeletionGate: gate.useGate,
 }));
 
 vi.mock("@/theme/colors", () => ({
-	useThemeColors: () => ({ accentText: "#92400e", destructive: "#dc2626" }),
+	useThemeColors: () => ({
+		accentText: "#92400e",
+		destructive: "#dc2626",
+		mutedForeground: "#5e6d83",
+	}),
 }));
 
 vi.mock("react-native", async () => {
@@ -24,7 +36,10 @@ vi.mock("react-native", async () => {
 	};
 });
 
-vi.mock("lucide-react-native", () => ({ AlertTriangle: () => null }));
+vi.mock("lucide-react-native", () => ({
+	AlertTriangle: () => null,
+	CloudOff: () => null,
+}));
 
 vi.mock("@/components/ui/text", async () => {
 	const { createElement } = await import("react");
@@ -63,6 +78,8 @@ afterEach(() => {
 	act(() => renderer?.unmount());
 	renderer = null;
 	vi.resetAllMocks();
+	auth.user = { did: "did:plc:reader" };
+	auth.sessionCheckFailed = false;
 });
 
 describe("AccountDeletionGate", () => {
@@ -87,14 +104,36 @@ describe("AccountDeletionGate", () => {
 		expect(view.toJSON()).toBeNull();
 	});
 
-	it("shows a retry button that requests a new status after an initial error", () => {
-		const view = render({ job: null, checking: true, initialError: true });
-		expect(JSON.stringify(view.toJSON())).toContain(
-			"Couldn’t check your account status",
+	function button(view: ReactTestRenderer, label: string) {
+		return view.root.find(
+			(node) => String(node.type) === "button" && node.props.label === label,
 		);
-		const button = view.root.find((node) => String(node.type) === "button");
-		act(() => button.props.onPress());
+	}
+
+	it("shows a retry button that requests a new status after an initial error", async () => {
+		const view = render({ job: null, checking: true, initialError: true });
+		expect(JSON.stringify(view.toJSON())).toContain("Can’t reach Opnshelf");
+		await act(async () => button(view, "Try again").props.onPress());
 		expect(gate.refetch).toHaveBeenCalledOnce();
+		expect(auth.retrySessionCheck).not.toHaveBeenCalled();
+	});
+
+	it("covers the app instead of showing it to a guest when the session's user cannot be loaded", async () => {
+		auth.user = null;
+		auth.sessionCheckFailed = true;
+		const view = render({ job: null, checking: false, initialError: false });
+		expect(JSON.stringify(view.toJSON())).toContain("Can’t reach Opnshelf");
+		await act(async () => button(view, "Try again").props.onPress());
+		expect(auth.retrySessionCheck).toHaveBeenCalledOnce();
+		expect(gate.refetch).not.toHaveBeenCalled();
+		await act(async () => button(view, "Sign out").props.onPress());
+		expect(auth.signOut).toHaveBeenCalledOnce();
+	});
+
+	it("does not cover the app for a saved user whose confirmation is still failing", () => {
+		auth.sessionCheckFailed = true;
+		const view = render({ job: null, checking: false, initialError: false });
+		expect(view.toJSON()).toBeNull();
 	});
 
 	it("switches from a neutral loader to the blocking job dialog after status arrives", () => {

@@ -44,6 +44,7 @@ import { EmailNotSentError, EmailService } from "../email/email.service";
 import { MoviesTmdbService } from "../movies/movies-tmdb.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShowsTmdbService } from "../shows/shows-tmdb.service";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import {
 	dbDate,
 	dbDateFromMs,
@@ -115,8 +116,9 @@ export class NotificationWorkerService
 	) {}
 
 	onModuleInit(): void {
-		this.timer = setInterval(() => void this.tick(), 5 * 60_000);
-		void this.tick();
+		const tick = () => void runInBackground(() => this.tick());
+		this.timer = setInterval(tick, 5 * 60_000);
+		tick();
 	}
 
 	onModuleDestroy(): void {

@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { deleteFixtureOwner, fixtureOwner } from "../../test/db-fixtures";
 import { PrismaClient } from "../generated/client";
-import type { ColorExtractionService } from "../movies/color-extraction.service";
+import type { PosterColorsService } from "../movies/poster-colors.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { BlogMirrorService } from "../reviews/blog-mirror.service";
 import type { BlueskyCrossPostService } from "../reviews/bluesky-cross-post.service";
@@ -48,7 +48,7 @@ describe.skipIf(!url)("Relation counts", () => {
 	);
 	const catalogue = new ShowCatalogueService(
 		prisma,
-		{} as ColorExtractionService,
+		{} as PosterColorsService,
 		{} as ShowsTmdbService,
 	);
 

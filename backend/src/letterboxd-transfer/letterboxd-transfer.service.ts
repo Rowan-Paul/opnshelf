@@ -65,6 +65,7 @@ import {
 	type TransferOptions,
 	transferRkey,
 } from "./transfer-plan";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import {
 	dbDateFromMs,
 	dbDateFromNow,
@@ -164,7 +165,7 @@ export class LetterboxdTransferService
 
 	onModuleInit() {
 		if (this.config.NODE_ENV !== "test")
-			this.timer = setInterval(() => void this.tick(), 5000).unref();
+			this.timer = setInterval(() => this.kick(), 5000).unref();
 	}
 	onModuleDestroy() {
 		if (this.timer) clearInterval(this.timer);
@@ -261,7 +262,7 @@ export class LetterboxdTransferService
 
 	/** Start work now instead of waiting for the next poll. */
 	private kick() {
-		if (this.timer) void this.tick();
+		if (this.timer) void runInBackground(() => this.tick());
 	}
 
 	async discard(userDid: string) {
