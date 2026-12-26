@@ -13,6 +13,10 @@ export default defineConfig({
 		dedupe: ["react", "react-dom"],
 	},
 	test: {
+		// Several worktrees often test at once on one machine, and memory runs out
+		// before cores do. Vitest's default is every core but one. CI runners have
+		// a job to themselves and keep it; pass --maxWorkers to override locally.
+		...(!process.env.CI && { maxWorkers: "50%" }),
 		// CI uploads the HTML file and builds the pull request report from the
 		// JSON file. Setting reporters drops Vitest's
 		// automatic github-actions reporter (job summary), so list it here too.
