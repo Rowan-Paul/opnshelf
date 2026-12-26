@@ -46,6 +46,27 @@ describe("Up Next season availability", () => {
 		expect(fetch).toHaveBeenCalledTimes(3);
 	});
 
+	it("leaves the show unread when the caller stopped during the season read", async () => {
+		const stop = new AbortController();
+		const paths: string[] = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string) => {
+				paths.push(new URL(input).pathname);
+				stop.abort();
+				return { ok: true, status: 200, json: async () => ({ results: {} }) };
+			}),
+		);
+		const service = new ShowsTmdbService(
+			mockEnvironment({ TMDB_API_KEY: "key" }),
+			new MemoryTmdbCacheStore(),
+		);
+		await service.getUpNextAvailability("1", 1, stop.signal);
+		expect(paths).toEqual(["/3/tv/1/season/1/watch/providers"]);
+		await service.getUpNextAvailability("1", 1);
+		expect(paths).toHaveLength(2);
+	});
+
 	it("caches missing seasons across service instances until the detail TTL expires", async () => {
 		vi.useFakeTimers();
 		const fetch = vi

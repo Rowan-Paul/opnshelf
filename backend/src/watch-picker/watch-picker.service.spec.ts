@@ -244,6 +244,55 @@ describe("Pick for me", () => {
 		);
 	});
 
+	it("starts no new reads after one title fails", async () => {
+		let showRead: (show: unknown) => void = () => {};
+		let seasonRead: (episodes: unknown) => void = () => {};
+		prisma.list.findFirst.mockResolvedValue({
+			items: [
+				{ mediaType: "show", mediaId: "1" },
+				{ mediaType: "show", mediaId: "2" },
+				{ mediaType: "movie", mediaId: "3" },
+			],
+		});
+		const show = {
+			name: "Show",
+			seasons: [{ season_number: 1 }, { season_number: 2 }],
+		};
+		shows.getShowSummary.mockImplementation((id: string) =>
+			id === "1"
+				? Promise.resolve(show)
+				: new Promise((resolve) => {
+						showRead = resolve;
+					}),
+		);
+		shows.getSeasonEpisodes.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					seasonRead = resolve;
+				}),
+		);
+		let fail: (error: Error) => void = () => {};
+		movies.getMovieDetails.mockReturnValue(
+			new Promise((_resolve, reject) => {
+				fail = reject;
+			}),
+		);
+		const rejected = expect(
+			service.get("did:plc:test", { minutes: 180 }),
+		).rejects.toThrow("Catalogue unavailable");
+		await vi.waitFor(() =>
+			expect(shows.getSeasonEpisodes).toHaveBeenCalledOnce(),
+		);
+		fail(new Error("Catalogue unavailable"));
+		await rejected;
+
+		seasonRead([episode(1)]);
+		showRead(show);
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(shows.getSeasonEpisodes).toHaveBeenCalledOnce();
+		expect(shows.getUpNextAvailability).toHaveBeenCalledOnce();
+	});
+
 	describe("with a long watchlist", () => {
 		const TOTAL = 300;
 		const watchlist = Array.from({ length: TOTAL }, (_, i) => ({

@@ -676,8 +676,16 @@ export class ShowsTmdbService {
 		return response.json<WatchProvidersResponse>();
 	}
 
-	/** Season data wins even when it has no flat-rate offers in this country. */
-	async getUpNextAvailability(showId: string, seasonNumber: number) {
+	/**
+	 * Season data wins even when it has no flat-rate offers in this country.
+	 * Once `stop` aborts, the show is not read either: the caller no longer uses
+	 * the answer, which is then the empty season.
+	 */
+	async getUpNextAvailability(
+		showId: string,
+		seasonNumber: number,
+		stop?: AbortSignal,
+	) {
 		const response = await this.http.fetchCached(
 			`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}/watch/providers?api_key=${this.tmdbApiKey}`,
 			`tv:season:watchProviders:${showId}:${seasonNumber}`,
@@ -691,7 +699,7 @@ export class ShowsTmdbService {
 			);
 		}
 		const season = await response.json<WatchProvidersResponse>();
-		if (Object.keys(season.results).length > 0) return season;
+		if (Object.keys(season.results).length > 0 || stop?.aborted) return season;
 
 		const show = await this.getWatchProviders(showId);
 		if (!show) throw new Error("Failed to fetch show availability");

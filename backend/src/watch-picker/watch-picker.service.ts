@@ -19,7 +19,7 @@ type PickerContext = {
 	watchedShows: Set<string>;
 	watchedEpisodes: Set<string>;
 	next: Map<string, EpisodePosition>;
-	/** Aborts when nobody waits for the answer, or the scan ran out of time. */
+	/** Aborts when nobody waits for the answer, or the scan ended or ran out of time. */
 	stop: AbortSignal;
 };
 
@@ -102,7 +102,7 @@ export class WatchPickerService {
 					mediaId: item.mediaId,
 				});
 		}
-		const outOfTime = new AbortController();
+		const ended = new AbortController();
 		const context: PickerContext = {
 			country: user.watchCountry ?? "US",
 			serviceIds: query.services?.split(",").map(Number) ?? [],
@@ -115,7 +115,7 @@ export class WatchPickerService {
 				),
 			),
 			next,
-			stop: AbortSignal.any([disconnected, outOfTime.signal]),
+			stop: AbortSignal.any([disconnected, ended.signal]),
 		};
 		const genres = new Set<string>();
 		const candidates = [...pool.values()].filter((candidate) =>
@@ -146,12 +146,14 @@ export class WatchPickerService {
 			}
 			finished = !context.stop.aborted;
 		};
-		const timer = setTimeout(() => outOfTime.abort(), MAX_SCAN_MS);
+		const timer = setTimeout(() => ended.abort(), MAX_SCAN_MS);
 		try {
 			// A read that hangs must not hold back the matches already found.
 			await Promise.race([scan(), aborted(context.stop)]);
 		} finally {
 			clearTimeout(timer);
+			// When one title fails, the others in its batch must stop too.
+			ended.abort();
 		}
 		// An empty answer means "no titles fit", which an unfinished scan can't
 		// know. Clients retry a 503, and that goes on from the cached reads.
@@ -252,7 +254,11 @@ export class WatchPickerService {
 			if (context.stop.aborted) return null;
 			const [episodes, availabilityResponse] = await Promise.all([
 				this.shows.getSeasonEpisodes(result.mediaId, season.season_number),
-				this.shows.getUpNextAvailability(result.mediaId, season.season_number),
+				this.shows.getUpNextAvailability(
+					result.mediaId,
+					season.season_number,
+					context.stop,
+				),
 			]);
 			const availability = availabilityResponse.results[context.country];
 			const services = (availability?.flatrate ?? []).filter(
