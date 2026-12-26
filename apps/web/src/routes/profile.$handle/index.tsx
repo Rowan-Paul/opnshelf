@@ -35,6 +35,8 @@ const SCROLL_SKELETON =
 const BACKDROP_SKELETON =
 	"aspect-video w-[260px] shrink-0 animate-pulse rounded-lg bg-(--background-subtle) sm:w-[300px]";
 
+const LIST_PREVIEW_SIZE = 4;
+
 export const Route = createFileRoute("/profile/$handle/")({
 	validateSearch: z.object({
 		// Tier key of a shared Achievement, opened on top of the profile.
@@ -466,11 +468,12 @@ function ListPreview({
 	const { data: listDetails, isLoading: itemsLoading } = useQuery({
 		...listsControllerGetPublicUserListOptions({
 			path: { userDid, slug: list?.slug || "" },
+			query: { page: 1, pageSize: LIST_PREVIEW_SIZE },
 		}),
 		enabled: !!list && list.itemCount > 0,
 	});
 
-	const items = listDetails?.items?.slice(0, 4) ?? [];
+	const items = listDetails?.items ?? [];
 
 	return (
 		<section className="min-w-0">
