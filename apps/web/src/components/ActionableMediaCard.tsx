@@ -12,6 +12,16 @@ import {
 } from "#/lib/hooks";
 import { useWatchActions } from "#/lib/hooks/useWatchActions";
 
+/**
+ * True from the first time a dialog opens. A page of cards then mounts no
+ * closed dialogs, and one that was opened stays for its exit animation.
+ */
+function useOpenedOnce(open: boolean) {
+	const [opened, setOpened] = useState(open);
+	if (open && !opened) setOpened(true);
+	return opened || open;
+}
+
 interface ActionableMediaCardProps {
 	id: string | number;
 	title: string;
@@ -72,6 +82,9 @@ export default function ActionableMediaCard({
 	const [listDialogOpen, setListDialogOpen] = useState(false);
 	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 	const [confirmRemainingOpen, setConfirmRemainingOpen] = useState(false);
+	const mountListDialog = useOpenedOnce(listDialogOpen);
+	const mountConfirmRemove = useOpenedOnce(confirmRemoveOpen);
+	const mountConfirmRemaining = useOpenedOnce(confirmRemainingOpen);
 
 	const { userSettings } = useAuth();
 	const userTimezone = userSettings?.timezone;
@@ -269,7 +282,7 @@ export default function ActionableMediaCard({
 				}
 				isInAnyList={isInAnyList}
 			/>
-			{interactive && (
+			{interactive && mountListDialog && (
 				<ManageListsDialog
 					mediaType={type}
 					mediaId={mediaId}
@@ -284,7 +297,7 @@ export default function ActionableMediaCard({
 					}
 				/>
 			)}
-			{interactive && (
+			{interactive && mountConfirmRemaining && (
 				<ConfirmDialog
 					open={confirmRemainingOpen}
 					onOpenChange={setConfirmRemainingOpen}
@@ -296,7 +309,7 @@ export default function ActionableMediaCard({
 					variant="default"
 				/>
 			)}
-			{interactive && (
+			{interactive && mountConfirmRemove && (
 				<ConfirmRemoveDialog
 					open={confirmRemoveOpen}
 					onOpenChange={setConfirmRemoveOpen}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ActionableMediaCard from "./ActionableMediaCard";
 
@@ -67,7 +68,7 @@ vi.mock("#/lib/hooks", () => ({
 		userLists: [],
 		listsForItem: [],
 	}),
-	useListActions: () => ({
+	useListActions: vi.fn(() => ({
 		addToList: vi.fn(),
 		removeFromList: vi.fn(),
 		toggleWatchlist: vi.fn(),
@@ -75,7 +76,7 @@ vi.mock("#/lib/hooks", () => ({
 		isPending: false,
 		pendingRetry: () => undefined,
 		cancelPendingAdd: vi.fn(),
-	}),
+	})),
 	useMediaWatchStatus: () => ({
 		isWatched: true,
 		movieWatchCount: showWatchHistory.length,
@@ -92,6 +93,59 @@ vi.mock("#/lib/hooks", () => ({
 		isError: false,
 	}),
 }));
+
+describe("ActionableMediaCard dialogs", () => {
+	it("mounts Manage lists only once it is opened", async () => {
+		const { useListActions } = await import("#/lib/hooks");
+		vi.mocked(useListActions).mockClear();
+		render(
+			<ActionableMediaCard id="1" title="Test Show" posterUrl="" type="show" />,
+		);
+		expect(useListActions).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Add to list" }));
+		screen.getByRole("dialog", { name: 'Add "Test Show" to lists' });
+	});
+
+	it.each([
+		["Manage lists", "Add to list", 'Add "Test Show" to lists'],
+		[
+			"mark remaining",
+			"2 of 4 episodes watched. Mark remaining watched",
+			"Mark remaining episodes watched?",
+		],
+		[
+			"remove all",
+			"3 watches logged. Remove from shelf",
+			"Remove all watches?",
+		],
+	])("opens, closes and reopens %s under StrictMode", (kind, trigger, dialog) => {
+		mocks.showProgress = {
+			episodesWatched: 2,
+			episodesTotal: 4,
+			state: "partial",
+			percentage: 50,
+			remainingEpisodes: 2,
+		};
+		render(
+			<StrictMode>
+				<ActionableMediaCard
+					id="1"
+					title="Test Show"
+					posterUrl=""
+					type={kind === "remove all" ? "movie" : "show"}
+				/>
+			</StrictMode>,
+		);
+		for (let opening = 0; opening < 2; opening++) {
+			expect(screen.queryByRole("dialog")).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: trigger }));
+			fireEvent.keyDown(screen.getByRole("dialog", { name: dialog }), {
+				key: "Escape",
+			});
+		}
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+});
 
 describe("ActionableMediaCard Watch count", () => {
 	it("confirms before marking the remaining show episodes watched", () => {
