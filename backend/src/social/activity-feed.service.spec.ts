@@ -3,6 +3,7 @@ import type { Mock } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service";
 import { ActivityFeedService } from "./activity-feed.service";
 import { CirclesService } from "./circles.service";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import { SocialUsersService } from "./social-users.service";
 
 describe("ActivityFeedService", () => {
@@ -457,7 +458,7 @@ describe("ActivityFeedService", () => {
 });
 
 function buildActivityFeedService(prisma: PrismaService) {
-	const users = new SocialUsersService(prisma);
+	const users = new SocialUsersService(prisma, new BlueskyFollowsService());
 	return new ActivityFeedService(
 		prisma,
 		users,
