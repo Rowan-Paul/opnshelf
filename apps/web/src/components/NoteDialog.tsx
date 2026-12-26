@@ -98,21 +98,36 @@ export function NoteDialog({
 	// so the text is locked from the press until that write fails. A write from
 	// before the dialog closed or moved to another title locks nothing.
 	const [submitted, setSubmitted] = useState<symbol | null>(null);
+	// The same lock for a second press before the next render.
+	const sending = useRef<symbol | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `open` and `owner` are the triggers, not read inside
-	useEffect(() => () => setSubmitted(null), [open, owner]);
+	useEffect(
+		() => () => {
+			sending.current = null;
+			setSubmitted(null);
+		},
+		[open, owner],
+	);
 	const lockUntilFailed = (write: Promise<unknown>) => {
 		const id = Symbol();
+		sending.current = id;
 		setSubmitted(id);
-		write.catch(() =>
-			setSubmitted((current) => (current === id ? null : current)),
-		);
+		write.catch(() => {
+			if (sending.current !== id) return;
+			sending.current = null;
+			setSubmitted(null);
+		});
 	};
+
+	// A closed dialog stays on screen until its animation ends. Nothing typed or
+	// pressed then belongs to an opening.
+	const canEdit = open && submitted === null;
 
 	// Saving an empty text deletes the note. "Replace saved note" must not do that
 	// to one the User has only just seen; Delete is there for it.
 	const canSave =
 		isKnown &&
-		!submitted &&
+		canEdit &&
 		!isPending &&
 		!(newerNote !== null && !content.trim());
 
@@ -128,6 +143,7 @@ export function NoteDialog({
 	};
 
 	const handleSave = () => {
+		if (sending.current) return;
 		const close = closeOnSuccess();
 		if (!content.trim()) {
 			if (note?.id) {
@@ -164,7 +180,7 @@ export function NoteDialog({
 	};
 
 	const handleDelete = () => {
-		if (!note?.id) return;
+		if (!note?.id || sending.current) return;
 		lockUntilFailed(
 			deleteMutation.mutateAsync(
 				{ path: { noteId: note.id } },
@@ -194,7 +210,7 @@ export function NoteDialog({
 					<textarea
 						value={content}
 						onChange={(e) => setContent(e.target.value)}
-						readOnly={submitted !== null}
+						readOnly={!canEdit}
 						placeholder="Write your thoughts about this..."
 						className="input min-h-[140px] w-full resize-none text-sm"
 						maxLength={5000}
@@ -248,7 +264,7 @@ export function NoteDialog({
 							<button
 								type="button"
 								onClick={handleDelete}
-								disabled={isPending}
+								disabled={!canEdit || isPending}
 								className="btn btn-ghost btn-sm gap-1 text-destructive hover:text-destructive"
 							>
 								{deleteMutation.isPending && (
