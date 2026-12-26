@@ -116,11 +116,12 @@ export function useVisibleBatches<T>(items: T[], view: string) {
 	}, [key, savedScroll]);
 
 	// After a reload the router restores the scroll position while the page is
-	// still one batch tall, which stops short of it.
+	// still one batch tall, or waiting for its items, and stops short of it.
+	const hasItems = items.length > 0;
 	useLayoutEffect(() => {
-		if (state.scrollTo)
+		if (state.scrollTo && hasItems)
 			window.scrollTo(state.scrollTo.scrollX, state.scrollTo.scrollY);
-	}, [state.scrollTo]);
+	}, [state.scrollTo, hasItems]);
 
 	useEffect(() => {
 		setExpandedCount(state.key, state.count);

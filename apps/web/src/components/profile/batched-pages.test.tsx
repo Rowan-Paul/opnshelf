@@ -81,6 +81,17 @@ const listItems = (count: number) =>
 		media: { title: `Title ${index}` },
 	})) as unknown as MediaInListDto[];
 
+const libraryItems = (count: number) =>
+	Array.from({ length: count }, (_, index) => ({
+		id: `copy-${index}`,
+		rkey: `copy-${index}`,
+		mediaType: "show",
+		mediaId: String(index),
+		format: index % 2 ? "bluray" : "dvd",
+		createdAt: "2026-10-02",
+		media: { title: `Title ${index}` },
+	})) satisfies LibraryItemDto[];
+
 const showList = (items: MediaInListDto[]) => {
 	mocks.data = {
 		name: "Watchlist",
@@ -328,6 +339,29 @@ describe("after a reload", () => {
 		container.remove();
 	});
 
+	it("waits for the Library to load before it returns to the scroll position", async () => {
+		mocks.data = libraryItems(200);
+		render(<ProfileLibraryPage userDid="did:test" />);
+		loadMore();
+		await reload();
+		const { ProfileLibraryPage: Page } = await import("./ProfileLibraryPage");
+		mocks.savedScroll = { scrollX: 0, scrollY: 8500 };
+		const cardsWhenScrolled: number[] = [];
+		vi.spyOn(window, "scrollTo").mockImplementation(
+			() => void cardsWhenScrolled.push(titles().length),
+		);
+
+		mocks.data = undefined;
+		const page = render(<Page userDid="did:test" />);
+		expect(cardsWhenScrolled).toEqual([]);
+		mocks.data = libraryItems(200);
+		page.rerender(<Page userDid="did:test" />);
+		expect(cardsWhenScrolled).toEqual([120]);
+		loadMore();
+		expect(cardsWhenScrolled).toEqual([120]);
+		vi.restoreAllMocks();
+	});
+
 	it("starts at one batch after a search, on another entry, or with unusable storage", async () => {
 		showList(listItems(200));
 		render(listPage());
@@ -372,15 +406,7 @@ describe("after a reload", () => {
 });
 
 it("batches a grouped Library across its formats", () => {
-	const library = Array.from({ length: 150 }, (_, index) => ({
-		id: `copy-${index}`,
-		rkey: `copy-${index}`,
-		mediaType: "show",
-		mediaId: String(index),
-		format: index % 2 ? "bluray" : "dvd",
-		createdAt: "2026-10-02",
-		media: { title: `Title ${index}` },
-	})) satisfies LibraryItemDto[];
+	const library = libraryItems(150);
 	mocks.data = library;
 	render(<ProfileLibraryPage userDid="did:test" />);
 	expect(titles()).toHaveLength(60);
