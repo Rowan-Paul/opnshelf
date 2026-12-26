@@ -133,7 +133,7 @@ export class DeviceSessionsService {
 	 */
 	private readonly credentialRestoreInFlight = new Map<
 		string,
-		Promise<CredentialSession>
+		Promise<CredentialSession | undefined>
 	>();
 
 	/**
@@ -163,22 +163,14 @@ export class DeviceSessionsService {
 		let loaded = false;
 		return {
 			set: async (sub: string, session: NodeSavedSession) => {
-				const expiresAt = dbDateFromNow(SESSION_TTL_MS);
+				// A session that was loaded before is being refreshed, not created.
+				// Throwing makes the OAuth client revoke the new tokens.
 				if (loaded) {
-					// A token refresh. When the row is gone, the session was revoked
-					// while the PDS was answering: creating it again would undo that
-					// sign-out. Throwing makes the client revoke the new tokens.
-					const { count } = await this.prisma.authSession.updateMany({
-						where: { id: slot },
-						data: {
-							sessionData: JSON.stringify(session),
-							expiresAt,
-							lastUsedAt: dbNow(),
-						},
-					});
-					if (!count) throw new Error("Session was revoked during a refresh");
+					if (!(await this.storeRefreshed(slot, JSON.stringify(session))))
+						throw new Error("Signed out during a token refresh");
 					return;
 				}
+				const expiresAt = dbDateFromNow(SESSION_TTL_MS);
 				await this.prisma.authSession.upsert({
 					where: { id: slot },
 					update: {
@@ -224,6 +216,28 @@ export class DeviceSessionsService {
 				this.oauthClients.delete(slot);
 			},
 		};
+	}
+
+	/**
+	 * Store the tokens a refresh returned. Only ever updates the row: when it is
+	 * gone, someone signed this Device out while the PDS was answering, and
+	 * creating it again would undo that.
+	 * @returns false when the Device was signed out
+	 */
+	private async storeRefreshed(
+		slot: string,
+		sessionData: string,
+	): Promise<boolean> {
+		const { count } = await this.prisma.authSession.updateMany({
+			where: { id: slot },
+			data: {
+				sessionData,
+				// A refresh is fresh activity, so slide the absolute lifetime forward.
+				expiresAt: dbDateFromNow(SESSION_TTL_MS),
+				lastUsedAt: dbNow(),
+			},
+		});
+		return count > 0;
 	}
 
 	/** Get (or lazily build + cache) the OAuth client bound to one device session. */
@@ -301,6 +315,7 @@ export class DeviceSessionsService {
 				record.sessionData,
 			)
 				.then((session) => {
+					if (!session) return undefined;
 					if (this.credentialSessions.size >= MAX_CACHED_DEVICE_SESSIONS) {
 						const oldest = this.credentialSessions.keys().next().value;
 						if (oldest) this.credentialSessions.delete(oldest);
@@ -419,12 +434,22 @@ export class DeviceSessionsService {
 		pdsUrl: string;
 	}): Promise<string> {
 		const sessionId = randomUUID();
-		await this.persistCredentialSession(sessionId, params.did, params.pdsUrl, {
-			did: params.did,
-			handle: params.handle,
-			accessJwt: params.accessJwt,
-			refreshJwt: params.refreshJwt,
-			active: true,
+		await this.prisma.authSession.create({
+			data: {
+				id: sessionId,
+				userDid: params.did,
+				sessionData: this.serializeCredentials(params.pdsUrl, {
+					did: params.did,
+					handle: params.handle,
+					accessJwt: params.accessJwt,
+					refreshJwt: params.refreshJwt,
+					active: true,
+				}),
+				kind: "credential",
+				expiresAt: dbDateFromNow(SESSION_TTL_MS),
+				// See buildSessionStore: placeholder until the client stamps.
+				deviceId: randomUUID(),
+			},
 		});
 		return sessionId;
 	}
@@ -439,6 +464,7 @@ export class DeviceSessionsService {
 		};
 		const pdsUrl = stored.pdsUrl || this.configService.PDS_URL || "";
 		let persistence = Promise.resolve();
+		let signedOut = false;
 
 		const session = new CredentialSession(
 			new URL(pdsUrl),
@@ -447,9 +473,15 @@ export class DeviceSessionsService {
 				// Persist rotated tokens whenever the agent refreshes them.
 				if (refreshed && (evt === "create" || evt === "update")) {
 					this.logger.debug(`Credential session ${evt} persisted for ${did}`);
-					persistence = persistence.then(() =>
-						this.persistCredentialSession(slot, did, pdsUrl, refreshed),
-					);
+					persistence = persistence.then(async () => {
+						const data = this.serializeCredentials(pdsUrl, refreshed);
+						if (await this.storeRefreshed(slot, data)) return;
+						this.logger.warn(`Signed out during a token refresh for ${did}`);
+						signedOut = true;
+						this.credentialSessions.delete(slot);
+						// Ends the new tokens at the PDS; ignores its own failures.
+						await session.logout();
+					});
 				} else if (evt === "expired") {
 					// The refresh token itself is dead (14-day TTL or revoked
 					// upstream) — there's nothing left to restore, so drop just this
@@ -482,43 +514,20 @@ export class DeviceSessionsService {
 		// queued database write before exposing the refreshed session to callers.
 		await persistence;
 
-		return session;
+		return signedOut ? undefined : session;
 	}
 
-	private async persistCredentialSession(
-		slot: string,
-		did: string,
+	private serializeCredentials(
 		pdsUrl: string,
 		session: AtpSessionData,
-	): Promise<void> {
-		const data = JSON.stringify({
+	): string {
+		return JSON.stringify({
 			did: session.did,
 			handle: session.handle,
 			accessJwt: session.accessJwt,
 			refreshJwt: session.refreshJwt,
 			active: session.active ?? true,
 			pdsUrl,
-		});
-		const expiresAt = dbDateFromNow(SESSION_TTL_MS);
-		await this.prisma.authSession.upsert({
-			where: { id: slot },
-			update: {
-				sessionData: data,
-				kind: "credential",
-				// Persisting credential tokens (signup or refresh) is fresh
-				// activity, so slide the absolute lifetime forward.
-				expiresAt,
-				lastUsedAt: dbNow(),
-			},
-			create: {
-				id: slot,
-				userDid: did,
-				sessionData: data,
-				kind: "credential",
-				expiresAt,
-				// See buildSessionStore: placeholder until the client stamps.
-				deviceId: randomUUID(),
-			},
 		});
 	}
 

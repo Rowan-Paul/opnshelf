@@ -815,6 +815,60 @@ describe("EpisodeWatchService", () => {
 				expect([...rows]).toEqual(["rk7"]);
 			});
 
+			it("stops at a rate limit, keeps the rest and says so", async () => {
+				start(keys(450));
+				let writes = 0;
+				const limited = async (apply: () => Promise<void>) => {
+					if (++writes > 1)
+						throw { status: 429, headers: { "retry-after": "90" } };
+					await apply();
+				};
+				mockApplyWrites.mockImplementation((input) =>
+					limited(() => applyBatch(input)),
+				);
+				mockDeleteRecord.mockImplementation(() => limited(async () => {}));
+				await expect(remove()).rejects.toMatchObject({
+					status: 429,
+					retrySeconds: 90,
+					response: { code: "PDS_WRITE_RATE_LIMITED" },
+				});
+				expect(writes).toBe(2);
+				expect(records.size).toBe(250);
+				expect(rows).toEqual(records);
+			});
+
+			it("stops at a rate limit halfway through the smaller parts", async () => {
+				start(keys(450), ["rk3"]);
+				mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+					if (rkey === "rk5") throw { status: 429 };
+					records.delete(rkey);
+				});
+				await expect(remove()).rejects.toMatchObject({ status: 429 });
+				expect(mockApplyWrites).toHaveBeenCalledTimes(2);
+				expect(mockDeleteRecord).toHaveBeenCalledTimes(6);
+				expect(rows.size).toBe(445);
+				expect(rows).toEqual(records);
+			});
+
+			it("deletes only Episode Watches from the User's own repository", async () => {
+				start(keys(250), ["rk0"]);
+				await remove();
+				for (const [call] of mockApplyWrites.mock.calls) {
+					expect(call.repo).toBe(did);
+					for (const write of call.writes)
+						expect(write).toEqual({
+							$type: "com.atproto.repo.applyWrites#delete",
+							collection: "xyz.opnshelf.episode",
+							rkey: expect.stringMatching(/^rk\d+$/),
+						});
+				}
+				mockApplyWrites.mockClear();
+				await expect(
+					service.unmarkEpisodeWatched("did:plc:other", { did }, "123", "all"),
+				).rejects.toThrow("owner does not match");
+				expect(mockApplyWrites).not.toHaveBeenCalled();
+			});
+
 			it("leaves a Watch marked during the removal alone", async () => {
 				start(keys(3));
 				mockApplyWrites.mockImplementationOnce(async (input) => {

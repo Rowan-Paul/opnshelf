@@ -103,15 +103,21 @@ export class ContentPrivacyCoordinator {
 			);
 		};
 		const parent = watchOperation.getStore();
-		return parent?.did === did
-			? run(parent.signal)
-			: this.locks.run(did, run, {
-					mode: "write",
-					scope: "content",
-					wait: !background,
-					background,
-					operationName,
-				});
+		if (parent?.did === did) return run(parent.signal);
+		if (!background)
+			return this.locks.runForegroundWrite(
+				did,
+				run,
+				operationName,
+				undefined,
+				"content",
+			);
+		return this.locks.run(did, run, {
+			mode: "write",
+			scope: "content",
+			background,
+			operationName,
+		});
 	}
 	async prepareNewList(did: string, rkey: string) {
 		const context = watchOperation.getStore();

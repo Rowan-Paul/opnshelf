@@ -29,6 +29,7 @@
     "dev:scenarios": "node scripts/ui-scenarios.mjs",
     "dev:scenarios:check": "node scripts/ui-checks.mjs",
     "test:privacy-reference": "node scripts/privacy-reference.mjs",
+    "test:privacy-tranquil": "node scripts/privacy-tranquil.mjs",
     "review:status": "node scripts/review-readiness.mjs",
     "test:lighthouse": "node scripts/lighthouse.mjs",
     "check:api-comments": "node scripts/check-api-comments.mjs",
