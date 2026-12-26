@@ -82,6 +82,7 @@ export function MediaQuickActionsSheet({
 	onAddToList,
 	onEditNote,
 	hasNote,
+	noteDisabled,
 	isWatchPending,
 }: {
 	visible: boolean;
@@ -95,6 +96,8 @@ export function MediaQuickActionsSheet({
 	onAddToList: () => void;
 	onEditNote: () => void;
 	hasNote: boolean;
+	/** Holds the note row back until the existing note, if any, has loaded. */
+	noteDisabled?: boolean;
 	isWatchPending?: boolean;
 }) {
 	const colors = useThemeColors();
@@ -186,6 +189,7 @@ export function MediaQuickActionsSheet({
 							icon={hasNote ? Pencil : StickyNote}
 							label={hasNote ? "Edit note" : "Add note"}
 							onPress={onEditNote}
+							disabled={noteDisabled}
 						/>
 					</View>
 				</View>

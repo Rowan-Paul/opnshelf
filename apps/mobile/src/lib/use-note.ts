@@ -143,6 +143,11 @@ export function useNote(target: NoteTarget) {
 		note,
 		isAuthenticated,
 		isLoading: noteQuery.isLoading,
+		/** Whether the read has answered. Until then `note` is null either way, and
+		 *  saving would replace a note the user has not seen. */
+		isKnown: noteQuery.data !== undefined,
+		isError: noteQuery.isError,
+		refetch: noteQuery.refetch,
 		saveNote,
 		deleteNote,
 		isSaving: upsertMutation.isPending,
