@@ -83,6 +83,7 @@ export function MediaQuickActionsSheet({
 	onEditNote,
 	hasNote,
 	noteDisabled,
+	rateDisabled,
 	isWatchPending,
 }: {
 	visible: boolean;
@@ -98,6 +99,8 @@ export function MediaQuickActionsSheet({
 	hasNote: boolean;
 	/** Holds the note row back until the existing note, if any, has loaded. */
 	noteDisabled?: boolean;
+	/** Holds the rate row back until the existing rating, if any, has loaded. */
+	rateDisabled?: boolean;
 	isWatchPending?: boolean;
 }) {
 	const colors = useThemeColors();
@@ -179,7 +182,12 @@ export function MediaQuickActionsSheet({
 								)}
 							</>
 						)}
-						<ActionRow icon={Star} label="Rate" onPress={onRate} />
+						<ActionRow
+							icon={Star}
+							label="Rate"
+							onPress={onRate}
+							disabled={rateDisabled}
+						/>
 						<ActionRow
 							icon={ListPlus}
 							label="Add to list"

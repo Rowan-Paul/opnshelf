@@ -165,6 +165,7 @@ export function MediaActionBar({
 						e.stopPropagation();
 						// Screen readers activate the button without a press-in.
 						setEngaged(true);
+						if (review.isRatingError) void review.refetchRating();
 						if (note.isError) void note.refetch();
 						setQuickVisible(true);
 					}}
@@ -191,6 +192,7 @@ export function MediaActionBar({
 				isWatchPending={isWatchPending}
 				hasNote={!!note.note?.content}
 				noteDisabled={!note.isKnown}
+				rateDisabled={!review.isRatingKnown}
 				onToggleWatched={() => {
 					toggleWatched();
 					setQuickVisible(false);
@@ -223,6 +225,7 @@ export function MediaActionBar({
 				onDismiss={() => setListVisible(false)}
 				memberships={listMembership.memberships}
 				isLoading={listMembership.isLoading}
+				isLoadError={listMembership.isLoadError}
 				onToggle={listMembership.toggle}
 				pendingRetry={listMembership.pendingRetry}
 				cancelPendingAdd={listMembership.cancelPendingAdd}

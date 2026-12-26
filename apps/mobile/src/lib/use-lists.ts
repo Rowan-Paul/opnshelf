@@ -518,6 +518,11 @@ export function useListMembership(target: ListMembershipTarget) {
 	return {
 		memberships,
 		isLoading: membershipsQuery.isLoading || userListsQuery.isLoading,
+		/** A read failed with nothing loaded, so empty `memberships` says nothing
+		 *  about whether the user has Lists. */
+		isLoadError:
+			(membershipsQuery.isError && !membershipsQuery.data) ||
+			(userListsQuery.isError && !userListsQuery.data),
 		toggle,
 		isPending: addMutation.isPending || removeMutation.isPending,
 		pendingRetry,

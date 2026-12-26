@@ -18,6 +18,7 @@ export function AddToListSheet({
 	onDismiss,
 	memberships,
 	isLoading,
+	isLoadError,
 	onToggle,
 	pendingRetry,
 	cancelPendingAdd,
@@ -26,6 +27,8 @@ export function AddToListSheet({
 	onDismiss: () => void;
 	memberships: ListsForItemDto[];
 	isLoading?: boolean;
+	/** The Lists could not be read, which is not the same as having none. */
+	isLoadError?: boolean;
 	onToggle: (slug: string, isInList: boolean) => void;
 	pendingRetry?: (slug: string) => PendingListAddDto | undefined;
 	cancelPendingAdd?: (slug: string) => void;
@@ -48,6 +51,10 @@ export function AddToListSheet({
 
 					{isLoading ? (
 						<ListRowsSkeleton rows={2} />
+					) : isLoadError ? (
+						<Text className="py-4 text-muted-foreground text-sm">
+							Couldn’t load your lists. Close this and try again.
+						</Text>
 					) : memberships.length === 0 ? (
 						<Text className="py-4 text-muted-foreground text-sm">
 							You have no lists yet. Create one from the Lists screen.
