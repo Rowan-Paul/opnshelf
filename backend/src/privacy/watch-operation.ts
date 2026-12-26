@@ -164,9 +164,11 @@ export function createWatchAgent(
 			);
 			if (!Array.isArray(body.results))
 				throw new Error("Invalid private Watch batch response");
-			const results = body.results.map((result) => {
+			const results = body.results.map((result, index) => {
 				if (!result || typeof result !== "object")
 					throw new Error("Invalid private Watch batch result");
+				// A deleted record has no URI or CID to report.
+				if (params.writes[index]?.$type?.endsWith("#delete")) return {};
 				return writeResult(result);
 			});
 			return { data: { results, commit: undefined }, headers: {} };
