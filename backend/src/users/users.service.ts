@@ -454,11 +454,12 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				// Without its own filter, each count groups the whole table.
 				_count: {
 					select: {
-						followers: true,
-						following: true,
-						reviews: true,
+						followers: { where: { following: { handle: normalizedHandle } } },
+						following: { where: { follower: { handle: normalizedHandle } } },
+						reviews: { where: { user: { handle: normalizedHandle } } },
 					},
 				},
 			},

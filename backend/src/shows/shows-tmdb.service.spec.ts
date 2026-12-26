@@ -203,3 +203,192 @@ describe("Season poster language", () => {
 		},
 	);
 });
+
+describe("Season posters in one request", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	const images = (n: number) => ({
+		posters: [{ file_path: `/en-${n}.jpg`, iso_639_1: "en" }],
+	});
+
+	/** A TMDB whose show has `count` Seasons; `override` replaces a response. */
+	function setup(
+		count: number,
+		override: (url: URL, appended: string[]) => Response | undefined = () =>
+			undefined,
+		latencyMs = 0,
+	) {
+		const requests: string[][] = [];
+		vi.stubGlobal("fetch", async (input: string) => {
+			const url = new URL(input);
+			const appended =
+				url.searchParams.get("append_to_response")?.split(",") ?? [];
+			requests.push(appended.length ? appended : [url.pathname]);
+			if (latencyMs)
+				await new Promise((resolve) => setTimeout(resolve, latencyMs));
+			const response = override(url, appended);
+			if (response) return response;
+			if (url.pathname.endsWith("/videos"))
+				return Response.json({ results: [] });
+			const alone = url.pathname.match(/season\/(\d+)\/images$/);
+			if (alone) return Response.json(images(Number(alone[1])));
+			return Response.json({
+				id: 1,
+				poster_path: "/show.jpg",
+				seasons: Array.from({ length: count }, (_, i) => ({
+					season_number: i,
+					poster_path: `/default-${i}.jpg`,
+				})),
+				...Object.fromEntries(
+					appended.map((path) => [path, images(Number(path.split("/")[1]))]),
+				),
+			});
+		});
+		const service = new ShowsTmdbService(
+			mockEnvironment({ TMDB_API_KEY: "test" }),
+		);
+		return { service, requests };
+	}
+	const posters = async (
+		show: ReturnType<ShowsTmdbService["getShowDetails"]>,
+	) => (await show).seasons?.map((season) => season.poster_path);
+	const english = (count: number) =>
+		Array.from({ length: count }, (_, i) => `/en-${i}.jpg`);
+
+	it.each([
+		{ count: 0, imageRequests: 0 },
+		{ count: 1, imageRequests: 1 },
+		{ count: 20, imageRequests: 1 },
+		{ count: 21, imageRequests: 2 },
+		{ count: 60, imageRequests: 3 },
+	])(
+		"reads $count Seasons in $imageRequests requests of at most 20",
+		async ({ count, imageRequests }) => {
+			const { service, requests } = setup(count);
+			expect(await posters(service.getShowDetails("1"))).toEqual(
+				english(count),
+			);
+			expect(requests).toHaveLength(2 + imageRequests);
+			expect(Math.max(...requests.map((r) => r.length))).toBeLessThanOrEqual(
+				20,
+			);
+		},
+	);
+
+	it("shares its reads with a second visitor and with the Season page", async () => {
+		const { service, requests } = setup(8);
+		await Promise.all([
+			service.getShowDetails("1"),
+			service.getShowDetails("1"),
+		]);
+		await service.getSeasonDetails("1", 3);
+		expect(requests.flat().filter((path) => path.includes("images"))).toEqual(
+			Array.from({ length: 8 }, (_, i) => `season/${i}/images`),
+		);
+	});
+
+	it.each([
+		["leaves a block out", undefined],
+		["puts an error in a block", { success: false, status_code: 34 }],
+	])("reads a Season alone when TMDB %s", async (_name, block) => {
+		const { service, requests } = setup(3, (_url, appended) =>
+			appended.length
+				? Response.json({
+						"season/0/images": images(0),
+						"season/1/images": block,
+						"season/2/images": images(2),
+					})
+				: undefined,
+		);
+		expect(await posters(service.getShowDetails("1"))).toEqual(english(3));
+		expect(requests).toHaveLength(4);
+		expect(requests[3]).toEqual(["/3/tv/1/season/1/images"]);
+	});
+
+	it("reads every Season alone when TMDB refuses the appended request", async () => {
+		const { service } = setup(3, (_url, appended) =>
+			appended.length ? new Response(null, { status: 404 }) : undefined,
+		);
+		expect(await posters(service.getShowDetails("1"))).toEqual(english(3));
+	});
+
+	it("keeps the default posters of a failed batch only, and does not cache them", async () => {
+		vi.useFakeTimers();
+		let down = true;
+		const { service, requests } = setup(40, (_url, appended) =>
+			down && appended.includes("season/20/images")
+				? new Response(null, { status: 503 })
+				: undefined,
+		);
+		const show = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		expect(await show).toEqual([
+			...english(20),
+			...Array.from({ length: 20 }, (_, i) => `/default-${i + 20}.jpg`),
+		]);
+		expect(requests.flat()).not.toContain("/3/tv/1/season/20/images");
+
+		down = false;
+		const next = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		expect(await next).toEqual(english(40));
+	});
+
+	it("serves 20 cold 25-Season pages at once while TMDB takes a second", async () => {
+		vi.useFakeTimers();
+		const { service, requests } = setup(25, undefined, 1000);
+		const shows = Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				posters(service.getShowDetails(String(i + 1))),
+			),
+		);
+		await vi.runAllTimersAsync();
+		expect(await shows).toEqual(Array.from({ length: 20 }, () => english(25)));
+		expect(requests).toHaveLength(20 * 4);
+	});
+
+	it("waits out a 429 on a batch and still picks every poster", async () => {
+		vi.useFakeTimers();
+		const sentAt: number[] = [];
+		const { service } = setup(8, (_url, appended) => {
+			if (!appended.length) return undefined;
+			sentAt.push(performance.now());
+			return sentAt.length === 1
+				? new Response(null, { status: 429, headers: { "retry-after": "2" } })
+				: undefined;
+		});
+		const show = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		expect(await show).toEqual(english(8));
+		expect(sentAt).toHaveLength(2);
+		expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(2000);
+	});
+
+	it("leaves out a Season that a Season page is already reading", async () => {
+		vi.useFakeTimers();
+		const { service, requests } = setup(3, undefined, 100);
+		const season = service.getSeasonDetails("1", 1);
+		await vi.advanceTimersByTimeAsync(50);
+		const show = posters(service.getShowDetails("1"));
+		await vi.runAllTimersAsync();
+		await season;
+		expect(await show).toEqual(english(3));
+		expect(requests.flat().filter((path) => path.includes("images"))).toEqual([
+			"/3/tv/1/season/1/images",
+			"season/0/images",
+			"season/2/images",
+		]);
+	});
+
+	it("fails a fresh read instead of handing the catalogue default posters", async () => {
+		const { service } = setup(3, (_url, appended) =>
+			appended.length ? new Response(null, { status: 403 }) : undefined,
+		);
+		await expect(service.getShowDetails("1", { fresh: true })).rejects.toThrow(
+			"Failed to fetch season images",
+		);
+	});
+});

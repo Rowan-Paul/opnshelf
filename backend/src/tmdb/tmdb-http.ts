@@ -47,6 +47,8 @@ export const TMDB_MAX_QUEUE_MS = 5_000;
 export const TMDB_DETAIL_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
 /** TTL for ranked or query-shaped lists: search, discover, trending, recommendations. */
 export const TMDB_LIST_CACHE_TTL_MS = 1000 * 60 * 60;
+/** TMDB rejects a request that appends more calls than this. */
+export const TMDB_MAX_APPENDED_CALLS = 20;
 /** Default TTL when a caller does not classify its read. */
 export const TMDB_CACHE_TTL_MS = TMDB_LIST_CACHE_TTL_MS;
 export { TMDB_CACHE_MAX_ENTRIES };
@@ -127,6 +129,15 @@ export interface TmdbResponse {
 	status: number;
 	headers?: { get?(name: string): string | null };
 	json<T>(): Promise<T>;
+}
+
+/** One read that can travel alone or appended to a request for its parent. */
+export interface TmdbAppendableRead {
+	/** Path relative to the parent, such as `season/1/images`. */
+	path: string;
+	/** URL that reads the same data on its own. */
+	url: string;
+	cacheKey: string;
 }
 
 /** Parsed JSON we may cache for a successful GET. */
@@ -388,6 +399,94 @@ export class TmdbHttpClient {
 		}
 	}
 
+	/**
+	 * Reads many small resources of one parent, up to
+	 * {@link TMDB_MAX_APPENDED_CALLS} per request, through `append_to_response`.
+	 * Each read is cached and coalesced under its own key, exactly as if
+	 * {@link fetchCached} had read it alone, so both can serve each other.
+	 *
+	 * TMDB does not document what it returns for an appended path it cannot
+	 * serve. A read whose block is absent or fails `isValid`, or whose whole
+	 * request is refused as invalid, is therefore read alone. Rate limits and
+	 * outages are not: that would multiply the load that caused them.
+	 *
+	 * Settles each read separately, in order: a failed request costs only the
+	 * reads it carried.
+	 */
+	async fetchCachedAppended(
+		parentUrl: string,
+		reads: TmdbAppendableRead[],
+		ttlMs: number,
+		options: {
+			isValid: (block: unknown) => boolean;
+			notFoundValue?: Record<string, unknown>;
+		},
+	): Promise<PromiseSettledResult<TmdbResponse>[]> {
+		const cached = await Promise.all(
+			reads.map((read) => this.store.get(read.cacheKey)),
+		);
+
+		// No await until every miss is registered, so concurrent callers share.
+		const { inFlight } = this.shared;
+		const unclaimed = new Map<string, TmdbAppendableRead>();
+		reads.forEach((read, index) => {
+			if (cached[index] === undefined && !inFlight.has(read.cacheKey))
+				unclaimed.set(read.cacheKey, read);
+		});
+		const misses = [...unclaimed.values()];
+		for (let i = 0; i < misses.length; i += TMDB_MAX_APPENDED_CALLS) {
+			const batch = misses.slice(i, i + TMDB_MAX_APPENDED_CALLS);
+			// A lone read gains nothing from also fetching its parent.
+			const parent =
+				batch.length > 1
+					? this.fetchAppended(
+							parentUrl,
+							batch.map((read) => read.path),
+						)
+					: undefined;
+			for (const read of batch) {
+				const request = (async () => {
+					const appended = await parent;
+					if (
+						appended &&
+						!appended.response.ok &&
+						!isRefused(appended.response.status)
+					)
+						return appended.response;
+					const block = appended?.blocks[read.path];
+					if (!options.isValid(block))
+						return this.fetchAndStore(
+							read.url,
+							read.cacheKey,
+							ttlMs,
+							options.notFoundValue,
+						);
+					await this.store.set(read.cacheKey, block, ttlMs);
+					return makeCachedResponse(block);
+				})().finally(() => inFlight.delete(read.cacheKey));
+				inFlight.set(read.cacheKey, request);
+			}
+		}
+
+		return Promise.allSettled(
+			reads.map((read, index) => {
+				const value = cached[index];
+				if (value !== undefined) return makeCachedResponse(value);
+				return inFlight.get(read.cacheKey) as Promise<TmdbResponse>;
+			}),
+		);
+	}
+
+	private async fetchAppended(parentUrl: string, paths: string[]) {
+		const response = await this.fetch(
+			`${parentUrl}&append_to_response=${paths.join(",")}`,
+		);
+		return {
+			response,
+			blocks: response.ok ? await response.json<Record<string, unknown>>() : {},
+		};
+	}
+
 	private async fetchAndStore(
 		url: string,
 		cacheKey: string,
@@ -404,6 +503,11 @@ export class TmdbHttpClient {
 		await this.store.set(cacheKey, data, ttlMs);
 		return makeCachedResponse(data);
 	}
+}
+
+/** Statuses that reject the request itself rather than report trouble at TMDB. */
+function isRefused(status: number): boolean {
+	return status === 400 || status === 404 || status === 422;
 }
 
 /** Wrap an already-parsed JSON value in a Response-like object. */

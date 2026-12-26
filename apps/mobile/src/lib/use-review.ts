@@ -1,5 +1,6 @@
 import {
 	type BlueskyCrossPostResultDto,
+	invalidateYearInReviewQueries,
 	type MediaReviewItemDto,
 	ratingsControllerClearRatingMutation,
 	ratingsControllerGetMediaRatingQueryKey,
@@ -145,6 +146,7 @@ export function useReview(target: ReviewTarget) {
 			}),
 		});
 		queryClient.invalidateQueries({ queryKey: mediaReviewsKey });
+		void invalidateYearInReviewQueries(queryClient);
 		requestAchievementCheck();
 	};
 

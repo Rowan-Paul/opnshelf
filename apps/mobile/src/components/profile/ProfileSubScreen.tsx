@@ -33,6 +33,7 @@ export function ProfileSubScreen({
 		isOwner: boolean;
 		myDid: string;
 		handle: string;
+		watchesPublic: boolean;
 	}) => ReactNode;
 }) {
 	const { user } = useAuth();
@@ -41,6 +42,7 @@ export function ProfileSubScreen({
 	const userDid = profile?.did ?? "";
 	const myDid = user?.did ?? "";
 	const isOwner = !!myDid && myDid === userDid;
+	const watchesPublic = profile?.watchesPublic === true;
 
 	return (
 		<View className="flex-1 bg-background">
@@ -54,10 +56,22 @@ export function ProfileSubScreen({
 				/>
 			) : scroll ? (
 				<EndReachedScrollView showsVerticalScrollIndicator={false}>
-					{children({ userDid, isOwner, myDid, handle: profile.handle })}
+					{children({
+						userDid,
+						isOwner,
+						myDid,
+						handle: profile.handle,
+						watchesPublic,
+					})}
 				</EndReachedScrollView>
 			) : (
-				children({ userDid, isOwner, myDid, handle: profile.handle })
+				children({
+					userDid,
+					isOwner,
+					myDid,
+					handle: profile.handle,
+					watchesPublic,
+				})
 			)}
 		</View>
 	);

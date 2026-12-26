@@ -1,4 +1,8 @@
-import { createWatchAgent, watchOperation } from "../privacy/watch-operation";
+import {
+	createWatchAgent,
+	type WatchAgent,
+	watchOperation,
+} from "../privacy/watch-operation";
 import { privacyRepositoryConfig } from "../privacy/privacy-category";
 import { spaceUri } from "../privacy/space-uri";
 import { isSocketFailure } from "../common/pds-transport-error";
@@ -42,6 +46,10 @@ export class EpisodeWatchService {
 	private readonly logger = new Logger(EpisodeWatchService.name);
 	// Max records per com.atproto.repo.applyWrites call (PDS limit).
 	private static readonly PDS_BULK_BATCH_SIZE = 200;
+	// Size of the pieces a failed delete batch is split into before its Watches
+	// are deleted one at a time. One missing Watch then costs about 30 requests
+	// instead of 200, and a batch that fails throughout costs 5% more than 200.
+	private static readonly PDS_DELETE_RETRY_SIZE = 20;
 	// Attempts at the bulk index INSERT before giving up on a deadlock.
 	private static readonly INDEX_DEADLOCK_ATTEMPTS = 3;
 	// Longest a save waits for the catalogue refresh. A healthy refresh fits, so
@@ -285,22 +293,18 @@ export class EpisodeWatchService {
 
 			let firstFailure: unknown;
 			let confirmedAbsent = 0;
-			for (const tracked of trackedEpisodes) {
-				try {
-					await agent.com.atproto.repo.deleteRecord({
-						repo: session.did,
-						collection: COLLECTION,
-						rkey: tracked.rkey,
-					});
-				} catch (error) {
-					if (!isAtprotoRecordMissingError(error)) {
-						firstFailure ??= error;
-						continue;
-					}
-				}
-
-				confirmedAbsent++;
-				await this.removeTrackedEpisodeAfterPdsDelete(userDid, tracked.rkey);
+			const batchSize = EpisodeWatchService.PDS_BULK_BATCH_SIZE;
+			for (let start = 0; start < trackedEpisodes.length; start += batchSize) {
+				const { absent, failure } = await this.deleteEpisodeRecords(
+					agent,
+					session.did,
+					trackedEpisodes
+						.slice(start, start + batchSize)
+						.map((tracked) => tracked.rkey),
+				);
+				firstFailure ??= failure;
+				confirmedAbsent += absent.length;
+				await this.removeTrackedEpisodesAfterPdsDelete(userDid, absent);
 			}
 
 			logOutcome(trackedEpisodes.length, confirmedAbsent);
@@ -331,21 +335,85 @@ export class EpisodeWatchService {
 			}
 		}
 
-		await this.removeTrackedEpisodeAfterPdsDelete(userDid, latestWatch.rkey);
+		await this.removeTrackedEpisodesAfterPdsDelete(userDid, [latestWatch.rkey]);
 		logOutcome(1, 1);
 		return { showId, mode, rkey: latestWatch.rkey };
 	}
 
-	private async removeTrackedEpisodeAfterPdsDelete(
-		userDid: string,
-		rkey: string,
-	): Promise<void> {
+	/**
+	 * Delete one batch of Watch records and report which are confirmed absent.
+	 * The PDS applies a batch whole or not at all, so one missing record rejects
+	 * every delete in it, and a lost reply leaves the batch's outcome unknown.
+	 * Neither says anything about a single Watch: a failed batch is split, down
+	 * to single deletes, which are safe to repeat and decide each Watch alone.
+	 */
+	private async deleteEpisodeRecords(
+		agent: WatchAgent,
+		repo: string,
+		rkeys: string[],
+	): Promise<{ absent: string[]; failure?: unknown }> {
+		if (rkeys.length === 1) {
+			try {
+				await agent.com.atproto.repo.deleteRecord({
+					repo,
+					collection: COLLECTION,
+					rkey: rkeys[0],
+				});
+			} catch (error) {
+				if (!isAtprotoRecordMissingError(error)) {
+					return { absent: [], failure: error };
+				}
+			}
+			return { absent: rkeys };
+		}
+
 		try {
-			await this.prisma.trackedEpisode.deleteMany({ where: { userDid, rkey } });
+			await agent.com.atproto.repo.applyWrites({
+				repo,
+				writes: rkeys.map((rkey) => ({
+					$type: "com.atproto.repo.applyWrites#delete" as const,
+					collection: COLLECTION,
+					rkey,
+				})),
+			});
+			return { absent: rkeys };
+		} catch (error) {
+			// The upstream message can name records, so log only its status.
+			const status = (error as { status?: number } | undefined)?.status;
+			this.logger.warn(
+				`Batch of ${rkeys.length} episode deletes failed (${status ?? "no response"}); retrying in smaller parts`,
+			);
+		}
+
+		const retrySize = EpisodeWatchService.PDS_DELETE_RETRY_SIZE;
+		const size = rkeys.length > retrySize ? retrySize : 1;
+		const absent: string[] = [];
+		let failure: unknown;
+		for (let start = 0; start < rkeys.length; start += size) {
+			const part = await this.deleteEpisodeRecords(
+				agent,
+				repo,
+				rkeys.slice(start, start + size),
+			);
+			absent.push(...part.absent);
+			failure ??= part.failure;
+		}
+		return { absent, failure };
+	}
+
+	private async removeTrackedEpisodesAfterPdsDelete(
+		userDid: string,
+		rkeys: string[],
+	): Promise<void> {
+		if (rkeys.length === 0) return;
+		try {
+			await this.prisma.trackedEpisode.deleteMany({
+				where: { userDid, rkey: { in: rkeys } },
+			});
 		} catch (error) {
 			this.logger.warn(
 				{ err: error instanceof Error ? error.message : String(error) },
-				"Failed to optimistically remove tracked episode; firehose will catch it",
+				"Failed to optimistically remove tracked episodes; firehose will catch it",
 			);
 		}
 	}

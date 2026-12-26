@@ -1,5 +1,6 @@
 import type { RatingResponseDto } from "@opnshelf/api";
 import {
+	invalidateYearInReviewQueries,
 	ratingsControllerClearRatingMutation,
 	ratingsControllerGetBatchRatingsOptions,
 	ratingsControllerGetMediaRatingOptions,
@@ -160,6 +161,7 @@ export function useSetRating({
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: ratingKey });
 			queryClient.invalidateQueries({ queryKey: mediaRatingKey });
+			void invalidateYearInReviewQueries(queryClient);
 			requestAchievementCheck();
 		},
 	});
@@ -233,6 +235,7 @@ export function useClearRating({
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: ratingKey });
 			queryClient.invalidateQueries({ queryKey: mediaRatingKey });
+			void invalidateYearInReviewQueries(queryClient);
 			requestAchievementCheck();
 		},
 	});

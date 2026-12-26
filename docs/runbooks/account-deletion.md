@@ -2,7 +2,7 @@
 
 A User can delete only the local account, or also the Opnshelf records on their PDS.
 The second runs as an `account_deletion` row in `BackgroundJob`. The reasons behind
-the behavior are in [ADR 0063](../adr/0063-account-deletion-holds-writes-and-keeps-what-is-refused.md).
+the behavior are in [ADR 0064](../adr/0064-account-deletion-holds-writes-and-keeps-what-is-refused.md).
 
 ## What the job does
 
@@ -51,10 +51,10 @@ Inspect active `account_deletion` jobs, including `waiting_retry`, before deploy
 or rolling back across a change to this job. Let them drain, or keep a compatible
 worker responsible for them. Do not clear the retry deadline to force a drain.
 
-- **Deploying the ADR 0063 worker:** a job from the older worker resumes. If it was
+- **Deploying the ADR 0064 worker:** a job from the older worker resumes. If it was
   already past its `reviews` step, ingestion may have removed the pointers, and those
   blog documents have to be deleted by the User.
-- **Rolling back to a worker from before ADR 0063:** it ignores `refused`, and can
+- **Rolling back to a worker from before ADR 0064:** it ignores `refused`, and can
   report success after another attempt at the same record. It restarts a job that is
   in `review_mirrors` from the first step, and deletes Reviews before their mirrors.
 - **Rolling back to a worker from before the rate-limit change:** it marks a new PDS

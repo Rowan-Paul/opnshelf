@@ -22,7 +22,7 @@ export class AccountDeletingError extends ConflictException {
 }
 
 /**
- * Keeps an account's own Opnshelf writes and its deletion apart (ADR 0063).
+ * Keeps an account's own Opnshelf writes and its deletion apart (ADR 0064).
  *
  * A write registers before it looks for a deletion job. So once a job exists, a
  * write has either seen it and stopped, or is registered here and the job waits

@@ -1,5 +1,7 @@
+import { defaultReviewYear, yearInReviewPath } from "@opnshelf/api";
 import { type Href, Link, router } from "expo-router";
 import {
+	CalendarDays,
 	ChevronRight,
 	Clock,
 	Disc,
@@ -55,6 +57,7 @@ export default function ProfileTab() {
 	const shelfHref = `/profile/${handle}/shelf` as Href;
 	const publicHref = `/profile/${handle}` as Href;
 	const shelfItems = shelf.data?.items ?? [];
+	const reviewYear = defaultReviewYear();
 
 	return (
 		<NativeTabScreen>
@@ -190,6 +193,13 @@ export default function ProfileTab() {
 								title="Up Next"
 								detail="Continue your shows"
 								href={`/profile/${handle}/up-next` as Href}
+							/>
+
+							<LinkRow
+								icon={CalendarDays}
+								title={`${reviewYear} in Review`}
+								detail="Top titles, streaks and the year month by month"
+								href={yearInReviewPath(handle, reviewYear) as Href}
 							/>
 
 							<View>

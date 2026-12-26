@@ -1,4 +1,4 @@
-# ADR 0063: Account deletion holds writes and keeps the account while something is refused
+# ADR 0064: Account deletion holds writes and keeps the account while something is refused
 
 Status: Accepted. Extends ADR 0013 (Blog Mirrors) and ADR 0048 (private data).
 

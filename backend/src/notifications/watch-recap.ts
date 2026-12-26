@@ -5,7 +5,7 @@ import type {
 	WatchRecapDto,
 } from "./notifications.dto";
 
-type Watch = {
+export type Watch = {
 	watchedDate: Date | null;
 	mediaId: string;
 	mediaType: "movie" | "show";
@@ -18,6 +18,7 @@ type Watch = {
 export function buildWatchRecap(
 	watches: Watch[],
 	timezone: string,
+	titlesPerType = 3,
 ): {
 	recap: WatchRecapDto;
 	items: NotificationCollectionItemDto[];
@@ -78,7 +79,7 @@ export function buildWatchRecap(
 	const items = (["show", "movie"] as const).flatMap((type) =>
 		ranked
 			.filter(({ watch }) => watch.mediaType === type)
-			.slice(0, 3)
+			.slice(0, titlesPerType)
 			.map(({ watch, count }) => ({
 				mediaId: watch.mediaId,
 				mediaType: watch.mediaType,

@@ -354,7 +354,10 @@ describe("ShelfService", () => {
 		expect(result.shelfToday).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(result.items[0].data.dayCount).toBe(32);
 		const sql = mockPrismaService.$queryRaw.mock.calls[0][0];
-		expect(sql.sql).toContain("COUNT(*) OVER (PARTITION BY");
+		// Counted over every entry, not over the page.
+		expect(sql.sql).toMatch(
+			/"localDay", COUNT\(\*\)::int AS "dayCount" FROM entries/,
+		);
 		expect(sql.values).toContain("Europe/Amsterdam");
 		expect(sql.values).toContain("%test%");
 	});
@@ -379,18 +382,47 @@ describe("ShelfService", () => {
 				? sql.strings.join(" ")
 				: String(sql);
 
-			expect(queryText).toContain('tm."watchedDate" IS NULL AS "isUndated"');
-			expect(queryText).toContain('te."watchedDate" IS NULL AS "isUndated"');
 			expect(queryText).not.toContain("COALESCE");
 			expect(queryText).toContain("ORDER BY");
-			expect(queryText).toContain('shelf."isUndated" ASC');
+			expect(queryText).toContain('shelf."watchedDate" IS NULL ASC');
 			expect(queryText).toContain(
-				`shelf."sortDate" ${sortOrder.toUpperCase()} NULLS LAST`,
+				`shelf."watchedDate" ${sortOrder.toUpperCase()} NULLS LAST`,
 			);
 			expect(queryText).toContain("OFFSET");
 			expect(queryText).toContain("LIMIT");
 			expect(sql.values).toContain(3);
 			expect(queryText).not.toContain("OVER (");
+		},
+	);
+
+	it.each([undefined, "day", "show"] as const)(
+		"takes the page before joining the catalogue (grouped by %s)",
+		async (mode) => {
+			mockPrismaService.user.findUnique.mockResolvedValue({ timezone: "UTC" });
+			mockPrismaService.trackedMovie.count.mockResolvedValue(4);
+			mockPrismaService.trackedEpisode.count.mockResolvedValue(2);
+			mockPrismaService.$queryRaw.mockResolvedValue([]);
+			if (mode)
+				mockPrismaService.$queryRaw.mockResolvedValueOnce([{ total: 2 }]);
+
+			await service.getUserShelf(
+				"did:plc:test",
+				1,
+				20,
+				undefined,
+				undefined,
+				"desc",
+				mode,
+				undefined,
+				true,
+			);
+
+			const sql: string =
+				mockPrismaService.$queryRaw.mock.calls.at(-1)?.[0].sql;
+			const [beforePage, afterPage] = sql.split(/OFFSET \? LIMIT \?/);
+			expect(beforePage).not.toMatch(/"(Movie|Show|Episode)"/);
+			for (const table of ["Movie", "Show", "Episode"])
+				expect(afterPage).toContain(`LEFT JOIN "${table}"`);
 		},
 	);
 

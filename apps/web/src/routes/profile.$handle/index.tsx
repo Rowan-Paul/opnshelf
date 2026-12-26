@@ -1,6 +1,7 @@
 import {
 	achievementPath,
 	achievementsControllerGetAchievementsOptions,
+	defaultReviewYear,
 	findAchievementCase,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListsOptions,
@@ -11,7 +12,7 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronRight } from "lucide-react";
 import { z } from "zod";
 import ActionableMediaCard from "#/components/ActionableMediaCard";
 import { AchievementShelf } from "#/components/achievements/AchievementShelf";
@@ -34,6 +35,8 @@ const SCROLL_SKELETON =
 // Both Recent rows use 16:9 backdrops so the two columns line up.
 const BACKDROP_SKELETON =
 	"aspect-video w-[260px] shrink-0 animate-pulse rounded-lg bg-(--background-subtle) sm:w-[300px]";
+
+const LIST_PREVIEW_SIZE = 4;
 
 export const Route = createFileRoute("/profile/$handle/")({
 	validateSearch: z.object({
@@ -189,6 +192,7 @@ function ProfileOverviewPage() {
 						isLoading={!profile && !!handle}
 					/>
 
+					<YearInReviewLink handle={handle} />
 					{achievementShelf}
 
 					{/* Last Movies & Episodes */}
@@ -396,6 +400,26 @@ function ProfileOverviewPage() {
 	);
 }
 
+function YearInReviewLink({ handle }: { handle: string }) {
+	const year = defaultReviewYear();
+	return (
+		<Link
+			to="/profile/$handle/year/$year"
+			params={{ handle, year: String(year) }}
+			className="card card-interactive flex items-center gap-3 p-4"
+		>
+			<CalendarDays aria-hidden className="size-5 text-(--accent)" />
+			<span className="min-w-0 flex-1">
+				<span className="block font-semibold">{year} in Review</span>
+				<span className="block text-(--foreground-muted) text-sm">
+					Top titles, streaks and the year month by month
+				</span>
+			</span>
+			<ChevronRight aria-hidden className="size-4 text-(--foreground-muted)" />
+		</Link>
+	);
+}
+
 function ProfileReviewCard({
 	review,
 	authorDid,
@@ -466,11 +490,12 @@ function ListPreview({
 	const { data: listDetails, isLoading: itemsLoading } = useQuery({
 		...listsControllerGetPublicUserListOptions({
 			path: { userDid, slug: list?.slug || "" },
+			query: { page: 1, pageSize: LIST_PREVIEW_SIZE },
 		}),
 		enabled: !!list && list.itemCount > 0,
 	});
 
-	const items = listDetails?.items?.slice(0, 4) ?? [];
+	const items = listDetails?.items ?? [];
 
 	return (
 		<section className="min-w-0">
