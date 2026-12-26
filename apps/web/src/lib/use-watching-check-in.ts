@@ -13,6 +13,7 @@ import {
 	checkInsControllerStartMutation,
 	getCheckInSuggestion,
 	invalidateWatchActivityQueries,
+	ownCheckInPollMs,
 	type StartCheckInDto,
 	showsControllerGetShowWatchHistory,
 	usersControllerGetMySettingsQueryKey,
@@ -208,10 +209,10 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 			}),
 		});
 	};
-	const query = useQuery({
+	const query = useQuery<CheckInsDto>({
 		queryKey,
 		enabled: !!user && enabled,
-		refetchInterval: poll ? 10_000 : false,
+		refetchInterval: poll ? ({ state }) => ownCheckInPollMs(state.data) : false,
 		retry: false,
 		staleTime: 5_000,
 		queryFn: async ({ signal }) => {
