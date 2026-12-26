@@ -174,7 +174,7 @@ Notes:
 | `CLOUDFLARE_API_TOKEN` | Required in production | Cloudflare Email Sending API token for notifications. |
 | `CLOUDFLARE_ACCOUNT_ID` | Required in production | Cloudflare account ID for notification delivery. |
 | `TRAKT_API_KEY` | Required in production | Trakt client ID for ongoing sync. |
-| `FIRST_WATCH_EMAIL_FROM` | Optional | Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0059). |
+| `FIRST_WATCH_EMAIL_FROM` | Optional | Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0062). |
 | `FEEDBACK_GITHUB_TOKEN` | Optional | Optional GitHub token for feedback issues; absent configuration saves feedback only (ADR 0007). |
 | `FEEDBACK_GITHUB_REPOSITORY` | Optional | Optional owner/repository receiving feedback issues. |
 | `PDS_MAINTENANCE_MODE` | Defaulted | Pause PDS writes and authentication; true/false, 1/0, yes/no or on/off; defaults to false. |
@@ -197,7 +197,8 @@ already-set deployment variables take precedence.
 On each Railway Server service, `TAB_URL` and `TAB_ADMIN_PASSWORD` reference that
 environment's own Tab service (`http://${{tap.RAILWAY_PRIVATE_DOMAIN}}:2480` and
 `${{tap.TAB_ADMIN_PASSWORD}}`). Do not change the Tab service's own upstream
-variable names or share Tab between environments. Deployment and Railway changes
+variable names or share Tab between environments. Staging's Tab also sets
+`TAB_RELAY_URL=https://opnshelf.social`; production must not (ADR 0021). Deployment and Railway changes
 require operator approval.
 
 `backend/.env.example` provides local setup examples. Deployed values live in
@@ -296,7 +297,7 @@ single file by passing its path to `vitest` directly:
 pnpm --filter backend run test
 pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 
-# Web (*.test.tsx under jsdom)
+# Web (*.test.ts under Node, *.test.tsx under jsdom)
 pnpm --filter web run test
 pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 

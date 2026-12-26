@@ -171,7 +171,7 @@ export const envSchema = z.object({
 		.datetime()
 		.optional()
 		.describe(
-			"Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0059).",
+			"Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0062).",
 		),
 	FEEDBACK_GITHUB_TOKEN: text
 		.optional()

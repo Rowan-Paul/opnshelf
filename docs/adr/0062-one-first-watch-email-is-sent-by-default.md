@@ -1,4 +1,4 @@
-# ADR 0059: One first Watch email is sent by default
+# ADR 0062: One first Watch email is sent by default
 
 Status: Accepted (issue #920).
 

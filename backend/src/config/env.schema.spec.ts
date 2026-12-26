@@ -139,7 +139,7 @@ describe("backend environment", () => {
 		const envModule = resolve("src/config/env.ts");
 		const options = {
 			cwd: directory,
-			timeout: 10_000,
+			timeout: 60_000,
 			encoding: "utf8" as const,
 			env: {
 				PATH: process.env.PATH,

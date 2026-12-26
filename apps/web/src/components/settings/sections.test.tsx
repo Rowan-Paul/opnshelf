@@ -114,6 +114,19 @@ describe("settings sections", () => {
 		// Only Bluesky resolved, so its toggle is live and Tangled's is disabled.
 		expect(screen.getByText("View profile")).toBeDefined();
 		expect(screen.getAllByText("Not found")).toHaveLength(1);
+		expect(
+			screen.getByText(/turn on are shown on your Opnshelf profile/),
+		).toBeDefined();
+		expect(
+			screen
+				.getByRole("switch", { name: "Show Bluesky link on your profile" })
+				.hasAttribute("disabled"),
+		).toBe(false);
+		expect(
+			screen
+				.getByRole("switch", { name: "Show Tangled link on your profile" })
+				.hasAttribute("disabled"),
+		).toBe(true);
 	});
 
 	it("renders the Bluesky integration as disconnected", () => {

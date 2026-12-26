@@ -102,6 +102,7 @@ export function createScenarioServer(
 		welcomeTourWebVersion: 999,
 		welcomeTourMobileVersion: 999,
 	};
+	let pendingNotificationEmail = null;
 	const notificationSettings = {
 		...sampleSchema("NotificationSettingsDto"),
 		email: "fixture@example.com",
@@ -350,6 +351,23 @@ export function createScenarioServer(
 					if (typeof body[key] === "boolean") notificationSettings[key] = body[key];
 				}
 			}
+			json(notificationSettings);
+			return;
+		}
+		if (url.pathname === "/notifications/email/request") {
+			pendingNotificationEmail = body.email;
+			json({});
+			return;
+		}
+		if (url.pathname === "/notifications/email/confirm") {
+			// No mail leaves the fixture: any code but 000000 is accepted.
+			if (!pendingNotificationEmail || body.code === "000000") {
+				json({ statusCode: 400, error: "Bad Request", message: "Invalid code" }, 400);
+				return;
+			}
+			notificationSettings.email = pendingNotificationEmail;
+			notificationSettings.emailVerified = true;
+			pendingNotificationEmail = null;
 			json(notificationSettings);
 			return;
 		}

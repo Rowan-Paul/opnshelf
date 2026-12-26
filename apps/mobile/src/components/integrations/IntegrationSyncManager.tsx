@@ -6,6 +6,7 @@ import {
 	canApplyWatchDateChoiceToAll,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
+	type IntegrationMatchCandidateDto,
 	type IntegrationResolveDto,
 	integrationActionLabel,
 	integrationConnectionCopy,
@@ -1049,6 +1050,8 @@ function SyncIssue({
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
 	const [matching, setMatching] = useState(false);
+	const [chosenTitle, setChosenTitle] =
+		useState<IntegrationMatchCandidateDto | null>(null);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
 		mutationFn: (body: IntegrationResolveDto) =>
@@ -1231,6 +1234,7 @@ function SyncIssue({
 					pickAfterClose
 					onPick={(match) => {
 						setMatching(false);
+						setChosenTitle(match);
 						setChoice({ action: "match", mediaId: match.tmdbId });
 					}}
 					onClose={() => setMatching(false)}
@@ -1279,6 +1283,29 @@ function SyncIssue({
 														name,
 													)}
 								</Text>
+								{choice.action === "match" && chosenTitle && (
+									<View className="flex-row gap-3">
+										{[
+											[name, traktRecordTitle(item.remote)],
+											[
+												"Chosen title",
+												`${chosenTitle.title}${chosenTitle.year ? ` (${chosenTitle.year})` : ""}`,
+											],
+										].map(([label, title]) => (
+											<View
+												key={label}
+												className="flex-1 gap-1 rounded-xl bg-background-subtle p-3"
+											>
+												<Text className="text-muted-foreground text-xs">
+													{label}
+												</Text>
+												<Text selectable className="text-foreground text-sm">
+													{title}
+												</Text>
+											</View>
+										))}
+									</View>
+								)}
 								{choice.confirmedRemoteMissing !== undefined && (
 									<View className="gap-3">
 										<Text className={copy}>

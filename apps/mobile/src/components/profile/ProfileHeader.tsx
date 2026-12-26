@@ -8,9 +8,9 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Check, User, UserPlus } from "lucide-react-native";
+import { Check, ExternalLink, User, UserPlus } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -22,7 +22,7 @@ import { useThemeColors } from "@/theme/colors";
 
 /**
  * Public profile header: avatar, display name, handle, follower/following
- * counts, and a follow/unfollow button. Mirrors the web profile layout header.
+ * counts, enabled social links, and a follow/unfollow button. Mirrors the web profile layout header.
  * Counts are pressable and switch the screen to the Connections tab.
  */
 export function ProfileHeader({
@@ -91,6 +91,17 @@ export function ProfileHeader({
 	const isFollowing = !!relationship?.isFollowing;
 	const showFollow = isAuthenticated && !isOwner && relationship?.canFollow;
 
+	const socialLinks = [
+		{
+			name: "Bluesky",
+			url: profile.showBlueskyOnProfile ? profile.blueskyProfileUrl : null,
+		},
+		{
+			name: "Tangled",
+			url: profile.showTangledOnProfile ? profile.tangledProfileUrl : null,
+		},
+	].flatMap(({ name, url }) => (url ? [{ name, url }] : []));
+
 	const handleToggle = () => {
 		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 		if (isFollowing) {
@@ -136,6 +147,26 @@ export function ProfileHeader({
 					</Text>
 				</View>
 			</View>
+
+			{socialLinks.length > 0 ? (
+				<View className="flex-row flex-wrap items-center gap-2">
+					{socialLinks.map((link) => (
+						<Pressable
+							key={link.name}
+							accessibilityRole="link"
+							accessibilityLabel={`${link.name} profile`}
+							onPress={() => {
+								Linking.openURL(link.url).catch(() => {});
+							}}
+							className="flex-row items-center gap-1.5 rounded-md bg-background-subtle px-2 py-1"
+							hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+						>
+							<Text className="text-muted-foreground text-xs">{link.name}</Text>
+							<ExternalLink color={colors.mutedForeground} size={12} />
+						</Pressable>
+					))}
+				</View>
+			) : null}
 
 			{/* Counts + follow */}
 			<View className="flex-row items-center gap-6">
