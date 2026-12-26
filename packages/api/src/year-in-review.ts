@@ -9,6 +9,7 @@ import type {
 	YearOnOpnshelfDto,
 } from "./generated/types.gen";
 import { formatInstant } from "./time";
+import { userSegment } from "./user-link";
 
 export function defaultReviewYear(
 	today: Temporal.PlainDate = Temporal.Now.plainDateISO("UTC"),
@@ -27,8 +28,8 @@ export function recapYear(period: {
 		: undefined;
 }
 
-export const yearInReviewPath = (handle: string, year: number): string =>
-	`/profile/${encodeURIComponent(handle)}/year/${year}`;
+export const yearInReviewPath = (handleOrDid: string, year: number): string =>
+	`/profile/${userSegment(handleOrDid)}/year/${year}`;
 
 export const yearInReviewCardPath = (handle: string, year: number): string =>
 	`/api/og?${new URLSearchParams({ handle, year: String(year), format: "portrait" })}`;

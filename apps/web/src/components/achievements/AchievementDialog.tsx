@@ -23,14 +23,14 @@ export function achievementCaseId(tierKey: string) {
 export function AchievementDialog({
 	selected,
 	cases,
-	handle,
+	did,
 	isOwner,
 	onSelect,
 }: {
 	selected: AchievementCase | undefined;
 	/** The cases of the selected track that this viewer may see. */
 	cases: AchievementCase[];
-	handle: string;
+	did: string;
 	isOwner: boolean;
 	onSelect: (tierKey: string | undefined) => void;
 }) {
@@ -59,7 +59,7 @@ export function AchievementDialog({
 					<Details
 						selected={shown.current.selected}
 						cases={shown.current.cases}
-						handle={handle}
+						did={did}
 						isOwner={isOwner}
 						onSelect={onSelect}
 					/>
@@ -72,13 +72,13 @@ export function AchievementDialog({
 function Details({
 	selected: { achievement, tier, index },
 	cases,
-	handle,
+	did,
 	isOwner,
 	onSelect,
 }: {
 	selected: AchievementCase;
 	cases: AchievementCase[];
-	handle: string;
+	did: string;
 	isOwner: boolean;
 	onSelect: (tierKey: string) => void;
 }) {
@@ -136,7 +136,7 @@ function Details({
 				<div className="mt-auto flex flex-wrap justify-center gap-2 pt-5 sm:justify-start">
 					{isOwner && tier.unlocked && achievement.public && (
 						<ShareButton
-							url={achievementPath(handle, tier.key)}
+							url={achievementPath(did, tier.key)}
 							surface="achievement"
 							className="btn btn-primary"
 						/>

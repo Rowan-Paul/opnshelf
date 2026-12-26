@@ -1371,7 +1371,7 @@ export const showsControllerMarkShowWatchedMutation = (options?: Partial<Options
 export const usersControllerGetPublicProfileQueryKey = (options: Options<UsersControllerGetPublicProfileData>) => createQueryKey('usersControllerGetPublicProfile', options);
 
 /**
- * Get a public user profile by handle
+ * Get a public user profile by handle or DID
  */
 export const usersControllerGetPublicProfileOptions = (options: Options<UsersControllerGetPublicProfileData>) => queryOptions<UsersControllerGetPublicProfileResponse, DefaultError, UsersControllerGetPublicProfileResponse, ReturnType<typeof usersControllerGetPublicProfileQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1389,7 +1389,7 @@ export const usersControllerGetPublicProfileOptions = (options: Options<UsersCon
 export const usersControllerGetPublicFollowersQueryKey = (options: Options<UsersControllerGetPublicFollowersData>) => createQueryKey('usersControllerGetPublicFollowers', options);
 
 /**
- * Get public followers for a user by handle
+ * Get public followers for a user by handle or DID
  */
 export const usersControllerGetPublicFollowersOptions = (options: Options<UsersControllerGetPublicFollowersData>) => queryOptions<UsersControllerGetPublicFollowersResponse, DefaultError, UsersControllerGetPublicFollowersResponse, ReturnType<typeof usersControllerGetPublicFollowersQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1407,7 +1407,7 @@ export const usersControllerGetPublicFollowersOptions = (options: Options<UsersC
 export const usersControllerGetPublicFollowersInfiniteQueryKey = (options: Options<UsersControllerGetPublicFollowersData>): QueryKey<Options<UsersControllerGetPublicFollowersData>> => createQueryKey('usersControllerGetPublicFollowers', options, true);
 
 /**
- * Get public followers for a user by handle
+ * Get public followers for a user by handle or DID
  */
 export const usersControllerGetPublicFollowersInfiniteOptions = (options: Options<UsersControllerGetPublicFollowersData>) => infiniteQueryOptions<UsersControllerGetPublicFollowersResponse, DefaultError, InfiniteData<UsersControllerGetPublicFollowersResponse>, QueryKey<Options<UsersControllerGetPublicFollowersData>>, number | Pick<QueryKey<Options<UsersControllerGetPublicFollowersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
 // @ts-ignore
@@ -1434,7 +1434,7 @@ export const usersControllerGetPublicFollowersInfiniteOptions = (options: Option
 export const usersControllerGetPublicFollowingQueryKey = (options: Options<UsersControllerGetPublicFollowingData>) => createQueryKey('usersControllerGetPublicFollowing', options);
 
 /**
- * Get public following for a user by handle
+ * Get public following for a user by handle or DID
  */
 export const usersControllerGetPublicFollowingOptions = (options: Options<UsersControllerGetPublicFollowingData>) => queryOptions<UsersControllerGetPublicFollowingResponse, DefaultError, UsersControllerGetPublicFollowingResponse, ReturnType<typeof usersControllerGetPublicFollowingQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1452,7 +1452,7 @@ export const usersControllerGetPublicFollowingOptions = (options: Options<UsersC
 export const usersControllerGetPublicFollowingInfiniteQueryKey = (options: Options<UsersControllerGetPublicFollowingData>): QueryKey<Options<UsersControllerGetPublicFollowingData>> => createQueryKey('usersControllerGetPublicFollowing', options, true);
 
 /**
- * Get public following for a user by handle
+ * Get public following for a user by handle or DID
  */
 export const usersControllerGetPublicFollowingInfiniteOptions = (options: Options<UsersControllerGetPublicFollowingData>) => infiniteQueryOptions<UsersControllerGetPublicFollowingResponse, DefaultError, InfiniteData<UsersControllerGetPublicFollowingResponse>, QueryKey<Options<UsersControllerGetPublicFollowingData>>, number | Pick<QueryKey<Options<UsersControllerGetPublicFollowingData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
 // @ts-ignore
@@ -3023,7 +3023,7 @@ export const reviewsControllerGetMediaReviewsInfiniteOptions = (options: Options
 export const reviewsControllerGetCanonicalReviewQueryKey = (options: Options<ReviewsControllerGetCanonicalReviewData>) => createQueryKey('reviewsControllerGetCanonicalReview', options);
 
 /**
- * Resolve the canonical public review page for {handle}/{rkey}
+ * Resolve the canonical public review page for {handle or DID}/{rkey}
  */
 export const reviewsControllerGetCanonicalReviewOptions = (options: Options<ReviewsControllerGetCanonicalReviewData>) => queryOptions<ReviewsControllerGetCanonicalReviewResponse, DefaultError, ReviewsControllerGetCanonicalReviewResponse, ReturnType<typeof reviewsControllerGetCanonicalReviewQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

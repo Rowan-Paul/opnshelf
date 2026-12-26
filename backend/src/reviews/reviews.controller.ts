@@ -115,9 +115,10 @@ export class ReviewsController {
 				markdown: review.markdown,
 				spoiler: review.spoiler,
 				description: review.description ?? undefined,
-				// Canonical public review page (ADR-0013). Relative path against the
+				// Canonical public review page (ADR-0013), by DID so a
+				// shared copy survives a handle change (ADR 0067). Relative path against the
 				// public site (opnshelf.xyz) — NEVER the PDS host.
-				reviewUrl: `/reviews/${review.user.handle}/${review.rkey}`,
+				reviewUrl: `/reviews/${review.user.did}/${review.rkey}`,
 				posterPath: review.posterPath ?? undefined,
 				userDid: review.user.did,
 				userHandle: review.user.handle,
@@ -135,7 +136,8 @@ export class ReviewsController {
 
 	@Get("canonical/:handle/:rkey")
 	@ApiOperation({
-		summary: "Resolve the canonical public review page for {handle}/{rkey}",
+		summary:
+			"Resolve the canonical public review page for {handle or DID}/{rkey}",
 	})
 	@ApiOkResponse({
 		description: "Canonical review resolved",

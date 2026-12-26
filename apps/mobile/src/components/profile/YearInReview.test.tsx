@@ -96,7 +96,7 @@ function render(canShare: boolean, isOwner = false) {
 		renderer = create(
 			<YearInReview
 				review={review}
-				owner={{ handle: "a.test", displayName: "Ada" }}
+				owner={{ did: "did:plc:ada", handle: "a.test", displayName: "Ada" }}
 				everyone={everyone}
 				isOwner={isOwner}
 				canShare={canShare}

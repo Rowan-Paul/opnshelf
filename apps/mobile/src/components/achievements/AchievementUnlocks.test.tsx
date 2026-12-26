@@ -92,7 +92,7 @@ it("opens the unlocked case, and shares its link", async () => {
 	shareButtons()[0].props.onPress();
 	expect(mocks.share).toHaveBeenCalledWith(
 		expect.objectContaining({
-			path: "/profile/rowan.test?achievement=pilot",
+			path: "/profile/did:plc:a?achievement=pilot",
 		}),
 	);
 	await act(async () => message().props.onPress());

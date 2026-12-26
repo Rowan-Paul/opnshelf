@@ -19,14 +19,14 @@ import { AchievementDisc } from "./AchievementDisc";
 export function AchievementSheet({
 	selected,
 	cases,
-	handle,
+	did,
 	isOwner,
 	onSelect,
 }: {
 	selected: AchievementCase | undefined;
 	/** The cases of the selected track that this viewer may see. */
 	cases: AchievementCase[];
-	handle: string;
+	did: string;
 	isOwner: boolean;
 	onSelect: (tierKey: string | undefined) => void;
 }) {
@@ -46,7 +46,7 @@ export function AchievementSheet({
 					<Details
 						selected={shown.current.selected}
 						cases={shown.current.cases}
-						handle={handle}
+						did={did}
 						isOwner={isOwner}
 						onSelect={onSelect}
 					/>
@@ -59,13 +59,13 @@ export function AchievementSheet({
 function Details({
 	selected: { achievement, tier, index },
 	cases,
-	handle,
+	did,
 	isOwner,
 	onSelect,
 }: {
 	selected: AchievementCase;
 	cases: AchievementCase[];
-	handle: string;
+	did: string;
 	isOwner: boolean;
 	onSelect: (tierKey: string | undefined) => void;
 }) {
@@ -142,7 +142,7 @@ function Details({
 						className="w-full"
 						onPress={() =>
 							shareLink({
-								path: achievementPath(handle, tier.key),
+								path: achievementPath(did, tier.key),
 								title: tier.name,
 								surface: "achievement",
 							})

@@ -19,11 +19,14 @@ const GRID = "grid grid-cols-2 gap-y-6 lg:grid-cols-3";
  */
 export function AchievementShelf({
 	handle,
+	did,
 	isOwner,
 	openTier,
 	onClose,
 }: {
 	handle: string;
+	/** Shared links name the User by DID (ADR 0067). */
+	did: string;
 	isOwner: boolean;
 	/** Tier key from a shared link, opened once it is on the shelf. */
 	openTier?: string;
@@ -100,7 +103,7 @@ export function AchievementShelf({
 			<AchievementDialog
 				selected={openTrack?.cases.find(({ tier }) => tier.key === selectedKey)}
 				cases={openTrack?.cases ?? []}
-				handle={handle}
+				did={did}
 				isOwner={shelf.isOwner}
 				onSelect={(tierKey) => {
 					setSelectedKey(tierKey);

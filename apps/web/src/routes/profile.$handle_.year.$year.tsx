@@ -8,7 +8,12 @@ import {
 	yearOnOpnshelfControllerGetYearOnOpnshelfOptions,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	isRedirect,
+	Link,
+	notFound,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ContentState } from "#/components/ContentState";
 import { PrivateNotice } from "#/components/profile/PrivateNotice";
@@ -17,11 +22,12 @@ import {
 	YearInReviewSkeleton,
 } from "#/components/profile/YearInReview";
 import { useAuth } from "#/lib/auth-context";
+import { redirectDidLink } from "#/lib/did-link";
 import { getPageMeta, getSharingImageUrl } from "#/lib/media-meta";
 import { reportIncompleteRender } from "#/lib/ssr-outage";
 
 export const Route = createFileRoute("/profile/$handle_/year/$year")({
-	loader: async ({ context, params }) => {
+	loader: async ({ context, params, location }) => {
 		if (!/^\d{4}$/.test(params.year)) throw notFound();
 		try {
 			// fetchQuery, unlike ensureQueryData, asks again once the cache is stale.
@@ -31,6 +37,7 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 					path: { handle: params.handle },
 				}),
 			);
+			redirectDidLink(params.handle, profile.handle, location);
 			// Public Watches read the same for everyone, so SSR can render them for
 			// link previews. A private year is left to the owner's browser.
 			const [review] = await Promise.all([
@@ -54,6 +61,7 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 			]);
 			return { profile, review };
 		} catch (error) {
+			if (isRedirect(error)) throw error;
 			if (getHttpStatus(error) === 404) throw notFound();
 			reportIncompleteRender(error);
 			return { profile: null, review: null };

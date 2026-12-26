@@ -46,7 +46,7 @@ describe("ReviewsController", () => {
 		controller = module.get<ReviewsController>(ReviewsController);
 	});
 
-	it("builds the canonical reviewUrl as /reviews/{handle}/{rkey}", async () => {
+	it("builds the canonical reviewUrl as /reviews/{did}/{rkey}", async () => {
 		const base = {
 			title: "t",
 			markdown: "m",
@@ -90,11 +90,7 @@ describe("ReviewsController", () => {
 			{ user: { did: "did:viewer" } } as never,
 		);
 
-		expect(result.items[0].reviewUrl).toBe(
-			"/reviews/alice.opnshelf.social/rkey1",
-		);
-		expect(result.items[1].reviewUrl).toBe(
-			"/reviews/bob.opnshelf.social/rkey2",
-		);
+		expect(result.items[0].reviewUrl).toBe("/reviews/did:1/rkey1");
+		expect(result.items[1].reviewUrl).toBe("/reviews/did:2/rkey2");
 	});
 });

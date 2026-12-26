@@ -19,21 +19,23 @@ const MESSAGE_MS = 10_000;
 export function AchievementUnlocks() {
 	const { user } = useAuth();
 	const handle = user?.handle;
+	const did = user?.did;
 	const announce = useCallback(
 		(unlocks: AchievementUnlockDto[]) => {
-			if (!handle) return;
+			if (!handle || !did) return;
 			toast.custom(
 				(id) => (
 					<UnlockMessage
 						unlocks={unlocks}
 						handle={handle}
+						did={did}
 						onDismiss={() => toast.dismiss(id)}
 					/>
 				),
 				{ duration: MESSAGE_MS },
 			);
 		},
-		[handle],
+		[handle, did],
 	);
 	useAchievementCheck(
 		user && !user.needsOnboarding ? user.did : undefined,
@@ -46,10 +48,13 @@ export function AchievementUnlocks() {
 export function UnlockMessage({
 	unlocks,
 	handle,
+	did,
 	onDismiss,
 }: {
 	unlocks: AchievementUnlockDto[];
 	handle: string;
+	/** Shared links name the User by DID (ADR 0067). */
+	did: string;
 	onDismiss: () => void;
 }) {
 	const { title, detail } = achievementNews(unlocks);
@@ -91,7 +96,7 @@ export function UnlockMessage({
 				{single?.public && (
 					<div className="mt-2 flex justify-end">
 						<ShareButton
-							url={achievementPath(handle, single.key)}
+							url={achievementPath(did, single.key)}
 							surface="achievement_unlock"
 						/>
 					</div>

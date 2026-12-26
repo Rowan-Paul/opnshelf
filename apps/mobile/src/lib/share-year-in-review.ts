@@ -6,12 +6,12 @@ import { env } from "@/lib/env";
 
 /** Share the public page. Resolves to whether the User completed the share. */
 export async function shareYearInReviewLink(
-	handle: string,
+	did: string,
 	year: number,
 ): Promise<boolean> {
 	// message carries the URL (Android ignores the `url` field).
 	const result = await Share.share({
-		message: `${env.siteUrl}${yearInReviewPath(handle, year)}`,
+		message: `${env.siteUrl}${yearInReviewPath(did, year)}`,
 		title: `${year} in Review`,
 	});
 	return result.action === Share.sharedAction;

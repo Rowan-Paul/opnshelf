@@ -169,6 +169,7 @@ function ProfileOverviewPage() {
 		<AchievementShelf
 			key={userDid}
 			handle={profile.handle}
+			did={profile.did}
 			isOwner={isOwner}
 			openTier={achievement}
 			onClose={() => {

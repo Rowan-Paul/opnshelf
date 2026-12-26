@@ -56,7 +56,12 @@ function show(props: Partial<Parameters<typeof AchievementShelf>[0]> = {}) {
 				new QueryClient({ defaultOptions: { queries: { retry: false } } })
 			}
 		>
-			<AchievementShelf handle="rowan.test" isOwner {...props} />
+			<AchievementShelf
+				handle="rowan.test"
+				did="did:plc:rowan"
+				isOwner
+				{...props}
+			/>
 		</QueryClientProvider>,
 	);
 }
@@ -121,7 +126,12 @@ it("closes a linked case when Back removes it from the address", async () => {
 	const client = new QueryClient();
 	const shelf = (openTier?: string) => (
 		<QueryClientProvider client={client}>
-			<AchievementShelf handle="rowan.test" isOwner openTier={openTier} />
+			<AchievementShelf
+				handle="rowan.test"
+				did="did:plc:rowan"
+				isOwner
+				openTier={openTier}
+			/>
 		</QueryClientProvider>
 	);
 	const { rerender } = render(shelf("opening-night"));

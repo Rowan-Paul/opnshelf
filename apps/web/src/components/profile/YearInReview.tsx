@@ -45,6 +45,7 @@ import {
 import { posthog } from "#/integrations/posthog/provider";
 
 export type YearInReviewOwner = {
+	did: string;
 	handle: string;
 	displayName?: string | null;
 	avatar?: unknown;
@@ -135,7 +136,7 @@ export function YearInReview({
 							Image card
 						</a>
 						<ShareButton
-							url={yearInReviewPath(handle, review.year)}
+							url={yearInReviewPath(owner.did, review.year)}
 							surface="year_in_review"
 						/>
 					</div>

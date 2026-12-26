@@ -78,7 +78,7 @@ export class UsersController {
 	@Get(":handle/profile")
 	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get a public user profile by handle" })
+	@ApiOperation({ summary: "Get a public user profile by handle or DID" })
 	@ApiResponse({ status: 200, type: PublicUserProfileDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicProfile(
@@ -94,7 +94,7 @@ export class UsersController {
 	@Get(":handle/followers")
 	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get public followers for a user by handle" })
+	@ApiOperation({ summary: "Get public followers for a user by handle or DID" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicFollowers(
@@ -114,7 +114,7 @@ export class UsersController {
 	@Get(":handle/following")
 	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get public following for a user by handle" })
+	@ApiOperation({ summary: "Get public following for a user by handle or DID" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicFollowing(
