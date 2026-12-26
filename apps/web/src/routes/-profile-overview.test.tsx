@@ -124,6 +124,7 @@ function renderOverview() {
 		defaultOptions: { queries: { staleTime: 60_000, retry: false } },
 	});
 	vi.spyOn(Route, "useParams").mockReturnValue({ handle: "owner.test" });
+	vi.spyOn(Route, "useSearch").mockReturnValue({});
 	const Page = Route.options.component;
 	if (!Page) throw new Error("Expected Overview page");
 	render(
