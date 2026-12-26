@@ -348,6 +348,7 @@ export class BlogMirrorService {
 		if (user?.blogIntegrationEnabled === false || !publicationUri)
 			return pointer;
 
+		let documentUri: string | null = null;
 		try {
 			// Opted out per-review: ensure no mirror exists.
 			if (!review.mirrorToBlog) {
@@ -359,10 +360,17 @@ export class BlogMirrorService {
 					publicationUri,
 				);
 				await this.storePointer(review.id, pointer.blogDocumentUri, NO_MIRROR);
+				await this.removeIfUntracked(
+					userDid,
+					agent,
+					review.id,
+					pointer.blogDocumentUri,
+					publicationUri,
+				);
 				return NO_MIRROR;
 			}
 
-			const documentUri = await this.claimDocument(
+			documentUri = await this.claimDocument(
 				userDid,
 				agent,
 				review.id,
@@ -487,14 +495,56 @@ export class BlogMirrorService {
 			};
 			await this.storePointer(review.id, documentUri, mirror);
 			captureProductEvent(this.config, userDid, "blog_mirror_synced");
-			return this.readPointer(review.id);
 		} catch (err) {
 			captureProductEvent(this.config, userDid, "blog_mirror_sync_failed");
 			this.logger.warn(
 				`Blog mirror sync failed for review ${review.rkey}`,
 				err instanceof Error ? err.stack : undefined,
 			);
-			return this.readPointer(review.id);
+		}
+		if (documentUri)
+			await this.removeIfUntracked(
+				userDid,
+				agent,
+				review.id,
+				documentUri,
+				publicationUri,
+			);
+		return this.readPointer(review.id);
+	}
+
+	/**
+	 * An opt-out and another edit of the same Review can cross: the edit writes the
+	 * document again after the opt-out deleted it. Both call this once they are
+	 * done, so whichever ends last removes a document that no pointer leads to.
+	 * After a Publication change the document is the User's and stays.
+	 */
+	private async removeIfUntracked(
+		userDid: string,
+		agent: Agent,
+		reviewId: string,
+		documentUri: string,
+		publicationUri: string,
+	): Promise<void> {
+		try {
+			const pointer = await this.readPointer(reviewId);
+			if (pointer.blogDocumentUri === documentUri) return;
+			const user = await this.prisma.user.findUnique({
+				where: { did: userDid },
+				select: { reviewsPublicationUri: true },
+			});
+			if (user?.reviewsPublicationUri !== publicationUri) return;
+			await this.deleteManagedDocument(
+				userDid,
+				agent,
+				documentUri,
+				publicationUri,
+			);
+		} catch (err) {
+			this.logger.warn(
+				"Failed to delete an untracked blog document",
+				err instanceof Error ? err.stack : undefined,
+			);
 		}
 	}
 

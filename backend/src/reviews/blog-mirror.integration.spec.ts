@@ -421,6 +421,34 @@ describe.skipIf(!url)("Blog Mirror and its Publication", () => {
 			expect(documentsIn(oldBlog)).toHaveLength(2);
 		});
 
+		it.each([
+			["before the edit writes the document", "before", "putRecord", false],
+			["before the edit writes the article", "after", "putRecord", false],
+			[
+				"and has deleted but not yet forgotten it",
+				"after",
+				"deleteRecord",
+				true,
+			],
+		] as const)(
+			"leaves no untracked document when an opt-out crosses an edit %s",
+			async (_, when, method, optOutFirst) => {
+				const review = await write();
+				const optOut = () => edit(review.id, "Out", { mirrorToBlog: false });
+				const stay = () => edit(review.id, "In", { mirrorToBlog: true });
+				pds[when] = async (write) => {
+					if (write.collection !== DOCUMENT || write.method !== method) return;
+					pds[when] = () => {};
+					await (optOutFirst ? stay() : optOut());
+				};
+
+				await (optOutFirst ? optOut() : stay());
+
+				expect(snapshot()).toEqual([]);
+				expect((await stored(review.id)).blogDocumentUri).toBeNull();
+			},
+		);
+
 		it("does not answer with a document that was abandoned meanwhile", async () => {
 			pds.after = async (write) => {
 				if (write.collection !== DOCUMENT) return;
