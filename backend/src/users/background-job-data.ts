@@ -13,9 +13,9 @@ export type AccountDeletionJobData = {
 	// snapshot (currently managed blog mirrors). PDS-enumerated steps resume by
 	// listing the records that still exist instead.
 	stepCursor?: string;
-	// Blog mirrors the PDS refused to delete. Tried again before the profile
-	// record is deleted; the job fails while one remains.
-	refusedMirrors?: string[];
+	// Blog mirrors not yet confirmed absent, saved before their Reviews are
+	// deleted. A retry after a failed job takes them over.
+	pendingMirrors?: string[];
 	// Consecutive PDS throttles without a successful worker batch.
 	rateLimitRetries?: number;
 };
@@ -33,8 +33,8 @@ export function parseAccountDeletionData(
 			? data.countedDynamicSteps.map((step) => String(step))
 			: undefined,
 		stepCursor: data.stepCursor ? String(data.stepCursor) : undefined,
-		refusedMirrors: Array.isArray(data.refusedMirrors)
-			? data.refusedMirrors.map((rkey) => String(rkey))
+		pendingMirrors: Array.isArray(data.pendingMirrors)
+			? data.pendingMirrors.map((rkey) => String(rkey))
 			: undefined,
 		rateLimitRetries:
 			typeof data.rateLimitRetries === "number" &&

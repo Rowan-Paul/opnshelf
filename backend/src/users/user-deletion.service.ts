@@ -326,6 +326,14 @@ export class UserDeletionService {
 			reviewCount +
 			1;
 
+		// A failed job may have deleted the Reviews but not all their blog mirrors.
+		// Only that job still knows them.
+		const previous = await this.getCurrentDeletionJob(did);
+		const pendingMirrors =
+			previous?.status === "failed"
+				? parseAccountDeletionData(previous.data).pendingMirrors
+				: undefined;
+
 		return this.prisma.backgroundJob.create({
 			data: {
 				type: ACCOUNT_DELETION_JOB_TYPE,
@@ -334,6 +342,7 @@ export class UserDeletionService {
 				data: buildAccountDeletionData({
 					deletePdsData,
 					totalRecords,
+					pendingMirrors,
 				}),
 			},
 		});
@@ -667,10 +676,16 @@ export class UserDeletionService {
 
 			// Mark the step we're entering before doing work, so a crash mid-step
 			// resumes at this step (idempotent re-delete) rather than skipping it.
-			if (jobData.currentStep !== step) {
-				jobData.stepCursor = undefined;
+			const entering = jobData.currentStep !== step;
+			if (entering) jobData.stepCursor = undefined;
+			// Ingestion removes a local Review, and with it the only pointer to its
+			// blog mirror, once the Review record is gone. Save the mirrors first.
+			const savesMirrors =
+				(step === "reviews" || step === "blog_mirrors") &&
+				(entering || !jobData.pendingMirrors);
+			if (savesMirrors) await this.addPendingMirrors(userDid, jobData);
+			if (entering || savesMirrors)
 				await this.updateJobData(jobId, jobData, { currentStep: step });
-			}
 
 			if (!(await this.runDeletionStep(step, tick))) {
 				// Per-tick budget exhausted partway through this step. Persist the
@@ -731,20 +746,32 @@ export class UserDeletionService {
 	}
 
 	/**
-	 * Delete opnshelf-authored blog-mirror documents (ADR-0013). The mirror reuses
-	 * the review rkey. We do NOT touch the user-owned site.standard.publication
-	 * these point at — opnshelf never minted it.
+	 * Remember the opnshelf-authored blog-mirror documents (ADR-0013) still to be
+	 * deleted. The mirror reuses the review rkey. We do NOT touch the user-owned
+	 * site.standard.publication these point at — opnshelf never minted it.
 	 */
-	private async deleteBlogMirrors(tick: DeletionTick): Promise<boolean> {
-		const { stepCursor } = tick.jobData;
+	private async addPendingMirrors(
+		userDid: string,
+		jobData: AccountDeletionJobData,
+	): Promise<void> {
 		const rows = await this.prisma.review.findMany({
-			where: { userDid: tick.userDid, blogDocumentUri: { not: null } },
+			where: { userDid, blogDocumentUri: { not: null } },
 			select: { rkey: true },
 		});
-		const rkeys = rows
-			.map((row) => row.rkey)
-			.sort()
-			.filter((rkey) => !stepCursor || rkey > stepCursor);
+		jobData.pendingMirrors = [
+			...new Set([
+				...(jobData.pendingMirrors ?? []),
+				...rows.map((row) => row.rkey),
+			]),
+		].sort();
+	}
+
+	private async deleteBlogMirrors(tick: DeletionTick): Promise<boolean> {
+		const { stepCursor, pendingMirrors = [] } = tick.jobData;
+		// The cursor steps past mirrors the PDS refused; they stay pending.
+		const rkeys = pendingMirrors.filter(
+			(rkey) => !stepCursor || rkey > stepCursor,
+		);
 		const batch = rkeys.slice(0, tick.remaining);
 		await this.deleteRecords("blog_mirrors", batch, tick);
 		return batch.length === rkeys.length;
@@ -764,13 +791,15 @@ export class UserDeletionService {
 			refusal ??= result.refusal;
 			if (!result.done) return false;
 		}
-		for (const rkey of tick.jobData.refusedMirrors ?? []) {
-			try {
-				await this.tryDeleteRecord(tick, "blog_mirrors", rkey);
-			} catch (error) {
-				refusal ??= error;
-			}
-		}
+		const { pendingMirrors = [] } = tick.jobData;
+		const mirrors = pendingMirrors.slice(0, tick.remaining);
+		const mirrorRefusal = await this.deleteRecords(
+			"blog_mirrors",
+			mirrors,
+			tick,
+		);
+		if (mirrors.length < pendingMirrors.length) return false;
+		refusal ??= mirrorRefusal;
 		if (refusal) throw refusal;
 
 		if (tick.remaining <= 0) return false;
@@ -888,9 +917,10 @@ export class UserDeletionService {
 		tick.remaining -= rkeys.length;
 		if (step === "blog_mirrors") {
 			jobData.stepCursor = rkeys.at(-1);
-			// Their local Review can be gone before the job ends, so remember them.
-			if (refusal)
-				jobData.refusedMirrors = [...(jobData.refusedMirrors ?? []), ...rkeys];
+			if (!refusal)
+				jobData.pendingMirrors = jobData.pendingMirrors?.filter(
+					(rkey) => !rkeys.includes(rkey),
+				);
 		}
 		if (refusal) {
 			// Many refusals are not a bad record but a PDS that deletes nothing.

@@ -1159,6 +1159,53 @@ describe("UserDeletionService", () => {
 			expect(accountDeleted()).toBe(false);
 		});
 
+		it("deletes blog mirrors whose local Reviews are gone a tick later", async () => {
+			start({
+				"xyz.opnshelf.review": keys("r", 250),
+				[DOCUMENTS]: [...keys("r", 250), "someone-elses-article"],
+			});
+			prisma.review.findMany = vi.fn(async () =>
+				left("xyz.opnshelf.review").map((rkey) => ({ rkey })),
+			) as never;
+			await run();
+
+			expect(job.status).toBe("completed");
+			expect(left(DOCUMENTS)).toEqual(["someone-elses-article"]);
+		});
+
+		it("waits for a rate limit that follows a refused blog mirror", async () => {
+			start(
+				{ [DOCUMENTS]: ["bad", "good"] },
+				{ currentStep: "profile", pendingMirrors: ["bad", "good"] },
+			);
+			badRecords.add("bad");
+			mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+				if (rkey === "good") throw { status: 429 };
+				throw refused;
+			});
+			await service.processNextDeletionJob();
+
+			expect(job.status).toBe("waiting_retry");
+			expect(job.data.pendingMirrors).toEqual(["bad", "good"]);
+		});
+
+		it("hands undeleted blog mirrors to the retry after a failed job", async () => {
+			prisma.backgroundJob.findFirst = vi
+				.fn()
+				.mockResolvedValueOnce(null)
+				.mockResolvedValueOnce({
+					status: "failed",
+					data: { deletePdsData: true, pendingMirrors: ["r0001"] },
+				});
+			await service.createDeletionJob(DID, true);
+
+			expect(prisma.backgroundJob.create).toHaveBeenCalledWith({
+				data: expect.objectContaining({
+					data: expect.objectContaining({ pendingMirrors: ["r0001"] }),
+				}),
+			});
+		});
+
 		it("completes for an account without any records", async () => {
 			start({ [PROFILE]: [] });
 			expect(await run()).toBe(1);
