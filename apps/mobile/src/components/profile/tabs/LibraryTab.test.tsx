@@ -282,6 +282,21 @@ describe("LibraryTab", () => {
 		expect(cards().some((card) => card.props.isLoading)).toBe(false);
 	});
 
+	it("keeps loaded progress on screen when refreshing it while scrolling fails", async () => {
+		await open(shows(130));
+		// As after 30 seconds: the next cards of a loaded batch refresh it.
+		await client.invalidateQueries({ refetchType: "none" });
+		doubles.getProgress.mockClear();
+		doubles.getProgress.mockRejectedValue(new TypeError("Network failed"));
+		await reachEnd();
+
+		expect(requestedIds().some((ids) => ids.includes("100"))).toBe(true);
+		expect(cards().map((card) => card.props.watched)).toEqual([
+			...Array(100).fill(1),
+			...Array(20).fill(undefined),
+		]);
+	});
+
 	it("stays usable offline and retries progress when the tab is opened again", async () => {
 		doubles.getProgress.mockRejectedValue(new TypeError("Network failed"));
 		await open(shows(130));
