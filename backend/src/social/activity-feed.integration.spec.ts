@@ -293,4 +293,64 @@ describe.skipIf(!url)("daily Activity Feed bundles on PostgreSQL", () => {
 			await db.movie.delete({ where: { movieId: movie } });
 		}
 	});
+
+	it("keeps a bundle on its page when it gains a Watch during the read", async () => {
+		const added = record("added-during-read");
+		// Adds the Watch right after the first raw query of the request.
+		let pending = true;
+		const addAfterFirstRead = (client: object): PrismaService =>
+			new Proxy(client, {
+				get(target, key) {
+					const value = Reflect.get(target, key);
+					if (key === "$queryRaw")
+						return async (query: unknown) => {
+							const result = await value.call(target, query);
+							if (pending) {
+								pending = false;
+								await db.trackedEpisode.create({
+									data: {
+										userDid: alex,
+										showId: show,
+										seasonNumber: 1,
+										episodeNumber: 10,
+										...added,
+										watchedDate: new Date("2026-03-09T05:30:00Z"),
+									},
+								});
+							}
+							return result;
+						};
+					if (key === "$transaction")
+						return (read: (tx: object) => unknown, options: unknown) =>
+							value.call(
+								target,
+								(tx: object) => read(addAfterFirstRead(tx)),
+								options,
+							);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			}) as PrismaService;
+		const racing = new ActivityFeedService(
+			addAfterFirstRead(prisma),
+			users,
+			circles,
+		);
+		try {
+			const feed = await racing.getFollowedActivityFeed(
+				viewer,
+				1,
+				1,
+				undefined,
+				"day",
+			);
+			expect(pending).toBe(false);
+			expect(feed.total).toBe(5);
+			expect(feed.items).toHaveLength(1);
+			expect(feed.items[0].activityAt).toBe("2026-03-09T04:01:00.000Z");
+		} finally {
+			await db.trackedEpisode.deleteMany({
+				where: { userDid: alex, rkey: added.rkey },
+			});
+		}
+	});
 });

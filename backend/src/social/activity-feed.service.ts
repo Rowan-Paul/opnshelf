@@ -1,5 +1,6 @@
 import { publicWatchOwner } from "../privacy/watch-access";
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
 	FollowedActivityFeedDto,
@@ -134,27 +135,44 @@ export class ActivityFeedService {
 		pageSize: number,
 		timezone: string,
 	) {
-		const [window] = await this.prisma.$queryRaw<ActivityWindow[]>(
-			followedActivityWindowQuery(
-				followedDids,
-				Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
-				pageSize,
-				timezone,
-			),
-		);
-		const pagination = getPaginationMeta(window?.total ?? 0, page, pageSize);
-		if (!window?.newest || !window.oldest) return { rows: [], pagination };
+		// Both reads share one snapshot. A bundle that gains a Watch between them
+		// would otherwise move out of the range and vanish from its page.
+		return this.prisma.$transaction(
+			async (tx) => {
+				const [window] = await tx.$queryRaw<ActivityWindow[]>(
+					followedActivityWindowQuery(
+						followedDids,
+						Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
+						pageSize,
+						timezone,
+					),
+				);
+				const pagination = getPaginationMeta(
+					window?.total ?? 0,
+					page,
+					pageSize,
+				);
+				if (!window?.newest || !window.oldest) return { rows: [], pagination };
 
-		const rows = await this.prisma.$queryRaw<FollowedActivityRow[]>(
-			followedActivityGroupsQuery(
-				followedDids,
-				{ newest: window.newest, oldest: window.oldest },
-				(pagination.page - 1) * pageSize - window.skipped,
-				pageSize,
-				timezone,
-			),
+				const rows = await tx.$queryRaw<FollowedActivityRow[]>(
+					followedActivityGroupsQuery(
+						followedDids,
+						{ newest: window.newest, oldest: window.oldest },
+						(pagination.page - 1) * pageSize - window.skipped,
+						pageSize,
+						timezone,
+					),
+				);
+				return { rows, pagination };
+			},
+			{
+				isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+				// Wait for a connection as long as the pool does, and let a slow
+				// database answer late instead of failing at Prisma's 5 seconds.
+				maxWait: 5_000,
+				timeout: 30_000,
+			},
 		);
-		return { rows, pagination };
 	}
 
 	private async countActivities(followedDids: string[]): Promise<number> {

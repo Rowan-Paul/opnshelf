@@ -32,10 +32,12 @@ describe("ActivityFeedService", () => {
 			count: vi.fn(),
 		},
 		$queryRaw: vi.fn(),
+		$transaction: vi.fn(),
 	} as unknown as PrismaService;
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prisma.$transaction = vi.fn((read) => read(prisma)) as never;
 		service = buildActivityFeedService(prisma);
 	});
 
