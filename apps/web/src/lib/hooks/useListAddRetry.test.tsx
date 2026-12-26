@@ -119,3 +119,36 @@ it("refreshes the affected public List when an unconfirmed row disappears", asyn
 	expect(f.invalid(f.otherList)).toBe(false);
 	expect(f.invalid(f.otherUser)).toBe(false);
 });
+
+it.each([
+	["accept", 200],
+	["accept", 500],
+	["cancel", 200],
+	["cancel", 500],
+] as const)("keeps %s, answered with %i after signing out from the next User", async (action, status) => {
+	const f = fixture(false);
+	let respond!: () => void;
+	f.api.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				respond = () => resolve(Response.json({}, { status }));
+			}),
+	);
+	let outcome!: Promise<unknown>;
+	act(() => {
+		outcome = f.hook.result.current[action]({
+			path: { slug: row.slug },
+			body: { mediaType: "movie", mediaId: row.mediaId, token: row.token },
+		});
+	});
+	await waitFor(() => expect(respond).toBeDefined());
+	f.queryClient.clear();
+	f.freshen();
+	f.queryClient.setQueryData(f.pendingKey, []);
+	await act(async () => {
+		respond();
+		expect(await outcome).toBe("signed-out");
+	});
+	expect(f.invalid(f.membership)).toBe(false);
+	expect(f.queryClient.getQueryState(f.pendingKey)?.isInvalidated).toBe(false);
+});

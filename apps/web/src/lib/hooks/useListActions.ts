@@ -11,6 +11,7 @@ import {
 	listsControllerRemoveItemFromListMutation,
 	patchQueryForMutation,
 	readListAddRetryOffer,
+	settlePatch,
 	useListAddRetry,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -137,10 +138,11 @@ export function useListActions({
 		targetId: string,
 	) => {
 		try {
-			await retry.cancel({
+			const outcome = await retry.cancel({
 				path: { slug },
 				body: { mediaType, mediaId: targetId, token },
 			});
+			if (outcome === "signed-out") return;
 			toast.success("Pending add cancelled");
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
@@ -174,16 +176,20 @@ export function useListActions({
 					action: {
 						label: "Try later",
 						onClick: () => {
+							// The message can outlive the session it was shown in.
+							if (!isMutationCurrent(queryClient, variables)) return;
 							void (async () => {
 								try {
-									await retry.accept({
+									const outcome = await retry.accept({
 										path: { slug },
 										body: { mediaType, mediaId: targetId, token: offer.token },
 									});
+									if (outcome === "signed-out") return;
 									toast("Add queued. It is not saved yet.", {
 										action: {
 											label: "Cancel",
 											onClick: () => {
+												if (!isMutationCurrent(queryClient, variables)) return;
 												void cancelRetry(
 													slug,
 													offer.token,
@@ -210,7 +216,9 @@ export function useListActions({
 		},
 		onSettled: (_data, _error, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
-			queryClient.invalidateQueries({ queryKey: membershipsKey });
+			// Memberships are read again after the last overlapping change. A read
+			// before that answers without the others and takes them off the screen.
+			settlePatch(queryClient, membershipsKey, variables);
 			queryClient.invalidateQueries({ queryKey: userListsKey });
 			invalidatePublicLists(variables.path.slug);
 		},
@@ -234,7 +242,7 @@ export function useListActions({
 		},
 		onSettled: (_data, _error, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
-			queryClient.invalidateQueries({ queryKey: membershipsKey });
+			settlePatch(queryClient, membershipsKey, variables);
 			queryClient.invalidateQueries({ queryKey: userListsKey });
 			invalidatePublicLists(variables.path.slug);
 		},

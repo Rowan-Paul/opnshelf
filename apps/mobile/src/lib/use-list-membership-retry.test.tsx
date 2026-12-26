@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
+import { createReportingMutationCache } from "./report-mutation-failure";
 import { useListMembership } from "./use-lists";
 
 const state = vi.hoisted(() => ({
@@ -19,8 +20,16 @@ const state = vi.hoisted(() => ({
 	error: vi.fn(),
 	success: vi.fn(),
 	show: vi.fn(),
+	read: vi.fn(async (): Promise<unknown[]> => []),
+	captureException: vi.fn(),
 }));
 
+vi.mock("react-native", () => ({
+	AppState: {
+		currentState: "active",
+		addEventListener: () => ({ remove: () => {} }),
+	},
+}));
 vi.mock("expo-haptics", () => ({
 	ImpactFeedbackStyle: { Light: "light" },
 	impactAsync: vi.fn().mockResolvedValue(undefined),
@@ -28,7 +37,11 @@ vi.mock("expo-haptics", () => ({
 vi.mock("@/lib/auth-context", () => ({
 	useAuth: () => ({ isAuthenticated: true, user: { did: "did:plc:test" } }),
 }));
-vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
+vi.mock("@/lib/posthog", () => ({
+	posthog: { capture: vi.fn(), captureException: state.captureException },
+	getCurrentPathname: () => "/",
+	release: null,
+}));
 vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({
 		error: state.error,
@@ -36,23 +49,26 @@ vi.mock("@/components/ui/toast", () => ({
 		show: state.show,
 	}),
 }));
-vi.mock("@opnshelf/api", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@opnshelf/api")>()),
-	listsControllerAddItemToListMutation: () => ({ mutationFn: state.add }),
-	listsControllerGetListMembershipsOptions: () => ({
-		queryKey: ["memberships"],
-		queryFn: async () => [],
-	}),
-	listsControllerGetUserListsOptions: () => ({
-		queryKey: ["lists"],
-		queryFn: async () => [],
-	}),
-	useListAddRetry: () => ({
-		rows: [],
-		accept: state.accept,
-		cancel: state.cancel,
-	}),
-}));
+vi.mock("@opnshelf/api", async (importOriginal) => {
+	const api = await importOriginal<typeof import("@opnshelf/api")>();
+	return {
+		...api,
+		listsControllerAddItemToListMutation: () => ({ mutationFn: state.add }),
+		listsControllerGetListMembershipsOptions: () => ({
+			queryKey: api.listsControllerGetListMembershipsQueryKey(),
+			queryFn: state.read,
+		}),
+		listsControllerGetUserListsOptions: () => ({
+			queryKey: ["lists"],
+			queryFn: async () => [],
+		}),
+		useListAddRetry: () => ({
+			rows: [],
+			accept: state.accept,
+			cancel: state.cancel,
+		}),
+	};
+});
 
 it("requires opt-in and exposes cancellation on mobile without saying the item was added", async () => {
 	const token = "b9c5406e-a96e-4074-bf05-c07d7cafbd82";
@@ -177,7 +193,6 @@ it.each([
 	const client = new QueryClient({
 		defaultOptions: { queries: { staleTime: 60_000 } },
 	});
-	client.setQueryData(["memberships"], before);
 	client.setQueryData(["lists"], [list]);
 	const key = listsControllerGetListMembershipsQueryKey();
 	client.setQueryData<unknown>(key, before);
@@ -196,6 +211,8 @@ it.each([
 	});
 	await act(async () => hook.toggle("watchlist", false));
 	expect(client.getQueryData(key)).toHaveLength(2);
+	// Held, so what shows is the restore and not the read that follows it.
+	state.read.mockReturnValueOnce(new Promise(() => {}));
 	if (user === "signs out") client.clear();
 	if (user !== "stays") client.setQueryData<unknown>(key, nextUsers);
 	await act(async () => fail(new Error("Network")));
@@ -219,7 +236,6 @@ it.each(
 		mutationCache: new MutationCache({ onMutate: () => {} }),
 		defaultOptions: { queries: { staleTime: 60_000 } },
 	});
-	client.setQueryData(["memberships"], before);
 	client.setQueryData(["lists"], [list]);
 	const key = listsControllerGetListMembershipsQueryKey();
 	client.setQueryData<unknown>(key, before);
@@ -256,8 +272,11 @@ it.each(
 	client.clear();
 });
 
-// Two Lists changed right after each other, before either has been answered.
-it("undoes only the add that failed when two overlap", async () => {
+// Two Lists changed before either has been answered.
+it.each([
+	["right after each other", false],
+	["in the same step", true],
+])("undoes only the add that failed when two overlap, %s", async (_when, together) => {
 	const lists = [
 		{ id: "l1", slug: "watchlist", name: "Watchlist" },
 		{ id: "l2", slug: "favorites", name: "Favorites" },
@@ -273,7 +292,6 @@ it("undoes only the add that failed when two overlap", async () => {
 	const client = new QueryClient({
 		defaultOptions: { queries: { staleTime: 60_000 } },
 	});
-	client.setQueryData(["memberships"], before);
 	client.setQueryData(["lists"], lists);
 	const key = listsControllerGetListMembershipsQueryKey();
 	client.setQueryData<unknown>(key, before);
@@ -294,13 +312,21 @@ it("undoes only the add that failed when two overlap", async () => {
 			</QueryClientProvider>,
 		);
 	});
-	await act(async () => hook.toggle("watchlist", false));
-	await act(async () => hook.toggle("favorites", false));
+	state.read.mockReset().mockResolvedValue(before);
+	await act(async () => {
+		hook.toggle("watchlist", false);
+		if (together) hook.toggle("favorites", false);
+	});
+	if (!together) await act(async () => hook.toggle("favorites", false));
 	expect(shown()).toEqual(["l1", "l2"]);
 	await act(async () => fail.watchlist());
+	// A read now would not have Favorites in it yet.
+	await act(() => new Promise((done) => setTimeout(done, 20)));
+	expect(state.read).not.toHaveBeenCalled();
 	expect(shown()).toEqual(["l2"]);
 	await act(async () => fail.favorites());
 	expect(client.getQueryData(key)).toEqual(before);
+	await vi.waitFor(() => expect(state.read).toHaveBeenCalledOnce());
 	await act(async () => renderer.unmount());
 	client.clear();
 });
@@ -317,7 +343,9 @@ it.each([
 					outcome === "works" ? resolve({}) : reject(new Error("Network"));
 			}),
 	);
-	const client = new QueryClient();
+	const client = new QueryClient({
+		mutationCache: createReportingMutationCache(),
+	});
 	let hook!: ReturnType<typeof useListMembership>;
 	function Fixture() {
 		hook = useListMembership({ mediaType: "movie", mediaId: "42" });
@@ -335,7 +363,11 @@ it.each([
 	state.error.mockClear();
 	await act(async () => hook.toggle("watchlist", false));
 	client.clear();
+	state.captureException.mockClear();
+	const invalidate = vi.spyOn(client, "invalidateQueries");
 	await act(async () => settle());
+	expect(invalidate).not.toHaveBeenCalled();
+	expect(state.captureException).not.toHaveBeenCalled();
 	expect(state.success).not.toHaveBeenCalled();
 	expect(state.error).not.toHaveBeenCalled();
 	await act(async () => renderer.unmount());

@@ -25,6 +25,7 @@ import {
 	listsForItem,
 	patchQueryForMutation,
 	readListAddRetryOffer,
+	settlePatch,
 	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
@@ -390,15 +391,16 @@ export function useListMembership(target: ListMembershipTarget) {
 			},
 		);
 
-	const settle = (slug?: string) => {
-		queryClient.invalidateQueries({ queryKey: membershipsKey });
+	const settle = (variables: { path: { slug: string } }) => {
+		const { slug } = variables.path;
+		// Memberships are read again after the last overlapping change. A read
+		// before that answers without the others and takes them off the screen.
+		settlePatch(queryClient, membershipsKey, variables);
 		queryClient.invalidateQueries({ queryKey: userListsKey });
 		// The List screen can sit below this one, still loading its items.
-		if (slug) {
-			queryClient.invalidateQueries({
-				queryKey: listsControllerGetListQueryKey({ path: { slug } }),
-			});
-		}
+		queryClient.invalidateQueries({
+			queryKey: listsControllerGetListQueryKey({ path: { slug } }),
+		});
 		invalidatePublicListQueries(queryClient, user?.did, slug);
 	};
 
@@ -416,10 +418,11 @@ export function useListMembership(target: ListMembershipTarget) {
 		targetId: string,
 	) => {
 		try {
-			await retry.cancel({
+			const outcome = await retry.cancel({
 				path: { slug },
 				body: { mediaType, mediaId: targetId, token },
 			});
+			if (outcome === "signed-out") return;
 			toast.success("Pending add cancelled");
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
@@ -453,16 +456,20 @@ export function useListMembership(target: ListMembershipTarget) {
 					action: {
 						label: "Try later",
 						onPress: () => {
+							// The message can outlive the session it was shown in.
+							if (!isMutationCurrent(queryClient, variables)) return;
 							void (async () => {
 								try {
-									await retry.accept({
+									const outcome = await retry.accept({
 										path: { slug },
 										body: { mediaType, mediaId: targetId, token: offer.token },
 									});
+									if (outcome === "signed-out") return;
 									toast.show("Add queued. It is not saved yet.", "success", {
 										action: {
 											label: "Cancel",
 											onPress: () => {
+												if (!isMutationCurrent(queryClient, variables)) return;
 												void cancelRetry(
 													slug,
 													offer.token,
@@ -489,7 +496,7 @@ export function useListMembership(target: ListMembershipTarget) {
 		},
 		onSettled: (_data, _error, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
-			settle(variables.path.slug);
+			settle(variables);
 		},
 	});
 
@@ -509,7 +516,7 @@ export function useListMembership(target: ListMembershipTarget) {
 		},
 		onSettled: (_data, _error, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
-			settle(variables.path.slug);
+			settle(variables);
 		},
 	});
 
