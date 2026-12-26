@@ -75,7 +75,7 @@ export function ActivityCard({
 	const episodeLabel =
 		!bundled && activity.type === "episode"
 			? [
-					activity.seasonNumber && activity.episodeNumber
+					activity.seasonNumber != null && activity.episodeNumber != null
 						? `S${activity.seasonNumber}E${activity.episodeNumber}`
 						: undefined,
 					activity.episodeName,
@@ -216,7 +216,8 @@ export function ActivityCard({
 										id={String(activity.showId)}
 										title={activity.showTitle || ""}
 										episode={
-											activity.seasonNumber && activity.episodeNumber
+											activity.seasonNumber != null &&
+											activity.episodeNumber != null
 												? {
 														seasonNumber: activity.seasonNumber,
 														episodeNumber: activity.episodeNumber,

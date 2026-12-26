@@ -295,6 +295,27 @@ it("keeps a card and its open dialog when a removal moves it to the previous bat
 	});
 });
 
+it("reads the progress of a Season's show along with the other shows", () => {
+	const at = { seasonNumber: 2 };
+	const [movie, show, season, episode] = ["movie", "show", "season", "episode"];
+	const types = [movie, show, season, episode];
+	const typed = <T extends object>(items: T[]) =>
+		items.map((item, i) => ({
+			...item,
+			mediaType: types[i],
+			...(i > 1 && at),
+		}));
+	showList(typed(listItems(4)) as MediaInListDto[]);
+	render(listPage());
+	expect(mocks.scopes[0]).toEqual(["1", "2"]);
+
+	cleanup();
+	mocks.scopes = [];
+	mocks.data = typed(libraryItems(4));
+	render(<ProfileLibraryPage userDid="did:test" />);
+	expect(mocks.scopes[0]).toEqual(["1", "2"]);
+});
+
 describe("after a reload", () => {
 	/** A new document: module state is gone, session storage is not. */
 	const reload = async () => {

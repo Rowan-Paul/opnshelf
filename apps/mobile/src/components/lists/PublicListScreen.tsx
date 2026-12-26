@@ -125,9 +125,7 @@ export function PublicListScreen() {
 					showIds={filteredItems
 						.filter(
 							(item) =>
-								item.mediaType === "show" &&
-								item.seasonNumber == null &&
-								item.episodeNumber == null,
+								item.mediaType === "show" || item.mediaType === "season",
 						)
 						.map((item) => item.mediaId)}
 				>

@@ -34,12 +34,11 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 	const { mediaId, title } = props;
 
 	// Episodes are list items of their own: the show's id plus the episode's
-	// coordinates, the same identity every other surface and the memberships
+	// coordinates (specials are season 0), the same identity every other surface and the memberships
 	// read use.
-	const episodeCoords =
-		isShow && props.seasonNumber > 0 && props.episodeNumber > 0
-			? { seasonNumber: props.seasonNumber, episodeNumber: props.episodeNumber }
-			: {};
+	const episodeCoords = isShow
+		? { seasonNumber: props.seasonNumber, episodeNumber: props.episodeNumber }
+		: {};
 
 	const watchStatusOptions = isShow
 		? ({ mediaType: "show", showId: mediaId } as const)

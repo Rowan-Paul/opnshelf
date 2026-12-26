@@ -79,6 +79,7 @@ export function listItemToMediaCardItem(item: MediaInListDto): MediaCardItem {
 		return {
 			...base,
 			href: showHref(item.mediaId, showTitle, item.seasonNumber),
+			seasonNumber: item.seasonNumber,
 			label: `Season ${item.seasonNumber}`,
 		};
 	}

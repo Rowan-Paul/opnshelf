@@ -55,6 +55,11 @@ export type MediaCardItem = {
 		episodeTitle?: string;
 	};
 	/**
+	 * Present when this card stands for one Season of the show in `id`. Scopes
+	 * its progress and every action to that Season.
+	 */
+	seasonNumber?: number;
+	/**
 	 * Free-form label line replacing the year/rating row (e.g. "Season 2" for
 	 * season-scoped list entries). Ignored when `episode` is set.
 	 */
@@ -379,12 +384,15 @@ function MediaCardWithActions({
 	const mediaId = String(item.id);
 	const ep = item.episode;
 	const isMovie = item.type === "movie" && !ep;
+	const seasonNumber = isMovie || ep ? undefined : item.seasonNumber;
+	const isSeason = seasonNumber !== undefined;
+	const name = isSeason ? `${item.title} Season ${seasonNumber}` : item.title;
 	// Whose sheets these are: a list reuses this card for other titles.
 	const owner = [
 		user?.did,
 		item.type,
 		mediaId,
-		ep?.seasonNumber,
+		ep?.seasonNumber ?? seasonNumber,
 		ep?.episodeNumber,
 	].join(":");
 
@@ -399,12 +407,20 @@ function MediaCardWithActions({
 			: { mediaType: "show", showId: mediaId },
 	);
 	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !ep);
-	const showProgress = findShowProgress(progressQuery.data, mediaId);
+	const wholeShowProgress = findShowProgress(progressQuery.data, mediaId);
+	// What this card stands for: the show, or its one Season.
+	const showProgress = isSeason
+		? wholeShowProgress?.seasons.find(
+				(season) => season.seasonNumber === seasonNumber,
+			)
+		: wholeShowProgress;
 	const isPartialShow = !isMovie && !ep && showProgress?.state === "partial";
 	const isCompleteShow = !isMovie && !ep && showProgress?.state === "complete";
 	// A failed refresh leaves the loaded progress usable, and so its actions.
+	// Progress has no entry for the specials (Season 0).
 	const isProgressUnavailable =
 		(progressQuery.isError && !showProgress) ||
+		(isSeason && !progressQuery.isLoading && !showProgress) ||
 		showProgress?.state === "unavailable";
 	const availableShowProgress =
 		!isMovie &&
@@ -417,7 +433,7 @@ function MediaCardWithActions({
 	// (mediaType stays "show" + mediaId = showId; the coords narrow it).
 	const coords = ep
 		? { seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber }
-		: {};
+		: { seasonNumber };
 	// Rating, note and list membership are only read inside the quick-action
 	// sheets, so they wait for a long press. Fetching them on mount cost four
 	// requests per card, and one screen of posters was enough to spend the API's
@@ -470,19 +486,27 @@ function MediaCardWithActions({
 		? watchActions.isMarkMoviePending || watchActions.isUnmarkMoviePending
 		: ep
 			? watchActions.isMarkEpisodePending || watchActions.isUnmarkEpisodePending
-			: watchActions.isMarkShowPending || watchActions.isUnmarkShowPending;
+			: isSeason
+				? watchActions.isMarkSeasonPending || watchActions.isUnmarkSeasonPending
+				: watchActions.isMarkShowPending || watchActions.isUnmarkShowPending;
 
 	const removeFromShelf = () => {
 		if (isMovie) watchActions.unmarkMovieWatched();
 		else if (ep)
 			watchActions.unmarkEpisodeWatched(ep.seasonNumber, ep.episodeNumber);
+		else if (isSeason) watchActions.unmarkSeasonWatched(seasonNumber);
 		else watchActions.unmarkShowWatched();
+	};
+
+	const addToShelf = () => {
+		if (isSeason) watchActions.markSeasonWatched(seasonNumber);
+		else watchActions.markShowWatched();
 	};
 
 	const toggleWatched = () => {
 		if (!isAuthenticated) return;
 		if (!isMovie && !ep && isProgressUnavailable) {
-			router.push(showHref(item.id, item.title));
+			router.push(href(item));
 			return;
 		}
 		// Removal deletes every Watch behind this card, so a card standing for
@@ -491,7 +515,7 @@ function MediaCardWithActions({
 			confirmRemoveWatches({
 				title: ep
 					? `${ep.episodeTitle ?? item.title} S${ep.seasonNumber}E${ep.episodeNumber}`
-					: item.title,
+					: name,
 				entryCount: removalEntryCount,
 				onConfirm: removeFromShelf,
 			});
@@ -504,21 +528,24 @@ function MediaCardWithActions({
 			const remaining = showProgress.remainingEpisodes;
 			showDialog({
 				title: "Mark remaining episodes watched?",
-				description: `This will add Watches for the ${remaining} remaining aired episodes of ${item.title}.`,
+				description: `This will add Watches for the ${remaining} remaining aired episodes of ${name}.`,
 				actions: [
 					{ label: "Cancel" },
 					{
 						label: "Mark remaining",
-						onPress: watchActions.markShowWatched,
+						onPress: addToShelf,
 					},
 				],
 			});
-		} else watchActions.markShowWatched();
+		} else addToShelf();
 	};
 
 	// Movies/episodes toggle a single watched state; shows toggle "on shelf"
 	// (tracking) via markShowWatched — all three handled by toggleWatched above.
-	const cornerToggle = isAuthenticated ? (
+	// A Season without progress gets no toggle: its state would be a guess, and
+	// the card itself already links to the Season page.
+	const hasToggle = isAuthenticated && !(isSeason && isProgressUnavailable);
+	const cornerToggle = hasToggle ? (
 		<Pressable
 			hitSlop={8}
 			onPress={(e) => {
@@ -612,7 +639,7 @@ function MediaCardWithActions({
 				}
 				visible={quickVisible}
 				onDismiss={() => setQuickVisible(false)}
-				title={item.title}
+				title={name}
 				watched={watched}
 				isWatchPending={isWatchPending}
 				hasNote={!!note.note?.content}

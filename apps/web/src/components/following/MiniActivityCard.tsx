@@ -112,9 +112,7 @@ export function MiniActivityCard({
 				{/* Episode identifier */}
 				{count === 1 &&
 					activity.type === "episode" &&
-					(activity.seasonNumber ||
-						activity.episodeNumber ||
-						activity.episodeName) && (
+					(activity.episodeNumber != null || activity.episodeName) && (
 						<Link
 							to="/shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber"
 							params={{
@@ -125,11 +123,11 @@ export function MiniActivityCard({
 							}}
 							className="relative z-10 mt-1 block font-semibold text-(--foreground) text-sm hover:text-(--accent-text)"
 						>
-							{activity.seasonNumber && activity.episodeNumber
+							{activity.seasonNumber != null && activity.episodeNumber != null
 								? `S${activity.seasonNumber}E${activity.episodeNumber}`
 								: ""}
 							{activity.episodeName
-								? `${activity.seasonNumber && activity.episodeNumber ? " - " : ""}${activity.episodeName}`
+								? `${activity.seasonNumber != null && activity.episodeNumber != null ? " - " : ""}${activity.episodeName}`
 								: ""}
 						</Link>
 					)}

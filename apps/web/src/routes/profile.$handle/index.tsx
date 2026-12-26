@@ -528,9 +528,7 @@ function ListPreview({
 					showIds={items
 						.filter(
 							(item) =>
-								item.mediaType === "show" &&
-								item.seasonNumber == null &&
-								item.episodeNumber == null,
+								item.mediaType === "show" || item.mediaType === "season",
 						)
 						.map((item) => item.mediaId)}
 				>
@@ -562,7 +560,7 @@ function ListPreview({
 												? `https://image.tmdb.org/t/p/w500${posterPath}`
 												: ""
 										}
-										type={item.mediaType as "movie" | "show"}
+										type={item.mediaType === "movie" ? "movie" : "show"}
 										interactive={isOwner}
 										watchCount={item.watchCount}
 									/>

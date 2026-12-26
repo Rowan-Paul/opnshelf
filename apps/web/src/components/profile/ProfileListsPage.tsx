@@ -1009,9 +1009,7 @@ export function ProfileListsPage({
 										<BatchedCards
 											items={visibleItems}
 											getShowId={(item) =>
-												item.mediaType === "show" &&
-												item.seasonNumber === undefined &&
-												item.episodeNumber === undefined
+												item.mediaType === "show" || item.mediaType === "season"
 													? String(item.mediaId)
 													: undefined
 											}

@@ -102,6 +102,10 @@ export default function ActionableMediaCard({
 		!isMovie &&
 		typeof seasonNumber === "number" &&
 		typeof episodeNumber === "number";
+	// One Season of the show in `id`: its progress and actions stay in there.
+	const isSeason = !isMovie && !isEpisode && typeof seasonNumber === "number";
+	const isShow = !isMovie && !isEpisode && !isSeason;
+	const name = isSeason ? `${title} Season ${seasonNumber}` : title;
 
 	const { listsForItem, otherLists } = useListItemStatus({
 		mediaType: type,
@@ -133,15 +137,25 @@ export default function ActionableMediaCard({
 		episodeWatchCount,
 	} = useMediaWatchStatus(watchStatusOptions);
 	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !isEpisode);
-	const showProgress = progressQuery.data?.items.find(
+	const wholeShowProgress = progressQuery.data?.items.find(
 		(item) => item.showId === mediaId,
 	);
+	// What this card stands for: the show, or its one Season.
+	const showProgress = isSeason
+		? wholeShowProgress?.seasons.find(
+				(season) => season.seasonNumber === seasonNumber,
+			)
+		: wholeShowProgress;
+	// Progress has no entry for the specials (Season 0). Without one the state
+	// would be a guess, so the card only links to the Season page.
+	const canToggleWatched =
+		interactive && !(isSeason && !progressQuery.isLoading && !showProgress);
 	const isPartialShow =
 		!isMovie && !isEpisode && showProgress?.state === "partial";
 	const isCompleteShow =
 		!isMovie && !isEpisode && showProgress?.state === "complete";
 	const isProgressUnavailable =
-		progressQuery.isError || showProgress?.state === "unavailable";
+		isShow && (progressQuery.isError || showProgress?.state === "unavailable");
 
 	const episodeCount = isEpisode
 		? episodeWatchCount(seasonNumber, episodeNumber)
@@ -179,12 +193,17 @@ export default function ActionableMediaCard({
 		} else if (isPartialShow) {
 			setConfirmRemainingOpen(true);
 		} else {
-			watchActions.markShowWatched();
+			markAllEpisodes();
 		}
 	};
 
+	const markAllEpisodes = () => {
+		if (isSeason) watchActions.markSeasonWatched(seasonNumber);
+		else watchActions.markShowWatched();
+	};
+
 	const handleConfirmRemaining = () => {
-		watchActions.markShowWatched();
+		markAllEpisodes();
 		setConfirmRemainingOpen(false);
 	};
 
@@ -214,6 +233,8 @@ export default function ActionableMediaCard({
 			episodeNumber !== undefined
 		) {
 			watchActions.unmarkEpisodeWatched(seasonNumber, episodeNumber, "all");
+		} else if (isSeason) {
+			watchActions.unmarkSeasonWatched(seasonNumber);
 		} else {
 			watchActions.unmarkShowWatched();
 		}
@@ -259,9 +280,9 @@ export default function ActionableMediaCard({
 						: undefined
 				}
 				isProgressLoading={!isMovie && !isEpisode && progressQuery.isLoading}
-				isProgressUnavailable={!isMovie && !isEpisode && isProgressUnavailable}
-				onMarkWatched={interactive ? handleMarkWatched : undefined}
-				onUnmarkWatched={interactive ? handleUnmarkWatched : undefined}
+				isProgressUnavailable={isProgressUnavailable}
+				onMarkWatched={canToggleWatched ? handleMarkWatched : undefined}
+				onUnmarkWatched={canToggleWatched ? handleUnmarkWatched : undefined}
 				onManageLists={
 					interactive && !onRemove ? () => setListDialogOpen(true) : undefined
 				}
@@ -272,7 +293,9 @@ export default function ActionableMediaCard({
 						? watchActions.isMarkMoviePending
 						: isEpisode
 							? watchActions.isMarkEpisodePending
-							: watchActions.isMarkShowPending
+							: isSeason
+								? watchActions.isMarkSeasonPending
+								: watchActions.isMarkShowPending
 				}
 				isUnmarkWatchedPending={
 					isMovie
@@ -293,8 +316,8 @@ export default function ActionableMediaCard({
 					onOpenChange={setListDialogOpen}
 					title={
 						isInAnyList === false
-							? `Add "${title}" to lists`
-							: `Manage lists for "${title}"`
+							? `Add "${name}" to lists`
+							: `Manage lists for "${name}"`
 					}
 				/>
 			)}
@@ -303,10 +326,14 @@ export default function ActionableMediaCard({
 					open={confirmRemainingOpen}
 					onOpenChange={setConfirmRemainingOpen}
 					title="Mark remaining episodes watched?"
-					description={`This will add Watches for the ${showProgress?.remainingEpisodes ?? 0} remaining aired episodes of ${displayTitle || title}.`}
+					description={`This will add Watches for the ${showProgress?.remainingEpisodes ?? 0} remaining aired episodes of ${displayTitle || name}.`}
 					confirmLabel="Mark remaining"
 					onConfirm={handleConfirmRemaining}
-					isPending={watchActions.isMarkShowPending}
+					isPending={
+						isSeason
+							? watchActions.isMarkSeasonPending
+							: watchActions.isMarkShowPending
+					}
 					variant="default"
 				/>
 			)}
@@ -314,7 +341,7 @@ export default function ActionableMediaCard({
 				<ConfirmRemoveDialog
 					open={confirmRemoveOpen}
 					onOpenChange={setConfirmRemoveOpen}
-					title={displayTitle || title}
+					title={displayTitle || name}
 					entryCount={confirmEntryCount}
 					onConfirm={handleConfirmRemove}
 					isPending={

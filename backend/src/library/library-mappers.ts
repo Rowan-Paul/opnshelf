@@ -1,3 +1,4 @@
+import { mediaCoordinates } from "../common/media-coordinates";
 import type { LibraryFormat, LibraryItemDto } from "./dto/library.dto";
 
 type LibraryItemRow = {
@@ -60,8 +61,7 @@ export function mapLibraryItemToDto(
 		mediaType: item.mediaType,
 		mediaId: item.mediaId,
 		format: item.format,
-		seasonNumber: item.seasonNumber || undefined,
-		episodeNumber: item.episodeNumber || undefined,
+		...mediaCoordinates(item),
 		episodeName,
 		boxSet: item.boxSet ?? undefined,
 		notes: item.notes ?? undefined,
@@ -71,8 +71,7 @@ export function mapLibraryItemToDto(
 			mediaId: item.mediaId,
 			movieId: item.movie?.movieId,
 			showId: isShowLike ? item.show?.showId : undefined,
-			seasonNumber: item.seasonNumber || undefined,
-			episodeNumber: item.episodeNumber || undefined,
+			...mediaCoordinates(item),
 			episodeName,
 			title: title ?? "",
 			posterPath: posterPath ?? undefined,
