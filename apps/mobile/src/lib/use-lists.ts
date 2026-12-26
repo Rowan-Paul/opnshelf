@@ -204,7 +204,8 @@ export function useRemoveListItem(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "removeItem"],
+		// A List's slug is what its User named it. Failure reports leave objects out.
+		mutationKey: ["lists", { slug }, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
@@ -234,7 +235,7 @@ export function useAddListItem(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "addItem"],
+		mutationKey: ["lists", { slug }, "addItem"],
 		...listsControllerAddItemToListMutation(),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
@@ -287,7 +288,7 @@ export function useReorderListItems(slug: string) {
 	const toast = useToast();
 	const { user } = useAuth();
 	return useMutation({
-		mutationKey: ["lists", slug, "reorder"],
+		mutationKey: ["lists", { slug }, "reorder"],
 		...listsControllerReorderListItemsMutation(),
 		onSuccess: () => {
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(

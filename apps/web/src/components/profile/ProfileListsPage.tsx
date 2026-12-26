@@ -288,7 +288,8 @@ export function ProfileListsPage({
 
 	// Remove item from list mutation (only works for owner)
 	const removeItemMutation = useMutation({
-		mutationKey: ["lists", selectedListSlug ?? "", "removeItem"],
+		// A List's slug is what its User named it. Failure reports leave objects out.
+		mutationKey: ["lists", { slug: selectedListSlug }, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
@@ -433,7 +434,7 @@ export function ProfileListsPage({
 
 	// Reorder items mutation (owner only, position order only)
 	const reorderMutation = useMutation({
-		mutationKey: ["lists", selectedListSlug ?? "", "reorder"],
+		mutationKey: ["lists", { slug: selectedListSlug }, "reorder"],
 		...listsControllerReorderListItemsMutation(),
 		onSuccess: () => {
 			toast.success("Order saved");
