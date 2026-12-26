@@ -259,8 +259,24 @@ export class ShelfService {
 		// A group's position follows its latest Watch, whose tie-breakers are unknown until
 		// that Watch is found. Find it only for groups dated up to the end of this page;
 		// WITH TIES keeps every entry that the tie-breakers could still move onto the page.
-		// COALESCE to infinity, which no Watch date is, compares undated Watches with an
-		// equality PostgreSQL can hash; IS NOT DISTINCT FROM would compare every pair.
+		// Reading those groups' Watches by date instead of joining them to the groups costs
+		// one pass and one sort, however wrong PostgreSQL's row estimates are. The filter may
+		// let in groups past the page, but never part of a group: only its latest Watch
+		// counts, so newest first may skip older Watches and oldest first whole days.
+		const groupKey = byDay
+			? Prisma.sql`te."showId", "localDay"`
+			: Prisma.sql`te."showId"`;
+		const upToPage =
+			sortOrder === "desc"
+				? Prisma.sql`te."watchedDate" >= (SELECT MIN("watchedDate") FROM nearest WHERE "type" = 'episode')`
+				: byDay
+					? Prisma.sql`${episodeDay} <= (SELECT MAX("localDay") FROM nearest WHERE "type" = 'episode')`
+					: Prisma.sql`EXISTS (SELECT 1 FROM nearest WHERE "type" = 'episode')`;
+		// IS TRUE keeps this from becoming a second join to Show: PostgreSQL reads the
+		// matching Shows once and hashes them, as long as they fit in its working memory.
+		const inSearch = searchTerm
+			? Prisma.sql`AND (te."showId" IN (SELECT "showId" FROM "Show" WHERE title ILIKE ${`%${searchTerm}%`})) IS TRUE`
+			: Prisma.empty;
 		const candidates = grouped
 			? Prisma.sql`, nearest AS MATERIALIZED (
 				SELECT * FROM entries
@@ -269,21 +285,23 @@ export class ShelfService {
 			), candidates AS (
 				SELECT * FROM nearest WHERE "type" = 'movie'
 				UNION ALL
-				(SELECT DISTINCT ON (nearest."showId", nearest."watchedDate")
+				(SELECT DISTINCT ON (${groupKey})
 					'episode:' || te.id, 'episode', te."watchedDate", te."createdAt",
 					NULL::text, te."showId", te."seasonNumber", te."episodeNumber",
-					nearest."localDay"
-				FROM nearest
-				JOIN "TrackedEpisode" te ON te."showId" = nearest."showId"
-					AND COALESCE(te."watchedDate", 'infinity') = COALESCE(nearest."watchedDate", 'infinity')
-				WHERE te."userDid" = ${userDid}
-				ORDER BY nearest."showId", nearest."watchedDate", te."createdAt" DESC, te.id DESC)
+					${byDay || withDayCounts ? episodeDay : noDay} AS "localDay"
+				FROM "TrackedEpisode" te
+				WHERE te."userDid" = ${userDid} ${inSearch} AND (
+					${upToPage} OR EXISTS (
+						SELECT 1 FROM nearest WHERE "type" = 'episode' AND "watchedDate" IS NULL
+					)
+				)
+				ORDER BY ${groupKey}, te."watchedDate" DESC NULLS LAST, te."createdAt" DESC, te.id DESC)
 			)`
 			: Prisma.empty;
 		// Counts each show on the page once. Joining Watches to every group instead would
 		// reread a long-running show for each of its days.
 		const groupCounts = grouped
-			? Prisma.sql`, group_counts AS (
+			? Prisma.sql`, group_counts AS MATERIALIZED (
 				SELECT te."showId", ${byDay ? episodeDay : noDay} AS "localDay",
 					COUNT(DISTINCT (te."seasonNumber", te."episodeNumber"))::int AS "groupedEpisodes",
 					COUNT(*)::int AS "groupedWatches"
@@ -295,12 +313,14 @@ export class ShelfService {
 			: Prisma.empty;
 		// Day totals cover every filtered entry, not just this page. Undated Watches share one.
 		const dayCounts = withDayCounts
-			? Prisma.sql`, day_counts AS (
+			? Prisma.sql`, day_counts AS MATERIALIZED (
 				SELECT "localDay", COUNT(*)::int AS "dayCount" FROM entries
 				WHERE "localDay" IN (SELECT "localDay" FROM page) OR "localDay" IS NULL
 				GROUP BY "localDay"
 			)`
 			: Prisma.empty;
+		// The counts are MATERIALIZED so that they are computed once, not once per page
+		// row, when PostgreSQL expects fewer Watches than there are.
 		const shelfOrder = Prisma.sql`
 			shelf."watchedDate" IS NULL ASC,
 			shelf."watchedDate" ${sortDirection} NULLS LAST,
@@ -316,13 +336,13 @@ export class ShelfService {
 						SELECT * FROM ${grouped ? Prisma.sql`candidates` : Prisma.sql`entries`} shelf
 						ORDER BY ${shelfOrder}
 						OFFSET ${offset} LIMIT ${safePageSize}
-					) ${groupCounts} ${dayCounts}, movie_counts AS (
+					) ${groupCounts} ${dayCounts}, movie_counts AS MATERIALIZED (
 						SELECT tm."movieId", COUNT(*) AS count
 						FROM "TrackedMovie" tm
 						WHERE tm."userDid" = ${userDid}
 							AND tm."movieId" IN (SELECT "movieId" FROM page WHERE type = 'movie')
 						GROUP BY tm."movieId"
-					), episode_counts AS (
+					), episode_counts AS MATERIALIZED (
 						SELECT te."showId", te."seasonNumber", te."episodeNumber", COUNT(*) AS count
 						FROM "TrackedEpisode" te
 						WHERE te."userDid" = ${userDid}
