@@ -7,7 +7,10 @@ import { nowMs } from "../common/time";
  */
 export const TMDB_REQUESTS_PER_SECOND = 30;
 export const TMDB_REQUEST_BURST = 10;
-/** A request that would queue longer than this fails as rate limited instead. */
+/**
+ * A request that would queue longer than this, plus the guaranteed background
+ * slots below, fails as rate limited instead.
+ */
 export const TMDB_MAX_QUEUE_MS = 5_000;
 /** Background requests that may wait at once: five seconds at the full rate. */
 export const TMDB_BACKGROUND_QUEUE_SIZE =
@@ -41,14 +44,15 @@ export function isBackground(): boolean {
 /** Who one TMDB read is for. Shared by its retries and by everyone joining it. */
 export class TmdbReadPriority {
 	background = isBackground();
-	/** The background lane turned it away, which says nothing about a visitor. */
-	refusedInBackground = false;
 }
+
+/** A refusal by the background lane says nothing about a visitor's request. */
+export type Slot = "granted" | "refused" | "refused in background";
 
 interface Waiter {
 	priority: TmdbReadPriority;
 	joinedAt: number;
-	settle: (sent: boolean) => void;
+	settle: (slot: Slot) => void;
 }
 
 /** Spaces requests to TMDB: a short burst, then a steady rate, visitors first. */
@@ -61,17 +65,15 @@ export class RequestPacer {
 	private backgroundDueAt = 0;
 	private timer?: NodeJS.Timeout;
 
-	/** Waits for a slot. False when the queue is too long to join or to stay in. */
-	acquire(priority: TmdbReadPriority): Promise<boolean> {
+	/** Waits for a slot. Refused when the queue is too long to join or to stay in. */
+	acquire(priority: TmdbReadPriority): Promise<Slot> {
 		const now = nowMs();
 		if (priority.background) {
-			if (this.background.length >= TMDB_BACKGROUND_QUEUE_SIZE) {
-				priority.refusedInBackground = true;
-				return Promise.resolve(false);
-			}
+			if (this.background.length >= TMDB_BACKGROUND_QUEUE_SIZE)
+				return Promise.resolve("refused in background");
 			if (this.background.length === 0)
 				this.backgroundDueAt = now + TMDB_BACKGROUND_MIN_INTERVAL_MS;
-		} else if (this.visitorsFull(now)) return Promise.resolve(false);
+		} else if (this.visitorsFull(now)) return Promise.resolve("refused");
 		return new Promise((settle) => {
 			const lane = priority.background ? this.background : this.visitors;
 			lane.push({ priority, joinedAt: now, settle });
@@ -101,7 +103,7 @@ export class RequestPacer {
 		this.background = this.background.filter((w) => w.priority !== priority);
 		const now = nowMs();
 		for (const waiter of promoted) {
-			if (this.visitorsFull(now)) waiter.settle(false);
+			if (this.visitorsFull(now)) waiter.settle("refused");
 			else this.visitors.push(waiter);
 		}
 		this.drain();
@@ -111,7 +113,7 @@ export class RequestPacer {
 	pause(ms: number): void {
 		this.nextDueAt = Math.max(this.nextDueAt, nowMs() + ms + BURST_MS);
 		if (ms > TMDB_MAX_QUEUE_MS)
-			for (const waiter of this.visitors.splice(0)) waiter.settle(false);
+			for (const waiter of this.visitors.splice(0)) waiter.settle("refused");
 		this.drain();
 	}
 
@@ -121,14 +123,11 @@ export class RequestPacer {
 			this.background.length > 0 &&
 			now - this.background[0].joinedAt >= TMDB_BACKGROUND_MAX_QUEUE_MS
 		) {
-			const expired = this.background.shift();
-			if (!expired) break;
-			expired.priority.refusedInBackground = true;
-			expired.settle(false);
+			this.background.shift()?.settle("refused in background");
 		}
 		for (let next = this.next(now); next; next = this.next(now)) {
 			this.nextDueAt = Math.max(this.nextDueAt, now) + INTERVAL_MS;
-			next.settle(true);
+			next.settle("granted");
 		}
 		this.schedule(now);
 	}

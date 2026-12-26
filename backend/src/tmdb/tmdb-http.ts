@@ -122,6 +122,8 @@ export interface TmdbResponse {
 	ok: boolean;
 	status: number;
 	headers?: { get?(name: string): string | null };
+	/** Never sent: the background lane had no room. A visitor may still ask. */
+	refusedInBackground?: boolean;
 	json<T>(): Promise<T>;
 }
 
@@ -262,13 +264,15 @@ export class TmdbHttpClient {
 
 		let lastError: unknown;
 		for (let attempt = 0; attempt <= TMDB_MAX_RETRIES; attempt++) {
-			if (!(await this.shared.pacer.acquire(priority))) {
+			const slot = await this.shared.pacer.acquire(priority);
+			if (slot !== "granted") {
 				this.logger.warn(
 					`TMDB request to ${redactUrl(url)} not sent: the request queue is full.`,
 				);
 				return {
 					ok: false,
 					status: 429,
+					refusedInBackground: slot === "refused in background",
 					json: () => Promise.reject(new Error("TMDB request was not sent")),
 				};
 			}
@@ -400,10 +404,7 @@ export class TmdbHttpClient {
 		if (isBackground()) return pending.response;
 		this.shared.pacer.promote(pending.priority);
 		const response = await pending.response;
-		// The batch shares its priority: a read that did get an answer keeps it.
-		return pending.priority.refusedInBackground && response.status === 429
-			? readAgain()
-			: response;
+		return response.refusedInBackground ? readAgain() : response;
 	}
 
 	/**

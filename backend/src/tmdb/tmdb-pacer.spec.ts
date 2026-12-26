@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryTmdbCacheStore } from "./tmdb-cache.store";
-import { TmdbHttpClient } from "./tmdb-http";
+import { TMDB_MAX_RETRIES, TmdbHttpClient } from "./tmdb-http";
 import {
 	runInBackground,
 	TMDB_BACKGROUND_MAX_QUEUE_MS,
@@ -239,6 +239,31 @@ describe("a visitor who needs a background read", () => {
 		expect(count("season1")).toBe(1);
 	});
 
+	it("does not start over a read TMDB refused because its sibling had no slot", async () => {
+		respond = (path) => ({ status: path === "season1" ? 429 : 200 });
+		const seasons = [1, 2].map((n) => ({
+			path: `season/${n}/images`,
+			url: `https://tmdb/season${n}`,
+			cacheKey: `season${n}`,
+		}));
+		void runInBackground(() =>
+			client.fetchCachedAppended("https://tmdb/tv?", seasons, 60_000, {
+				isValid: () => false,
+			}),
+		);
+		// As above: room for Season 1, none for Season 2.
+		await vi.advanceTimersByTimeAsync(LATENCY_MS - 1);
+		void readInBackground("job", TMDB_BACKGROUND_QUEUE_SIZE - 1 + 2);
+		await vi.advanceTimersByTimeAsync(2);
+		const page = read("season1");
+		await vi.runAllTimersAsync();
+
+		expect((await page).status).toBe(429);
+		expect(count("season2")).toBe(0);
+		// One round: the first attempt and its retries.
+		expect(count("season1")).toBe(1 + TMDB_MAX_RETRIES);
+	});
+
 	it("does not hang on it through a long pause", async () => {
 		respond = (path) =>
 			path === "first" ? { status: 429, retryAfter: "30" } : { status: 200 };
@@ -264,7 +289,7 @@ describe("a visitor who needs a background read", () => {
 });
 
 describe("a 429 from TMDB", () => {
-	it("holds both lanes back, then lets visitors go first", async () => {
+	it("holds both lanes back, then sends one overdue background request before the visitors", async () => {
 		let limited = false;
 		respond = (path) => {
 			if (path !== "first" || limited) return { status: 200 };
@@ -275,14 +300,20 @@ describe("a 429 from TMDB", () => {
 		await vi.advanceTimersByTimeAsync(LATENCY_MS - 1);
 		void readInBackground("job", 5);
 		await vi.advanceTimersByTimeAsync(1);
-		const already = sent.length;
 		void read("page");
 		await vi.advanceTimersByTimeAsync(1999);
-		expect(sent).toHaveLength(already);
+		expect(sent.map((r) => r.path)).toEqual(["first", "job0", "job1"]);
 
 		await vi.runAllTimersAsync();
-		expect(sentAt("page")).toBeLessThan(2300);
-		expect(count("job")).toBe(5);
+		// The pause outlasted the second in which background work is owed a slot.
+		// After that one, both visitors go before the rest.
+		expect(sent.slice(3).map((r) => r.path)).toEqual([
+			"job2",
+			"first",
+			"page",
+			"job3",
+			"job4",
+		]);
 	});
 
 	it("fails waiting visitors as rate limited when the pause outlasts their queue", async () => {
