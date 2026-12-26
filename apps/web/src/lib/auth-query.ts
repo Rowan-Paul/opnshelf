@@ -3,7 +3,12 @@ import {
 	authControllerMeOptions,
 	isUnauthorizedError,
 } from "@opnshelf/api";
-import { type QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+	hashKey,
+	type QueryClient,
+	type QueryKey,
+	QueryObserver,
+} from "@tanstack/react-query";
 
 export async function fetchCurrentUser(
 	queryClient: QueryClient,
@@ -23,6 +28,31 @@ export async function fetchCurrentUser(
 	} finally {
 		unsubscribe();
 	}
+}
+
+const lastUser = new WeakMap<QueryClient, string>();
+
+/**
+ * Another tab can sign in as someone else, and most query keys do not name the
+ * User. This runs before the session check answers, so this tab never shows
+ * the new User with the previous one's data. A write that is still running
+ * belongs to the previous User too, so its callbacks go.
+ */
+function dropPreviousUsersData(
+	queryClient: QueryClient,
+	sessionKey: QueryKey,
+	did: string,
+) {
+	const previous =
+		lastUser.get(queryClient) ??
+		queryClient.getQueryData<{ did: string } | null>(sessionKey)?.did;
+	lastUser.set(queryClient, did);
+	if (!previous || previous === did) return;
+	const sessionHash = hashKey(sessionKey);
+	queryClient.getMutationCache().clear();
+	void queryClient.resetQueries({
+		predicate: (query) => query.queryHash !== sessionHash,
+	});
 }
 
 /** Longest the session check may hang before it counts as unavailable. */
@@ -55,6 +85,8 @@ export function currentUserQueryOptions(
 					signal: AbortSignal.any([context.signal, deadline.signal]),
 					throwOnError: true,
 				});
+				if (data)
+					dropPreviousUsersData(context.client, generated.queryKey, data.did);
 				return data ?? null;
 			} catch (error) {
 				// Cache signed-out state too; public navigation must not retry 401s.
