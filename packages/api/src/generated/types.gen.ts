@@ -2526,6 +2526,17 @@ export type YearInReviewDto = {
     lastWatch: YearInReviewHighlightDto | null;
 };
 
+export type YearInReviewHoursDto = {
+    /**
+     * Watches per hour of the day in the User's timezone, midnight first; always 24 entries
+     */
+    hourWatches: Array<number>;
+    /**
+     * Watches left out because only their day is known
+     */
+    untimedWatches: number;
+};
+
 export type YearOnOpnshelfTitleDto = {
     mediaId: string;
     mediaType: 'movie' | 'show';
@@ -6911,6 +6922,37 @@ export type YearInReviewControllerGetYearInReviewResponses = {
 };
 
 export type YearInReviewControllerGetYearInReviewResponse = YearInReviewControllerGetYearInReviewResponses[keyof YearInReviewControllerGetYearInReviewResponses];
+
+export type YearInReviewControllerGetYearInReviewHoursData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}/hours';
+};
+
+export type YearInReviewControllerGetYearInReviewHoursErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not your own year
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponses = {
+    200: YearInReviewHoursDto;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponse = YearInReviewControllerGetYearInReviewHoursResponses[keyof YearInReviewControllerGetYearInReviewHoursResponses];
 
 export type YearOnOpnshelfControllerGetYearOnOpnshelfData = {
     body?: never;

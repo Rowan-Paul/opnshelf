@@ -1,6 +1,6 @@
 import { dbDateOf } from "../common/time";
 import type { Watch } from "../notifications/watch-recap";
-import { buildYearInReview } from "./year-in-review";
+import { buildYearInReview, buildYearInReviewHours } from "./year-in-review";
 
 const movie = (id: string, at: string): Watch => ({
 	mediaId: id,
@@ -17,6 +17,28 @@ const episode = (id: string, at: string, episodeNumber = 1): Watch => ({
 	seasonNumber: 1,
 	episodeNumber,
 	watchedDate: dbDateOf(at),
+});
+
+describe("buildYearInReviewHours", () => {
+	it("counts hours on the User's clock and leaves out days without a time", () => {
+		const { hourWatches, untimedWatches } = buildYearInReviewHours(
+			[
+				"2026-01-10T20:30:00Z",
+				// Summer time: the same local hour, an hour earlier in UTC.
+				"2026-07-10T19:59:59Z",
+				"2026-01-10T23:00:00Z",
+				// Noon exactly is how a date without a time is stored.
+				"2026-01-10T11:00:00Z",
+				"2026-01-10T11:00:01Z",
+			].map(dbDateOf),
+			"Europe/Amsterdam",
+		);
+		expect(untimedWatches).toBe(1);
+		expect(hourWatches).toHaveLength(24);
+		expect([hourWatches[0], hourWatches[12], hourWatches[21]]).toEqual([
+			1, 1, 2,
+		]);
+	});
 });
 
 describe("buildYearInReview", () => {

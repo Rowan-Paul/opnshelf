@@ -1,8 +1,10 @@
 import {
 	ACHIEVEMENT_SHELL,
 	neighbouringReviewYears,
+	type YearInReviewChart,
 	type YearInReviewDto,
 	type YearInReviewHighlightDto,
+	type YearInReviewHoursDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
@@ -17,12 +19,15 @@ import {
 	yearInReviewDate,
 	yearInReviewDaysBetween,
 	yearInReviewFacts,
+	yearInReviewHourChart,
 	yearInReviewLook,
 	yearInReviewMonth,
+	yearInReviewMonthChart,
 	yearInReviewPath,
 	yearInReviewShowMonths,
 	yearInReviewSummary,
 	yearInReviewTitleDates,
+	yearInReviewWeekdayChart,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
@@ -70,10 +75,15 @@ export function YearInReview({
 	review,
 	owner,
 	everyone,
+	hours,
+	timeFormat,
 	canShare,
 }: {
 	review: YearInReviewDto;
 	owner: YearInReviewOwner;
+	/** Only the owner's own page has these; the public one never does. */
+	hours?: YearInReviewHoursDto;
+	timeFormat?: string;
 	/** The same year over all public Watches; the section waits for it. */
 	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
@@ -157,9 +167,15 @@ export function YearInReview({
 						titles={review.topMovies}
 						year={review.year}
 					/>
+					<Habits
+						name={nameOf(owner)}
+						byMonth={yearInReviewMonthChart(review)}
+						byWeekday={yearInReviewWeekdayChart(review)}
+						byHour={hours && yearInReviewHourChart(hours, timeFormat)}
+					/>
 					<section className="container-app pb-20 sm:pb-28">
 						<h2 className="sr-only">Days</h2>
-						<dl className="grid gap-10 md:grid-cols-3">
+						<dl className="grid gap-10 md:grid-cols-2">
 							{yearInReviewFacts(review).map(({ headline, detail }) => (
 								<div key={detail}>
 									<dt className="text-balance font-bold font-display text-4xl leading-tight lg:text-5xl">
@@ -553,6 +569,91 @@ function MonthBars({
 				})}
 			</div>
 		</>
+	);
+}
+
+/** When the Watches happened. Months and weekdays share one bar width. */
+function Habits({
+	name,
+	byMonth,
+	byWeekday,
+	byHour,
+}: {
+	name: string;
+	byMonth?: YearInReviewChart;
+	byWeekday?: YearInReviewChart;
+	byHour?: YearInReviewChart;
+}) {
+	return (
+		<section className="container-app pb-20 sm:pb-28">
+			<h2 className="wrap-anywhere mb-8 font-bold font-display text-3xl sm:text-4xl">
+				When {name} watched
+			</h2>
+			<div className="grid gap-x-12 gap-y-14 lg:grid-cols-[12fr_7fr]">
+				{byMonth && <Chart chart={byMonth} />}
+				{byWeekday && <Chart chart={byWeekday} />}
+				{byHour && (
+					<div className="lg:col-span-2">
+						<Chart chart={byHour} isDense />
+					</div>
+				)}
+			</div>
+		</section>
+	);
+}
+
+/** Bars on a plank under what they add up to; the highest one stands out. */
+function Chart({
+	chart: { headline, detail, summary, bars },
+	isDense = false,
+}: {
+	chart: YearInReviewChart;
+	/** Many narrow bars: a phone has no room for their numbers. */
+	isDense?: boolean;
+}) {
+	return (
+		<div className="flex h-full flex-col">
+			<h3 className="font-bold font-display text-4xl leading-tight lg:text-5xl">
+				{headline}
+			</h3>
+			<p className="mt-2 max-w-[60ch] text-pretty text-(--foreground-muted) text-lg">
+				{detail}
+			</p>
+			<p className="sr-only">{summary}</p>
+			<div aria-hidden className="mt-auto pt-8">
+				<div className="flex h-44 items-end border-(--plank) border-b-[3px] sm:h-56">
+					{bars.map(({ label, watches, share }) => (
+						<div
+							key={label}
+							className={`flex h-full min-w-0 flex-1 flex-col justify-end text-center text-sm tabular-nums ${isDense ? "px-px sm:px-0.5" : "px-0.5 sm:px-1"}`}
+						>
+							{watches > 0 && (
+								<>
+									<span className={isDense ? "max-sm:hidden" : ""}>
+										{watches}
+									</span>
+									<span
+										className={`mt-1 min-h-0.5 rounded-t-[2px] bg-(--foreground) ${share === 1 ? "" : "opacity-50"}`}
+										// Leaves the number's line free above the highest bar.
+										style={{ height: `calc((100% - 1.5rem) * ${share})` }}
+									/>
+								</>
+							)}
+						</div>
+					))}
+				</div>
+				<div className="mt-1.5 flex text-(--foreground-muted) text-xs sm:text-sm">
+					{bars.map(({ label, tick }) => (
+						<span
+							key={label}
+							className={`min-w-0 flex-1 whitespace-nowrap ${isDense ? "" : "text-center"}`}
+						>
+							{tick}
+						</span>
+					))}
+				</div>
+			</div>
+		</div>
 	);
 }
 

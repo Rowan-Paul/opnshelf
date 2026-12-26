@@ -2,8 +2,10 @@ import {
 	ACHIEVEMENT_SHELL,
 	neighbouringReviewYears,
 	YEAR_IN_REVIEW_CASE_LINE,
+	type YearInReviewChart,
 	type YearInReviewDto,
 	type YearInReviewHighlightDto,
+	type YearInReviewHoursDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
 	type YearInReviewTitleDto,
@@ -17,12 +19,15 @@ import {
 	yearInReviewDate,
 	yearInReviewDaysBetween,
 	yearInReviewFacts,
+	yearInReviewHourChart,
 	yearInReviewLook,
 	yearInReviewMonth,
+	yearInReviewMonthChart,
 	yearInReviewPath,
 	yearInReviewShowMonths,
 	yearInReviewSummary,
 	yearInReviewTitleDates,
+	yearInReviewWeekdayChart,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Image } from "expo-image";
@@ -89,10 +94,15 @@ export function YearInReview({
 	review,
 	owner,
 	everyone,
+	hours,
+	timeFormat,
 	canShare,
 }: {
 	review: YearInReviewDto;
 	owner: YearInReviewOwner;
+	/** Only the owner's own page has these; the public one never does. */
+	hours?: YearInReviewHoursDto;
+	timeFormat?: string;
 	/** The same year over all public Watches; the section waits for it. */
 	everyone?: YearOnOpnshelfDto;
 	/** False while the owner's Watches are private: a link would open nothing. */
@@ -160,6 +170,15 @@ export function YearInReview({
 						titles={review.topMovies}
 						year={review.year}
 					/>
+					<View className="gap-12 px-4 pb-20">
+						<Heading>{`When ${nameOf(owner)} watched`}</Heading>
+						<Chart chart={yearInReviewMonthChart(review)} />
+						<Chart chart={yearInReviewWeekdayChart(review)} />
+						<Chart
+							chart={hours && yearInReviewHourChart(hours, timeFormat)}
+							isDense
+						/>
+					</View>
 					<View className="gap-8 px-4 pb-20">
 						{yearInReviewFacts(review).map(({ headline, detail }) => (
 							<View key={detail} accessible className="gap-1">
@@ -796,6 +815,74 @@ function MonthBars({
 					) : null}
 				</View>
 			))}
+		</View>
+	);
+}
+
+const CHART_HEIGHT = 144;
+
+/** Bars on a plank under what they add up to; the highest one stands out. */
+function Chart({
+	chart,
+	isDense = false,
+}: {
+	chart: YearInReviewChart | undefined;
+	/** Many narrow bars: there is no room for their numbers. */
+	isDense?: boolean;
+}) {
+	const { ink, plank } = useContext(LookContext);
+	if (!chart) return null;
+	const { headline, detail, summary, bars } = chart;
+	return (
+		<View
+			accessible
+			accessibilityLabel={`${headline}. ${detail} ${summary}`}
+			className="gap-1"
+		>
+			<Ink className="font-display-bold text-4xl leading-11">{headline}</Ink>
+			<Ink muted className="text-lg">
+				{detail}
+			</Ink>
+			<View
+				className="mt-5 flex-row items-end"
+				style={{ borderBottomWidth: PLANK, borderColor: plank }}
+			>
+				{bars.map(({ label, watches, share }) => (
+					<View
+						key={label}
+						className={`flex-1 ${isDense ? "px-px" : "px-0.5"}`}
+					>
+						{watches > 0 && !isDense ? (
+							<Ink className="text-center text-xs" allowFontScaling={false}>
+								{watches}
+							</Ink>
+						) : null}
+						<View
+							className="rounded-t-[2px]"
+							style={{
+								height: watches ? Math.max(2, share * CHART_HEIGHT) : 0,
+								backgroundColor: ink,
+								opacity: share === 1 ? 1 : 0.5,
+							}}
+						/>
+					</View>
+				))}
+			</View>
+			{/* An hour's label is wider than its bar, so it spans the six up to the next. */}
+			<View className="flex-row">
+				{bars
+					.filter(({ tick }) => tick)
+					.map(({ label, tick }) => (
+						<Ink
+							key={label}
+							muted
+							allowFontScaling={false}
+							className={`flex-1 text-xs ${isDense ? "" : "text-center"}`}
+						>
+							{tick}
+						</Ink>
+					))}
+			</View>
 		</View>
 	);
 }

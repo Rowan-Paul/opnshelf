@@ -1,15 +1,23 @@
 import {
 	Controller,
+	ForbiddenException,
 	Get,
 	Header,
 	Param,
 	ParseIntPipe,
+	Req,
 	UseGuards,
 } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { AuthGuard } from "../auth/auth.guard";
+import type { AuthenticatedRequest } from "../auth/types";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { WatchReadGuard } from "../privacy/watch-access";
-import { YearInReviewDto, YearOnOpnshelfDto } from "./year-in-review.dto";
+import {
+	YearInReviewDto,
+	YearInReviewHoursDto,
+	YearOnOpnshelfDto,
+} from "./year-in-review.dto";
 import { YearInReviewService } from "./year-in-review.service";
 import { YearOnOpnshelfService } from "./year-on-opnshelf.service";
 
@@ -30,6 +38,24 @@ export class YearInReviewController {
 		@Param("year", ParseIntPipe) year: number,
 	): Promise<YearInReviewDto> {
 		return this.yearInReview.getYearInReview(userDid, year);
+	}
+
+	@Get(":year/hours")
+	@UseGuards(AuthGuard)
+	@Header("Cache-Control", "private, no-store")
+	@ApiOperation({ summary: "Get the hours of your own Year in Review" })
+	@ApiResponse({ status: 200, type: YearInReviewHoursDto })
+	@ApiResponse({ status: 401, description: "Not authenticated" })
+	@ApiResponse({ status: 403, description: "Not your own year" })
+	@ApiResponse({ status: 404, description: "Unknown User or future year" })
+	getYearInReviewHours(
+		@Param("userDid") userDid: string,
+		@Param("year", ParseIntPipe) year: number,
+		@Req() req: AuthenticatedRequest,
+	): Promise<YearInReviewHoursDto> {
+		if (req.user?.did !== userDid)
+			throw new ForbiddenException("Only the User can see their hours");
+		return this.yearInReview.getHours(userDid, year);
 	}
 }
 

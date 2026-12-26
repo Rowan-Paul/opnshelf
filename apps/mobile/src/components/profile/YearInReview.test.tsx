@@ -126,6 +126,11 @@ describe("YearInReview", () => {
 		expect(text).toContain("and 3 more");
 		expect(text).toContain("2 Feb to 5 Mar");
 		expect(labels).toContain("2 in February, 1 in March");
+		expect(text).toContain("When Ada watched");
+		expect(labels).toContain(
+			"Mondays. The favourite day of the week, with 3 of 4 Watches. Monday: 3, Thursday: 1",
+		);
+		expect(text).not.toContain("favourite time");
 		expect(text).toContain("12 people watched 10 movies and 10 episodes.");
 		expect(text).toContain("1 in every 5 of those Watches was Ada's.");
 		expect(text).toContain("4 people, Ada too");

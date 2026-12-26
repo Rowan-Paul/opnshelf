@@ -25,6 +25,13 @@ end up in an image, not even for its owner. Clients hide the share actions then.
 The response carries calendar days, never the owner's timezone or the time of a
 Watch: the page needs neither, and the timezone is a private setting.
 
+The owner also gets a chart of the hours they watched at. Hours on the owner's
+clock would tell everyone their timezone and daily routine, so they come from an
+endpoint of their own that answers only the owner, never from the public
+response. That also keeps the page the same for everyone when it is rendered on
+the server, where nobody is signed in. Integrations and transfers store a date
+without a time as noon exactly, so those Watches are left out and counted apart.
+
 The page stands on its own. It keeps the profile's URL but not its header and
 tabs, and Mobile draws its own top bar. It opens with the year itself and shows
 every title as a case on a shelf, filed by month: the thickness of a case is the

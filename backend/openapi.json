@@ -5957,6 +5957,54 @@
         ]
       }
     },
+    "/users/{userDid}/year-in-review/{year}/hours": {
+      "get": {
+        "operationId": "YearInReviewController_getYearInReviewHours",
+        "parameters": [
+          {
+            "name": "userDid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearInReviewHoursDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not your own year"
+          },
+          "404": {
+            "description": "Unknown User or future year"
+          }
+        },
+        "summary": "Get the hours of your own Year in Review",
+        "tags": [
+          "shelf"
+        ]
+      }
+    },
     "/year-on-opnshelf/{year}": {
       "get": {
         "operationId": "YearOnOpnshelfController_getYearOnOpnshelf",
@@ -13543,6 +13591,26 @@
           "topMovies",
           "firstWatch",
           "lastWatch"
+        ]
+      },
+      "YearInReviewHoursDto": {
+        "type": "object",
+        "properties": {
+          "hourWatches": {
+            "description": "Watches per hour of the day in the User's timezone, midnight first; always 24 entries",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "untimedWatches": {
+            "type": "number",
+            "description": "Watches left out because only their day is known"
+          }
+        },
+        "required": [
+          "hourWatches",
+          "untimedWatches"
         ]
       },
       "YearOnOpnshelfTitleDto": {

@@ -122,6 +122,19 @@ export class YearInReviewDto {
 	lastWatch!: YearInReviewHighlightDto | null;
 }
 
+export class YearInReviewHoursDto {
+	@ApiProperty({
+		type: [Number],
+		description:
+			"Watches per hour of the day in the User's timezone, midnight first; always 24 entries",
+	})
+	hourWatches!: number[];
+	@ApiProperty({
+		description: "Watches left out because only their day is known",
+	})
+	untimedWatches!: number;
+}
+
 export class YearOnOpnshelfTitleDto {
 	@ApiProperty() mediaId!: string;
 	@ApiProperty({ enum: ["movie", "show"] }) mediaType!: "movie" | "show";

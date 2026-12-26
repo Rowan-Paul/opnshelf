@@ -3,6 +3,7 @@ import { buildWatchRecap, type Watch } from "../notifications/watch-recap";
 import type {
 	YearInReviewDto,
 	YearInReviewHighlightDto,
+	YearInReviewHoursDto,
 	YearInReviewMonthDto,
 	YearInReviewTopTitleDto,
 	YearInReviewTitleDto,
@@ -11,6 +12,26 @@ import type {
 const TOP_TITLES = 5;
 /** A page shows a month as single cases; an import can hold hundreds. */
 const MONTH_TITLES = 24;
+
+const NOON = Temporal.PlainTime.from("12:00");
+
+/**
+ * Integrations and transfers store a date without a time as noon exactly
+ * (ADR 0056). Counting those would make lunch everyone's favourite hour.
+ */
+export function buildYearInReviewHours(
+	watchedDates: Date[],
+	timeZone: string,
+): YearInReviewHoursDto {
+	const hourWatches = Array<number>(24).fill(0);
+	let untimedWatches = 0;
+	for (const date of watchedDates) {
+		const time = instantOf(date).toZonedDateTimeISO(timeZone).toPlainTime();
+		if (time.equals(NOON)) untimedWatches++;
+		else hourWatches[time.hour]++;
+	}
+	return { hourWatches, untimedWatches };
+}
 
 /** `watches` holds only the year's own Watches; `ratings` is keyed by movie id. */
 export function buildYearInReview(

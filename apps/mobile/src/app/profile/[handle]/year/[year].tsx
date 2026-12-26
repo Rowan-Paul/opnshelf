@@ -1,6 +1,8 @@
 import {
 	getHttpStatus,
 	retryTransientFailures,
+	usersControllerGetMySettingsOptions,
+	yearInReviewControllerGetYearInReviewHoursOptions,
 	yearInReviewControllerGetYearInReviewOptions,
 	yearOnOpnshelfControllerGetYearOnOpnshelfOptions,
 } from "@opnshelf/api";
@@ -32,7 +34,8 @@ export default function YearInReviewScreen() {
 	const profile = profileQuery.data;
 	const isYear = /^\d{4}$/.test(year);
 	const watchesPublic = profile?.watchesPublic === true;
-	const canRead = watchesPublic || (!!user && user.did === profile?.did);
+	const isOwner = !!user && user.did === profile?.did;
+	const canRead = watchesPublic || isOwner;
 	const {
 		data: review,
 		error,
@@ -43,6 +46,17 @@ export default function YearInReviewScreen() {
 		}),
 		enabled: isYear && !!profile && canRead,
 		retry: retryTransientFailures,
+	});
+	const { data: hours } = useQuery({
+		...yearInReviewControllerGetYearInReviewHoursOptions({
+			path: { userDid: profile?.did ?? "", year: Number(year) },
+		}),
+		enabled: isYear && isOwner,
+		retry: retryTransientFailures,
+	});
+	const { data: settings } = useQuery({
+		...usersControllerGetMySettingsOptions(),
+		enabled: isOwner,
 	});
 	const { data: everyone } = useQuery({
 		...yearOnOpnshelfControllerGetYearOnOpnshelfOptions({
@@ -85,6 +99,8 @@ export default function YearInReviewScreen() {
 				review={review}
 				owner={profile}
 				everyone={everyone}
+				hours={isOwner ? hours : undefined}
+				timeFormat={settings?.timeFormat}
 				canShare={watchesPublic}
 			/>
 		);

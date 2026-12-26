@@ -136,6 +136,25 @@ describe("YearInReview", () => {
 		).toBeTruthy();
 	});
 
+	it("charts the hours only when it is given them", () => {
+		const props = { review, owner, canShare: true };
+		const { rerender } = render(<YearInReview {...props} />);
+		expect(
+			screen.getByRole("heading", { name: "When Ada watched" }),
+		).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "Mondays" })).toBeTruthy();
+		expect(screen.queryByText(/favourite time/)).toBeNull();
+
+		const hourWatches = Array<number>(24).fill(0);
+		hourWatches[20] = 4;
+		rerender(
+			<YearInReview {...props} hours={{ hourWatches, untimedWatches: 0 }} />,
+		);
+		expect(
+			screen.getByRole("heading", { name: "20:00 to 21:00" }),
+		).toBeTruthy();
+	});
+
 	it("sets the year beside everyone's, without counting private Watches", () => {
 		const props = { review, owner, everyone };
 		const { rerender } = render(<YearInReview {...props} canShare />);

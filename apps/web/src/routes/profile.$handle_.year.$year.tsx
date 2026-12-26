@@ -2,6 +2,7 @@ import {
 	getHttpStatus,
 	retryTransientFailures,
 	usersControllerGetPublicProfileOptions,
+	yearInReviewControllerGetYearInReviewHoursOptions,
 	yearInReviewControllerGetYearInReviewOptions,
 	yearInReviewSummary,
 	yearOnOpnshelfControllerGetYearOnOpnshelfOptions,
@@ -80,7 +81,7 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 
 function ProfileYearInReviewPage() {
 	const { handle, year } = Route.useParams();
-	const { user, isLoading: isAuthLoading } = useAuth();
+	const { user, userSettings, isLoading: isAuthLoading } = useAuth();
 	const { data: profile, isError: isProfileError } = useQuery({
 		...usersControllerGetPublicProfileOptions({ path: { handle } }),
 	});
@@ -91,6 +92,13 @@ function ProfileYearInReviewPage() {
 			path: { userDid: profile?.did ?? "", year: Number(year) },
 		}),
 		enabled: !!profile && canRead,
+		retry: retryTransientFailures,
+	});
+	const { data: hours } = useQuery({
+		...yearInReviewControllerGetYearInReviewHoursOptions({
+			path: { userDid: profile?.did ?? "", year: Number(year) },
+		}),
+		enabled: isOwner,
 		retry: retryTransientFailures,
 	});
 	const { data: everyone } = useQuery({
@@ -118,6 +126,8 @@ function ProfileYearInReviewPage() {
 				review={review}
 				owner={profile}
 				everyone={everyone}
+				hours={isOwner ? hours : undefined}
+				timeFormat={userSettings?.timeFormat}
 				canShare={profile.watchesPublic === true}
 			/>
 		);

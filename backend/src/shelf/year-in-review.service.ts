@@ -2,8 +2,11 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { dbDate, isTimeZone } from "../common/time";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { buildYearInReview } from "./year-in-review";
-import type { YearInReviewDto } from "./year-in-review.dto";
+import { buildYearInReview, buildYearInReviewHours } from "./year-in-review";
+import type {
+	YearInReviewDto,
+	YearInReviewHoursDto,
+} from "./year-in-review.dto";
 
 /** Film's first year; also keeps the year inside what a PlainDate accepts. */
 export const FIRST_YEAR = 1888;
@@ -12,10 +15,8 @@ export const FIRST_YEAR = 1888;
 export class YearInReviewService {
 	constructor(private readonly prisma: PrismaService) {}
 
-	async getYearInReview(
-		userDid: string,
-		year: number,
-	): Promise<YearInReviewDto> {
+	/** The User's timezone, and what selects their dated Watches of a year. */
+	private async readYear(userDid: string, year: number) {
 		const user = await this.prisma.user.findUnique({
 			where: { did: userDid },
 			select: { timezone: true },
@@ -37,6 +38,32 @@ export class YearInReviewService {
 			status: "watched",
 			watchedDate: { gte: startOf(year, zone), lt: startOf(year + 1, zone) },
 		});
+		return { timeZone, currentYear, watchedIn };
+	}
+
+	/** Only for the User: the time of day gives away a timezone and a routine. */
+	async getHours(userDid: string, year: number): Promise<YearInReviewHoursDto> {
+		const { timeZone, watchedIn } = await this.readYear(userDid, year);
+		const where = watchedIn(timeZone);
+		const select = { watchedDate: true };
+		const watches = await Promise.all([
+			this.prisma.trackedMovie.findMany({ where, select }),
+			this.prisma.trackedEpisode.findMany({ where, select }),
+		]);
+		return buildYearInReviewHours(
+			watches.flat().flatMap(({ watchedDate }) => watchedDate ?? []),
+			timeZone,
+		);
+	}
+
+	async getYearInReview(
+		userDid: string,
+		year: number,
+	): Promise<YearInReviewDto> {
+		const { timeZone, currentYear, watchedIn } = await this.readYear(
+			userDid,
+			year,
+		);
 		const where = watchedIn(timeZone);
 		const utcWhere = watchedIn("UTC");
 		const [movies, episodes, utcMovies, utcEpisodes, years] = await Promise.all(

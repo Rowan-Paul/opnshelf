@@ -10,10 +10,13 @@ import {
 	yearInReviewCaseWidth,
 	yearInReviewDaysBetween,
 	yearInReviewFacts,
+	yearInReviewHourChart,
 	yearInReviewLook,
+	yearInReviewMonthChart,
 	yearInReviewPath,
 	yearInReviewSummary,
 	yearInReviewTitleDates,
+	yearInReviewWeekdayChart,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
@@ -91,11 +94,45 @@ describe("Year in Review helpers", () => {
 				headline: "One day at a time",
 				detail: "The longest streak, out of 2 days with a Watch.",
 			},
-			{
-				headline: "Mondays",
-				detail: "The day that saw the most: 3 of 4 Watches.",
-			},
 		]);
+	});
+
+	it("charts months and weekdays, with the first highest one as the headline", () => {
+		const months = yearInReviewMonthChart({
+			months: [
+				{ month: 2, watches: 3, titleCount: 1, titles: [] },
+				{ month: 5, watches: 3, titleCount: 1, titles: [] },
+			],
+		});
+		expect(months).toMatchObject({
+			headline: "February",
+			detail: "The busiest month, with 3 of 6 Watches.",
+			summary: "February: 3, May: 3",
+		});
+		expect(months?.bars).toHaveLength(12);
+		expect(months?.bars[1]).toMatchObject({ tick: "Feb", share: 1 });
+
+		expect(
+			yearInReviewWeekdayChart({ weekdayWatches: [1, 0, 0, 0, 0, 0, 4] }),
+		).toMatchObject({
+			headline: "Sundays",
+			detail: "The favourite day of the week, with 4 of 5 Watches.",
+		});
+		expect(yearInReviewMonthChart({ months: [] })).toBeUndefined();
+	});
+
+	it("charts hours on the User's own clock and owns up to missing times", () => {
+		const hourWatches = Array<number>(24).fill(0);
+		hourWatches[23] = 2;
+		const chart = (untimedWatches: number, timeFormat?: string) =>
+			yearInReviewHourChart({ hourWatches, untimedWatches }, timeFormat);
+		expect(chart(0, "24h")).toMatchObject({
+			headline: "23:00 to 00:00",
+			detail:
+				"The favourite time to watch, with 2 of 2 Watches. Only you can see this chart.",
+		});
+		expect(chart(1, "12h")?.headline).toBe("11 pm to 12 am");
+		expect(chart(1)?.detail).toContain("1 Watch without a time is left out.");
 	});
 
 	it("says which days the longest streak covered", () => {

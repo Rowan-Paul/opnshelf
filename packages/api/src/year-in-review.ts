@@ -3,6 +3,7 @@ import { Temporal } from "temporal-polyfill";
 import { ACHIEVEMENT_COVERS } from "./achievements";
 import type {
 	YearInReviewDto,
+	YearInReviewHoursDto,
 	YearInReviewTopTitleDto,
 	YearInReviewTitleDto,
 	YearOnOpnshelfDto,
@@ -126,9 +127,6 @@ const streakDays = (start: string, days: number) => {
 };
 
 export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
-	const watches = review.movieWatches + review.episodeWatches;
-	const most = Math.max(...review.weekdayWatches);
-	const weekday = YEAR_IN_REVIEW_WEEKDAYS[review.weekdayWatches.indexOf(most)];
 	return [
 		...(review.busiestDay && review.busiestDay.count > 1
 			? [
@@ -149,15 +147,92 @@ export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 					: ""
 			}The longest streak, out of ${plural(review.activeDays, "day")} with a Watch.`,
 		},
-		...(weekday && most > 0
-			? [
-					{
-						headline: `${weekday}s`,
-						detail: `The day that saw the most: ${most} of ${plural(watches, "Watch", "Watches")}.`,
-					},
-				]
-			: []),
 	];
+}
+
+export type YearInReviewChart = YearInReviewFact & {
+	summary: string;
+	bars: { label: string; tick: string; watches: number; share: number }[];
+};
+
+const chart = (
+	bars: { label: string; tick: string; watches: number }[],
+	describe: (peak: string, share: string) => YearInReviewFact,
+): YearInReviewChart | undefined => {
+	const most = Math.max(...bars.map(({ watches }) => watches));
+	const peak = bars.find(({ watches }) => watches === most);
+	if (!peak || most === 0) return undefined;
+	const total = bars.reduce((sum, { watches }) => sum + watches, 0);
+	return {
+		...describe(peak.label, `${most} of ${plural(total, "Watch", "Watches")}`),
+		summary: bars
+			.filter(({ watches }) => watches)
+			.map(({ label, watches }) => `${label}: ${watches}`)
+			.join(", "),
+		bars: bars.map((bar) => ({ ...bar, share: bar.watches / most })),
+	};
+};
+
+export const yearInReviewMonthChart = ({
+	months,
+}: Pick<YearInReviewDto, "months">): YearInReviewChart | undefined =>
+	chart(
+		Array.from({ length: 12 }, (_, index) => {
+			const label = yearInReviewMonth(index + 1);
+			return {
+				label,
+				tick: label.slice(0, 3),
+				watches: months.find(({ month }) => month === index + 1)?.watches ?? 0,
+			};
+		}),
+		(peak, share) => ({
+			headline: peak,
+			detail: `The busiest month, with ${share}.`,
+		}),
+	);
+
+export const yearInReviewWeekdayChart = ({
+	weekdayWatches,
+}: Pick<YearInReviewDto, "weekdayWatches">): YearInReviewChart | undefined =>
+	chart(
+		YEAR_IN_REVIEW_WEEKDAYS.map((label, index) => ({
+			label,
+			tick: label.slice(0, 3),
+			watches: weekdayWatches[index] ?? 0,
+		})),
+		(peak, share) => ({
+			headline: `${peak}s`,
+			detail: `The favourite day of the week, with ${share}.`,
+		}),
+	);
+
+export function yearInReviewHourChart(
+	{ hourWatches, untimedWatches }: YearInReviewHoursDto,
+	timeFormat?: string,
+): YearInReviewChart | undefined {
+	const clock = (hour: number) =>
+		timeFormat === "12h"
+			? `${hour % 12 || 12} ${hour % 24 < 12 ? "am" : "pm"}`
+			: `${String(hour % 24).padStart(2, "0")}:00`;
+	return chart(
+		hourWatches.map((watches, hour) => ({
+			label: `${clock(hour)} to ${clock(hour + 1)}`,
+			tick: hour % 6 === 0 ? clock(hour) : "",
+			watches,
+		})),
+		(peak, share) => ({
+			headline: peak,
+			detail: [
+				`The favourite time to watch, with ${share}.`,
+				...(untimedWatches
+					? [
+							`${plural(untimedWatches, "Watch", "Watches")} without a time ${untimedWatches === 1 ? "is" : "are"} left out.`,
+						]
+					: []),
+				"Only you can see this chart.",
+			].join(" "),
+		}),
+	);
 }
 
 export const yearInReviewDaysBetween = ({
