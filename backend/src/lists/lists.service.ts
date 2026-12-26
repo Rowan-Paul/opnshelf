@@ -61,6 +61,12 @@ type ItemScope = {
 	episodeNumber: number;
 };
 
+type ListItemSummaryRow = {
+	listId: string;
+	itemCount: number;
+	coverPosterPath: string | null;
+};
+
 export interface ATSession {
 	did: string;
 }
@@ -105,26 +111,11 @@ export class ListsService {
 				...(excludedRkeys.length ? { rkey: { notIn: excludedRkeys } } : {}),
 			},
 			orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-			include: {
-				_count: { select: { items: true } },
-				// The cover is the list's first item in manual order, so the Lists
-				// overview can show artwork without a request per list. `take: 1`
-				// on the relation is one windowed query for every list, not one
-				// each. The order must match `getList`'s `position` sort, or the
-				// cover would be a different item than the detail page leads with.
-				items: {
-					take: 1,
-					orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-					select: {
-						movie: { select: { posterPath: true } },
-						show: { select: { posterPath: true } },
-					},
-				},
-			},
 		});
+		const summaries = await this.itemSummaries(lists.map((list) => list.id));
 
 		return lists.map((list) => {
-			const first = list.items[0];
+			const summary = summaries.get(list.id);
 			return {
 				id: list.id,
 				rkey: list.rkey,
@@ -132,15 +123,46 @@ export class ListsService {
 				description: list.description ?? undefined,
 				slug: list.slug,
 				isDefault: list.isDefault,
-				itemCount: list._count.items,
-				// Seasons and episodes hang off a show, so the show's poster stands
-				// in for them.
-				coverPosterPath:
-					first?.movie?.posterPath ?? first?.show?.posterPath ?? undefined,
+				itemCount: summary?.itemCount ?? 0,
+				coverPosterPath: summary?.coverPosterPath ?? undefined,
 				createdAt: list.createdAt.toISOString(),
 				updatedAt: list.updatedAt.toISOString(),
 			};
 		});
+	}
+
+	/**
+	 * Item count and cover per List, in one query for all of them. Raw SQL
+	 * because Prisma reads every item of every List for a relation `take: 1` and
+	 * trims in Node, and counts the items of all users for a relation `_count`.
+	 *
+	 * The cover is the List's first item in manual order. The order must match
+	 * `getList`'s `position` sort, or the cover would be a different item than
+	 * the detail page leads with. Seasons and episodes hang off a show, so the
+	 * show's poster stands in for them.
+	 */
+	private async itemSummaries(listIds: string[]) {
+		if (listIds.length === 0) return new Map<string, ListItemSummaryRow>();
+		const rows = await this.prisma.$queryRaw<ListItemSummaryRow[]>`
+			SELECT
+				l.id AS "listId",
+				(
+					SELECT COUNT(*)::int FROM "ListItem" i WHERE i."listId" = l.id
+				) AS "itemCount",
+				COALESCE(m."posterPath", s."posterPath") AS "coverPosterPath"
+			FROM "List" l
+			LEFT JOIN LATERAL (
+				SELECT i."movieId", i."showId"
+				FROM "ListItem" i
+				WHERE i."listId" = l.id
+				ORDER BY i.position, i."createdAt", i.id
+				LIMIT 1
+			) first ON true
+			LEFT JOIN "Movie" m ON m."movieId" = first."movieId"
+			LEFT JOIN "Show" s ON s."showId" = first."showId"
+			WHERE l.id = ANY(${listIds}::text[])
+		`;
+		return new Map(rows.map((row) => [row.listId, row]));
 	}
 
 	async getPublicUserLists(userDid: string): Promise<ListSummaryDto[]> {
@@ -242,10 +264,11 @@ export class ListsService {
 				orderBy:
 					sort === "added"
 						? [{ createdAt: "desc" }]
-						: // `position` (default) is insertion/manual order; createdAt is a
-							// deterministic tiebreak for rows that share a position (possible
-							// from concurrent adds before any manual reorder).
-							[{ position: "asc" }, { createdAt: "asc" }],
+						: // `position` (default) is insertion/manual order; createdAt, then
+							// id, break ties between rows that share a position (possible
+							// from concurrent adds before any manual reorder). The List's
+							// cover in `itemSummaries` uses the same order.
+							[{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 				include: {
 					movie: true,
 					show: true,
