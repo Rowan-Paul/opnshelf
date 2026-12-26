@@ -56,9 +56,9 @@ vi.mock("expo-file-system", () => ({
 vi.mock("./env", () => ({ env: { apiUrl: "https://api.test.invalid" } }));
 
 const testSession = "test-session";
-// Sessions are told apart by their last eight characters.
 const nextSession = "session-of-the-next-user";
 const KEY = "opnshelf_session_token";
+const WRITE_TIMEOUT_MS = 5_000;
 
 let loadSessionToken: typeof import("./api").loadSessionToken;
 let saveSessionToken: typeof import("./api").saveSessionToken;
@@ -209,8 +209,8 @@ describe("session storage that is slow, stuck or refuses", () => {
 		const outcome = expect(save).rejects.toThrow("replaced");
 		await wait(0);
 		cancelPendingSignIn();
-		endSession(testSession);
-		await wait(2_000);
+		endSession();
+		await wait(WRITE_TIMEOUT_MS);
 		await land(nextSession);
 		await outcome;
 
@@ -222,10 +222,10 @@ describe("session storage that is slow, stuck or refuses", () => {
 
 	it("keeps a new session when an older delete lands after it", async () => {
 		held.add(null);
-		endSession(testSession);
+		endSession();
 		await wait(0);
 		const save = saveSessionToken(nextSession);
-		await wait(2_000);
+		await wait(WRITE_TIMEOUT_MS);
 		await save;
 		await land(null);
 
@@ -240,7 +240,7 @@ describe("session storage that is slow, stuck or refuses", () => {
 		);
 		await wait(0);
 		const last = saveSessionToken(nextSession);
-		await wait(2_000);
+		await wait(WRITE_TIMEOUT_MS);
 		await last;
 		await land("first-session");
 		await first;
@@ -277,12 +277,12 @@ describe("session storage that is slow, stuck or refuses", () => {
 
 	it.each([
 		["at once", 0],
-		["late", 5_000],
+		["later", 4_000],
 	])("lets a sign-in go on when the old session ends, landing %s", async (_, delay) => {
 		held.add(nextSession);
 		const save = saveSessionToken(nextSession);
 		await wait(0);
-		expect(endSession(testSession)).toBe(true);
+		endSession();
 		expect(client.token).toBeNull();
 		await wait(delay);
 		await land(nextSession);
@@ -295,19 +295,21 @@ describe("session storage that is slow, stuck or refuses", () => {
 		await expect(loadSessionToken()).resolves.toBe(nextSession);
 	});
 
-	it("keeps a sign-in when it and the delete of the old session both land late", async () => {
-		held.add(nextSession).add(null);
-		const save = saveSessionToken(nextSession);
-		await wait(0);
-		endSession(testSession);
-		await wait(2_000);
+	it("gives up on a save that hangs, and ignores it when it lands later", async () => {
+		held.add(nextSession);
+		const outcome = expect(saveSessionToken(nextSession)).rejects.toThrow(
+			"did not answer",
+		);
+		await wait(WRITE_TIMEOUT_MS);
+		await outcome;
 		await land(nextSession);
-		await save;
-		await wait(2_000);
-		await land(null);
 
+		expect(client.token).toBe(testSession);
+		expect(disk).toBe(testSession);
+
+		// The next attempt starts from scratch.
+		await saveSessionToken(nextSession);
 		expect(client.token).toBe(nextSession);
-		expect(disk).toBe(nextSession);
 	});
 
 	it("does not restore a replaced sign-in that landed when deletes are refused", async () => {
@@ -317,7 +319,7 @@ describe("session storage that is slow, stuck or refuses", () => {
 		);
 		await wait(0);
 		cancelPendingSignIn();
-		endSession(testSession);
+		endSession();
 		vi.mocked(SecureStore.deleteItemAsync).mockRejectedValue(
 			new Error("locked"),
 		);
@@ -330,19 +332,68 @@ describe("session storage that is slow, stuck or refuses", () => {
 		await expect(loadSessionToken()).resolves.toBeNull();
 	});
 
-	it("leaves another session alone", async () => {
-		await saveSessionToken(nextSession);
-		expect(endSession(testSession)).toBe(false);
+	it("stays signed out when the app dies right after a cancelled sign-in was written", async () => {
+		held.add(nextSession);
+		void saveSessionToken(nextSession).catch(() => {});
 		await wait(0);
-		expect(client.token).toBe(nextSession);
+		cancelPendingSignIn();
+		endSession();
+		// The native write lands, but no more JavaScript runs in this process.
+		disk = nextSession;
+
+		await restart();
+		await expect(loadSessionToken()).resolves.toBeNull();
+		await wait(0);
+		expect(client.token).toBeNull();
+		expect(disk).toBeNull();
+	});
+
+	it("asks for a sign-in when the app dies before the next one completed", async () => {
+		endSession();
+		await wait(0);
+		held.add(nextSession);
+		void saveSessionToken(nextSession);
+		await wait(0);
+		disk = nextSession;
+
+		await restart();
+		await expect(loadSessionToken()).resolves.toBeNull();
+
+		// Completing one makes its token count again.
+		held.clear();
+		await saveSessionToken(nextSession);
+		await restart();
+		await expect(loadSessionToken()).resolves.toBe(nextSession);
+	});
+
+	it("keeps a new session when an old delete is retried after it", async () => {
+		vi.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(
+			new Error("locked"),
+		);
+		endSession();
+		await wait(0);
+		await saveSessionToken(nextSession);
+		await wait(60_000);
 		expect(disk).toBe(nextSession);
+		await restart();
+		await expect(loadSessionToken()).resolves.toBe(nextSession);
+	});
+
+	it("stops using the token before it notes the sign-out", () => {
+		let tokenWhenNoted: string | null | undefined;
+		vi.spyOn(files, "set").mockImplementationOnce(() => {
+			tokenWhenNoted = client.token;
+			throw new Error("disk full");
+		});
+		endSession();
+		expect(tokenWhenNoted).toBeNull();
 	});
 
 	it("retries a refused delete", async () => {
 		vi.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(
 			new Error("locked"),
 		);
-		endSession(testSession);
+		endSession();
 		expect(client.token).toBeNull();
 		await wait(0);
 		expect(disk).toBe(testSession);
@@ -350,7 +401,6 @@ describe("session storage that is slow, stuck or refuses", () => {
 		await expect(loadSessionToken()).resolves.toBeNull();
 		await wait(1_000);
 		expect(disk).toBeNull();
-		expect(files.size).toBe(0);
 	});
 
 	it.each([
@@ -358,11 +408,10 @@ describe("session storage that is slow, stuck or refuses", () => {
 		["never finishes", () => new Promise<void>(() => {})],
 	])("stays signed out after a restart when the delete %s", async (_, fail) => {
 		vi.mocked(SecureStore.deleteItemAsync).mockImplementation(fail);
-		endSession(testSession);
+		endSession();
 		await wait(60_000);
 		// At once, after 1, 5 and 30 s.
 		expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(4);
-		expect([...files.values()].join()).not.toContain(testSession);
 
 		vi.mocked(SecureStore.deleteItemAsync).mockImplementation(async () => {
 			disk = null;
@@ -371,6 +420,5 @@ describe("session storage that is slow, stuck or refuses", () => {
 		await expect(loadSessionToken()).resolves.toBeNull();
 		await wait(0);
 		expect(disk).toBeNull();
-		expect(files.size).toBe(0);
 	});
 });

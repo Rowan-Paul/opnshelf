@@ -201,7 +201,10 @@ export async function syncAuthorizedPush(
 	await registerAuthorizedToken(expectedGeneration, devicePushToken);
 }
 
-export async function removeCurrentPushDevice(): Promise<void> {
+/** Removes this install for the session that signs out, not a newer one. */
+export async function removeCurrentPushDevice(
+	sessionToken: string,
+): Promise<void> {
 	setPushUser(null);
 	await Promise.race([
 		Promise.allSettled([...registrations.values()]),
@@ -211,9 +214,11 @@ export async function removeCurrentPushDevice(): Promise<void> {
 	if (!token) return;
 	await notificationsControllerRemoveDevice({
 		body: { token },
+		headers: { Authorization: `Bearer ${sessionToken}` },
 		throwOnError: true,
 	});
-	await SecureStore.deleteItemAsync(REGISTERED_TOKEN_KEY);
+	// An account that signed in meanwhile needs it for its own sign-out.
+	if (!activeUserDid) await SecureStore.deleteItemAsync(REGISTERED_TOKEN_KEY);
 }
 
 export function openPushResponse(

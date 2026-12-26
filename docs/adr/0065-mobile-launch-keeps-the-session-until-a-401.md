@@ -32,17 +32,34 @@ session token. The next launch uses them to start the tabs and their requests wh
 - If `/auth/me` names another account, the app ends the session.
 - Analytics and the login screen's recent accounts still wait for `/auth/me`.
 
-**Ending a session does not wait for storage.** On a sign-out or a 401 the app
-drops the token and the caches and opens the login screen at once. It deletes the
-stored token in the background and retries after 1, 5 and 30 seconds.
+**Ending a session waits for nothing.** On a sign-out or a 401 the app drops the
+token and the caches and opens the login screen at once. In the background it
+deletes the stored token, with retries after 1, 5 and 30 seconds, and after a
+sign-out it removes the push registration and revokes the server session. Those two
+requests name the session that ended, so an account that signed in since is not
+touched.
 
-- Before the delete, a small file outside SecureStore notes the last eight
-  characters of the ended session id. If the token is still there at the next
-  launch, the app ignores it and deletes it again.
-- Storage writes run one after another. A write that hangs holds up the next for
-  two seconds. If it lands later, the app writes the session in use again.
-- The sign-in or sign-out that started last wins. The clean-up of an older one
-  only touches its own session.
+- Before the delete, an empty file outside SecureStore notes that the User is
+  signed out. A launch that finds it ignores any stored token and deletes it again.
+- Only a sign-in whose token is stored and in use removes that file. If the app is
+  killed between the two, or the file cannot be removed, the next launch asks for
+  one more sign-in.
+- Storage writes run one after another. A write gets five seconds. A sign-in that
+  takes longer fails, and its write is undone if it still lands.
+- A sign-out cancels a sign-in that is still being stored. Of two overlapping
+  sign-ins, the one that got its token last wins, whichever the User started first.
+
+Known limits:
+
+- If both the file and the delete fail, the token survives a restart and
+  `/auth/me` decides whether it is still valid. The same holds after a reinstall on
+  iOS, which keeps SecureStore but not the file.
+- A cancelled or timed-out write can land after a later sign-in. It is overwritten,
+  but if the app is killed at that moment the next launch uses it. A storage key per
+  session would close this; it is too rare for that.
+- If the app is killed right after a sign-out, the server session lives until it
+  expires, and push notifications for that account can keep arriving until the
+  next sign-in on this device.
 
 ## Alternatives rejected
 

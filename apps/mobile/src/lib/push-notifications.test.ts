@@ -163,7 +163,7 @@ describe("push registration", () => {
 	it("removes a registered token after permission is revoked", async () => {
 		setPushUser("did:plc:alice");
 		mocks.getPermissions.mockResolvedValue({ granted: false });
-		await removeCurrentPushDevice();
+		await removeCurrentPushDevice("session-a");
 		expect(mocks.remove).toHaveBeenCalledWith(
 			expect.objectContaining({ body: { token: "ExpoPushToken[known]" } }),
 		);
@@ -180,7 +180,7 @@ describe("push registration", () => {
 		);
 		const syncing = syncAuthorizedPush();
 		await vi.waitFor(() => expect(mocks.getToken).toHaveBeenCalled());
-		await removeCurrentPushDevice();
+		await removeCurrentPushDevice("session-a");
 		finishToken({ data: "ExpoPushToken[late]" });
 		await syncing;
 		expect(mocks.register).not.toHaveBeenCalled();
@@ -196,11 +196,26 @@ describe("push registration", () => {
 		);
 		const syncing = syncAuthorizedPush();
 		await vi.waitFor(() => expect(mocks.register).toHaveBeenCalled());
-		const removing = removeCurrentPushDevice();
+		const removing = removeCurrentPushDevice("session-a");
 		await expect(syncing).rejects.toThrow("aborted");
 		await removing;
 		expect(mocks.remove).toHaveBeenCalledWith(
 			expect.objectContaining({ body: { token: "ExpoPushToken[known]" } }),
 		);
+	});
+
+	it("leaves an account that signed in during the clean-up registered", async () => {
+		setPushUser("did:plc:alice");
+		mocks.remove.mockImplementation(async () => {
+			setPushUser("did:plc:bob");
+			return {};
+		});
+		await removeCurrentPushDevice("session-a");
+		expect(mocks.remove).toHaveBeenCalledWith(
+			expect.objectContaining({
+				headers: { Authorization: "Bearer session-a" },
+			}),
+		);
+		expect(mocks.deleteStored).not.toHaveBeenCalled();
 	});
 });

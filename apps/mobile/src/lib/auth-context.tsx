@@ -123,7 +123,7 @@ interface AuthContextType {
  */
 const SETTLE_TIMEOUT_MS = 3000;
 const SETTLE_POLL_MS = 150;
-/** How long sign-out may wait for the server on a dead connection. */
+/** How long the logout request may take on a dead connection. */
 const LOGOUT_TIMEOUT_MS = 5_000;
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -134,6 +134,37 @@ function detectTimezone(): string | undefined {
 		return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
 	} catch {
 		return undefined;
+	}
+}
+
+/**
+ * Tells the server about a sign-out that already happened here. Best effort, in
+ * the background: another account may be signed in by now, so every request names
+ * the session it is about. Without an answer the session expires by itself.
+ */
+async function revokeSession(token: string): Promise<void> {
+	try {
+		await Promise.race([
+			removeCurrentPushDevice(token),
+			new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+		]);
+	} catch (error) {
+		console.error("Failed to unregister push device", error);
+	}
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
+	try {
+		await authControllerLogout({
+			headers: { Authorization: `Bearer ${token}` },
+			signal: controller.signal,
+			throwOnError: true,
+		});
+	} catch (error) {
+		// A 401 means the session was already gone.
+		if (!isUnauthorizedError(error))
+			console.error("Failed to revoke the server session", error);
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -285,21 +316,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		queryClient.clear();
 	}, [queryClient]);
 
-	// Leaves this session, whatever storage does. Resolves false when another
-	// session has taken its place, which then stays untouched.
-	const leaveSession = useCallback(
-		async (token: string | null) => {
-			if (!endSession(token)) return false;
-			reauthorizationReturn.current = false;
-			posthog?.reset();
-			identifiedDid.current = null;
-			await resetIdentityCache();
-			if (getSessionToken()) return false;
-			replaceSession(false);
-			return true;
-		},
-		[replaceSession, resetIdentityCache],
-	);
+	// Leaves the session, whatever storage does. Resolves false when a sign-in
+	// completed meanwhile, which then stays untouched.
+	const leaveSession = useCallback(async () => {
+		endSession();
+		reauthorizationReturn.current = false;
+		posthog?.reset();
+		identifiedDid.current = null;
+		await resetIdentityCache();
+		if (getSessionToken()) return false;
+		replaceSession(false);
+		return true;
+	}, [replaceSession, resetIdentityCache]);
 
 	// Centralized 401 handling: the API client invokes this on any 401. We clear
 	// the session and route to login with a reason so the screen can explain it.
@@ -309,9 +337,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// before the app has the new one. A 401 for that old token, or any 401 while
 	// the re-authorization is still settling, is not an expired session.
 	const expireSession = useCallback(() => {
-		const token = getSessionToken();
-		if (!token) return;
-		void leaveSession(token).then((left) => {
+		if (!getSessionToken()) return;
+		void leaveSession().then((left) => {
 			if (!left) return;
 			router.replace({
 				pathname: "/login",
@@ -536,61 +563,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		[installSession],
 	);
 
-	const performSignOut = useCallback(
-		async (token: string | null) => {
-			cancelPendingSignIn();
-			try {
-				await Promise.race([
-					removeCurrentPushDevice(),
-					new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
-				]);
-			} catch (error) {
-				console.error("Failed to unregister push device", error);
-			}
-			const controller = new AbortController();
-			const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
-			try {
-				await authControllerLogout({
-					// Another account may have signed in by now; revoke only this session.
-					headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-					signal: controller.signal,
-					throwOnError: true,
-				});
-			} catch (error) {
-				// Best-effort revocation: an already-invalid session is effectively
-				// revoked, and a network/5xx failure must not trap an offline user in a
-				// signed-in state — the server session expires by TTL regardless.
-				if (!isUnauthorizedError(error)) {
-					console.error("Failed to revoke the server session", error);
-				}
-			} finally {
-				clearTimeout(timer);
-			}
-			if (await leaveSession(token)) router.replace("/login");
-		},
-		[leaveSession],
-	);
-
 	// The wide Settings layout shows two Sign out rows, so a second call can
 	// arrive while the first is pending. It joins that one instead of repeating
-	// the logout request, cache reset and navigation.
-	const pendingSignOut = useRef<{
-		token: string | null;
-		done: Promise<void>;
-	} | null>(null);
+	// the cache reset and navigation.
+	const pendingSignOut = useRef<Promise<void> | null>(null);
 	const signOut = useCallback(() => {
-		const token = getSessionToken();
-		if (pendingSignOut.current?.token === token)
-			return pendingSignOut.current.done;
-		const current = {
-			token,
-			done: performSignOut(token).finally(() => {
-				if (pendingSignOut.current === current) pendingSignOut.current = null;
-			}),
+		const performSignOut = async () => {
+			const token = getSessionToken();
+			cancelPendingSignIn();
+			const left = leaveSession();
+			if (token) void revokeSession(token);
+			if (await left) router.replace("/login");
 		};
-		pendingSignOut.current = current;
-		return current.done;
-	}, [performSignOut]);
+		pendingSignOut.current ??= performSignOut().finally(() => {
+			pendingSignOut.current = null;
+		});
+		return pendingSignOut.current;
+	}, [leaveSession]);
 
 	// Loading until the token is restored. If a token exists, also wait until
 	// there is a user to show, saved or confirmed.

@@ -6,13 +6,9 @@ import {
 } from "@opnshelf/api";
 import * as SecureStore from "expo-secure-store";
 import { nativeDeviceIdentity } from "./device";
-import {
-	clearEndedSession,
-	isSessionEnded,
-	markSessionEnded,
-} from "./ended-session";
 import { env } from "./env";
 import { forgetSavedUser } from "./saved-user";
+import { clearSignedOut, isSignedOut, markSignedOut } from "./signed-out";
 
 const SESSION_TOKEN_KEY = "opnshelf_session_token";
 
@@ -30,15 +26,14 @@ export function initializeApiClient(): void {
 		.catch(() => setDeviceIdentity(null));
 }
 
-/** How long one storage write may hold up the next. */
-const WRITE_TIMEOUT_MS = 2_000;
+/** How long a storage write may hold up its caller and the next write. */
+const WRITE_TIMEOUT_MS = 5_000;
 const DELETE_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
 
 /** Counts changes of the token in use, so a slow read never undoes a newer one. */
 let tokenChanges = 0;
-/** Counts sign-ins and sign-outs as they start, so only the last one counts. */
+/** Counts saves and sign-outs as they start, so a replaced save is noticed. */
 let requests = 0;
-let writesStarted = 0;
 let lastWrite: Promise<unknown> = Promise.resolve();
 let saving: { token: string; done: Promise<void> } | null = null;
 
@@ -50,54 +45,43 @@ export class SessionSupersededError extends Error {
 	}
 }
 
-/** `late`: something newer was asked for or started before this write landed. */
-type WriteResult = "skipped" | "landed" | "late";
-
 /**
- * Runs storage writes one after another. One that hangs stops holding up the
- * next after a while: `settled` then rejects, while `done` keeps waiting. After
- * a `late` write the caller has to bring storage back in line.
+ * Runs storage writes one after another. Rejects when one fails or takes too
+ * long, and then lets the next one start. A write that lands after it was
+ * replaced is undone by writing the token in use again.
  */
-function writeInOrder(token: () => string | null, isCurrent: () => boolean) {
-	const done = lastWrite.then(async (): Promise<WriteResult> => {
-		if (!isCurrent()) return "skipped";
-		const order = ++writesStarted;
-		const value = token();
-		if (value) await SecureStore.setItemAsync(SESSION_TOKEN_KEY, value);
-		else await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
-		if (!isCurrent() || order !== writesStarted) return "late";
-		clearEndedSession();
-		return "landed";
+function writeInOrder(
+	token: () => string | null,
+	isCurrent: () => boolean,
+	onStored?: () => void,
+): Promise<void> {
+	const write = lastWrite.then(() => {
+		const done = (async () => {
+			if (!isCurrent()) return;
+			const value = token();
+			if (value) await SecureStore.setItemAsync(SESSION_TOKEN_KEY, value);
+			else await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY);
+			if (!isCurrent()) void syncStorage();
+			else onStored?.();
+		})();
+		return new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(
+				() => reject(new Error("Session storage did not answer")),
+				WRITE_TIMEOUT_MS,
+			);
+			void done.then(resolve, reject).finally(() => clearTimeout(timer));
+		});
 	});
-	const settled = lastWrite.then(
-		() =>
-			new Promise<void>((resolve, reject) => {
-				const timer = setTimeout(
-					() => reject(new Error("Session storage did not answer")),
-					WRITE_TIMEOUT_MS,
-				);
-				void done
-					.then(() => resolve(), reject)
-					.finally(() => clearTimeout(timer));
-			}),
-	);
-	lastWrite = settled.catch(() => undefined);
-	return { done, settled };
+	lastWrite = write.catch(() => undefined);
+	return write;
 }
 
 /** Makes storage hold the token in use. A delete that fails is tried again. */
 async function syncStorage(attempt = 0): Promise<void> {
 	const request = requests;
 	const isCurrent = () => request === requests;
-	const { done, settled } = writeInOrder(getSessionToken, isCurrent);
-	void done.then(
-		(result) => {
-			if (result === "late") void syncStorage();
-		},
-		() => undefined,
-	);
 	try {
-		await settled;
+		await writeInOrder(getSessionToken, isCurrent);
 	} catch {
 		console.error("Failed to update the stored session");
 		const delay = DELETE_RETRY_DELAYS_MS[attempt];
@@ -117,8 +101,8 @@ export async function loadSessionToken(): Promise<string | null> {
 	try {
 		const token = await SecureStore.getItemAsync(SESSION_TOKEN_KEY);
 		if (tokenChanges > 0) return getSessionToken();
-		if (token && isSessionEnded(token)) {
-			endSession(null);
+		if (token && isSignedOut()) {
+			endSession();
 			return null;
 		}
 		setSessionToken(token);
@@ -132,29 +116,39 @@ export async function loadSessionToken(): Promise<string | null> {
 
 /**
  * Store the token of a new sign-in, then use it. Rejects without changing
- * anything when it cannot be stored or when a later sign-in or sign-out replaced
- * it. The user saved for the previous session goes with that session.
+ * anything when it cannot be stored in time, or when a sign-out or another save
+ * started after this one. Of two overlapping sign-ins the one that got its token
+ * last wins, whichever the User started first. The user saved for the previous
+ * session goes with that session.
  */
 export function saveSessionToken(token: string): Promise<void> {
 	// Android can complete one sign-in along two paths at once.
 	if (saving?.token === token) return saving.done;
 	const request = ++requests;
-	const isCurrent = () => request === requests;
+	let givenUp = false;
+	const isCurrent = () => !givenUp && request === requests;
 	const save = async () => {
-		const result = await writeInOrder(() => token, isCurrent).done;
-		if (!isCurrent()) {
-			if (result !== "skipped") {
-				markSessionEnded(token);
-				void syncStorage();
-			}
-			throw new SessionSupersededError();
+		try {
+			await writeInOrder(
+				() => token,
+				isCurrent,
+				() => {
+					setSessionToken(token);
+					tokenChanges += 1;
+					clearSignedOut();
+					// Not awaited: the new token is in use, so callers must drop the
+					// previous session's queries now. The wipe is queued ahead of any
+					// later save.
+					void forgetSavedUser();
+				},
+			);
+		} catch (error) {
+			if (!isCurrent()) throw new SessionSupersededError();
+			// The caller hears that it failed, so a late write must not count.
+			givenUp = true;
+			throw error;
 		}
-		setSessionToken(token);
-		tokenChanges += 1;
-		if (result === "late") void syncStorage();
-		// Not awaited: the new token is in use, so callers must drop the previous
-		// session's queries now. The wipe is queued ahead of any later save.
-		void forgetSavedUser();
+		if (!isCurrent()) throw new SessionSupersededError();
 	};
 	const current = {
 		token,
@@ -173,16 +167,14 @@ export function cancelPendingSignIn(): void {
 }
 
 /**
- * Stop using this session at once, whatever storage does; its token is deleted
- * in the background. Returns false, and changes nothing, when another session
- * has replaced it. A sign-in that is still being stored goes on.
+ * Stop using the session at once, whatever storage does; its token is deleted in
+ * the background. A sign-in that is still being stored goes on.
  */
-export function endSession(token: string | null): boolean {
-	if (getSessionToken() !== token) return false;
-	if (token) markSessionEnded(token);
+export function endSession(): void {
 	setSessionToken(null);
 	tokenChanges += 1;
+	// Before the delete, and kept until the next sign-in has completed.
+	markSignedOut();
 	void forgetSavedUser();
 	void syncStorage();
-	return true;
 }

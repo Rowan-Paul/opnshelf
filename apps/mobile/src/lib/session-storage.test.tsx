@@ -11,6 +11,7 @@ vi.hoisted(() => {
 const mocks = vi.hoisted(() => ({
 	token: null as string | null,
 	logout: vi.fn(),
+	removePush: vi.fn(),
 	me: vi.fn(),
 	onUnauthorized: null as ((token: string | null) => void) | null,
 	routerReplace: vi.fn(),
@@ -78,7 +79,7 @@ vi.mock("@/lib/auth-handoff", () => ({
 }));
 vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
 vi.mock("@/lib/push-notifications", () => ({
-	removeCurrentPushDevice: async () => {},
+	removeCurrentPushDevice: () => mocks.removePush(),
 }));
 vi.mock("@/lib/recent-accounts", () => ({
 	loadRecentAccounts: async () => {},
@@ -146,6 +147,7 @@ beforeEach(async () => {
 		mocks.store.delete(key);
 	});
 	mocks.logout.mockResolvedValue({ data: {} });
+	mocks.removePush.mockResolvedValue(undefined);
 	mocks.me.mockImplementation(async () => ({
 		data: { did: `did:${mocks.token}`, handle: "user.test" },
 	}));
@@ -180,7 +182,7 @@ describe("a 401 while SecureStore does not delete", () => {
 
 		await act(async () => {
 			const done = auth.completeSession(sessionB);
-			await vi.advanceTimersByTimeAsync(2_000);
+			await vi.advanceTimersByTimeAsync(5_000);
 			await done;
 		});
 		expect(auth.user?.did).toBe(`did:${sessionB}`);
@@ -202,36 +204,43 @@ describe("a 401 while SecureStore does not delete", () => {
 });
 
 describe("a sign-out and a sign-in at the same time", () => {
-	it("keeps B when A's sign-out finishes after B signed in", async () => {
-		let finishLogout!: () => void;
-		mocks.logout.mockReturnValue(
-			new Promise<void>((resolve) => {
-				finishLogout = resolve;
-			}),
-		);
-		let signOut!: Promise<void>;
+	it("signs A out at once and keeps B while A's session is still being revoked", async () => {
+		mocks.removePush.mockReturnValue(new Promise(() => {}));
+		mocks.logout.mockReturnValue(new Promise(() => {}));
+		queryClient.setQueryData(["private"], "a");
 		await act(async () => {
-			signOut = auth.signOut();
-			await vi.advanceTimersByTimeAsync(1);
-			await auth.completeSession(sessionB);
-			queryClient.setQueryData(["private"], "b");
-			finishLogout();
-			await signOut;
+			await auth.signOut();
 		});
-		await wait();
+		// Nothing below waits for the server or for push clean-up.
+		expect(auth.user).toBeNull();
+		expect(mocks.store.has(KEY)).toBe(false);
+		expect(queryClient.getQueryData(["private"])).toBeUndefined();
+		expect(mocks.routerReplace.mock.calls).toEqual([["/login"]]);
 
+		await act(async () => {
+			await auth.completeSession(sessionB);
+		});
+		await wait(10_000);
 		expect(auth.user?.did).toBe(`did:${sessionB}`);
 		expect(mocks.store.get(KEY)).toBe(sessionB);
-		expect(queryClient.getQueryData(["private"])).toBe("b");
-		expect(mocks.routerReplace).not.toHaveBeenCalled();
+		expect(mocks.routerReplace).toHaveBeenCalledOnce();
+	});
+
+	it("shows B at once when B signs in while A is still active", async () => {
+		await act(async () => {
+			await auth.completeSession(sessionB);
+		});
+		expect(auth.user?.did).toBe(`did:${sessionB}`);
 	});
 
 	it("revokes A, not B, when B signs in before the logout request", async () => {
+		mocks.removePush.mockReturnValue(new Promise(() => {}));
 		await act(async () => {
-			const signOut = auth.signOut();
+			await auth.signOut();
 			await auth.completeSession(sessionB);
-			await signOut;
+			await vi.advanceTimersByTimeAsync(2_000);
 		});
+		expect(mocks.token).toBe(sessionB);
 		expect(mocks.logout).toHaveBeenCalledWith(
 			expect.objectContaining({
 				headers: { Authorization: `Bearer ${sessionA}` },
@@ -266,7 +275,7 @@ describe("a sign-out and a sign-in at the same time", () => {
 			const signIn = auth.completeSession(sessionB).catch(() => "replaced");
 			await vi.advanceTimersByTimeAsync(1);
 			await auth.signOut();
-			await vi.advanceTimersByTimeAsync(2_000);
+			await vi.advanceTimersByTimeAsync(1_000);
 			landSave();
 			expect(await signIn).toBe("replaced");
 		});

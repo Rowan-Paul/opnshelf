@@ -187,10 +187,8 @@ beforeEach(() => {
 	mocks.saveSessionToken.mockImplementation(async (token) => {
 		mocks.getSessionToken.mockReturnValue(token);
 	});
-	mocks.endSession.mockImplementation((token) => {
-		if (mocks.getSessionToken() !== token) return false;
+	mocks.endSession.mockImplementation(() => {
 		mocks.getSessionToken.mockReturnValue(null);
-		return true;
 	});
 	mocks.authControllerMe.mockResolvedValue({ data: nextUser });
 	mocks.beginHandoff.mockResolvedValue(null);
@@ -857,7 +855,7 @@ describe("AuthProvider", () => {
 		harness.unmount();
 	});
 
-	it("revokes the server session before clearing local state", async () => {
+	it("clears local state first, then revokes that session on the server", async () => {
 		mocks.loadSessionToken.mockResolvedValue("test-session");
 		mocks.getSessionToken.mockReturnValue("test-session");
 		mocks.authControllerMe.mockResolvedValue({ data: testUser });
@@ -870,12 +868,16 @@ describe("AuthProvider", () => {
 		await act(async () => harness.auth.signOut());
 
 		expect(mocks.authControllerLogout).toHaveBeenCalledWith(
-			expect.objectContaining({ throwOnError: true }),
+			expect.objectContaining({
+				headers: { Authorization: "Bearer test-session" },
+				throwOnError: true,
+			}),
 		);
-		expect(mocks.authControllerLogout.mock.invocationCallOrder[0]).toBeLessThan(
-			mocks.endSession.mock.invocationCallOrder[0],
+		expect(mocks.endSession.mock.invocationCallOrder[0]).toBeLessThan(
+			mocks.removeCurrentPushDevice.mock.invocationCallOrder[0],
 		);
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.removeCurrentPushDevice).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(mocks.posthogReset).toHaveBeenCalledOnce();
 		expect(clear).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
@@ -895,6 +897,7 @@ describe("AuthProvider", () => {
 		expect(mocks.authControllerLogout).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledOnce();
 
+		mocks.getSessionToken.mockReturnValue("test-session");
 		await act(async () => harness.auth.signOut());
 		expect(mocks.authControllerLogout).toHaveBeenCalledTimes(2);
 		harness.unmount();
@@ -907,9 +910,14 @@ describe("AuthProvider", () => {
 		mocks.removeCurrentPushDevice.mockReturnValue(new Promise(() => {}));
 		const harness = await renderAuth();
 		await act(async () => harness.auth.signOut());
-		expect(mocks.authControllerLogout).toHaveBeenCalled();
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
+		// The server still hears about it, two seconds later.
+		expect(mocks.authControllerLogout).not.toHaveBeenCalled();
+		await vi.waitFor(
+			() => expect(mocks.authControllerLogout).toHaveBeenCalled(),
+			{ timeout: 3_000 },
+		);
 		harness.unmount();
 	});
 
@@ -925,7 +933,7 @@ describe("AuthProvider", () => {
 
 		await act(async () => harness.auth.signOut());
 
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(clear).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
 
@@ -953,7 +961,7 @@ describe("AuthProvider", () => {
 			"Failed to revoke the server session",
 			logoutError,
 		);
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(mocks.posthogReset).toHaveBeenCalledOnce();
 		expect(clear).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
@@ -1069,7 +1077,7 @@ describe("launch with a stored session", () => {
 		const harness = await renderAuth();
 		await advance(60_000);
 		expect(mocks.authControllerMe).toHaveBeenCalledOnce();
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(harness.auth.isAuthenticated).toBe(false);
 		expect(harness.auth.isLoading).toBe(false);
 		expect(mocks.setWidgetHandle).toHaveBeenLastCalledWith(null);
@@ -1367,7 +1375,7 @@ describe("launch with a stored session", () => {
 		expect(mocks.authControllerLogout.mock.calls[0]?.[0].signal?.aborted).toBe(
 			true,
 		);
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(mocks.routerReplace).toHaveBeenCalledWith("/login");
 		expect(harness.auth.sessionCheckFailed).toBe(false);
 		harness.unmount();
@@ -1404,7 +1412,7 @@ describe("launch with a stored session", () => {
 		const harness = await renderAuth();
 		await advance(0);
 		expect(harness.auth.user).toBeNull();
-		expect(mocks.endSession).toHaveBeenCalledWith("test-session");
+		expect(mocks.endSession).toHaveBeenCalledOnce();
 		expect(mocks.saveConfirmedUser).not.toHaveBeenCalled();
 		harness.unmount();
 	});
