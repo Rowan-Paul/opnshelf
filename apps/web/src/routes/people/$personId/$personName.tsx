@@ -27,6 +27,7 @@ import {
 	buildPersonPageMeta,
 	getOpenGraphMetaDescriptors,
 } from "#/lib/media-meta";
+import { reportIncompleteRender } from "#/lib/ssr-outage";
 import ActionableMediaCard from "../../../components/ActionableMediaCard";
 import DetailsCard from "../../../components/DetailsCard";
 import ErrorState from "../../../components/ErrorState";
@@ -61,7 +62,8 @@ export const Route = createFileRoute("/people/$personId/$personName")({
 					path: { personId: params.personId },
 				}),
 			);
-		} catch {
+		} catch (error) {
+			reportIncompleteRender(error);
 			return null;
 		}
 	},

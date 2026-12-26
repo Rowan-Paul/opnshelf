@@ -3,6 +3,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { env } from "#/env";
 import { browserDeviceIdentity } from "./device";
+import { installApiDeadline } from "./ssr-outage";
 import { installWatchDeleteCorrelation } from "./watch-delete-correlation";
 
 /**
@@ -36,6 +37,7 @@ export function setupApiClient() {
 	const apiUrl = env.VITE_API_URL;
 	configureApiClient(apiUrl);
 	client.interceptors.request.use(forwardSsrClientIp);
+	limitSsrApiCalls();
 
 	// Claim this browser profile as a Device (ADR-0015). Browser-only: there's no
 	// localStorage during SSR, and the stamp only needs to happen once per client.
@@ -125,6 +127,10 @@ export const ssrCanResolveSession = createIsomorphicFn()
 export const apiConfig = {
 	baseUrl: env.VITE_API_URL,
 };
+
+const limitSsrApiCalls = createIsomorphicFn()
+	.server(installApiDeadline)
+	.client(() => {});
 
 // The interceptor runs inside each request, never closing over a visitor in
 // global client configuration. Public loaders need this too, not just auth.
