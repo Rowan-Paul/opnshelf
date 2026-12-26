@@ -5,8 +5,8 @@ import {
 	type YearInReviewHighlightDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
-	type YearInReviewShowDto,
 	type YearInReviewTitleDto,
+	type YearInReviewTopTitleDto,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
 	yearInReviewCardPath,
@@ -20,16 +20,21 @@ import {
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewShowDates,
 	yearInReviewShowMonths,
 	yearInReviewSummary,
+	yearInReviewTitleDates,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Download, Star } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 import { UserAvatar } from "#/components/following/UserAvatar";
 import { ShareButton } from "#/components/ShareButton";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "#/components/ui/tooltip";
 import { posthog } from "#/integrations/posthog/provider";
 
 export type YearInReviewOwner = {
@@ -142,8 +147,16 @@ export function YearInReview({
 			{!isEmpty && (
 				<>
 					<Shelf months={review.months} />
-					<Display title="Most-watched shows" titles={review.topShows} />
-					<Display title="Top movies" titles={review.topMovies} />
+					<Display
+						title="Most-watched shows"
+						titles={review.topShows}
+						year={review.year}
+					/>
+					<Display
+						title="Top movies"
+						titles={review.topMovies}
+						year={review.year}
+					/>
 					<section className="container-app pb-20 sm:pb-28">
 						<h2 className="sr-only">Days</h2>
 						<dl className="grid gap-10 md:grid-cols-3">
@@ -396,15 +409,16 @@ const DISPLAY_WIDTHS = [
 function Display({
 	title,
 	titles,
+	year,
 }: {
 	title: string;
-	titles: (YearInReviewTitleDto | YearInReviewShowDto)[];
+	titles: YearInReviewTopTitleDto[];
+	year: number;
 }) {
 	if (titles.length === 0) return null;
-	const hasDates = titles.some((item) => "monthWatches" in item);
 	return (
 		<section
-			className={`container-app pb-20 sm:pb-28 ${hasDates ? "[--caption:216px]" : "[--caption:112px]"}`}
+			className={`container-app pb-20 sm:pb-28 ${titles[0]?.mediaType === "show" ? "[--caption:216px]" : "[--caption:168px]"}`}
 		>
 			<h2 className="mb-8 font-bold font-display text-3xl sm:text-4xl">
 				{title}
@@ -426,9 +440,8 @@ function Display({
 							<div
 								className={`border-(--plank) border-b-[3px] ${index === 0 ? "pr-[35%] sm:pr-8" : "px-1 sm:px-3"}`}
 							>
-								<div className="relative origin-bottom transition-transform duration-150 ease-out group-hover:scale-[1.03] motion-reduce:transition-none">
+								<div className="origin-bottom transition-transform duration-150 ease-out group-hover:scale-[1.03] motion-reduce:transition-none">
 									<Cover title={item} size={index === 0 ? "w500" : "w342"} />
-									{"monthWatches" in item && <MonthCounts show={item} />}
 								</div>
 							</div>
 						</Link>
@@ -455,8 +468,17 @@ function Display({
 									watchCountLabel(item)
 								)}
 							</p>
-							{"monthWatches" in item && (
-								<WhenWatched show={item} isLarge={index === 0} />
+							<p
+								className={`text-(--foreground-muted) ${index === 0 ? "text-lg" : "text-sm"}`}
+							>
+								{yearInReviewTitleDates(item, year)}
+							</p>
+							{item.mediaType === "show" && (
+								<MonthBars
+									show={item}
+									look={yearInReviewLook(year)}
+									isLarge={index === 0}
+								/>
 							)}
 						</div>
 					</li>
@@ -466,61 +488,63 @@ function Display({
 	);
 }
 
-/** Over the cover while it is pointed at or focused: the exact months. */
-function MonthCounts({ show }: { show: YearInReviewShowDto }) {
-	const months = yearInReviewShowMonths(show).filter(({ watches }) => watches);
-	return (
-		<div
-			aria-hidden
-			className={`pointer-events-none absolute inset-x-0 bottom-0 hidden gap-x-4 gap-y-0.5 bg-(--foreground) p-3 text-(--background) text-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none lg:grid ${months.length > 6 ? "grid-flow-col grid-cols-2 grid-rows-6" : ""}`}
-		>
-			{months.map(({ month, watches }) => (
-				<span key={month} className="flex justify-between gap-2">
-					<span>{month.slice(0, 3)}</span>
-					<b className="tabular-nums">{watches}</b>
-				</span>
-			))}
-		</div>
-	);
-}
-
-/** When a show was watched: its first and last day, and a bar per month. */
-function WhenWatched({
+/** A bar per month. Pointing at one says how much of the show it stands for. */
+function MonthBars({
 	show,
+	look,
 	isLarge,
 }: {
-	show: YearInReviewShowDto;
+	show: YearInReviewTopTitleDto;
+	look: YearInReviewLook;
 	isLarge: boolean;
 }) {
-	const months = yearInReviewShowMonths(show);
+	const months = yearInReviewShowMonths(show).map((month) => ({
+		...month,
+		label: `${month.watches} ${month.watches === 1 ? "episode" : "episodes"} in ${month.month}`,
+	}));
 	return (
 		<>
-			<p
-				className={`text-(--foreground-muted) ${isLarge ? "text-lg" : "text-sm"}`}
-			>
-				{yearInReviewShowDates(show)}
-			</p>
 			<p className="sr-only">
 				{months
 					.filter(({ watches }) => watches)
-					.map(({ month, watches }) => `${watches} in ${month}`)
+					.map(({ label }) => label)
 					.join(", ")}
 			</p>
-			<div
-				aria-hidden
-				className={`mt-3 flex max-w-72 items-end ${isLarge ? "gap-1" : "gap-px sm:gap-0.5"}`}
-			>
-				{months.map(({ month, share }) => (
-					<span key={month} className="flex-1 text-center text-xs">
-						<span className={`flex items-end ${isLarge ? "h-10" : "h-6"}`}>
-							<span
-								className={`w-full rounded-t-[1px] ${share ? "bg-(--foreground)" : "bg-(--plank)"}`}
-								style={{ height: share ? `${20 + share * 80}%` : 3 }}
-							/>
+			<div aria-hidden className="mt-3 flex max-w-72 items-end">
+				{months.map(({ month, watches, share, label }) => {
+					// The gap is padding, so the pointer never falls between two bars.
+					const bar = (
+						<span
+							className={`flex-1 text-center text-xs ${isLarge ? "px-0.5" : "px-px"}`}
+						>
+							<span className={`flex items-end ${isLarge ? "h-10" : "h-6"}`}>
+								<span
+									className={`w-full rounded-t-[1px] ${share ? "bg-(--foreground)" : "bg-(--plank)"}`}
+									style={{ height: share ? `${20 + share * 80}%` : 3 }}
+								/>
+							</span>
+							{isLarge && month[0]}
 						</span>
-						{isLarge && month[0]}
-					</span>
-				))}
+					);
+					if (!watches) return <Fragment key={month}>{bar}</Fragment>;
+					return (
+						<Tooltip key={month}>
+							<TooltipTrigger asChild>{bar}</TooltipTrigger>
+							<TooltipContent
+								sideOffset={4}
+								// Rendered outside the page, so it needs the year's colours again.
+								style={
+									{
+										"--primary": look.ink,
+										"--primary-foreground": look.wall,
+									} as CSSProperties
+								}
+							>
+								{label}
+							</TooltipContent>
+						</Tooltip>
+					);
+				})}
 			</div>
 		</>
 	);

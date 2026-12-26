@@ -13,6 +13,7 @@ import {
 	yearInReviewLook,
 	yearInReviewPath,
 	yearInReviewSummary,
+	yearInReviewTitleDates,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { QueryClient } from "@tanstack/react-query";
@@ -109,6 +110,31 @@ describe("Year in Review helpers", () => {
 			"25 to 26 October. The longest streak, out of 14 days with a Watch.",
 		);
 		expect(streak("2026-10-30", 4)).toContain("30 October to 2 November.");
+	});
+
+	it("dates a top title: a show by its span, a movie by its days", () => {
+		const dates = (
+			mediaType: "movie" | "show",
+			watchCount: number,
+			firstDate: string,
+			lastDate: string,
+		) =>
+			yearInReviewTitleDates(
+				{ mediaType, watchCount, firstDate, lastDate },
+				2026,
+			);
+		expect(dates("show", 5, "2026-10-21", "2026-11-24")).toBe(
+			"21 Oct to 24 Nov",
+		);
+		expect(dates("movie", 1, "2026-11-05", "2026-11-05")).toBe(
+			"5 November 2026",
+		);
+		expect(dates("movie", 2, "2026-05-03", "2026-11-05")).toBe(
+			"3 May and 5 November 2026",
+		);
+		expect(dates("movie", 3, "2026-05-03", "2026-11-05")).toBe(
+			"3 May to 5 November 2026",
+		);
 	});
 
 	it("counts the days from the first to the last Watch", () => {

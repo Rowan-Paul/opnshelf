@@ -6,8 +6,8 @@ import {
 	type YearInReviewHighlightDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
-	type YearInReviewShowDto,
 	type YearInReviewTitleDto,
+	type YearInReviewTopTitleDto,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
 	yearInReviewCase,
@@ -20,9 +20,9 @@ import {
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
-	yearInReviewShowDates,
 	yearInReviewShowMonths,
 	yearInReviewSummary,
+	yearInReviewTitleDates,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
 import { Image } from "expo-image";
@@ -150,8 +150,16 @@ export function YearInReview({
 			{isEmpty ? null : (
 				<>
 					<Shelf months={review.months} />
-					<Display title="Most-watched shows" titles={review.topShows} />
-					<Display title="Top movies" titles={review.topMovies} />
+					<Display
+						title="Most-watched shows"
+						titles={review.topShows}
+						year={review.year}
+					/>
+					<Display
+						title="Top movies"
+						titles={review.topMovies}
+						year={review.year}
+					/>
 					<View className="gap-8 px-4 pb-20">
 						{yearInReviewFacts(review).map(({ headline, detail }) => (
 							<View key={detail} accessible className="gap-1">
@@ -683,9 +691,11 @@ function Cover({
 function Display({
 	title,
 	titles,
+	year,
 }: {
 	title: string;
-	titles: (YearInReviewTitleDto | YearInReviewShowDto)[];
+	titles: YearInReviewTopTitleDto[];
+	year: number;
 }) {
 	const { ink, muted, plank } = useContext(LookContext);
 	if (titles.length === 0) return null;
@@ -737,8 +747,11 @@ function Display({
 											{watchCountLabel(item)}
 										</Text>
 									) : null}
-									{"monthWatches" in item ? (
-										<WhenWatched show={item} isLarge={isFirst} />
+									<Ink muted className={isFirst ? "text-lg" : "text-xs"}>
+										{yearInReviewTitleDates(item, year)}
+									</Ink>
+									{item.mediaType === "show" ? (
+										<MonthBars show={item} isLarge={isFirst} />
 									) : null}
 								</View>
 							</Pressable>
@@ -750,45 +763,40 @@ function Display({
 	);
 }
 
-/** When a show was watched: its first and last day, and a bar per month. */
-function WhenWatched({
+/** A bar per month a show was watched in. */
+function MonthBars({
 	show,
 	isLarge,
 }: {
-	show: YearInReviewShowDto;
+	show: YearInReviewTopTitleDto;
 	isLarge: boolean;
 }) {
 	const { ink, plank } = useContext(LookContext);
 	const months = yearInReviewShowMonths(show);
 	const height = isLarge ? 40 : 24;
 	return (
-		<>
-			<Ink muted className={isLarge ? "text-lg" : "text-xs"}>
-				{yearInReviewShowDates(show)}
-			</Ink>
-			<View
-				accessible
-				accessibilityLabel={months
-					.filter(({ watches }) => watches)
-					.map(({ month, watches }) => `${watches} in ${month}`)
-					.join(", ")}
-				className={`flex-row items-end pt-2 ${isLarge ? "gap-1" : "gap-px"}`}
-			>
-				{months.map(({ month, share }) => (
-					<View key={month} className="flex-1">
-						<View
-							style={{
-								height: share ? height * (0.2 + share * 0.8) : 3,
-								backgroundColor: share ? ink : plank,
-							}}
-						/>
-						{isLarge ? (
-							<Ink className="text-center text-xs">{month[0]}</Ink>
-						) : null}
-					</View>
-				))}
-			</View>
-		</>
+		<View
+			accessible
+			accessibilityLabel={months
+				.filter(({ watches }) => watches)
+				.map(({ month, watches }) => `${watches} in ${month}`)
+				.join(", ")}
+			className={`flex-row items-end pt-2 ${isLarge ? "gap-1" : "gap-px"}`}
+		>
+			{months.map(({ month, share }) => (
+				<View key={month} className="flex-1">
+					<View
+						style={{
+							height: share ? height * (0.2 + share * 0.8) : 3,
+							backgroundColor: share ? ink : plank,
+						}}
+					/>
+					{isLarge ? (
+						<Ink className="text-center text-xs">{month[0]}</Ink>
+					) : null}
+				</View>
+			))}
+		</View>
 	);
 }
 

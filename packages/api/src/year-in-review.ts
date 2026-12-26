@@ -3,7 +3,7 @@ import { Temporal } from "temporal-polyfill";
 import { ACHIEVEMENT_COVERS } from "./achievements";
 import type {
 	YearInReviewDto,
-	YearInReviewShowDto,
+	YearInReviewTopTitleDto,
 	YearInReviewTitleDto,
 	YearOnOpnshelfDto,
 } from "./generated/types.gen";
@@ -71,17 +71,30 @@ const formatShortDay = (date: string) =>
 		timeZone: "UTC",
 	});
 
-export const yearInReviewShowDates = ({
-	firstDate,
-	lastDate,
-}: Pick<YearInReviewShowDto, "firstDate" | "lastDate">): string =>
-	firstDate === lastDate
-		? formatShortDay(firstDate)
-		: `${formatShortDay(firstDate)} to ${formatShortDay(lastDate)}`;
+export const yearInReviewTitleDates = (
+	{
+		mediaType,
+		watchCount,
+		firstDate,
+		lastDate,
+	}: Pick<
+		YearInReviewTopTitleDto,
+		"mediaType" | "watchCount" | "firstDate" | "lastDate"
+	>,
+	year: number,
+): string => {
+	if (mediaType === "show")
+		return firstDate === lastDate
+			? formatShortDay(firstDate)
+			: `${formatShortDay(firstDate)} to ${formatShortDay(lastDate)}`;
+	if (firstDate === lastDate) return `${formatDay(firstDate)} ${year}`;
+	const joiner = watchCount === 2 ? "and" : "to";
+	return `${formatDay(firstDate)} ${joiner} ${formatDay(lastDate)} ${year}`;
+};
 
 export const yearInReviewShowMonths = ({
 	monthWatches,
-}: Pick<YearInReviewShowDto, "monthWatches">): {
+}: Pick<YearInReviewTopTitleDto, "monthWatches">): {
 	month: string;
 	watches: number;
 	share: number;

@@ -131,7 +131,9 @@ describe("YearInReview", () => {
 	it("tells when a top show was watched", () => {
 		render(<YearInReview review={review} owner={owner} canShare />);
 		expect(screen.getByText("2 Feb to 5 Mar")).toBeTruthy();
-		expect(screen.getByText("2 in February, 1 in March")).toBeTruthy();
+		expect(
+			screen.getByText("2 episodes in February, 1 episode in March"),
+		).toBeTruthy();
 	});
 
 	it("sets the year beside everyone's, without counting private Watches", () => {

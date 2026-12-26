@@ -13337,7 +13337,7 @@
           "titles"
         ]
       },
-      "YearInReviewShowDto": {
+      "YearInReviewTopTitleDto": {
         "type": "object",
         "properties": {
           "mediaId": {
@@ -13373,15 +13373,15 @@
           "firstDate": {
             "type": "string",
             "format": "date",
-            "description": "Day of the year's first episode Watch, like the other days"
+            "description": "Day of the year's first Watch of it, like the other days"
           },
           "lastDate": {
             "type": "string",
             "format": "date",
-            "description": "Day of the year's last episode Watch"
+            "description": "Day of the year's last Watch of it"
           },
           "monthWatches": {
-            "description": "Episode Watches per month, January first; always 12 entries",
+            "description": "Watches per month, January first; always 12 entries",
             "type": "array",
             "items": {
               "type": "number"
@@ -13497,14 +13497,14 @@
             "description": "Up to five shows with the most episode Watches",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/YearInReviewShowDto"
+              "$ref": "#/components/schemas/YearInReviewTopTitleDto"
             }
           },
           "topMovies": {
             "description": "Up to five movies, by the User's Rating and then by Watches",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/YearInReviewTitleDto"
+              "$ref": "#/components/schemas/YearInReviewTopTitleDto"
             }
           },
           "firstWatch": {

@@ -95,6 +95,10 @@ describe("buildYearInReview", () => {
 			"c",
 		]);
 		expect(review.topMovies[0].rating).toBe(10);
+		expect(review.topMovies[2]).toMatchObject({
+			firstDate: "2026-01-01",
+			lastDate: "2026-01-02",
+		});
 	});
 
 	it("keeps a month's most-watched titles, in the order they were started", () => {

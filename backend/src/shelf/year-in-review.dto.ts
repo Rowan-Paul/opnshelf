@@ -20,20 +20,20 @@ export class YearInReviewTitleDto {
 	rating!: number | null;
 }
 
-export class YearInReviewShowDto extends YearInReviewTitleDto {
+export class YearInReviewTopTitleDto extends YearInReviewTitleDto {
 	@ApiProperty({
 		format: "date",
-		description: "Day of the year's first episode Watch, like the other days",
+		description: "Day of the year's first Watch of it, like the other days",
 	})
 	firstDate!: string;
 	@ApiProperty({
 		format: "date",
-		description: "Day of the year's last episode Watch",
+		description: "Day of the year's last Watch of it",
 	})
 	lastDate!: string;
 	@ApiProperty({
 		type: [Number],
-		description: "Episode Watches per month, January first; always 12 entries",
+		description: "Watches per month, January first; always 12 entries",
 	})
 	monthWatches!: number[];
 }
@@ -107,15 +107,15 @@ export class YearInReviewDto {
 	})
 	weekdayWatches!: number[];
 	@ApiProperty({
-		type: [YearInReviewShowDto],
+		type: [YearInReviewTopTitleDto],
 		description: "Up to five shows with the most episode Watches",
 	})
-	topShows!: YearInReviewShowDto[];
+	topShows!: YearInReviewTopTitleDto[];
 	@ApiProperty({
-		type: [YearInReviewTitleDto],
+		type: [YearInReviewTopTitleDto],
 		description: "Up to five movies, by the User's Rating and then by Watches",
 	})
-	topMovies!: YearInReviewTitleDto[];
+	topMovies!: YearInReviewTopTitleDto[];
 	@ApiProperty({ type: YearInReviewHighlightDto, nullable: true })
 	firstWatch!: YearInReviewHighlightDto | null;
 	@ApiProperty({ type: YearInReviewHighlightDto, nullable: true })
