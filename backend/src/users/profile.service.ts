@@ -1,7 +1,7 @@
 import { buildAvatarUrl, rebaseAvatarUrl } from "./avatar-url";
 import { MAX_AVATAR_BYTES } from "./avatar.constants";
 import { Agent } from "@atproto/api";
-import { IdResolver } from "@atproto/identity";
+import type { DidResolver } from "@atproto/identity";
 import {
 	BadGatewayException,
 	BadRequestException,
@@ -24,6 +24,7 @@ import {
 	fetchPdsRecord,
 	readBodyWithLimit,
 } from "../common/pds-public-read";
+import { createSafeDidResolver } from "../common/safe-did-resolver";
 import { SafeFetchError, safeFetch } from "../common/safe-fetch";
 import { PrismaService } from "../prisma/prisma.service";
 import { dbDateOf, nowIso } from "../common/time";
@@ -63,16 +64,16 @@ const ALLOWED_AVATAR_MIME_TYPES = new Set([
 @Injectable()
 export class ProfileService {
 	private readonly logger = new Logger(ProfileService.name);
-	private readonly idResolver: IdResolver;
+	private readonly didResolver: DidResolver;
 	private readonly isProduction: boolean;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
 	) {
-		this.idResolver = new IdResolver({
-			plcUrl: this.configService.PLC_DIRECTORY_URL,
-		});
+		this.didResolver = createSafeDidResolver(
+			this.configService.PLC_DIRECTORY_URL,
+		);
 		this.isProduction = this.configService.NODE_ENV === "production";
 	}
 
@@ -248,7 +249,7 @@ export class ProfileService {
 		// user fully controls. safeFetch refuses private or internal hosts,
 		// whether named directly, reached through a redirect, or hidden
 		// behind a public hostname that resolves to a private address.
-		const { pds } = await this.idResolver.did.resolveAtprotoData(did);
+		const pds = await this.resolvePds(did);
 		const url = new URL("/xrpc/com.atproto.sync.getBlob", pds);
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
@@ -311,6 +312,17 @@ export class ProfileService {
 		response.setHeader("Content-Length", buffer.byteLength.toString());
 		response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 		response.end(buffer);
+	}
+
+	private async resolvePds(did: string): Promise<string> {
+		try {
+			return (await this.didResolver.resolveAtprotoData(did)).pds;
+		} catch (error) {
+			this.logger.warn(
+				`Failed to resolve the PDS of ${did} for its avatar: ${describeFetchError(error)}`,
+			);
+			throw new BadGatewayException("Failed to load avatar from PDS");
+		}
 	}
 
 	async indexProfileRecord(
@@ -505,7 +517,7 @@ export class ProfileService {
 		let tangledUrl: string | null = null;
 
 		try {
-			const { pds } = await this.idResolver.did.resolveAtprotoData(did);
+			const { pds } = await this.didResolver.resolveAtprotoData(did);
 
 			try {
 				const record = await fetchPdsRecord(

@@ -6,10 +6,9 @@ const PLC = "https://plc.example.com";
 /** The real URL guards, with the transport swapped out. */
 function setup() {
 	const transport = vi.fn();
-	const resolver = createSafeDidResolver(
-		PLC,
-		createSafeFetch({ fetch: transport as never }),
-	);
+	const resolver = createSafeDidResolver(PLC, {
+		fetch: createSafeFetch({ fetch: transport as never }),
+	});
 	return { transport, resolver };
 }
 
@@ -66,7 +65,9 @@ describe("createSafeDidResolver", () => {
 		const lookup = vi.fn((_host, _options, callback) =>
 			callback(null, [{ address: "10.0.0.1", family: 4 }]),
 		);
-		const resolver = createSafeDidResolver(PLC, createSafeFetch({ lookup }));
+		const resolver = createSafeDidResolver(PLC, {
+			fetch: createSafeFetch({ lookup }),
+		});
 		await expect(
 			resolver.resolveAtprotoData("did:web:rebind.example.com"),
 		).rejects.toMatchObject({ cause: { name: "BlockedAddressError" } });

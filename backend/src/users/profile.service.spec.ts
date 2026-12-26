@@ -31,14 +31,8 @@ vi.mock("@atproto/api", async () => {
 	};
 });
 
-vi.mock("@atproto/identity", () => ({
-	IdResolver: vi.fn().mockImplementation(function () {
-		return {
-			did: {
-				resolveAtprotoData: mockResolveAtprotoData,
-			},
-		};
-	}),
+vi.mock("../common/safe-did-resolver", () => ({
+	createSafeDidResolver: () => ({ resolveAtprotoData: mockResolveAtprotoData }),
 }));
 
 // Keep the real safeFetch (URL checks, redirect following) but swap the
