@@ -12,6 +12,8 @@ import {
 } from "node:crypto";
 import {
 	buildOAuthScope,
+	CORE_GRANTED_SCOPES,
+	CORE_PERMISSION_SET_SCOPE,
 	includesOAuthCapabilities,
 	includesWatchSpaceGrant,
 } from "../src/auth/oauth-scopes";
@@ -97,7 +99,7 @@ async function main() {
 			if (oauth && key && jwk) {
 				const encode = (value: unknown) =>
 					Buffer.from(JSON.stringify(value)).toString("base64url");
-				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: (init?.method ?? "GET").toUpperCase(), htu: url.origin + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
+				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: (init?.method ?? "GET").toUpperCase(), htu: (process.env.PRIVACY_REFERENCE_PUBLIC_ORIGIN ?? url.origin) + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
 				headers.set(
 					"DPoP",
 					`${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`,
@@ -345,7 +347,13 @@ async function checkConcurrentMove(session: WatchOAuthSession) {
 		await pds.deletePublic(ref, original[i]?.cid ?? "");
 }
 if (process.argv.includes("--scope")) {
-	process.stdout.write(buildOAuthScope({ watchPrivacyEnabled: true }));
+	const scope = buildOAuthScope({ watchPrivacyEnabled: true });
+	// A PDS that cannot look up the Core permission set offline gets its contents.
+	process.stdout.write(
+		process.argv.includes("--expand-core")
+			? scope.replace(CORE_PERMISSION_SET_SCOPE, CORE_GRANTED_SCOPES.join(" "))
+			: scope,
+	);
 } else {
 	void main().catch((error) => {
 		console.error(

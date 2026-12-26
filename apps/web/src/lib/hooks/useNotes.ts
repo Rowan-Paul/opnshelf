@@ -99,10 +99,14 @@ export function useUpsertNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "upsert", resolvedMediaType, mediaId],
+		// A save can finish after the User has moved to another episode. The full
+		// key keeps its answer out of that episode's cache.
+		mutationKey: ["notes", "upsert", ...noteKey],
 		...notesControllerUpsertNoteMutation(),
-		onSuccess: () => {
+		onSuccess: (saved) => {
 			toast.success("Note saved");
+			// The refetch below can fail, and must not leave the old note behind.
+			queryClient.setQueryData(noteKey, saved);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},
@@ -147,10 +151,11 @@ export function useDeleteNote({
 	});
 
 	return useMutation({
-		mutationKey: ["notes", "delete", resolvedMediaType, mediaId],
+		mutationKey: ["notes", "delete", ...noteKey],
 		...notesControllerDeleteNoteMutation(),
 		onSuccess: () => {
 			toast.success("Note deleted");
+			queryClient.setQueryData(noteKey, null);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},

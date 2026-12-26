@@ -18,6 +18,7 @@ import { ScreenFrame } from "@/components/ui/screen-frame";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 import { mediaHref } from "@/lib/media-href";
+import { useForeground } from "@/lib/use-foreground";
 import {
 	useCheckInSuggestion,
 	useWatchingCheckIn,
@@ -27,7 +28,10 @@ import { formatWatchDateTime } from "@/lib/watch-date";
 import { useThemeColors } from "@/theme/colors";
 
 function WatchingDock({ floating }: { floating: boolean }) {
-	const { active, pending, finish, cancel, start } = useWatchingCheckIn(true);
+	const { active, pending, finish, cancel, start } = useWatchingCheckIn(
+		true,
+		useForeground(),
+	);
 	const { completed, suggestion, clearSuggestion, lookingUp } =
 		useCheckInSuggestion(!!active);
 	const colors = useThemeColors();

@@ -37,6 +37,10 @@ vi.mock("expo-router", () => ({
 	useSegments: () => (state.pathname === "/" ? ["(tabs)"] : ["movies"]),
 }));
 vi.mock("react-native", () => ({
+	AppState: {
+		currentState: "active",
+		addEventListener: () => ({ remove: vi.fn() }),
+	},
 	ActivityIndicator: host("spinner"),
 	View: host("view"),
 	Pressable: host("pressable"),

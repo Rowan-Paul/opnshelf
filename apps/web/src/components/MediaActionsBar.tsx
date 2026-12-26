@@ -7,6 +7,7 @@ import {
 	ListPlus,
 	Loader2,
 	MessageSquarePlus,
+	RotateCw,
 	Share2,
 	Star,
 	StickyNote,
@@ -71,13 +72,21 @@ export default function MediaActionsBar({
 	});
 	const ownedCount = ownedFormats?.length ?? 0;
 
-	const { isInWatchlist, isInFavorites, customListsWithStatus } =
-		useListItemStatus({
-			mediaType,
-			mediaId,
-			seasonNumber,
-			episodeNumber,
-		});
+	const {
+		listsForItem,
+		isInWatchlist,
+		isInFavorites,
+		customListsWithStatus,
+		isLoadError: isListsError,
+		refetch: refetchLists,
+	} = useListItemStatus({
+		mediaType,
+		mediaId,
+		seasonNumber,
+		episodeNumber,
+	});
+	// Until the read answers, a click could only guess between add and remove.
+	const isListsLoading = !listsForItem && !isListsError;
 	const customListCount = (customListsWithStatus ?? []).filter(
 		(list) => list.isInList,
 	).length;
@@ -163,14 +172,28 @@ export default function MediaActionsBar({
 			<div className="contents lg:flex lg:shrink-0 lg:flex-nowrap lg:items-center lg:gap-2">
 				<button
 					type="button"
-					onClick={() => toggleWatchlist(isInWatchlist)}
-					disabled={isPending}
+					onClick={() =>
+						isListsError ? refetchLists() : toggleWatchlist(isInWatchlist)
+					}
+					disabled={isPending || isListsLoading}
+					aria-label={
+						isListsError
+							? "Couldn’t load your Watchlist. Try again"
+							: isListsLoading
+								? "Watchlist, loading"
+								: undefined
+					}
 					className="btn btn-secondary h-10 w-10 justify-center p-0 lg:w-auto lg:gap-2 lg:px-3"
 				>
 					{activeListAction === "watchlist" ? (
 						<>
 							<Loader2 className="size-5 animate-spin lg:size-4" />
 							<span className="hidden lg:inline">Loading</span>
+						</>
+					) : isListsError ? (
+						<>
+							<RotateCw className="size-5 lg:size-4" />
+							<span className="hidden lg:inline">Retry</span>
 						</>
 					) : isInWatchlist ? (
 						<>
@@ -186,15 +209,25 @@ export default function MediaActionsBar({
 				</button>
 				<button
 					type="button"
-					onClick={() => toggleFavorites(isInFavorites)}
-					disabled={isPending}
-					className={`inline-flex h-10 w-10 items-center justify-center rounded-md border transition-all duration-150 ${isInFavorites ? "border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20" : "border-(--border) bg-(--background-elevated) text-(--foreground) hover:border-(--border-strong) hover:bg-(--background-subtle)"}`}
+					onClick={() =>
+						isListsError ? refetchLists() : toggleFavorites(isInFavorites)
+					}
+					disabled={isPending || isListsLoading}
+					className={`inline-flex h-10 w-10 items-center justify-center rounded-md border transition-all duration-150 disabled:opacity-60 ${isInFavorites ? "border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20" : "border-(--border) bg-(--background-elevated) text-(--foreground) hover:border-(--border-strong) hover:bg-(--background-subtle)"}`}
 					aria-label={
-						isInFavorites ? "Remove from Favorites" : "Add to Favorites"
+						isListsError
+							? "Couldn’t load Favorites. Try again"
+							: isListsLoading
+								? "Favorites, loading"
+								: isInFavorites
+									? "Remove from Favorites"
+									: "Add to Favorites"
 					}
 				>
 					{activeListAction === "favorites" ? (
 						<Loader2 className="size-5 animate-spin" />
+					) : isListsError ? (
+						<RotateCw className="size-5" />
 					) : (
 						<Heart
 							className={`size-5 ${isInFavorites ? "fill-current" : ""}`}
@@ -256,7 +289,11 @@ export default function MediaActionsBar({
 					<DropdownMenuContent align="end" className="w-52">
 						<DropdownMenuItem onSelect={() => setNoteDialogOpen(true)}>
 							<StickyNote />
-							{note?.content ? "Edit note" : "Add note"}
+							{note === undefined
+								? "Note"
+								: note?.content
+									? "Edit note"
+									: "Add note"}
 						</DropdownMenuItem>
 						<DropdownMenuItem onSelect={() => setLibraryDialogOpen(true)}>
 							<Disc />
@@ -266,9 +303,11 @@ export default function MediaActionsBar({
 							onSelect={() => openListsDialog(moreActionsRef.current)}
 						>
 							<ListPlus />
-							{customListCount > 0
-								? `Lists · ${customListCount}`
-								: "Add to a list"}
+							{!listsForItem
+								? "Lists"
+								: customListCount > 0
+									? `Lists · ${customListCount}`
+									: "Add to a list"}
 						</DropdownMenuItem>
 						<DropdownMenuItem className="lg:hidden" onSelect={handleShare}>
 							<Share2 />
