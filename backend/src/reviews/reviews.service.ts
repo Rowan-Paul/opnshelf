@@ -178,7 +178,7 @@ export class ReviewsService {
 		});
 		const pageIds = pageRows.map((review) => review.id);
 		const items = await this.prisma.review.findMany({
-			where: { id: { in: pageIds } },
+			where: { ...where, id: { in: pageIds } },
 			orderBy,
 			include: {
 				_count: { select: likeCountOf(pageIds) },
@@ -333,7 +333,7 @@ export class ReviewsService {
 				LIMIT ${take} OFFSET ${skip}`);
 		const pageIds = pageRows.map((review) => review.id);
 		const found = await this.prisma.review.findMany({
-			where: { id: { in: pageIds } },
+			where: { ...where, id: { in: pageIds } },
 			include: includeFor(pageIds),
 		});
 		const foundById = new Map(found.map((review) => [review.id, review]));

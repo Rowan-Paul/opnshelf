@@ -50,10 +50,15 @@ describe.skipIf(!url)("Relation counts", () => {
 		{} as ShowsTmdbService,
 	);
 
-	const [alex, sam, robin, lonely] = ["alex", "sam", "robin", "lonely"].map(
-		(name) => fixtureOwner(`relation-counts-${name}`),
-	);
-	const owners = [alex, sam, robin, lonely];
+	const [alex, sam, robin, lonely, aaron] = [
+		"alex",
+		"sam",
+		"robin",
+		"lonely",
+		"aaron",
+	].map((name) => fixtureOwner(`relation-counts-${name}`));
+	const owners = [alex, sam, robin, lonely, aaron];
+	const reviewDays = [1, 1, 2, 2, 3];
 	const { prefix } = alex;
 	const media = { mediaType: "movie" as const, mediaId: `${prefix}-movie` };
 	const reviewId = (owner: { prefix: string }) => `${owner.prefix}-review`;
@@ -74,7 +79,8 @@ describe.skipIf(!url)("Relation counts", () => {
 				followingDid: following.did,
 			})),
 		});
-		// alex: 1 like, sam: 2 likes, robin and lonely: none and tied on date.
+		// alex: 1 like, sam: 2 likes, the rest none. robin and lonely tie on date;
+		// aaron is newest but has the lowest id, so only the date puts it first.
 		const record = (key: string) => ({ rkey: key, uri: key, cid: "c" });
 		await db.review.createMany({
 			data: owners.map((owner, index) => ({
@@ -84,7 +90,7 @@ describe.skipIf(!url)("Relation counts", () => {
 				userDid: owner.did,
 				title: "Review",
 				markdown: "Text",
-				createdAt: new Date(index < 2 ? "2024-01-01" : "2024-01-02"),
+				createdAt: new Date(`2024-01-0${reviewDays[index]}`),
 			})),
 		});
 		await db.reviewLike.createMany({
@@ -137,10 +143,12 @@ describe.skipIf(!url)("Relation counts", () => {
 	});
 
 	const expectNoWholeTableCount = () => {
-		expect(queries.length).toBeGreaterThan(0);
-		expect(queries.filter((sql) => /\bWHERE 1=1 GROUP BY\b/.test(sql))).toEqual(
-			[],
+		// Each count is a joined subquery; it must name the rows it counts.
+		const counts = queries.flatMap(
+			(sql) => sql.match(/JOIN \(SELECT .*? GROUP BY/g) ?? [],
 		);
+		expect(counts.length).toBeGreaterThan(0);
+		expect(counts.filter((sql) => !/ WHERE .*\$\d/.test(sql))).toEqual([]);
 	};
 
 	it("counts followers and following on User cards and Activity actors", async () => {
@@ -150,6 +158,7 @@ describe.skipIf(!url)("Relation counts", () => {
 			{ did: sam.did, followersCount: 2, followingCount: 1 },
 			{ did: robin.did, followersCount: 0, followingCount: 1 },
 			{ did: lonely.did, followersCount: 0, followingCount: 0 },
+			{ did: aaron.did, followersCount: 0, followingCount: 0 },
 		];
 		const cards = await social.buildSocialUserCards(dids, null);
 		const actors = await social.buildSocialActorMap(dids);
@@ -184,15 +193,15 @@ describe.skipIf(!url)("Relation counts", () => {
 
 	it("orders media Reviews by likes, then date, then id, across pages", async () => {
 		const tied = [reviewId(robin), reviewId(lonely)].sort().reverse();
-		const expected = [reviewId(sam), reviewId(alex), ...tied];
+		const expected = [reviewId(sam), reviewId(alex), reviewId(aaron), ...tied];
 		const seen: { id: string; likeCount: number }[] = [];
-		for (const page of [1, 2, 3, 4])
+		for (const page of [1, 2, 3, 4, 5])
 			seen.push(
 				...(await reviews.getMediaReviews({ ...media, page, pageSize: 1 }))
 					.items,
 			);
 		expect(seen.map((review) => review.id)).toEqual(expected);
-		expect(seen.map((review) => review.likeCount)).toEqual([2, 1, 0, 0]);
+		expect(seen.map((review) => review.likeCount)).toEqual([2, 1, 0, 0, 0]);
 		expectNoWholeTableCount();
 	});
 

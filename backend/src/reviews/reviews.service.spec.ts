@@ -309,7 +309,15 @@ describe("ReviewsService", () => {
 			// excerpt computed on read from the markdown body
 			expect(result.items[0].description).toBe("It was great.");
 			expect(mockPrismaService.review.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({ where: { id: { in: ["r1"] } } }),
+				expect.objectContaining({
+					where: {
+						mediaType: "movie",
+						mediaId: "123",
+						seasonNumber: 0,
+						episodeNumber: 0,
+						id: { in: ["r1"] },
+					},
+				}),
 			);
 		});
 
