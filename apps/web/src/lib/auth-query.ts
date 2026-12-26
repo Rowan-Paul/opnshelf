@@ -30,6 +30,7 @@ export async function fetchCurrentUser(
 	}
 }
 
+/** The last User this page's own session checks found, per page load. */
 const lastUser = new WeakMap<QueryClient, string>();
 
 /**
@@ -37,23 +38,30 @@ const lastUser = new WeakMap<QueryClient, string>();
  * not name the User. This runs before the session check answers, so this tab
  * never shows the previous User's data after that. `did` is null when nobody is
  * signed in; a check that failed says nothing and must not get here.
+ *
+ * Open dialogs and writes that are still running hold the previous User's data
+ * too, so for a different User the page starts over. A new page has no last
+ * User, so it cannot reload again.
  */
-function dropPreviousUsersData(
+function leavePreviousUser(
 	queryClient: QueryClient,
 	sessionKey: QueryKey,
 	did: string | null,
 ) {
-	const previous =
-		lastUser.get(queryClient) ??
-		queryClient.getQueryData<{ did: string } | null>(sessionKey)?.did;
-	if (did) lastUser.set(queryClient, did);
-	else lastUser.delete(queryClient);
-	if (!previous || previous === did) return;
-	const sessionHash = hashKey(sessionKey);
-	queryClient.getMutationCache().clear();
-	void queryClient.resetQueries({
-		predicate: (query) => query.queryHash !== sessionHash,
-	});
+	const shown = queryClient.getQueryData<{ did: string } | null>(
+		sessionKey,
+	)?.did;
+	if (shown && shown !== did) {
+		const sessionHash = hashKey(sessionKey);
+		queryClient.getMutationCache().clear();
+		void queryClient.resetQueries({
+			predicate: (query) => query.queryHash !== sessionHash,
+		});
+	}
+	if (!did) return;
+	const previous = lastUser.get(queryClient);
+	lastUser.set(queryClient, did);
+	if (previous && previous !== did) window.location.reload();
 }
 
 /** Longest the session check may hang before it counts as unavailable. */
@@ -86,7 +94,7 @@ export function currentUserQueryOptions(
 					signal: AbortSignal.any([context.signal, deadline.signal]),
 					throwOnError: true,
 				});
-				dropPreviousUsersData(
+				leavePreviousUser(
 					context.client,
 					generated.queryKey,
 					data?.did ?? null,
@@ -95,7 +103,7 @@ export function currentUserQueryOptions(
 			} catch (error) {
 				// Cache signed-out state too; public navigation must not retry 401s.
 				if (isUnauthorizedError(error)) {
-					dropPreviousUsersData(context.client, generated.queryKey, null);
+					leavePreviousUser(context.client, generated.queryKey, null);
 					return null;
 				}
 				throw error;

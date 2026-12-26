@@ -153,6 +153,8 @@ describe("a User change in another tab", () => {
 			>);
 	/** A tab signed in as `one`, with one query on screen and one not. */
 	async function openTab() {
+		const reload = vi.fn();
+		vi.stubGlobal("window", { location: { reload } });
 		const client = new QueryClient();
 		const options = currentUserQueryOptions();
 		let reader = "one";
@@ -178,6 +180,7 @@ describe("a User change in another tab", () => {
 			client,
 			shown,
 			readLists,
+			reload,
 			check: () => client.fetchQuery({ ...options, staleTime: 0 }),
 			signInElsewhere: (did: string) => {
 				reader = did;
@@ -187,6 +190,7 @@ describe("a User change in another tab", () => {
 				unsubscribe();
 				client.clear();
 				vi.mocked(authControllerMe).mockReset();
+				vi.unstubAllGlobals();
 			},
 		};
 	}
@@ -200,6 +204,7 @@ describe("a User change in another tab", () => {
 		);
 		expect(tab.client.getQueryData(["notes"])).toBeUndefined();
 		expect(tab.shown).not.toContain("two: one's Lists");
+		expect(tab.reload).toHaveBeenCalledOnce();
 		tab.close();
 	});
 
@@ -213,7 +218,45 @@ describe("a User change in another tab", () => {
 			expect(tab.client.getQueryData(["lists"])).toBe("nobody's Lists"),
 		);
 		expect(tab.shown).not.toContain("null: one's Lists");
+		expect(tab.reload).not.toHaveBeenCalled();
 		tab.close();
+	});
+
+	it("starts over for the next User after a signed-out check in between", async () => {
+		const tab = await openTab();
+		vi.mocked(authControllerMe).mockRejectedValueOnce({ status: 401 });
+		await tab.check();
+		tab.signInElsewhere("two");
+		await tab.check();
+		expect(tab.reload).toHaveBeenCalledOnce();
+		tab.close();
+	});
+
+	it("does not start over when the same User signs in again", async () => {
+		const tab = await openTab();
+		vi.mocked(authControllerMe).mockRejectedValueOnce({ status: 401 });
+		await tab.check();
+		tab.signInElsewhere("one");
+		await tab.check();
+		expect(tab.reload).not.toHaveBeenCalled();
+		tab.close();
+	});
+
+	// Reloading on what the server rendered could go on forever.
+	it("does not start over on the first check of a page", async () => {
+		const reload = vi.fn();
+		vi.stubGlobal("window", { location: { reload } });
+		const client = new QueryClient();
+		const options = currentUserQueryOptions();
+		client.setQueryData<unknown>(options.queryKey, { did: "one" });
+		client.setQueryData(["notes"], "one's notes");
+		answer("two");
+		await client.fetchQuery({ ...options, staleTime: 0 });
+		expect(client.getQueryData(["notes"])).toBeUndefined();
+		expect(reload).not.toHaveBeenCalled();
+		client.clear();
+		vi.mocked(authControllerMe).mockReset();
+		vi.unstubAllGlobals();
 	});
 
 	it("drops data the server rendered when the first check says signed out", async () => {
