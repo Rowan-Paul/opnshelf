@@ -73,7 +73,12 @@ const STALE_RUNNING_MS = 5 * 60 * 1000;
 const PROGRESS_FLUSH_EVERY = 50;
 // Delete at most this many records per worker tick, then yield so other jobs
 // (privacy changes + other deletions) get a turn instead of being starved.
+// It is also the most writes one com.atproto.repo.applyWrites may hold.
 const DELETION_BATCH_SIZE = 200;
+// A failed batch is retried in parts of this size, then record by record.
+const DELETION_RETRY_SIZE = 20;
+// Single deletes the PDS may refuse before the rest of the batch is given up.
+const MAX_REFUSED_RECORDS = 20;
 const MAX_CONSECUTIVE_RATE_LIMIT_RETRIES = 6;
 const RATE_LIMIT_WAIT_MESSAGE =
 	"Your data store is rate limiting deletion. We'll resume automatically.";
@@ -96,6 +101,19 @@ const PDS_DELETION_STEPS = [
 	"profile",
 ] as const;
 type PdsDeletionStep = (typeof PDS_DELETION_STEPS)[number];
+// Deleted in batches. Reviews are not: their blog mirrors are found through the
+// local Review, so Reviews and mirrors keep going one record at a time.
+const BATCHED_STEPS: ReadonlySet<PdsDeletionStep> = new Set([
+	"movies",
+	"episodes",
+	"library_items",
+	"ratings",
+	"follows",
+	"notes",
+	"review_likes",
+	"list_items",
+	"lists",
+]);
 
 @Injectable()
 export class UserDeletionService {
@@ -684,16 +702,48 @@ export class UserDeletionService {
 			return true;
 		}
 
-		const { collection, rkeys } = await this.collectStepRkeys(
+		const { collection, rkeys, complete } = await this.collectStepRkeys(
 			step,
 			agent,
 			repoDid,
 			userDid,
 			jobId,
 			jobData,
+			budget.remaining,
 		);
 
 		let processedInStep = 0;
+		if (BATCHED_STEPS.has(step)) {
+			const batch = rkeys.slice(0, budget.remaining);
+			// A rate limit can have room for fewer than 200 writes. After a rejection
+			// use smaller batches, down to one record, so the job keeps moving.
+			const size = Math.max(
+				1,
+				Math.floor(DELETION_BATCH_SIZE / 4 ** (jobData.rateLimitRetries ?? 0)),
+			);
+			for (let start = 0; start < batch.length; start += size) {
+				await this.deleteRecordBatch(
+					agent,
+					repoDid,
+					collection,
+					batch.slice(start, start + size),
+					step,
+					async (count, removed) => {
+						if (removed) jobData.rateLimitRetries = undefined;
+						processedInStep += count;
+						jobData.deletedRecords = stepBaseline + processedInStep;
+						budget.remaining -= count;
+						budget.sinceFlush += count;
+						if (budget.sinceFlush >= PROGRESS_FLUSH_EVERY) {
+							budget.sinceFlush = 0;
+							await this.updateJobData(jobId, jobData);
+						}
+					},
+				);
+			}
+			return complete && batch.length === rkeys.length;
+		}
+
 		for (const rkey of rkeys) {
 			if (budget.remaining <= 0) {
 				return false;
@@ -723,6 +773,88 @@ export class UserDeletionService {
 		return true;
 	}
 
+	/**
+	 * Delete these records with one applyWrites and report what is confirmed
+	 * absent through onDeleted.
+	 *
+	 * The PDS applies a batch whole or not at all, so one missing record rejects
+	 * every delete in it, and a lost reply leaves its outcome unknown. Neither
+	 * says anything about a single record: a failed batch is split, down to single
+	 * deletes, which are safe to repeat and decide each record alone. When the PDS
+	 * refuses a record, the others are still deleted before this throws.
+	 */
+	private async deleteRecordBatch(
+		agent: Agent,
+		repoDid: string,
+		collection: string,
+		rkeys: string[],
+		step: PdsDeletionStep,
+		onDeleted: (count: number, removed: boolean) => Promise<void>,
+	): Promise<void> {
+		const refusals: unknown[] = [];
+		const attempt = async (part: string[], isRetry: boolean): Promise<void> => {
+			let failure: unknown;
+			let removed = true;
+			try {
+				if (part.length === 1) {
+					removed = await this.tryDeleteRecord(
+						agent,
+						repoDid,
+						collection,
+						part[0],
+						`Failed to delete ${step} record ${part[0]} from PDS`,
+					);
+				} else {
+					await agent.com.atproto.repo.applyWrites({
+						repo: repoDid,
+						writes: part.map((rkey) => ({
+							$type: "com.atproto.repo.applyWrites#delete" as const,
+							collection,
+							rkey,
+						})),
+					});
+				}
+			} catch (error) {
+				failure =
+					part.length === 1
+						? error
+						: new Error(
+								`Failed to delete ${part.length} ${step} records from PDS: ${this.getErrorMessage(error)}`,
+								{ cause: error },
+							);
+			}
+			if (!failure) return onDeleted(part.length, removed);
+
+			// XRPC reports a request without a usable answer as status 1 or 2.
+			const status = (failure as { cause?: { status?: number } }).cause?.status;
+			const answered = status !== undefined && status >= 400;
+			// Splitting only adds requests to a rate limit. A lost connection is
+			// worth one more try; a second one means the PDS is unreachable.
+			if (pdsRequestError(failure)?.upstreamStatus === 429) throw failure;
+			if (!answered && (isRetry || part.length === 1)) throw failure;
+
+			if (part.length === 1) {
+				refusals.push(failure);
+				if (refusals.length >= MAX_REFUSED_RECORDS) throw refusals[0];
+				return;
+			}
+			// The upstream message can name records, so log only its status.
+			this.logger.warn(
+				`Batch of ${part.length} ${step} deletes failed (${status ?? "no response"}); retrying in smaller parts`,
+			);
+			const size = part.length > DELETION_RETRY_SIZE ? DELETION_RETRY_SIZE : 1;
+			for (let start = 0; start < part.length; start += size)
+				await attempt(part.slice(start, start + size), true);
+		};
+		await attempt(rkeys, false);
+		if (refusals.length) throw refusals[0];
+	}
+
+	/**
+	 * Find the records a step still has to delete. Batched steps list no more than
+	 * the `wanted` records this tick can delete, except once to count a collection
+	 * for the total. `complete` means there are none beyond those returned.
+	 */
 	private async collectStepRkeys(
 		step: Exclude<PdsDeletionStep, "profile">,
 		agent: Agent,
@@ -730,21 +862,32 @@ export class UserDeletionService {
 		userDid: string,
 		jobId: string,
 		jobData: AccountDeletionJobData,
-	): Promise<{ collection: string; rkeys: string[] }> {
+		wanted: number,
+	): Promise<{ collection: string; rkeys: string[]; complete: boolean }> {
+		const wantedAfterCount = jobData.countedDynamicSteps?.includes(step)
+			? wanted
+			: undefined;
 		switch (step) {
 			case "movies":
-				return this.listCollectionRecordKeys(agent, repoDid, MOVIE_COLLECTION);
+				return this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					MOVIE_COLLECTION,
+					wanted,
+				);
 			case "episodes":
 				return this.listCollectionRecordKeys(
 					agent,
 					repoDid,
 					EPISODE_COLLECTION,
+					wanted,
 				);
 			case "library_items": {
 				const result = await this.listCollectionRecordKeys(
 					agent,
 					repoDid,
 					LIBRARY_ITEM_COLLECTION,
+					wantedAfterCount,
 				);
 				await this.reconcileDynamicTotal(
 					jobId,
@@ -755,11 +898,26 @@ export class UserDeletionService {
 				return result;
 			}
 			case "ratings":
-				return this.listCollectionRecordKeys(agent, repoDid, RATING_COLLECTION);
+				return this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					RATING_COLLECTION,
+					wanted,
+				);
 			case "follows":
-				return this.listCollectionRecordKeys(agent, repoDid, FOLLOW_COLLECTION);
+				return this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					FOLLOW_COLLECTION,
+					wanted,
+				);
 			case "notes":
-				return this.listCollectionRecordKeys(agent, repoDid, NOTE_COLLECTION);
+				return this.listCollectionRecordKeys(
+					agent,
+					repoDid,
+					NOTE_COLLECTION,
+					wanted,
+				);
 			case "reviews":
 				return this.listCollectionRecordKeys(agent, repoDid, REVIEW_COLLECTION);
 			case "review_likes": {
@@ -767,6 +925,7 @@ export class UserDeletionService {
 					agent,
 					repoDid,
 					REVIEW_LIKE_COLLECTION,
+					wantedAfterCount,
 				);
 				await this.reconcileDynamicTotal(
 					jobId,
@@ -791,30 +950,38 @@ export class UserDeletionService {
 				return {
 					collection: DOCUMENT_COLLECTION,
 					rkeys,
+					complete: true,
 				};
 			}
 			case "list_items": {
-				const rkeys = await this.listRepoRecordKeys(
+				const result = await this.listCollectionRecordKeys(
 					agent,
 					repoDid,
 					LIST_ITEM_COLLECTION,
+					wantedAfterCount,
 				);
 				await this.reconcileDynamicTotal(
 					jobId,
 					jobData,
 					"list_items",
-					rkeys.length,
+					result.rkeys.length,
 				);
-				return { collection: LIST_ITEM_COLLECTION, rkeys };
+				return result;
 			}
 			case "lists": {
-				const rkeys = await this.listRepoRecordKeys(
+				const result = await this.listCollectionRecordKeys(
 					agent,
 					repoDid,
 					LIST_COLLECTION,
+					wantedAfterCount,
 				);
-				await this.reconcileDynamicTotal(jobId, jobData, "lists", rkeys.length);
-				return { collection: LIST_COLLECTION, rkeys };
+				await this.reconcileDynamicTotal(
+					jobId,
+					jobData,
+					"lists",
+					result.rkeys.length,
+				);
+				return result;
 			}
 		}
 	}
@@ -823,11 +990,15 @@ export class UserDeletionService {
 		agent: Agent,
 		repoDid: string,
 		collection: string,
-	): Promise<{ collection: string; rkeys: string[] }> {
-		return {
+		wanted = Number.POSITIVE_INFINITY,
+	): Promise<{ collection: string; rkeys: string[]; complete: boolean }> {
+		const listed = await this.listRepoRecordKeys(
+			agent,
+			repoDid,
 			collection,
-			rkeys: await this.listRepoRecordKeys(agent, repoDid, collection),
-		};
+			wanted,
+		);
+		return { collection, ...listed };
 	}
 
 	/**
@@ -892,7 +1063,8 @@ export class UserDeletionService {
 		agent: Agent,
 		repoDid: string,
 		collection: string,
-	): Promise<string[]> {
+		wanted: number,
+	): Promise<{ rkeys: string[]; complete: boolean }> {
 		const rkeys: string[] = [];
 		let cursor: string | undefined;
 
@@ -910,7 +1082,7 @@ export class UserDeletionService {
 				}
 
 				cursor = response.data.cursor;
-			} while (cursor);
+			} while (cursor && rkeys.length < wanted);
 		} catch (error) {
 			throw new Error(
 				`Failed to list ${collection} records from PDS for user ${repoDid}: ${this.getErrorMessage(error)}`,
@@ -918,7 +1090,7 @@ export class UserDeletionService {
 			);
 		}
 
-		return rkeys;
+		return { rkeys, complete: !cursor };
 	}
 
 	private extractRkeyFromUri(
