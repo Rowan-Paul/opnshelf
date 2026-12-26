@@ -74,3 +74,8 @@ backend replica.
   availability at most 50 Shows at a time, and an unfiltered view warms at most
   50 Shows. The first filtered view of a long, uncached queue is slow instead of
   failing.
+- **Pick for me** reads titles in random order, six at a time. It starts no new
+  reads once the client disconnects, at 15 matches once a second has passed, or
+  after ten seconds. The response can't say that a scan was cut short, so one
+  that found nothing answers 503 instead of an empty list; clients retry that,
+  and the retry goes on from the cached reads.

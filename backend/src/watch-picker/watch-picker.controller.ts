@@ -19,6 +19,9 @@ export class WatchPickerController {
 	})
 	@ApiResponse({ status: 200, type: WatchPickerResponseDto })
 	get(@Req() req: AuthenticatedRequest, @Query() query: WatchPickerQueryDto) {
-		return this.picker.get(req.user.did, query);
+		const disconnected = new AbortController();
+		req.res?.once("close", () => disconnected.abort());
+		if (req.res?.destroyed) disconnected.abort();
+		return this.picker.get(req.user.did, query, disconnected.signal);
 	}
 }
