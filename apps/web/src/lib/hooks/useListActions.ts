@@ -1,5 +1,5 @@
 import {
-	cancelAndSnapshotQuery,
+	cancelAndPatchQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListMembershipDto,
@@ -81,25 +81,21 @@ export function useListActions({
 
 	// Every card reads the one memberships cache, so an add or remove shows on
 	// every poster of this item at once, then settles with a refetch.
-	const applyOptimistic = async (slug: string, isInList: boolean) => {
+	const applyOptimistic = (slug: string, isInList: boolean) =>
 		// The key does not name the User. Signing out empties the cache, and from
 		// then on neither this patch nor its restore touches the next User's.
-		const snapshot = await cancelAndSnapshotQuery<ListMembershipDto[]>(
+		cancelAndPatchQuery<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
+			(memberships) => {
+				const listId = queryClient
+					.getQueryData<ListSummaryDto[]>(userListsKey)
+					?.find((list) => list.slug === slug)?.id;
+				return listId
+					? withMembership(memberships, item, listId, isInList)
+					: memberships;
+			},
 		);
-		const previous = snapshot.data;
-		const listId = queryClient
-			.getQueryData<ListSummaryDto[]>(userListsKey)
-			?.find((list) => list.slug === slug)?.id;
-		if (previous && listId) {
-			queryClient.setQueryData(
-				membershipsKey,
-				withMembership(previous, item, listId, isInList),
-			);
-		}
-		return snapshot;
-	};
 
 	// The profile pages read from the PUBLIC list queries, which are keyed by the
 	// owner's did and are separate from the authenticated `getUserLists` cache.

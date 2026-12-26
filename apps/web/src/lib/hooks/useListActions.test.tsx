@@ -66,7 +66,10 @@ it.each([
 	expect(queryClient.getQueryData(key)).toEqual(signsOut ? nextUsers : before);
 });
 
-it("leaves the next User's memberships alone when signing out interrupts an add", async () => {
+// Signing out can land at any point around the optimistic change.
+it.each([
+	0, 1, 2, 3, 4, 5,
+])("leaves the next User's memberships alone when signing out interrupts an add, %i steps in", async (steps) => {
 	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
 	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
 	client.setConfig({
@@ -81,12 +84,16 @@ it("leaves the next User's memberships alone when signing out interrupts an add"
 	queryClient.setQueryData<unknown>(lists, watchlist);
 	const seen: unknown[] = [];
 	vi.spyOn(queryClient, "cancelQueries").mockImplementationOnce(async () => {
-		queryClient.clear();
-		queryClient.setQueryData<unknown>(key, nextUsers);
-		queryClient.setQueryData<unknown>(lists, watchlist);
-		queryClient
-			.getQueryCache()
-			.subscribe(() => seen.push(queryClient.getQueryData(key)));
+		const signOut = async () => {
+			for (let step = 0; step < steps; step += 1) await null;
+			queryClient.clear();
+			queryClient.setQueryData<unknown>(key, nextUsers);
+			queryClient.setQueryData<unknown>(lists, watchlist);
+			queryClient
+				.getQueryCache()
+				.subscribe(() => seen.push(queryClient.getQueryData(key)));
+		};
+		void signOut();
 	});
 	const { result } = renderHook(
 		() => useListActions({ mediaType: "movie", mediaId: "42" }),

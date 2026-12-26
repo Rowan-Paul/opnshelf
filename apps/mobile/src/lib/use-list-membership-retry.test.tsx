@@ -201,7 +201,10 @@ it.each([
 	client.clear();
 });
 
-it("leaves the next User's memberships alone when signing out interrupts an add", async () => {
+// Signing out can land at any point around the optimistic change.
+it.each([
+	0, 1, 2, 3, 4, 5,
+])("leaves the next User's memberships alone when signing out interrupts an add, %i steps in", async (steps) => {
 	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
 	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
 	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
@@ -215,9 +218,15 @@ it("leaves the next User's memberships alone when signing out interrupts an add"
 	client.setQueryData<unknown>(key, before);
 	const seen: unknown[] = [];
 	vi.spyOn(client, "cancelQueries").mockImplementationOnce(async () => {
-		client.clear();
-		client.setQueryData<unknown>(key, nextUsers);
-		client.getQueryCache().subscribe(() => seen.push(client.getQueryData(key)));
+		const signOut = async () => {
+			for (let step = 0; step < steps; step += 1) await null;
+			client.clear();
+			client.setQueryData<unknown>(key, nextUsers);
+			client
+				.getQueryCache()
+				.subscribe(() => seen.push(client.getQueryData(key)));
+		};
+		void signOut();
 	});
 	let hook!: ReturnType<typeof useListMembership>;
 	function Fixture() {

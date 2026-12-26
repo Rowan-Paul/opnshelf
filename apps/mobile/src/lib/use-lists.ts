@@ -1,5 +1,5 @@
 import {
-	cancelAndSnapshotQuery,
+	cancelAndPatchQuery,
 	getErrorMessage,
 	getHttpStatus,
 	type ListItemRef,
@@ -363,23 +363,19 @@ export function useListMembership(target: ListMembershipTarget) {
 	const listName = (slug: string) =>
 		memberships.find((l) => l.listSlug === slug)?.listName ?? "list";
 
-	const patchMembership = async (slug: string, isInList: boolean) => {
+	const patchMembership = (slug: string, isInList: boolean) =>
 		// The key does not name the User. Signing out empties the cache, and from
 		// then on neither this patch nor its restore touches the next User's.
-		const snapshot = await cancelAndSnapshotQuery<ListMembershipDto[]>(
+		cancelAndPatchQuery<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
+			(memberships) => {
+				const listId = userListsQuery.data?.find((l) => l.slug === slug)?.id;
+				return listId
+					? withMembership(memberships, item, listId, isInList)
+					: memberships;
+			},
 		);
-		const prev = snapshot.data;
-		const listId = userListsQuery.data?.find((l) => l.slug === slug)?.id;
-		if (prev && listId) {
-			queryClient.setQueryData(
-				membershipsKey,
-				withMembership(prev, item, listId, isInList),
-			);
-		}
-		return snapshot;
-	};
 
 	const settle = (slug?: string) => {
 		queryClient.invalidateQueries({ queryKey: membershipsKey });
