@@ -5,6 +5,7 @@ import {
 	isMutationCurrent,
 	isPrivateRecordUri,
 	type ListWithItemsDto,
+	listPath,
 	listReorderErrorMessage,
 	listsControllerDeleteListMutation,
 	listsControllerGetPublicUserListOptions,
@@ -49,6 +50,7 @@ import {
 	LIST_ITEMS_GRID,
 	ListDetailSkeleton,
 } from "#/components/profile/list-skeletons";
+import { ShareButton } from "#/components/ShareButton";
 import { PrivacySection } from "#/components/settings/PrivacySection";
 import { Button } from "#/components/ui/button";
 import {
@@ -660,31 +662,40 @@ export function ProfileListsPage({
 											</button>
 										</div>
 									) : (
-										isOwner &&
-										isAuthenticated && (
-											<span className="flex items-center gap-2">
-												{/* Default lists are named by the product, so only
-												    custom ones can be renamed — matching Mobile. */}
-												{!listDetails.isDefault && (
+										<span className="flex items-center gap-2">
+											{/* A Private List's link opens nothing for anyone else. */}
+											{!isPrivateRecordUri(listDetails.uri) && (
+												<ShareButton
+													url={listPath(userDid, listDetails.slug)}
+													surface="list_detail"
+													className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+												/>
+											)}
+											{isOwner && isAuthenticated && (
+												<>
+													{/* Default lists are named by the product, so only
+													    custom ones can be renamed — matching Mobile. */}
+													{!listDetails.isDefault && (
+														<button
+															type="button"
+															onClick={openEditDialog}
+															className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+														>
+															<Pencil className="size-3.5" />
+															Edit
+														</button>
+													)}
 													<button
 														type="button"
-														onClick={openEditDialog}
-														className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+														onClick={() => setShowAddDialog(true)}
+														className="btn btn-primary btn-sm gap-1.5 rounded-full!"
 													>
-														<Pencil className="size-3.5" />
-														Edit
+														<Plus className="size-3.5" />
+														Add items
 													</button>
-												)}
-												<button
-													type="button"
-													onClick={() => setShowAddDialog(true)}
-													className="btn btn-primary btn-sm gap-1.5 rounded-full!"
-												>
-													<Plus className="size-3.5" />
-													Add items
-												</button>
-											</span>
-										)
+												</>
+											)}
+										</span>
 									)}
 								</span>
 							</div>

@@ -28,6 +28,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 		refetch: mocks.refetch,
 		data: {
 			name: "Test list",
+			slug: "renamed",
 			orderVersion: "version-1",
 			uri: mocks.uri,
 			updatedAt: "2026-09-01",
@@ -93,6 +94,7 @@ vi.mock("#/lib/hooks", () => ({
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 	mutate.mockClear();
 	mocks.uri = undefined;
 	mocks.empty = false;
@@ -330,6 +332,48 @@ it.each([
 	expect(
 		screen.queryByText(visibility === "Public" ? "Private" : "Public"),
 	).toBeNull();
+});
+
+it.each([
+	true,
+	false,
+])("shares a Public List by DID, owner=%s", async (isOwner) => {
+	const writeText = vi.fn(async () => {});
+	vi.stubGlobal("navigator", { clipboard: { writeText } });
+	render(
+		<ProfileListsPage
+			userDid="did:plc:alice"
+			handle="alice.test"
+			selectedListSlug="test"
+			isOwner={isOwner}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Share" }));
+	await screen.findByRole("button", { name: "Link copied" });
+	expect(writeText).toHaveBeenCalledExactlyOnceWith(
+		`${window.location.origin}/profile/did:plc:alice/lists/renamed`,
+	);
+});
+
+it("offers no Share on a Private List or while reordering", () => {
+	const page = () => (
+		<ProfileListsPage
+			userDid="did:test"
+			handle="test"
+			selectedListSlug="test"
+			isOwner
+		/>
+	);
+	const { rerender } = render(page());
+	fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
+	expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	screen.getByRole("button", { name: "Share" });
+
+	mocks.uri = "at:space/did:test/xyz.opnshelf.lists/favorites";
+	rerender(page());
+	expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+	screen.getByRole("button", { name: "Add items" });
 });
 
 it("gives a visitor search with the shared no-match copy", () => {

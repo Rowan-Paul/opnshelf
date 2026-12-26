@@ -16,6 +16,7 @@ import { OwnListScreen } from "./OwnListScreen";
 
 const mocks = vi.hoisted(() => ({
 	toast: { error: vi.fn(), show: vi.fn(), success: vi.fn() },
+	share: vi.fn(),
 	leaving: { blocked: false, attempt: () => {} },
 }));
 
@@ -39,7 +40,6 @@ vi.mock("react-native", () => ({
 	ActivityIndicator: "spinner",
 	Pressable: "pressable",
 	RefreshControl: "refresh",
-	Share: {},
 	View: "view",
 }));
 vi.mock("react-native-keyboard-controller", () => ({
@@ -52,7 +52,7 @@ vi.mock("lucide-react-native", () => ({
 	Pencil: "icon",
 	Plus: "icon",
 	Search: "icon",
-	Share2: "icon",
+	Share2: "share-icon",
 	Trash2: "icon",
 	X: "icon",
 }));
@@ -110,8 +110,11 @@ vi.mock("@/components/ui/states", () => ({
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/components/ui/text-field", () => ({ TextField: "field" }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => mocks.toast }));
-vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({}) }));
+vi.mock("@/lib/auth-context", () => ({
+	useAuth: () => ({ user: { did: "did:plc:alice" } }),
+}));
 vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
+vi.mock("@/lib/share-link", () => ({ shareLink: mocks.share }));
 vi.mock("@/lib/use-debounce", () => ({ useDebounce: (v: string) => v }));
 vi.mock("@/lib/use-media-card-columns", () => ({
 	useMediaCardColumns: () => 3,
@@ -121,7 +124,6 @@ vi.mock("@/lib/use-show-progress", () => ({
 	ShowProgressScope: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
-vi.mock("@/lib/web-url", () => ({ webListUrl: () => "" }));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 
 let api: FakeListApi;
@@ -161,8 +163,9 @@ const refresh = () =>
 		});
 	});
 
-async function open(count: number) {
+async function open(count: number, uri?: string) {
 	api = new FakeListApi(count);
+	if (uri) api.uri = uri;
 	client = testQueryClient();
 	await act(async () => {
 		view = create(
@@ -490,4 +493,19 @@ it("cancels Reorder when the sort changes while it loads", async () => {
 	finish();
 	await settle();
 	expect(draft()).toBeUndefined();
+});
+
+it("shares a Public List by its owner's DID", async () => {
+	await open(1);
+	find("share-icon")[0].parent?.props.onPress();
+	expect(mocks.share).toHaveBeenCalledExactlyOnceWith({
+		path: "/profile/did:plc:alice/lists/mine",
+		title: "Mine",
+		surface: "list_detail",
+	});
+});
+
+it("offers no Share on a Private List", async () => {
+	await open(1, "at:space/did:plc:alice/xyz.opnshelf.lists/mine");
+	expect(find("share-icon")).toHaveLength(0);
 });

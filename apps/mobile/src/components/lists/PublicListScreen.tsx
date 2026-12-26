@@ -1,3 +1,4 @@
+import { isPrivateRecordUri } from "@opnshelf/api";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { List as ListIcon } from "lucide-react-native";
@@ -13,6 +14,7 @@ import {
 	useListItemsFilter,
 	useListSearch,
 } from "@/components/lists/ListItemsToolbar";
+import { ListShareButton } from "@/components/lists/ListShareButton";
 import { ListSortSheet } from "@/components/lists/ListSortSheet";
 import { PosterGridSkeleton } from "@/components/ui/skeletons";
 import {
@@ -39,7 +41,7 @@ import { useThemeColors } from "@/theme/colors";
  * the public profile query, which also names the creator.
  *
  * Search, sort and the media filters are open to every viewer, as on Web;
- * only Reorder, Add and Edit stay on the owner screen.
+ * so is Share; only Reorder, Add and Edit stay on the owner screen.
  */
 export function PublicListScreen() {
 	const themeColors = useThemeColors();
@@ -95,7 +97,14 @@ export function PublicListScreen() {
 	return (
 		<View className="flex-1 bg-background">
 			<Stack.Screen
-				options={{ headerShown: true, title: list?.name ?? "List" }}
+				options={{
+					headerShown: true,
+					title: list?.name ?? "List",
+					headerRight:
+						list && !isPrivateRecordUri(list.uri)
+							? () => <ListShareButton ownerDid={userDid} list={list} />
+							: undefined,
+				}}
 			/>
 
 			{/* A failed refetch keeps the last data, so the grid below still holds

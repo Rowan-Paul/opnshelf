@@ -1,4 +1,4 @@
-import { reviewPath, userSegment } from "@opnshelf/api";
+import { reviewPath } from "@opnshelf/api";
 import { env } from "@/lib/env";
 
 // ponytail: cosmetic slug — web routes resolve by id, so no transliteration of
@@ -86,12 +86,4 @@ export function webReviewUrl(
 						name,
 					});
 	return `${base}?review=${encodeURIComponent(reviewPath(did, rkey))}`;
-}
-
-/**
- * Public web URL for a user's list, mirroring apps/web's
- * `/profile/$handle/lists/$listSlug` route, by DID (ADR 0067).
- */
-export function webListUrl(did: string, listSlug: string): string {
-	return `${env.siteUrl}/profile/${userSegment(did)}/lists/${listSlug}`;
 }
