@@ -13,8 +13,8 @@
     "generate:api": "pnpm --filter backend run openapi:generate && pnpm --filter @opnshelf/api exec openapi-ts",
     "prisma:generate": "pnpm --filter backend exec prisma generate",
     "prisma:migrate": "pnpm --filter backend exec prisma migrate dev",
-    "check": "turbo run check && pnpm check:api-comments && pnpm check:design-system && pnpm check:temporal",
-    "check:write": "turbo run check -- --write --unsafe",
+    "check": "turbo run check && node --run check:api-comments && node --run check:design-system && node --run check:temporal",
+    "check:write": "turbo run check --force -- --write --unsafe",
     "typecheck": "turbo run typecheck",
     "prepare": "husky",
     "dev:spaces": "node scripts/local-spaces.mjs start",
@@ -46,7 +46,8 @@
     "@posthog/cli": "^0.18.1",
     "husky": "^9.1.7",
     "puppeteer": "24.43.1",
-    "turbo": "^2.11.7"
+    "turbo": "^2.11.7",
+    "typescript-7": "npm:typescript@7.1.2"
   },
   "packageManager": "pnpm@11.1.2+sha512.415a1cc25974731e75455c1468371be74c5aa5fb7621b50d4056d222451609f11412f23fd602e6169f1e060466641f798597e1be961a10688836a67b16569499"
 }

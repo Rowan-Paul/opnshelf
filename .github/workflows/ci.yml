@@ -189,7 +189,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter "./apps/web" exec tsc --noEmit
+        run: pnpm --filter "./apps/web" run typecheck
 
       - name: Test
         id: test
@@ -243,6 +243,7 @@ jobs:
       SOCIAL_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       FEATURED_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       LISTS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      FIRST_WATCH_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -274,7 +275,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter backend exec tsc --noEmit
+        run: pnpm --filter backend run typecheck
 
       - name: Apply migrations to disposable test database
         run: pnpm --filter backend exec prisma migrate deploy
@@ -323,7 +324,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter mobile exec tsc --noEmit
+        run: pnpm --filter mobile run typecheck
 
       - name: Test
         id: test
@@ -361,6 +362,12 @@ jobs:
 
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
+
+      # New worktrees use the committed client without generating it.
+      - name: Check Prisma client drift
+        run: |
+          git add --intent-to-add backend/src/generated
+          git diff --exit-code -- backend/src/generated
 
       - name: Generate API artifacts
         run: pnpm generate:api

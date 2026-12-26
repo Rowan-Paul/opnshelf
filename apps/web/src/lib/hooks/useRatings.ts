@@ -7,6 +7,7 @@ import {
 	ratingsControllerGetRatingOptions,
 	ratingsControllerGetRatingQueryKey,
 	ratingsControllerSetRatingMutation,
+	requestAchievementCheck,
 } from "@opnshelf/api";
 import { nowIso } from "@opnshelf/api/time";
 import {
@@ -159,6 +160,7 @@ export function useSetRating({
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: ratingKey });
 			queryClient.invalidateQueries({ queryKey: mediaRatingKey });
+			requestAchievementCheck();
 		},
 	});
 }
@@ -231,6 +233,7 @@ export function useClearRating({
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: ratingKey });
 			queryClient.invalidateQueries({ queryKey: mediaRatingKey });
+			requestAchievementCheck();
 		},
 	});
 }

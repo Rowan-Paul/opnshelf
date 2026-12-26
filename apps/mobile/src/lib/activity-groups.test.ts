@@ -1,6 +1,10 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
 import { describe, expect, it, vi } from "vitest";
-import { groupActivities } from "../../../../packages/api/src/activity-groups";
+import {
+	activityDayLabel,
+	groupActivities,
+	groupActivitiesByDay,
+} from "../../../../packages/api/src/activity-groups";
 
 const actor = {
 	did: "alex",
@@ -72,7 +76,7 @@ describe("daily Activity Feed bundles", () => {
 		expect(groups.map((g) => g.label)).toEqual([
 			"Today",
 			"Yesterday",
-			"March 7, 2026",
+			"Saturday, March 7",
 		]);
 	});
 
@@ -87,8 +91,8 @@ describe("daily Activity Feed bundles", () => {
 				Date.parse("2026-01-10T12:00:00Z"),
 			);
 			expect(groups.map((group) => group.label)).toEqual([
-				"January 2, 2026",
-				"January 2, 2026",
+				"Friday, January 2",
+				"Friday, January 2",
 			]);
 			expect(lookup).not.toHaveBeenCalled();
 		} finally {
@@ -104,5 +108,35 @@ describe("daily Activity Feed bundles", () => {
 			"UTC",
 		);
 		expect(groups[0].items.map((item) => item.id)).toEqual(["b", "a"]);
+	});
+
+	it("splits the feed into days with their bundles, newest day first", () => {
+		const days = groupActivitiesByDay(
+			[
+				episode("b", "2026-12-21T09:00:00.000Z"),
+				episode("a", "2026-12-22T04:05:00.000Z"),
+				episode("c", "2026-12-21T08:00:00.000Z", { showId: "2" }),
+			],
+			"UTC",
+			Date.parse("2026-12-22T12:00:00.000Z"),
+		);
+		expect(
+			days.map((day) => [day.label, day.groups.map((g) => g.items[0].id)]),
+		).toEqual([
+			["Today", ["a"]],
+			["Yesterday", ["b", "c"]],
+		]);
+	});
+
+	it("names days in the viewer's timezone and adds the year only when it differs", () => {
+		const label = activityDayLabel(
+			"Europe/Amsterdam",
+			Date.parse("2027-01-02T12:00:00.000Z"),
+			"short",
+		);
+		// 23:30 UTC is already the next day in Amsterdam.
+		expect(label("2027-01-01T23:30:00.000Z").label).toBe("Today");
+		expect(label("2026-12-31T23:30:00.000Z").label).toBe("Yesterday");
+		expect(label("2026-12-20T12:00:00.000Z").label).toBe("Sun, Dec 20, 2026");
 	});
 });

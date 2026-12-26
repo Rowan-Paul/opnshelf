@@ -47,7 +47,7 @@ import {
 	type SettingsCategory,
 	SettingsColumns,
 	SettingsNavigation,
-	SignOutButton,
+	SignOutRow,
 } from "@/components/settings/settings-navigation";
 import { TimezonePicker } from "@/components/settings/TimezonePicker";
 import { replayWelcomeTour } from "@/components/tour/WelcomeTour";
@@ -724,14 +724,7 @@ export function SettingsCategoryScreen({
 
 					{section === "integrations" && <IntegrationsSection />}
 
-					{section === "notifications" && (
-						<SettingsSection
-							title="Delivery"
-							description="Choose the updates Opnshelf sends to your device and email."
-						>
-							<NotificationPreferences />
-						</SettingsSection>
-					)}
+					{section === "notifications" && <NotificationPreferences />}
 
 					{section === "connections" && (
 						<>
@@ -916,19 +909,22 @@ export function SettingsCategoryScreen({
 
 					{section === "account" && (
 						<>
-							<Link href="/devices" asChild>
-								<Pressable className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4">
-									<Smartphone color={colors.mutedForeground} size={20} />
-									<Text className="flex-1 font-medium text-foreground">
-										Devices
-									</Text>
-									<ChevronRight color={colors.mutedForeground} size={18} />
-								</Pressable>
-							</Link>
-							{/* Sign out — reversible, so a neutral outline; red stays reserved
-							    for the irreversible Delete Account below. Same order as
-							    the Web App: Devices, Sign out, Danger Zone. */}
-							<SignOutButton />
+							{/* Red stays reserved for the irreversible Delete Account below.
+							    Same order as the Web App: Devices, Sign out, Danger Zone. */}
+							<View className="overflow-hidden rounded-xl border border-border bg-card">
+								<Link href="/devices" asChild>
+									<Pressable className="flex-row items-center gap-3 p-4">
+										<Smartphone color={colors.mutedForeground} size={20} />
+										<Text className="flex-1 font-medium text-foreground">
+											Devices
+										</Text>
+										<ChevronRight color={colors.mutedForeground} size={18} />
+									</Pressable>
+								</Link>
+								<View className="border-border border-t">
+									<SignOutRow />
+								</View>
+							</View>
 							<View className="gap-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
 								<View className="gap-1">
 									<Text className="font-display-semibold text-destructive text-lg">

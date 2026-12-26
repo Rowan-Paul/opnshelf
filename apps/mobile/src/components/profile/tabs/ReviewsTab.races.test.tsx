@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@opnshelf/api", () => ({
+	requestAchievementCheck: vi.fn(),
 	reviewsControllerDeleteReviewMutation: () => ({ mutationFn: vi.fn() }),
 	reviewsControllerGetUserReviewsInfiniteQueryKey: () => ["reviews"],
 	reviewsControllerGetUserReviewsQueryKey: () => ["reviews", "preview"],

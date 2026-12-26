@@ -1,4 +1,10 @@
-export { type ActivityGroup, groupActivities } from "./activity-groups";
+export {
+	type ActivityDay,
+	type ActivityGroup,
+	activityDayLabel,
+	groupActivities,
+	groupActivitiesByDay,
+} from "./activity-groups";
 export { formatCatalogueDate } from "./catalogue-date";
 export { formatRuntime } from "./format-runtime";
 
@@ -52,6 +58,10 @@ export {
 	retryTransientFailures,
 	retryUnlessNotFound,
 } from "./http-errors";
+export {
+	ONBOARDING_NOTIFICATION_TOPICS,
+	type OnboardingNotificationTopic,
+} from "./onboarding-notifications";
 export {
 	filterLibraryItems,
 	LIBRARY_SORT_OPTIONS,
@@ -132,3 +142,14 @@ export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedE
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";
 export { formatRelativeReleaseDay, formatReleaseDay } from "./release-day";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";
+export {
+	type AchievementCase,
+	type AchievementShape,
+	achievementArtwork,
+	achievementNews,
+	achievementPath,
+	achievementProgress,
+	achievementShelf,
+	findAchievementCase,
+} from "./achievements";
+export { requestAchievementCheck, useAchievementCheck } from "./achievement-check";

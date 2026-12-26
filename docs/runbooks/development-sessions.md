@@ -85,7 +85,8 @@ Only one fixture runner can own the fixed ports. Web is at
 scenario; reload the client to clear cached state. Scenarios include normal,
 failed-settings (503), delayed-auth (4.5-second return), sheet-overlap (ungranted
 Privacy), migration-running (3/10 records), conflict (409), compact, large-text
-and trakt-sync-catch-up (Trakt Sync Banner at 40%).
+trakt-sync-catch-up (Trakt Sync Banner at 40%) and trakt-sync-import (a large
+import at 68% with 44 items needing attention, for `/integrations/trakt`).
 Open `/settings/privacy` to exercise scope dialogs, individual Lists and progress.
 
 With `pnpm dev:scenarios web` running from this worktree, `pnpm dev:scenarios:check [SCENARIO]`
@@ -123,10 +124,18 @@ requests to another server. Unknown routes fail with an explicit 404. Data is
 in memory. Ctrl-C stops only the runner's child processes. After stopping Metro,
 reconnect a retained device to its usual server before handing it back.
 
+The `achievements` scenario shows `/profile/synthetic.test` as the owner's shelf,
+`/profile/alex.test` as a visitor's, and `/profile/private.test` with a Private Shelf.
+Checks announce one unlock, then two, then history from before the feature; each
+reload runs one. `/profile/alex.test?achievement=projectionist` is a shared link.
+
 The `watch-completion` scenario starts Show 1399 with Episode 1 of its two-episode
 Season already watched. Open `/shows/1399/local-fixture-show/seasons/1` and log
 Episode 2 or mark the remaining Season watched to check completion confetti.
 Reset the scenario before repeating; rewatches must not replay the celebration.
+
+Every scenario accepts the notification email flow in `/settings/notifications`
+without sending mail: code `000000` is rejected, any other six digits confirm.
 
 ## Authenticated Lighthouse
 

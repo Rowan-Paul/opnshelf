@@ -52,6 +52,10 @@ not kept here a second time.
 When the check fails it names the file, the token or the line, and the value on
 each side.
 
+Achievement covers are artwork, like posters: their colours live in
+`packages/api/src/achievements.ts`, look the same in both themes and are not tokens.
+Do not use them for interface elements.
+
 ## Changing a token or a shared component
 
 1. Make the change in `styles.css`, and in `global.css` when Mobile has the

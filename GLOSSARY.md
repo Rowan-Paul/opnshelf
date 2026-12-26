@@ -100,6 +100,10 @@ A saved summary of a User’s dated movie and episode Watches for a completed we
 **Notification**:
 An optional email or Mobile App push message about a watchlisted title's release, a new season of a followed show, new movies and shows in a weekly digest, or a weekly, monthly, or yearly **Watch Recap**. Email categories start enabled with a verified delivery address; Mobile App push categories start after device permission. Users manage delivery and categories in Settings → Notifications on both clients; there is no in-app notification inbox. Each category email includes an unsubscribe link that requires no sign-in and disables only that email category after confirmation. Weekly digests and alerts covering several titles open a **Notification Collection**; single-title alerts open the title directly. Registered Mobile App devices also receive push-only sync health Notifications when Trakt Sync or Popfeed Sync has a run error or needs reconnecting. These open the integration and are sent once per failure: a run error only after it has persisted for 15 minutes, a needed reconnection right away (also when it follows an earlier error warning). A successful run, a reconnect or a manual retry ends the failure, so a later one warns again. Recovery, pause and deliberate disconnect suppress pending sync warnings. The account-wide **Sync errors and disconnections** switch in Settings → Notifications in the Mobile App controls this push-only delivery, including queued warnings. It starts enabled, requires a registered mobile device, and is preserved across device registration and token refresh. OS notification permission is also required; media category switches do not apply.
 
+**First Watch Email**:
+The single email a new User gets when they have no Watch a day after Opnshelf first has their verified address. It links to movie search, suggests a few well-known and trending titles, and offers **Letterboxd Transfer** and every **Integration**. It is on by default, sent at most once per User, and has its own unsubscribe link. It is skipped once a Watch or **Watching Check-in** exists, a Letterboxd Transfer is writing or complete, or an **Integration** is active or has synced before, and when every Notification email category is off.
+_Avoid_: Newsletter, onboarding sequence, Notification (that is media, sync health and Watch Recap delivery)
+
 **Shelf**:
 The collection of media items a user has marked as watched or tracked. Its dated
 timeline view renders one card per **Watch**, so rewatches appear as separate
@@ -124,6 +128,17 @@ The number of movie and episode Watches dated in the current calendar month in t
 
 **Watch Streak**:
 The current number of consecutive calendar days with at least one dated movie or episode Watch, in the Watcher's timezone. A streak ends today or yesterday, allowing today to be completed; a missed full day resets it to zero. Rewatches count, multiple Watches on one day count as one day, and Watches with **No date** do not count.
+
+**Longest Watch Streak**:
+The largest number of consecutive calendar days with at least one dated Watch, in the Watcher's timezone, ignoring future dates. Unlike **Watch Streak** it does not reset after a missed day. It is the count behind the Watch Streak **Achievement**.
+
+**Achievement**:
+A named milestone track on a User's profile with ordered **Achievement Tiers**: Movies, Episodes, Seasons, Watch Streak, Reviews and Ratings. Movies and Episodes count different titles, so rewatches add nothing. Watch-based Achievements follow the visibility of the Shelf; the ones for Reviews and Ratings are always public. Shown as a shelf of disc cases, one per tier.
+_Avoid_: Badge, trophy, award, medal
+
+**Achievement Tier**:
+One threshold within an **Achievement**, with its own name, such as Projectionist for 500 different movies. Reaching it **unlocks** it: the unlock is stored once and stays when the Watches, Reviews or Ratings behind it are removed. An unlock from history that existed before Achievements has no date.
+_Avoid_: Level, rank, stage
 
 **Most-Watched Show**:
 The show for which a user has the most logged episode-Watches (rewatches included), ties broken by most recent Watch. Shown as the personal headline stat on a profile.
@@ -166,7 +181,7 @@ A single item in the followed-users feed — a followed user's **Watch** (movie 
 _Avoid_: Event, feed post
 
 **Activity Feed**:
-The reverse-chronological stream of **Activities** from Users the authenticated user follows, optionally filtered by **Circle**. It is the primary content of **Social**; **Home** shows a short preview of the same feed. Episode Watches by the same User for the same show and calendar day in the viewer’s saved timezone form one expandable bundle, ordered by its latest Watch. Movie Watches and Reviews remain individual. Social uses Today, Yesterday, and full-date headings in that timezone. Bundles are formed before pagination so counts include the whole day; rewatches remain distinct Watches within a bundle.
+The reverse-chronological stream of **Activities** from Users the authenticated user follows, optionally filtered by **Circle**. It is the primary content of **Social**; **Home** shows a short preview of the same feed. Episode Watches by the same User for the same show and calendar day in the viewer’s saved timezone form one expandable bundle, ordered by its latest Watch. Movie Watches and Reviews remain individual. Social uses Today, Yesterday, and weekday-with-date headings in that timezone, which stay visible while scrolling; cards under them show only the time, and Home preview rows name the day themselves. Bundles are formed before pagination so counts include the whole day; rewatches remain distinct Watches within a bundle.
 
 **Person**:
 A cast or crew member sourced from TMDB — actor, director, writer, composer, etc. — not just actors. Has a TMDB person id and a detail page at `/people/{id}/{name-slug}`. A Person is **not** an opnshelf account holder; see _User_. In the ⌘K palette, Person results appear under the **Cast & Crew** heading (not "Actors", since the set includes directors and crew).
@@ -319,7 +334,7 @@ The public App Store or Google Play page for the **Mobile App**, and the destina
 _Avoid_: App page, download page (that would be a Web App route, not the store's)
 
 **Staging**:
-The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance. It shares the production PDS, so its writes are real public records (see ADR 0021).
+The deployed environment that runs unreleased code, at `staging.opnshelf.xyz` with its API at `api.staging.opnshelf.xyz`. A Railway environment in the `opnshelf` project, deployed from the `develop` branch, with its own Postgres and its own Tab instance, which follows only accounts hosted on `opnshelf.social`. It shares the production PDS, so its writes are real public records (see ADR 0021).
 _Avoid_: Test environment (suggests writes are fake — they are not), dev (that's your machine)
 
 **Update Channel**:

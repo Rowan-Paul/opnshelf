@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationsService } from "./notifications.service";
@@ -38,7 +39,11 @@ describe("NotificationsService", () => {
 		},
 	};
 	const email = { sendNotification: vi.fn() };
-	const service = new NotificationsService(prisma as never, email as never);
+	const service = new NotificationsService(
+		prisma as never,
+		email as never,
+		{ FRONTEND_URL: "https://staging.opnshelf.xyz" } as never,
+	);
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -85,7 +90,12 @@ describe("NotificationsService", () => {
 		});
 		await service.sendTest("did:plc:user", "email");
 		expect(email.sendNotification).toHaveBeenCalledWith(
-			expect.objectContaining({ to: "verified@example.com" }),
+			expect.objectContaining({
+				to: "verified@example.com",
+				html: expect.stringContaining(
+					"https://staging.opnshelf.xyz/logo192.png",
+				),
+			}),
 		);
 	});
 
@@ -110,6 +120,14 @@ describe("NotificationsService", () => {
 		expect(email.sendNotification).toHaveBeenCalledWith(
 			expect.objectContaining({ to: "new@example.com" }),
 		);
+		// Both formats must carry the code that was stored, in one piece.
+		const sent = email.sendNotification.mock.calls[0][0];
+		const code = /code is (\d{6})\./.exec(sent.text)?.[1];
+		expect(sent.html).toContain(`>${code}</td>`);
+		expect(sent.html).toContain("https://staging.opnshelf.xyz/logo192.png");
+		expect(
+			prisma.notificationSettings.upsert.mock.calls[0][0].update.emailCodeHash,
+		).toBe(createHash("sha256").update(String(code)).digest("hex"));
 		expect(prisma.notificationSettings.upsert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				update: expect.objectContaining({ pendingEmail: "new@example.com" }),
@@ -145,6 +163,29 @@ describe("NotificationsService", () => {
 				update: { pushSyncErrors: true, nextQueueAt: expect.any(Date) },
 			}),
 		);
+	});
+
+	it("lets push choices made before registration replace the defaults", async () => {
+		const push = {
+			pushNewReleases: false,
+			pushWatchlistReleases: true,
+			pushNewSeasons: false,
+			pushStats: false,
+		};
+		const saved = () =>
+			prisma.notificationSettings.upsert.mock.calls[0][0].update;
+		await service.updateSettings(settings.userDid, push);
+		expect(saved()).toMatchObject({ ...push, pushInitialized: true });
+
+		// Turning everything off, or one switch, must not cancel the later opt-in.
+		for (const patch of [
+			{ ...push, pushWatchlistReleases: false },
+			{ pushStats: true },
+		]) {
+			prisma.notificationSettings.upsert.mockClear();
+			await service.updateSettings(settings.userDid, patch);
+			expect(saved()).not.toHaveProperty("pushInitialized");
+		}
 	});
 
 	it("enables push defaults only on the first device registration", async () => {

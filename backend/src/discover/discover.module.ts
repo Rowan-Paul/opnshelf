@@ -17,5 +17,6 @@ import { DiscoverService } from "./discover.service";
 	],
 	controllers: [DiscoverController],
 	providers: [DiscoverService],
+	exports: [DiscoverService],
 })
 export class DiscoverModule {}

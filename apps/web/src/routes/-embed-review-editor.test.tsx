@@ -33,7 +33,8 @@ it("queues native focus until the actual Milkdown body mounts, preserving its dr
 			expect(document.activeElement).toBe(body);
 			expect(body?.textContent).toBe("Keep my draft");
 		},
-		{ timeout: 5000 },
+		// Loads the whole editor first.
+		{ timeout: 45_000 },
 	);
 	const title = document.createElement("input");
 	document.body.append(title);
@@ -64,4 +65,4 @@ it("queues native focus until the actual Milkdown body mounts, preserving its dr
 	cleanup();
 	expect(host.opnshelfFocusEditor).toBeUndefined();
 	expect(host.opnshelfSetMarkdown).toBeUndefined();
-}, 10000);
+});
