@@ -6,6 +6,7 @@ import {
 	FOLLOWS_MAX_PAGES,
 	FOLLOWS_RETRY_AFTER_MS,
 	FOLLOWS_TTL_MS,
+	FOLLOWS_WALK_COST,
 } from "./bluesky-follows.service";
 
 const { safeFetch } = vi.hoisted(() => ({ safeFetch: vi.fn() }));
@@ -48,8 +49,10 @@ describe("BlueskyFollowsService", () => {
 	});
 
 	const read = async (actor = VIEWER) => {
-		const dids: string[] = [];
-		for await (const batch of service.batches(actor)) dids.push(...batch);
+		let dids: string[] = [];
+		for await (const batch of service.batches(actor)) {
+			dids = dids.concat(batch);
+		}
 		return dids;
 	};
 	/** Reads while the clock runs for `ms`. */
@@ -156,7 +159,7 @@ describe("BlueskyFollowsService", () => {
 
 	it("forgets the oldest viewer when the follows no longer fit", async () => {
 		pageCount = 1;
-		pageSize = FOLLOWS_MAX_CACHED_DIDS / 2;
+		pageSize = FOLLOWS_MAX_CACHED_DIDS / 2 - FOLLOWS_WALK_COST;
 		for (const viewer of ["a", "b", "c"]) await readFor(80, viewer);
 		expect(safeFetch).toHaveBeenCalledTimes(3);
 
@@ -165,5 +168,35 @@ describe("BlueskyFollowsService", () => {
 		expect(safeFetch).toHaveBeenCalledTimes(3);
 		await readFor(80, "a");
 		expect(safeFetch).toHaveBeenCalledTimes(4);
+	});
+
+	it("stops a walk that was forgotten while someone waits for it", async () => {
+		pageCount = 10;
+		const reading = read();
+		await vi.advanceTimersByTimeAsync(80);
+		const full = JSON.stringify({
+			follows: Array(FOLLOWS_MAX_CACHED_DIDS).fill({ did: "did:plc:x" }),
+		});
+		safeFetch.mockImplementationOnce(async () => new Response(full));
+		await readFor(0, "big");
+		await vi.advanceTimersByTimeAsync(FOLLOWS_BUDGET_MS);
+
+		// The page under way still counts; the third is never asked for.
+		expect(await reading).toEqual(all(2));
+		expect(safeFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("also limits viewers without any follows", async () => {
+		pageCount = 1;
+		pageSize = 0;
+		latencyMs = 0;
+		const fits = FOLLOWS_MAX_CACHED_DIDS / FOLLOWS_WALK_COST;
+		const walks = (service as unknown as { walks: Map<string, unknown> }).walks;
+		for (let i = 0; i < fits; i++)
+			walks.set(`${i}`, { dids: [], startedAt: 1e15 });
+
+		await readFor(0);
+		expect(walks.size).toBe(fits);
+		expect(walks.has("0")).toBe(false);
 	});
 });

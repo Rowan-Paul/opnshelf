@@ -9,6 +9,9 @@ export const FOLLOWS_TTL_MS = 60 * 60 * 1_000;
 export const FOLLOWS_RETRY_AFTER_MS = 30_000;
 /** Most follow DIDs kept over all viewers together, roughly 15 MB. */
 export const FOLLOWS_MAX_CACHED_DIDS = 200_000;
+/** What a walk itself takes, in DIDs, so that empty and failed ones count too. */
+export const FOLLOWS_WALK_COST = 10;
+/** Follows past the newest 10,000 are left out on purpose. */
 export const FOLLOWS_MAX_PAGES = 100;
 const PAGE_TIMEOUT_MS = 5_000;
 
@@ -96,23 +99,24 @@ export class BlueskyFollowsService {
 				inBackground: false,
 			};
 			this.walks.set(actorDid, walk);
+			this.evictOverflow();
 		}
 		return walk;
 	}
 
 	private async finish(walk: FollowsWalk): Promise<void> {
 		walk.inBackground = true;
-		let more = true;
-		// A forgotten walk has no next visit to read for.
-		while (more && this.walks.get(walk.actorDid) === walk) {
-			more = await this.loadPage(walk);
-		}
+		while (await this.loadPage(walk));
 		walk.inBackground = false;
 	}
 
 	/** Resolves to whether a page was added; never rejects. */
 	private loadPage(walk: FollowsWalk): Promise<boolean> {
-		if (walk.complete || walk.retryAt > nowMs()) return Promise.resolve(false);
+		// A forgotten walk stops: the next visit starts its own.
+		const forgotten = this.walks.get(walk.actorDid) !== walk;
+		if (forgotten || walk.complete || walk.retryAt > nowMs()) {
+			return Promise.resolve(false);
+		}
 		walk.pendingPage ??= this.fetchPage(walk).finally(() => {
 			walk.pendingPage = undefined;
 		});
@@ -165,11 +169,13 @@ export class BlueskyFollowsService {
 
 	private evictOverflow(): void {
 		let total = 0;
-		for (const walk of this.walks.values()) total += walk.dids.length;
+		for (const walk of this.walks.values()) total += costOf(walk);
 		for (const [did, walk] of this.walks) {
 			if (total <= FOLLOWS_MAX_CACHED_DIDS) return;
 			this.walks.delete(did);
-			total -= walk.dids.length;
+			total -= costOf(walk);
 		}
 	}
 }
+
+const costOf = (walk: FollowsWalk) => walk.dids.length + FOLLOWS_WALK_COST;
