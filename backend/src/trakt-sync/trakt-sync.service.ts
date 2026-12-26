@@ -1,9 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { OAuthIntegrationSyncService } from "../integrations/oauth-integration-sync.service";
 import { BackendEnv } from "../config/env.schema";
-import type { IntegrationConnection } from "../generated/client";
+import type { IntegrationConnection, Prisma } from "../generated/client";
 import { isContentRecord } from "../integrations/content-value";
 import type { ListValue } from "../integrations/list-value";
+import { records } from "../integrations/integration-sync.service";
 import { LocalSyncRecords } from "../integrations/local-records.service";
 import {
 	isListRecord,
@@ -14,6 +15,14 @@ import { PrismaService } from "../prisma/prisma.service";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
 import { TraktSyncClient, type TraktToken } from "./trakt-sync.client";
 import { validateOutboundContent } from "./remote-content";
+import {
+	FRESH_HISTORY_MS,
+	FULL_HISTORY_READ_MS,
+	historyAge,
+	savedHistory,
+	type SavedHistory,
+	unsettled,
+} from "./saved-history";
 import { dbDateFromMs } from "../common/time";
 
 // The readback endpoints cover a Watch title, a Rating category, or an entire
@@ -99,6 +108,107 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 	}
 	protected credential(c: IntegrationConnection) {
 		return this.accessToken(c);
+	}
+	/** Runs that kept the saved Watches instead of reading them. */
+	private readonly reusedHistory = new WeakSet<IntegrationConnection>();
+	/**
+	 * Trakt's Watch history can be hundreds of pages. Keep the saved Watches while
+	 * Trakt reports no Watch activity since a complete read, and read it again when
+	 * the User or an error asked for that, when a Watch may be written to Trakt or
+	 * linked for the first time, and at least daily. Every other record type is always read.
+	 */
+	protected async readRemote(
+		c: IntegrationConnection,
+		token: string,
+		leaseId: string | undefined,
+		freshKinds: ReadonlySet<string>,
+	) {
+		const saved = savedHistory(c.remoteFeed);
+		const reusable =
+			saved?.settled &&
+			c.initialised &&
+			c.remoteReadAt &&
+			!freshKinds.has("watch") &&
+			historyAge(saved) < FULL_HISTORY_READ_MS;
+		let read: SavedHistory | null | undefined;
+		const remote = await this.api.snapshot(
+			token,
+			c,
+			leaseId,
+			() => this.throwIfYieldRequested(c),
+			{
+				saved: reusable
+					? {
+							activity: saved.activity,
+							watches: records(c.remoteSnapshot).filter(
+								(record) => record.kind === "watch",
+							),
+						}
+					: undefined,
+				onRead: (history) => {
+					read = history;
+				},
+			},
+		);
+		if (read !== undefined) {
+			// The new snapshot is saved before the run finishes. Until it has, no
+			// later run may rely on either read.
+			await this.saveHistory(c, unsettled(saved), leaseId);
+			c.remoteFeed = (read ?? {}) as Prisma.JsonObject;
+		} else if (reusable) this.reusedHistory.add(c);
+		return remote;
+	}
+	protected needsFreshRead(
+		c: IntegrationConnection,
+		kind: string,
+		decision: "push" | "pull",
+	) {
+		const saved = kind === "watch" ? savedHistory(c.remoteFeed) : null;
+		return (
+			saved !== null &&
+			(historyAge(saved) >= FRESH_HISTORY_MS ||
+				(decision === "push" && this.reusedHistory.has(c)))
+		);
+	}
+	protected async process(
+		c: IntegrationConnection,
+		lease: () => Promise<void>,
+		leaseId?: string,
+	) {
+		const before = c.remoteFeed;
+		const readAt = c.remoteReadAt;
+		try {
+			await super.process(c, lease, leaseId);
+		} catch (error) {
+			// Failed, yielded or busy. The new read counts only once its snapshot is
+			// saved. An old one is not worth resuming from: read again next run.
+			const history = savedHistory(
+				c.remoteReadAt === readAt ? before : c.remoteFeed,
+			);
+			await this.saveHistory(
+				c,
+				unsettled(history),
+				leaseId,
+				history !== null && historyAge(history) >= FRESH_HISTORY_MS,
+			);
+			throw error;
+		}
+		if (c.remoteFeed !== before)
+			await this.saveHistory(c, savedHistory(c.remoteFeed), leaseId);
+	}
+	private saveHistory(
+		c: IntegrationConnection,
+		history: SavedHistory | null,
+		leaseId?: string,
+		readNext = false,
+	) {
+		return this.prisma.integrationConnection.updateMany({
+			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
+			data: {
+				remoteFeed: history ?? {},
+				...(readNext ? { remoteReadAt: null } : {}),
+			},
+		});
 	}
 	protected inReadScope(
 		record: SyncRecord,

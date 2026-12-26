@@ -436,6 +436,38 @@ describe("MoviesService", () => {
 			});
 		});
 
+		it("does not download the poster again when it is unchanged", async () => {
+			const colors = {
+				primary: "#ff0000",
+				secondary: "#00ff00",
+				accent: "#0000ff",
+				muted: "#808080",
+				poster: "/poster.jpg",
+			};
+			mockPrismaService.movie.findUnique.mockResolvedValueOnce({
+				colors,
+			});
+			mockColorExtractionService.extractColorsFromPoster.mockClear();
+
+			await service.upsertMovie({
+				id: 123,
+				title: "Test Movie",
+				poster_path: "/poster.jpg",
+				popularity: 1,
+				vote_average: 7,
+				vote_count: 10,
+			});
+
+			expect(
+				mockColorExtractionService.extractColorsFromPoster,
+			).not.toHaveBeenCalled();
+			expect(mockPrismaService.movie.upsert).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					update: expect.objectContaining({ colors: undefined }),
+				}),
+			);
+		});
+
 		it("should handle movie without release date", async () => {
 			const movieData = {
 				id: 456,
@@ -465,7 +497,7 @@ describe("MoviesService", () => {
 
 			expect(
 				mockColorExtractionService.extractColorsFromPoster,
-			).toHaveBeenCalledWith(null);
+			).not.toHaveBeenCalled();
 			expect(mockPrismaService.movie.upsert).toHaveBeenCalledWith({
 				where: { movieId: "456" },
 				create: expect.objectContaining({

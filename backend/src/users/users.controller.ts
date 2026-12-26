@@ -1,3 +1,4 @@
+import { AllowedDuringAccountDeletion } from "../privacy/account-write-gate";
 import {
 	Body,
 	BadRequestException,
@@ -309,6 +310,7 @@ export class UsersController {
 	}
 
 	@Delete("me/account")
+	@AllowedDuringAccountDeletion()
 	@UseGuards(AuthGuard)
 	@HttpCode(HttpStatus.OK)
 	@ApiOperation({ summary: "Delete current user's account" })

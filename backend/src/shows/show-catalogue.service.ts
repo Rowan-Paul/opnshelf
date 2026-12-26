@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ColorExtractionService } from "../movies/color-extraction.service";
+import { newPosterColors } from "../movies/poster-colors";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	ShowsTmdbService,
@@ -42,13 +43,15 @@ export class ShowCatalogueService {
 	}
 
 	async upsertShow(showData: TMDBShow) {
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			showData.poster_path ?? null,
-		);
-
+		const showId = showData.id.toString();
+		const posterPath = showData.poster_path ?? null;
+		const stored = await this.prisma.show.findUnique({
+			where: { showId },
+			select: { colors: true },
+		});
 		const data = {
 			title: showData.name,
-			posterPath: showData.poster_path ?? null,
+			posterPath,
 			backdropPath: showData.backdrop_path ?? null,
 			firstAirYear: showData.first_air_date
 				? yearOf(showData.first_air_date)
@@ -57,12 +60,16 @@ export class ShowCatalogueService {
 				? dbDateOf(showData.first_air_date)
 				: null,
 			overview: showData.overview ?? null,
-			colors: colors ?? undefined,
+			colors: await newPosterColors(
+				this.colorExtraction,
+				posterPath,
+				stored?.colors,
+			),
 		};
 
 		return this.prisma.show.upsert({
-			where: { showId: showData.id.toString() },
-			create: { showId: showData.id.toString(), ...data },
+			where: { showId },
+			create: { showId, ...data },
 			update: data,
 		});
 	}

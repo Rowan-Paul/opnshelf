@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { IntegrationError } from "./integration-error";
+import { BingersSyncService } from "../bingers-sync/bingers-sync.service";
 import { PopfeedSyncService } from "../popfeed-sync/popfeed-sync.service";
+import { TraktSyncService } from "../trakt-sync/trakt-sync.service";
+import { IntegrationError } from "./integration-error";
 
 function fixture(ids: string[], reschedule = true) {
 	const due = new Set(ids);
@@ -94,3 +96,65 @@ it("skips a connection that is no longer due after claiming its lease", async ()
 	await service.tick();
 	expect(process).not.toHaveBeenCalled();
 });
+
+it.each([
+	["Popfeed", PopfeedSyncService, false],
+	["Bingers", BingersSyncService, false],
+	["Trakt", TraktSyncService, true],
+] as const)(
+	"reads %s again after a resume or an expired lease only when it reuses reads",
+	async (_name, Service, readsAgain) => {
+		const remoteReadAt = new Date();
+		const connection = {
+			id: "a",
+			accountId: "a",
+			userDid: "a",
+			status: "paused",
+			initialised: true,
+			accessToken: "fixture",
+			refreshToken: "fixture",
+			// The process that held this lease died.
+			leaseUntil: new Date(0),
+			remoteReadAt,
+		};
+		const updateMany = vi.fn(async (_args: { data: object }) => ({ count: 1 }));
+		const update = vi.fn(async (_args: { data: object }) => connection);
+		const find = vi.fn(async () => ({ ...connection }));
+		const service = new (Service as unknown as typeof PopfeedSyncService)(
+			{
+				integrationConnection: {
+					findFirst: find,
+					findUnique: find,
+					findUniqueOrThrow: find,
+					updateMany,
+					update,
+				},
+			} as never,
+			{} as never,
+			{} as never,
+			{ NODE_ENV: "test" } as never,
+			{} as never,
+			{} as never,
+			{} as never,
+		);
+		const process = vi.fn(async (_c: { remoteReadAt: Date | null }) => {});
+		Object.defineProperty(service, "configured", { value: true });
+		Object.assign(service, {
+			process,
+			credentialed: () => true,
+			status: async () => ({}),
+		});
+
+		await service.tick();
+		expect(process.mock.calls[0][0].remoteReadAt).toEqual(
+			readsAgain ? null : remoteReadAt,
+		);
+
+		await service.action("a", "resume");
+		const resumed = update.mock.calls.find(
+			([{ data }]) => "status" in data && data.status === "active",
+		)?.[0].data;
+		expect(resumed).toBeDefined();
+		expect("remoteReadAt" in (resumed as object)).toBe(readsAgain);
+	},
+);

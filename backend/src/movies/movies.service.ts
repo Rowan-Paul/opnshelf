@@ -17,6 +17,7 @@ import type {
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
 import { ColorExtractionService } from "./color-extraction.service";
+import { newPosterColors } from "./poster-colors";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -147,41 +148,34 @@ export class MoviesService {
 	}
 
 	async upsertMovie(movieData: TMDBMovie) {
-		// Extract colors from poster if available
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			movieData.poster_path ?? null,
-		);
+		const movieId = movieData.id.toString();
+		const posterPath = movieData.poster_path ?? null;
+		const stored = await this.prisma.movie.findUnique({
+			where: { movieId },
+			select: { colors: true },
+		});
+		const data = {
+			title: movieData.title,
+			posterPath,
+			backdropPath: movieData.backdrop_path ?? null,
+			releaseYear: movieData.release_date
+				? yearOf(movieData.release_date)
+				: null,
+			releaseDate: movieData.release_date
+				? dbDateOf(movieData.release_date)
+				: null,
+			overview: movieData.overview ?? null,
+			colors: await newPosterColors(
+				this.colorExtraction,
+				posterPath,
+				stored?.colors,
+			),
+		};
 
 		return this.prisma.movie.upsert({
-			where: { movieId: movieData.id.toString() },
-			create: {
-				movieId: movieData.id.toString(),
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				colors: colors ?? undefined,
-			},
-			update: {
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				// Keep palette in sync with current extraction algorithm.
-				colors: colors ?? undefined,
-			},
+			where: { movieId },
+			create: { movieId, ...data },
+			update: data,
 		});
 	}
 
