@@ -724,14 +724,7 @@ export function SettingsCategoryScreen({
 
 					{section === "integrations" && <IntegrationsSection />}
 
-					{section === "notifications" && (
-						<SettingsSection
-							title="Delivery"
-							description="Choose the updates Opnshelf sends to your device and email."
-						>
-							<NotificationPreferences />
-						</SettingsSection>
-					)}
+					{section === "notifications" && <NotificationPreferences />}
 
 					{section === "connections" && (
 						<>
