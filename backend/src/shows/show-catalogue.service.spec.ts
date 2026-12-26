@@ -9,6 +9,7 @@ vi.mock("../prisma/prisma.service", () => ({
 import type { MockInstance } from "vitest";
 import { ColorExtractionService } from "../movies/color-extraction.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground, runInBackground } from "../tmdb/tmdb-pacer";
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowsTmdbService } from "./shows-tmdb.service";
 
@@ -429,6 +430,87 @@ describe("ShowCatalogueService", () => {
 			expect(getShow).toHaveBeenCalledTimes(3);
 		});
 
+		describe("with a visitor and background work at the same moment", () => {
+			/** Each lane's Season read waits until the test settles it. */
+			const holdReads = () => {
+				const lanes = {} as Record<
+					"visitor" | "background",
+					{ finish: () => void; fail: () => void }
+				>;
+				getSeason.mockImplementation(
+					() =>
+						new Promise((resolve, reject) => {
+							lanes[isBackground() ? "background" : "visitor"] = {
+								finish: () => resolve({ episodes: [] }),
+								fail: () => reject(new Error("TMDB is down")),
+							};
+						}),
+				);
+				return lanes;
+			};
+			const startBoth = async (episodes = [2, 3]) => {
+				const lanes = holdReads();
+				const background = runInBackground(() =>
+					service.syncShowMetadata("123", unstored(episodes[0])),
+				);
+				const visitor = service.syncShowMetadata("123", unstored(episodes[1]));
+				await vi.waitFor(() =>
+					expect(Object.keys(lanes).sort()).toEqual(["background", "visitor"]),
+				);
+				getSeason.mockResolvedValue({ episodes: [] });
+				return { lanes, background, visitor };
+			};
+
+			it.each([
+				["background", "visitor"],
+				["visitor", "background"],
+			] as const)(
+				"leaves no hold when the %s sync fails after the %s sync finished",
+				async (failing, finishing) => {
+					await service.syncShowMetadata("123", saved);
+					const both = await startBoth();
+					both.lanes[finishing].finish();
+					await both[finishing];
+					both.lanes[failing].fail();
+					await expect(both[failing]).rejects.toThrow("Could not synchronize");
+
+					getShow.mockClear();
+					await service.syncShowMetadata("123", saved);
+					expect(getShow).toHaveBeenCalledTimes(1);
+				},
+			);
+
+			it("keeps what both lanes looked up in one hold", async () => {
+				const both = await startBoth();
+				both.lanes.visitor.finish();
+				await both.visitor;
+				both.lanes.background.finish();
+				await both.background;
+
+				getShow.mockClear();
+				for (const episodes of [saved, unstored(2), unstored(3)]) {
+					await service.syncShowMetadata("123", episodes);
+					await runInBackground(() =>
+						service.syncShowMetadata("123", episodes),
+					);
+				}
+				expect(getShow).not.toHaveBeenCalled();
+			});
+
+			it("lets a save through on the hold while a background lookup runs", async () => {
+				await service.syncShowMetadata("123", saved);
+				const lanes = holdReads();
+				const background = runInBackground(() =>
+					service.syncShowMetadata("123", unstored(2)),
+				);
+				await vi.waitFor(() => expect(lanes.background).toBeDefined());
+				await service.syncShowMetadata("123", saved);
+				expect(getShow).toHaveBeenCalledTimes(2);
+				lanes.background.finish();
+				await background;
+			});
+		});
+
 		it("remembers a bounded number of missing Episodes", async () => {
 			for (let episode = 2; episode <= 52; episode++) {
 				await service.syncShowMetadata("123", unstored(episode));
@@ -468,6 +550,29 @@ describe("ShowCatalogueService", () => {
 		const results = await Promise.allSettled([...together, late]);
 		expect(results.map((r) => r.status)).toEqual(Array(3).fill("rejected"));
 		expect(getShow).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets a visitor's sync take over the reads background work started", async () => {
+		let answer!: () => void;
+		const answered = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		mockFetch.mockImplementation(async () => {
+			await answered;
+			return {
+				ok: true,
+				status: 200,
+				json: async () => ({ id: 123, name: "Fixture", seasons: [] }),
+			};
+		});
+		const background = runInBackground(() => service.syncShowMetadata("123"));
+		await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
+		const started = mockFetch.mock.calls.length;
+		const visitor = service.syncShowMetadata("123");
+		await new Promise(setImmediate);
+		expect(mockFetch).toHaveBeenCalledTimes(started);
+		answer();
+		await Promise.all([background, visitor]);
 	});
 
 	describe("getEpisodeContextLocal", () => {

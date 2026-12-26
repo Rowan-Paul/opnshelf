@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	grantBlueskyCheckIn,
 	readBlueskyCheckIn,
@@ -13,7 +13,12 @@ import {
 } from "./use-watching-check-in";
 
 const state = vi.hoisted(() => ({
+	own: vi.fn(),
 	start: vi.fn(),
+	finish: vi.fn(),
+	history: vi.fn(),
+	progress: vi.fn(),
+	celebrate: vi.fn(),
 	post: vi.fn(),
 	save: vi.fn(),
 	permission: vi.fn(),
@@ -35,15 +40,15 @@ vi.mock("#/lib/auth-context", () => ({
 	}),
 }));
 vi.mock("#/lib/watch-completion", () => ({
-	cachedCompletionProgress: vi.fn(),
-	celebrateWatchCompletion: vi.fn(),
+	cachedCompletionProgress: state.progress,
+	celebrateWatchCompletion: state.celebrate,
 }));
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
-	checkInsControllerOwn: async () => ({
-		data: { items: [] },
-	}),
+	checkInsControllerOwn: state.own,
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
+	checkInsControllerFinishMutation: () => ({ mutationFn: state.finish }),
+	showsControllerGetShowWatchHistory: state.history,
 	authControllerPermissionsMutation: () => ({ mutationFn: state.permission }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
 	checkInsControllerAnswerBlueskyPromptMutation: () => ({
@@ -68,10 +73,67 @@ function startReturns(blueskyPosting: string) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	state.own.mockResolvedValue({ data: { items: [] } });
 	sessionStorage.clear();
 	state.connected = false;
 	state.save.mockResolvedValue({ saved: true });
 	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+function poll() {
+	vi.useFakeTimers();
+	const client = new QueryClient();
+	return renderHook(() => useWatchingCheckIn(true), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+}
+
+/** Requests for the User's own check-in made while this much time passes. */
+async function requestsDuring(ms: number) {
+	const before = state.own.mock.calls.length;
+	await act(() => vi.advanceTimersByTimeAsync(ms));
+	return state.own.mock.calls.length - before;
+}
+
+it("polls once a minute without a check-in", async () => {
+	poll();
+	await requestsDuring(1_000);
+	expect(state.own).toHaveBeenCalledOnce();
+	expect(await requestsDuring(300_000)).toBe(5);
+});
+
+it("polls every 10 seconds from the start of a check-in until it is gone", async () => {
+	const item = { rkey: "key", mediaId: "42" };
+	const { result } = poll();
+	await requestsDuring(1_000);
+
+	startReturns("never");
+	state.own.mockResolvedValue({ data: { items: [item] } });
+	await act(() => result.current.start({ mediaId: "42" }));
+	await requestsDuring(1_000);
+	expect(await requestsDuring(60_000)).toBe(6);
+
+	state.own.mockResolvedValue({ data: { items: [] } });
+	expect(await requestsDuring(10_000)).toBe(1);
+	expect(result.current.active).toBeUndefined();
+	expect(await requestsDuring(50_000)).toBe(0);
+});
+
+it("shows a check-in from another device at the next poll", async () => {
+	const { result } = poll();
+	await requestsDuring(1_000);
+	state.own.mockResolvedValue({
+		data: { items: [{ rkey: "key", mediaId: "42" }] },
+	});
+	await requestsDuring(60_000);
+	expect(result.current.active?.rkey).toBe("key");
+	expect(await requestsDuring(30_000)).toBe(3);
 });
 
 it.each([
@@ -297,4 +359,80 @@ it("survives a browser that blocks storage", () => {
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+describe("celebrating a completed season or show", () => {
+	const checkIn = {
+		rkey: "check-in",
+		userDid: "did:plc:test",
+		mediaId: "1399",
+		seasonNumber: 1,
+		episodeNumber: 2,
+		startedAt: "2026-12-26T20:00:00.000Z",
+		endsAt: "2026-12-26T20:30:00.000Z",
+	};
+	const before = { showId: "1399" };
+	/** The backend dates the Watch at completion, never at the start (ADR 0054). */
+	const watch = (rkey: string, watchedDate: string) => ({
+		id: `watch-${rkey}`,
+		rkey,
+		watchedDate,
+		seasonNumber: 1,
+		episodeNumber: 2,
+	});
+
+	async function watching() {
+		const client = new QueryClient();
+		state.progress.mockReturnValue(before);
+		state.own.mockResolvedValue({ data: { items: [checkIn] } });
+		const { result } = renderHook(() => useWatchingCheckIn(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		});
+		const hook = () => result.current;
+		await waitFor(() => expect(hook().active).toBeDefined());
+		state.own.mockResolvedValue({ data: { items: [] } });
+		state.finish.mockResolvedValue({ items: [] });
+		return {
+			finish: () => act(async () => void hook().finish()),
+			poll: () => act(() => client.refetchQueries()),
+		};
+	}
+
+	it("celebrates after a manual finish", async () => {
+		const { finish } = await watching();
+		state.history.mockResolvedValue({
+			data: [watch("check-in", "2026-12-26T20:12:34.567Z")],
+		});
+		await finish();
+		await vi.waitFor(() =>
+			expect(state.celebrate).toHaveBeenCalledWith(before, 1),
+		);
+	});
+
+	it("celebrates after the scheduled end", async () => {
+		const { poll } = await watching();
+		state.history.mockResolvedValue({
+			data: [watch("check-in", checkIn.endsAt)],
+		});
+		await poll();
+		await vi.waitFor(() =>
+			expect(state.celebrate).toHaveBeenCalledWith(before, 1),
+		);
+	});
+
+	it("does not take a separately logged Watch for a cancelled check-in's", async () => {
+		const { poll } = await watching();
+		state.history.mockResolvedValue({
+			data: [
+				watch("separate", checkIn.startedAt),
+				watch("other", checkIn.endsAt),
+			],
+		});
+		await poll();
+		await vi.waitFor(() => expect(state.history).toHaveBeenCalled());
+		await act(async () => {});
+		expect(state.celebrate).not.toHaveBeenCalled();
+	});
 });

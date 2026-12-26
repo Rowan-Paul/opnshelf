@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ColorExtractionService } from "../movies/color-extraction.service";
 import { newPosterColors } from "../movies/poster-colors";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground } from "../tmdb/tmdb-pacer";
 import {
 	ShowsTmdbService,
 	type TMDBSeason,
@@ -71,6 +72,7 @@ function episodeCountOf(showId: string) {
 @Injectable()
 export class ShowCatalogueService {
 	private readonly logger = new Logger(ShowCatalogueService.name);
+	/** By TMDB lane and Show. */
 	private readonly runningSyncs = new Map<string, Promise<void>>();
 	/**
 	 * Shows whose counts still disagreed after a complete sync. Fetching again
@@ -125,8 +127,10 @@ export class ShowCatalogueService {
 
 	/**
 	 * Bring a Show's stored Seasons and Episodes up to date when they are
-	 * incomplete or a day old. Concurrent callers share one sync. Pass the
-	 * `episodes` being saved so one that is not stored yet is looked up.
+	 * incomplete or a day old. Pass the `episodes` being saved so one that is not
+	 * stored yet is looked up. Concurrent callers in one TMDB lane share a sync:
+	 * a visitor's save must not wait on background work, and its own sync takes
+	 * over the reads they share.
 	 */
 	async syncShowMetadata(
 		showId: string,
@@ -136,12 +140,13 @@ export class ShowCatalogueService {
 			return;
 		}
 
-		let sync = this.runningSyncs.get(showId);
+		const key = `${isBackground() ? "background" : "visitor"}:${showId}`;
+		let sync = this.runningSyncs.get(key);
 		if (!sync) {
 			sync = this.syncAndHold(showId, options.episodes).finally(() =>
-				this.runningSyncs.delete(showId),
+				this.runningSyncs.delete(key),
 			);
-			this.runningSyncs.set(showId, sync);
+			this.runningSyncs.set(key, sync);
 		}
 		return sync;
 	}
@@ -203,21 +208,27 @@ export class ShowCatalogueService {
 		});
 	}
 
+	/**
+	 * Both lanes share the hold. A failed sync drops it, whichever lane set it: at
+	 * worst that costs one more sync, never a missed retry.
+	 */
 	private async syncAndHold(
 		showId: string,
 		episodes: EpisodeRef[] = [],
 	): Promise<void> {
-		// Only a complete sync sets the hold again, so a failed one is retried.
-		const previous = this.mismatchHolds.get(showId);
-		this.mismatchHolds.delete(showId);
-		await this.syncFromTmdb(showId);
+		try {
+			await this.syncFromTmdb(showId);
+		} catch (error) {
+			this.mismatchHolds.delete(showId);
+			throw error;
+		}
 
 		const seasons = await this.getSeasonCounts(showId);
+		const missing = await this.findMissingEpisodes(showId, episodes);
+		// Read after the last await: the other lane may have added to it.
+		const earlier = this.mismatchHolds.get(showId)?.missing ?? [];
+		this.mismatchHolds.delete(showId);
 		if (isCatalogueComplete(seasons)) return;
-		const missing = new Set([
-			...(previous?.missing ?? []),
-			...(await this.findMissingEpisodes(showId, episodes)),
-		]);
 		if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
 			const oldest = this.mismatchHolds.keys().next().value;
 			if (oldest !== undefined) this.mismatchHolds.delete(oldest);
@@ -225,7 +236,9 @@ export class ShowCatalogueService {
 		this.mismatchHolds.set(showId, {
 			counts: countsKey(seasons),
 			syncedAt: nowMs(),
-			missing: new Set([...missing].slice(-MAX_MISSING_EPISODES)),
+			missing: new Set(
+				[...new Set([...earlier, ...missing])].slice(-MAX_MISSING_EPISODES),
+			),
 		});
 	}
 

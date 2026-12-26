@@ -133,6 +133,7 @@ export {
 	restorePickerFilters,
 } from "./watch-picker";
 export { getWatchProviderLink } from "./watch-provider-link";
+export { ownCheckInPollMs, visibleCheckInsPollMs } from "./check-in-polling";
 export { getCheckInSuggestion } from "./check-in-suggestion";
 
 export { readListAddRetryOffer } from "./list-add-retry";
