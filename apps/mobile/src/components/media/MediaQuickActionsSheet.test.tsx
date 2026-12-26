@@ -29,6 +29,17 @@ vi.mock("@/lib/use-watching-check-in", () => ({
 }));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 
+function row(view: ReactTestRenderer, label: string) {
+	return view.root.find(
+		(node) =>
+			(node.type as unknown) === "pressable" &&
+			node.findAll(
+				(child) =>
+					(child.type as unknown) === "text" && child.props.children === label,
+			).length > 0,
+	);
+}
+
 // iOS dismisses a sheet that is presented on top of a closing one, and the
 // screen then believes a sheet is open that nobody can see or close.
 it.each([
@@ -55,20 +66,43 @@ it.each([
 			/>,
 		);
 	});
-	const row = view.root.find(
-		(node) =>
-			(node.type as unknown) === "pressable" &&
-			node.findAll(
-				(child) =>
-					(child.type as unknown) === "text" && child.props.children === label,
-			).length > 0,
-	);
-	await act(async () => row.props.onPress());
+
+	await act(async () => row(view, label).props.onPress());
 	expect(onDismiss).toHaveBeenCalledOnce();
 	expect(open).not.toHaveBeenCalled();
 	await act(async () =>
 		view.root.findByType("sheet" as never).props.onClosed(),
 	);
 	expect(open).toHaveBeenCalledOnce();
+	act(() => view.unmount());
+});
+
+it("forgets the choice when the menu is reopened before it was gone", async () => {
+	const onRate = vi.fn();
+	const menu = (visible: boolean) => (
+		<MediaQuickActionsSheet
+			visible={visible}
+			onDismiss={vi.fn()}
+			title="Dune"
+			watched={false}
+			onToggleWatched={vi.fn()}
+			onRate={onRate}
+			onAddToList={vi.fn()}
+			onEditNote={vi.fn()}
+			hasNote={false}
+		/>
+	);
+	let view!: ReactTestRenderer;
+	await act(async () => {
+		view = create(menu(true));
+	});
+	await act(async () => row(view, "Rate").props.onPress());
+	await act(async () => view.update(menu(false)));
+	await act(async () => view.update(menu(true)));
+	await act(async () => view.update(menu(false)));
+	await act(async () =>
+		view.root.findByType("sheet" as never).props.onClosed(),
+	);
+	expect(onRate).not.toHaveBeenCalled();
 	act(() => view.unmount());
 });

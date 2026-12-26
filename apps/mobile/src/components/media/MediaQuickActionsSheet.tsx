@@ -10,7 +10,7 @@ import {
 	StickyNote,
 	X,
 } from "lucide-react-native";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { Text } from "@/components/ui/text";
@@ -141,6 +141,10 @@ export function MediaQuickActionsSheet({
 	const colors = useThemeColors();
 	const checkIn = useWatchingCheckIn(false, visible && !!checkInTarget);
 	const afterClose = useRef<(() => void) | undefined>(undefined);
+	// Reopened before it was gone: the earlier choice no longer counts.
+	useEffect(() => {
+		if (visible) afterClose.current = undefined;
+	}, [visible]);
 	const active = checkIn.active;
 	const watching =
 		!!checkInTarget &&
