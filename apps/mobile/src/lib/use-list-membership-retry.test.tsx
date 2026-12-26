@@ -161,9 +161,10 @@ it("refreshes the owner's List when membership changes on another screen", async
 
 // Signing out empties the cache, and the memberships key does not name a User.
 it.each([
-	["the same User", false],
-	["the next User", true],
-])("after a failed add, restores the memberships of %s only", async (_who, signsOut) => {
+	["restores the memberships", "stays"],
+	["leaves the next User's memberships alone", "signs out"],
+	["leaves memberships read since alone", "changes in another tab"],
+])("after a failed add, %s when the User %s", async (_result, user) => {
 	const list = { id: "l1", slug: "watchlist", name: "Watchlist" };
 	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
 	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
@@ -195,12 +196,12 @@ it.each([
 	});
 	await act(async () => hook.toggle("watchlist", false));
 	expect(client.getQueryData(key)).toHaveLength(2);
-	if (signsOut) {
-		client.clear();
-		client.setQueryData<unknown>(key, nextUsers);
-	}
+	if (user === "signs out") client.clear();
+	if (user !== "stays") client.setQueryData<unknown>(key, nextUsers);
 	await act(async () => fail(new Error("Network")));
-	expect(client.getQueryData(key)).toEqual(signsOut ? nextUsers : before);
+	expect(client.getQueryData(key)).toEqual(
+		user === "stays" ? before : nextUsers,
+	);
 	await act(async () => renderer.unmount());
 	client.clear();
 });

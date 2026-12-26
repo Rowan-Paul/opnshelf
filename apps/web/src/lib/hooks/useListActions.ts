@@ -86,7 +86,8 @@ export function useListActions({
 		isInList: boolean,
 	) =>
 		// The key does not name the User. Signing out clears every mutation, and one
-		// that was cleared no longer patches or restores what the next User sees.
+		// that was cleared no longer patches. Another tab can change the User without
+		// that, so a restore only undoes its own patch, never newer memberships.
 		patchQueryForMutation<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,

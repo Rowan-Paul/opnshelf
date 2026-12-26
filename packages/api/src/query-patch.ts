@@ -15,11 +15,12 @@ export async function patchQueryForMutation<TData>(
 	const data = isCurrent()
 		? queryClient.getQueryData<TData>(queryKey)
 		: undefined;
-	if (data !== undefined)
+	const patched =
+		data !== undefined &&
 		queryClient.setQueryData<unknown>(queryKey, patch(data));
 	return {
 		restore: () => {
-			if (data !== undefined && isCurrent())
+			if (data !== undefined && queryClient.getQueryData(queryKey) === patched)
 				queryClient.setQueryData<unknown>(queryKey, data);
 		},
 	};

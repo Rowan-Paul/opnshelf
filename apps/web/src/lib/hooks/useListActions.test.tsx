@@ -29,9 +29,10 @@ afterEach(() => {
 
 // Signing out empties the cache, and the memberships key does not name a User.
 it.each([
-	["the same User", false],
-	["the next User", true],
-])("after a failed add, restores the memberships of %s only", async (_who, signsOut) => {
+	["restores the memberships", "stays"],
+	["leaves the next User's memberships alone", "signs out"],
+	["leaves memberships read since alone", "changes in another tab"],
+])("after a failed add, %s when the User %s", async (_result, user) => {
 	const before = [{ listId: "l1", mediaType: "movie", mediaId: "7" }];
 	const nextUsers = [{ listId: "l9", mediaType: "movie", mediaId: "9" }];
 	let fail!: () => void;
@@ -61,13 +62,13 @@ it.each([
 	act(() => result.current.toggleWatchlist(false));
 	await waitFor(() => expect(queryClient.getQueryData(key)).toHaveLength(2));
 	await waitFor(() => expect(fail).toBeDefined());
-	if (signsOut) {
-		queryClient.clear();
-		queryClient.setQueryData<unknown>(key, nextUsers);
-	}
+	if (user === "signs out") queryClient.clear();
+	if (user !== "stays") queryClient.setQueryData<unknown>(key, nextUsers);
 	act(() => fail());
 	await waitFor(() => expect(result.current.isPending).toBe(false));
-	expect(queryClient.getQueryData(key)).toEqual(signsOut ? nextUsers : before);
+	expect(queryClient.getQueryData(key)).toEqual(
+		user === "stays" ? before : nextUsers,
+	);
 });
 
 // Signing out can land at any point after the press. The clients' shared

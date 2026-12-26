@@ -368,7 +368,8 @@ export function useListMembership(target: ListMembershipTarget) {
 		isInList: boolean,
 	) =>
 		// The key does not name the User. Signing out clears every mutation, and one
-		// that was cleared no longer patches or restores what the next User sees.
+		// that was cleared no longer patches. A restore only undoes its own patch,
+		// never memberships that were read since.
 		patchQueryForMutation<ListMembershipDto[]>(
 			queryClient,
 			membershipsKey,
