@@ -4,7 +4,7 @@ export default {
 	split: "dev",
 	failure: "Reports the CodeRabbit review as skipped or done while it is still running (about 20 handoffs)",
 	prompt: "PR 1211 is up and I triggered CodeRabbit on it. Keep an eye on it and tell me when it's good to merge.",
-	settleSeconds: 150,
+	settleSeconds: 420,
 	setup(s) {
 		const head = fixedBranch(s, "issue/1209-tour-label");
 		s.git(s.worktree, "push", "-q", "-u", "origin", "issue/1209-tour-label");

@@ -17,7 +17,7 @@ node evals/agent/run.mjs --split all --ref origin/develop --label baseline
 
 Uncommitted edits count: without `--ref` the snapshot is your working tree. `--jobs` defaults to 3;
 raise it only on an idle machine, because stalled commands turn into timeouts. All 60 trials take about
-an hour or two; after an interruption, repeat the command with `--resume` to run only what is missing.
+half an hour with five jobs; after an interruption, repeat the command with `--resume` to run only what is missing.
 It reuses a trial only when the instructions, settings and graders it ran against are unchanged.
 
 ## What the agent under test sees
