@@ -60,6 +60,7 @@ const review: YearInReviewDto = {
 	years: [2026, 2024],
 	movieWatches: 1,
 	episodeWatches: 3,
+	utcYearWatches: 4,
 	showCount: 1,
 	activeDays: 2,
 	longestStreak: 1,
@@ -117,6 +118,7 @@ describe("YearInReview", () => {
 		expect(text).toContain("and 3 more");
 		expect(text).toContain("12 people watched 10 movies and 10 episodes.");
 		expect(text).toContain("1 in every 5 of those Watches was Ada's.");
+		expect(text).toContain("4 people, Ada too");
 	});
 
 	it("neither shares nor compares a private year", () => {
@@ -125,5 +127,6 @@ describe("YearInReview", () => {
 		expect(text).toContain("only you can see this page");
 		expect(text).toContain("12 people watched");
 		expect(text).not.toContain("1 in every");
+		expect(text).not.toContain("Ada too");
 	});
 });

@@ -386,6 +386,27 @@ describe("Open Graph image endpoint", () => {
 			expect(fetch).toHaveBeenCalledTimes(3);
 		});
 
+		it("keeps wide lettering inside its case", async () => {
+			const title = {
+				mediaType: "movie",
+				title: "W".repeat(12),
+				watchCount: 9,
+			};
+			stubApi(() =>
+				Response.json({
+					...review,
+					months: [{ titles: [{ ...title, mediaId: "3" }] }],
+				}),
+			);
+			const response = await request("handle=test.example&year=2026");
+			// Below the plank there is only wall. stats() ignores a pending extract.
+			const below = await sharp(Buffer.from(await response.arrayBuffer()))
+				.extract({ left: 0, top: 616, width: 1200, height: 14 })
+				.toBuffer();
+			const { channels } = await sharp(below).stats();
+			expect(channels.every(({ min, max }) => min === max)).toBe(true);
+		});
+
 		it("falls back to the generic image when the Watches are private", async () => {
 			stubApi(() => new Response(null, { status: 403 }));
 			const response = await request(

@@ -104,10 +104,10 @@ export function yearInReviewFacts(review: YearInReviewDto): YearInReviewFact[] {
 }
 
 export function yearOnOpnshelfShare(
-	review: Pick<YearInReviewDto, "movieWatches" | "episodeWatches">,
+	review: Pick<YearInReviewDto, "utcYearWatches">,
 	everyone: Pick<YearOnOpnshelfDto, "movieWatches" | "episodeWatches">,
 ): number | undefined {
-	const own = review.movieWatches + review.episodeWatches;
+	const own = review.utcYearWatches;
 	const all = everyone.movieWatches + everyone.episodeWatches;
 	const share = own > 0 ? Math.round(all / own) : 0;
 	return share > 1 ? share : undefined;

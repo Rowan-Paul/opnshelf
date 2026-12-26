@@ -13383,6 +13383,10 @@
           "episodeWatches": {
             "type": "number"
           },
+          "utcYearWatches": {
+            "type": "number",
+            "description": "Watches in the UTC calendar year, the one Year on Opnshelf counts"
+          },
           "showCount": {
             "type": "number",
             "description": "Distinct shows with an episode Watch"
@@ -13457,6 +13461,7 @@
           "years",
           "movieWatches",
           "episodeWatches",
+          "utcYearWatches",
           "showCount",
           "activeDays",
           "longestStreak",

@@ -39,7 +39,8 @@ Watches only, through the same owner check as every other public read. A total
 over everyone would give private Watches away: subtract the public Shelves and
 what remains is private, which on a small product can be one person. For the same
 reason a private year is never compared with the total, and a title needs two
-viewers before it is ranked. The endpoint takes no User and has a UTC year. One
+viewers before it is ranked. The endpoint takes no User and has a UTC year, so
+the User's share of it is taken from their own Watches in that UTC year. One
 result per year is kept in memory for ten minutes, because every review of that
 year asks for the same three aggregates.
 

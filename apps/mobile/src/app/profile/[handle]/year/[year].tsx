@@ -27,7 +27,7 @@ export default function YearInReviewScreen() {
 		handle: string;
 		year: string;
 	}>();
-	const { user } = useAuth();
+	const { user, isLoading: isAuthLoading } = useAuth();
 	const profileQuery = usePublicProfile(handle);
 	const profile = profileQuery.data;
 	const isYear = /^\d{4}$/.test(year);
@@ -61,6 +61,9 @@ export default function YearInReviewScreen() {
 				/>
 			</Notice>
 		);
+	// Until the session check settles, a private year may still be the reader's own.
+	if (isYear && profile && !canRead && isAuthLoading)
+		return <YearInReviewSkeleton year={Number(year)} />;
 	// A 403 wins over the copy read before the owner made their Watches private.
 	if ((profile && !canRead) || getHttpStatus(error) === 403)
 		return (

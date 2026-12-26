@@ -85,7 +85,7 @@ describe("Year in Review helpers", () => {
 	});
 
 	it("compares with everyone only when others watched too", () => {
-		const own = { movieWatches: 2, episodeWatches: 8 };
+		const own = { utcYearWatches: 10 };
 		const share = (episodeWatches: number) =>
 			yearOnOpnshelfShare(own, { movieWatches: 0, episodeWatches });
 		expect(share(52)).toBe(5);
@@ -93,7 +93,10 @@ describe("Year in Review helpers", () => {
 		// The totals are cached, so they can trail behind the Shelf.
 		expect(share(4)).toBeUndefined();
 		expect(
-			yearOnOpnshelfShare({ movieWatches: 0, episodeWatches: 0 }, own),
+			yearOnOpnshelfShare(
+				{ utcYearWatches: 0 },
+				{ movieWatches: 2, episodeWatches: 8 },
+			),
 		).toBeUndefined();
 	});
 

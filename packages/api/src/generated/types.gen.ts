@@ -2452,6 +2452,10 @@ export type YearInReviewDto = {
     movieWatches: number;
     episodeWatches: number;
     /**
+     * Watches in the UTC calendar year, the one Year on Opnshelf counts
+     */
+    utcYearWatches: number;
+    /**
      * Distinct shows with an episode Watch
      */
     showCount: number;

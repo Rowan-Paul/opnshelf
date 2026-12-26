@@ -107,3 +107,33 @@ it("drops the cached year once the API refuses it", async () => {
 	expect(await screen.findByText("Watches are private.")).toBeTruthy();
 	expect(screen.queryByText("The review")).toBeNull();
 });
+
+it("drops the counts from the head once a year has become private", async () => {
+	const queryClient = new QueryClient({
+		defaultOptions: { queries: { staleTime: 60_000 } },
+	});
+	const params = { handle: "owner.test", year: "2026" };
+	const { loader, head } = Route.options;
+	if (typeof loader !== "function" || !head) throw new Error("Expected both");
+	const headOf = async () => {
+		const loaderData = await loader({
+			context: { queryClient },
+			params,
+		} as never);
+		return JSON.stringify(
+			await head({ loaderData, params, match: { pathname: "/" } } as never),
+		);
+	};
+	mocks.profile = { watchesPublic: true };
+	mocks.getReview.mockResolvedValue({ movieWatches: 7, episodeWatches: 0 });
+	const before = await headOf();
+	expect(before).toContain("7 movies");
+	expect(before).toContain("year=2026");
+
+	// Both answers go stale together; the reader then opens the page again.
+	mocks.profile = { watchesPublic: false };
+	await queryClient.invalidateQueries({ refetchType: "none" });
+	const after = await headOf();
+	expect(after).not.toContain("7 movies");
+	expect(after).not.toContain("year=2026");
+});

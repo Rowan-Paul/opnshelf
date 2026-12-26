@@ -11,8 +11,14 @@ function setup(timezone = "Pacific/Auckland") {
 			findUnique: vi.fn().mockResolvedValue({ timezone }),
 			findFirst: vi.fn().mockResolvedValue(null),
 		},
-		trackedMovie: { findMany: vi.fn().mockResolvedValue([]) },
-		trackedEpisode: { findMany: vi.fn().mockResolvedValue([]) },
+		trackedMovie: {
+			findMany: vi.fn().mockResolvedValue([]),
+			count: vi.fn().mockResolvedValue(1),
+		},
+		trackedEpisode: {
+			findMany: vi.fn().mockResolvedValue([]),
+			count: vi.fn().mockResolvedValue(2),
+		},
 		rating: { findMany: vi.fn().mockResolvedValue([]) },
 		$queryRaw: vi
 			.fn()
@@ -37,6 +43,17 @@ describe("YearInReviewService", () => {
 		expect(prisma.trackedEpisode.findMany.mock.calls[0][0].where).toEqual(
 			where,
 		);
+	});
+
+	it("counts the UTC year apart, for comparing with Year on Opnshelf", async () => {
+		const { prisma, service } = setup();
+		const review = await service.getYearInReview("did:plc:a", 2024);
+		expect(review.utcYearWatches).toBe(3);
+		for (const { count } of [prisma.trackedMovie, prisma.trackedEpisode]) {
+			const { watchedDate } = count.mock.calls[0][0].where;
+			expect(watchedDate.gte.toISOString()).toBe("2024-01-01T00:00:00.000Z");
+			expect(watchedDate.lt.toISOString()).toBe("2025-01-01T00:00:00.000Z");
+		}
 	});
 
 	it.each([-1, 1887, 9998])("has no review for the year %s", async (year) => {

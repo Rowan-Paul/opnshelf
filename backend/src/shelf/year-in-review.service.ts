@@ -26,35 +26,40 @@ export class YearInReviewService {
 		if (year < FIRST_YEAR || year > currentYear)
 			throw new NotFoundException("This year has no Year in Review");
 
-		const startOf = (y: number) =>
+		const startOf = (y: number, zone: string) =>
 			dbDate(
 				Temporal.PlainDate.from({ year: y, month: 1, day: 1 }).toZonedDateTime(
-					timeZone,
+					zone,
 				),
 			);
-		const where = {
+		const watchedIn = (zone: string) => ({
 			userDid,
 			status: "watched",
-			watchedDate: { gte: startOf(year), lt: startOf(year + 1) },
-		};
-		const [movies, episodes, years] = await Promise.all([
-			this.prisma.trackedMovie.findMany({
-				where,
-				select: {
-					watchedDate: true,
-					movie: { select: { movieId: true, title: true, posterPath: true } },
-				},
-			}),
-			this.prisma.trackedEpisode.findMany({
-				where,
-				select: {
-					watchedDate: true,
-					seasonNumber: true,
-					episodeNumber: true,
-					show: { select: { showId: true, title: true, posterPath: true } },
-				},
-			}),
-			this.prisma.$queryRaw<{ year: number }[]>(Prisma.sql`
+			watchedDate: { gte: startOf(year, zone), lt: startOf(year + 1, zone) },
+		});
+		const where = watchedIn(timeZone);
+		const utcWhere = watchedIn("UTC");
+		const [movies, episodes, utcMovies, utcEpisodes, years] = await Promise.all(
+			[
+				this.prisma.trackedMovie.findMany({
+					where,
+					select: {
+						watchedDate: true,
+						movie: { select: { movieId: true, title: true, posterPath: true } },
+					},
+				}),
+				this.prisma.trackedEpisode.findMany({
+					where,
+					select: {
+						watchedDate: true,
+						seasonNumber: true,
+						episodeNumber: true,
+						show: { select: { showId: true, title: true, posterPath: true } },
+					},
+				}),
+				this.prisma.trackedMovie.count({ where: utcWhere }),
+				this.prisma.trackedEpisode.count({ where: utcWhere }),
+				this.prisma.$queryRaw<{ year: number }[]>(Prisma.sql`
 				SELECT DISTINCT EXTRACT(YEAR FROM (w."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}))::integer AS year
 				FROM (
 					SELECT "watchedDate" FROM "TrackedMovie"
@@ -65,7 +70,8 @@ export class YearInReviewService {
 				) w
 				ORDER BY year DESC
 			`),
-		]);
+			],
+		);
 		const ratings = await this.prisma.rating.findMany({
 			where: {
 				userDid,
@@ -97,6 +103,7 @@ export class YearInReviewService {
 				new Map(ratings.map((r) => [r.mediaId, r.rating])),
 				timeZone,
 			),
+			utcYearWatches: utcMovies + utcEpisodes,
 			years: years
 				.map((row) => row.year)
 				.filter((y) => y >= FIRST_YEAR && y <= currentYear),

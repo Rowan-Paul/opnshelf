@@ -51,6 +51,7 @@ const review: YearInReviewDto = {
 	years: [2026, 2024],
 	movieWatches: 1,
 	episodeWatches: 3,
+	utcYearWatches: 4,
 	showCount: 1,
 	activeDays: 2,
 	longestStreak: 1,
@@ -118,6 +119,7 @@ describe("YearInReview", () => {
 
 		rerender(<YearInReview {...props} canShare={false} />);
 		expect(screen.queryByText(/1 in every/)).toBeNull();
+		expect(screen.queryByText(/Ada too/)).toBeNull();
 
 		rerender(<YearInReview {...props} everyone={undefined} canShare />);
 		expect(screen.queryByText("Meanwhile on Opnshelf")).toBeNull();

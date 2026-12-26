@@ -541,11 +541,14 @@ function Everyone({
 }) {
 	const share = comparable ? yearOnOpnshelfShare(review, everyone) : undefined;
 	const own = new Set(
-		[
-			...review.months.flatMap((month) => month.titles),
-			...review.topShows,
-			...review.topMovies,
-		].map((title) => `${title.mediaType}:${title.mediaId}`),
+		(comparable
+			? [
+					...review.months.flatMap((month) => month.titles),
+					...review.topShows,
+					...review.topMovies,
+				]
+			: []
+		).map((title) => `${title.mediaType}:${title.mediaId}`),
 	);
 	const people = (count: number) =>
 		`${count.toLocaleString("en-US")} ${count === 1 ? "person" : "people"}`;

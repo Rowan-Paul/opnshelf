@@ -22,7 +22,9 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 	loader: async ({ context, params }) => {
 		if (!/^\d{4}$/.test(params.year)) throw notFound();
 		try {
-			const profile = await context.queryClient.ensureQueryData(
+			// fetchQuery, unlike ensureQueryData, asks again once the cache is stale.
+			// Otherwise the head keeps the counts of a year that has become private.
+			const profile = await context.queryClient.fetchQuery(
 				usersControllerGetPublicProfileOptions({
 					path: { handle: params.handle },
 				}),
@@ -32,7 +34,7 @@ export const Route = createFileRoute("/profile/$handle_/year/$year")({
 			const [review] = await Promise.all([
 				profile.watchesPublic
 					? context.queryClient
-							.ensureQueryData(
+							.fetchQuery(
 								yearInReviewControllerGetYearInReviewOptions({
 									path: { userDid: profile.did, year: Number(params.year) },
 								}),

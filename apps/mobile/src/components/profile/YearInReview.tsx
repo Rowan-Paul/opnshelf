@@ -126,7 +126,6 @@ export function YearInReview({
 			<View className="gap-6 px-4 pt-8 pb-16">
 				<Ink
 					accessibilityRole="header"
-					accessibilityLabel={`${nameOf(owner)}'s ${review.year} in Review`}
 					className="font-display-bold text-4xl leading-10"
 				>
 					{isEmpty
@@ -805,11 +804,14 @@ function Everyone({
 }) {
 	const share = comparable ? yearOnOpnshelfShare(review, everyone) : undefined;
 	const own = new Set(
-		[
-			...review.months.flatMap((month) => month.titles),
-			...review.topShows,
-			...review.topMovies,
-		].map((title) => `${title.mediaType}:${title.mediaId}`),
+		(comparable
+			? [
+					...review.months.flatMap((month) => month.titles),
+					...review.topShows,
+					...review.topMovies,
+				]
+			: []
+		).map((title) => `${title.mediaType}:${title.mediaId}`),
 	);
 	const people = (count: number) =>
 		`${count.toLocaleString("en-US")} ${count === 1 ? "person" : "people"}`;

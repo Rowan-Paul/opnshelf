@@ -54,6 +54,11 @@ export class YearInReviewDto {
 	years!: number[];
 	@ApiProperty() movieWatches!: number;
 	@ApiProperty() episodeWatches!: number;
+	@ApiProperty({
+		description:
+			"Watches in the UTC calendar year, the one Year on Opnshelf counts",
+	})
+	utcYearWatches!: number;
 	@ApiProperty({ description: "Distinct shows with an episode Watch" })
 	showCount!: number;
 	@ApiProperty({ description: "Days with at least one Watch" })

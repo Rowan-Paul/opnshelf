@@ -17,7 +17,7 @@ export function buildYearInReview(
 	watches: Watch[],
 	ratings: ReadonlyMap<string, number>,
 	timezone: string,
-): Omit<YearInReviewDto, "years"> {
+): Omit<YearInReviewDto, "years" | "utcYearWatches"> {
 	const timeZone = isTimeZone(timezone) ? timezone : "UTC";
 	const { recap, items } = buildWatchRecap(watches, timeZone, Infinity);
 	const all = items.map(

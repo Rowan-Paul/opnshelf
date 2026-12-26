@@ -357,15 +357,16 @@ function shelfSvg(review: YearInReviewDto, image: YearImage) {
 				const { fill, ink } = yearInReviewSpine(look, title);
 				const { lines, size } = spineText(title.title, width, height - 28);
 				const top = plank - height;
-				row += `<rect x="${x}" y="${top}" width="${width}" height="${height}" rx="4" fill="${fill}"/>`;
+				// A nested svg clips lettering that runs wider than the average advance.
+				row += `<svg x="${x}" y="${top}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="4" fill="${fill}"/>`;
 				lines.forEach((line, index) => {
 					const baseline =
-						x +
 						width / 2 +
 						((lines.length - 1) / 2 - index) * size * 1.1 -
 						size * 0.36;
-					row += `<text transform="translate(${baseline} ${top + 14}) rotate(90)" font-size="${size}" font-weight="bold" fill="${ink}">${escapeXml(line)}</text>`;
+					row += `<text transform="translate(${baseline} 14) rotate(90)" font-size="${size}" font-weight="bold" fill="${ink}">${escapeXml(line)}</text>`;
 				});
+				row += "</svg>";
 				x += width + 4;
 			}
 		})
