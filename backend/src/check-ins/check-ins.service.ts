@@ -172,6 +172,23 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
+	 * Save the first-time answer. It is tied to the check-in that asked, so a
+	 * prompt left open cannot give consent for another account or overwrite a
+	 * choice made elsewhere since. Repeating the same answer is safe.
+	 */
+	async answerBlueskyPrompt(userDid: string, rkey: string, post: boolean) {
+		const { count } = await this.prisma.user.updateMany({
+			where: {
+				did: userDid,
+				watchingCheckIn: { is: { rkey } },
+				OR: [{ blueskyCheckInPosts: null }, { blueskyCheckInPosts: post }],
+			},
+			data: { blueskyCheckInPosts: post },
+		});
+		return { saved: count > 0 };
+	}
+
+	/**
 	 * Post an active check-in to Bluesky once (ADR 0059). Separate from `start`,
 	 * so a slow or failed post never holds up the check-in. The post reuses the
 	 * check-in's record key, so a retry rewrites it instead of adding another.

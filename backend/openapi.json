@@ -7104,6 +7104,46 @@
         ]
       }
     },
+    "/check-ins/{rkey}/bluesky-prompt": {
+      "post": {
+        "operationId": "CheckInsController_answerBlueskyPrompt",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerBlueskyPromptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyPromptResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
     "/check-ins/{rkey}/bluesky-post": {
       "post": {
         "operationId": "CheckInsController_postToBluesky",
@@ -14439,6 +14479,30 @@
           "endsAt",
           "finishing",
           "blueskyPosting"
+        ]
+      },
+      "AnswerBlueskyPromptDto": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "type": "boolean",
+            "description": "Post this and later check-ins to Bluesky"
+          }
+        },
+        "required": [
+          "post"
+        ]
+      },
+      "BlueskyPromptResultDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "description": "False when the check-in is gone or another choice was already made"
+          }
+        },
+        "required": [
+          "saved"
         ]
       },
       "UnifiedSearchResultDto": {

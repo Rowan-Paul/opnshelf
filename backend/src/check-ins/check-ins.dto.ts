@@ -1,5 +1,12 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsInt, IsOptional, IsString, Matches, Min } from "class-validator";
+import {
+	IsBoolean,
+	IsInt,
+	IsOptional,
+	IsString,
+	Matches,
+	Min,
+} from "class-validator";
 
 export class StartCheckInDto {
 	@ApiProperty()
@@ -40,6 +47,20 @@ export class WatchingCheckInDto {
 export class CheckInsDto {
 	@ApiProperty({ type: [WatchingCheckInDto] })
 	items!: WatchingCheckInDto[];
+}
+
+export class AnswerBlueskyPromptDto {
+	@ApiProperty({ description: "Post this and later check-ins to Bluesky" })
+	@IsBoolean()
+	post!: boolean;
+}
+
+export class BlueskyPromptResultDto {
+	@ApiProperty({
+		description:
+			"False when the check-in is gone or another choice was already made",
+	})
+	saved!: boolean;
 }
 
 export const BLUESKY_POSTING = [

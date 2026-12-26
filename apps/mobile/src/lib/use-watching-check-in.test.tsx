@@ -36,12 +36,14 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 	}),
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
-	usersControllerUpdateMySettingsMutation: () => ({ mutationFn: state.save }),
+	checkInsControllerAnswerBlueskyPromptMutation: () => ({
+		mutationFn: state.save,
+	}),
 }));
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	state.save.mockResolvedValue({});
+	state.save.mockResolvedValue({ saved: true });
 	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
 });
 
@@ -98,7 +100,8 @@ it("asks the first time, then saves a yes before posting that check-in", async (
 	expect(state.post).not.toHaveBeenCalled();
 	await press(1);
 	expect(state.save.mock.calls[0][0]).toEqual({
-		body: { blueskyCheckInPosts: true },
+		path: { rkey: "key" },
+		body: { post: true },
 	});
 	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
 	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
@@ -112,8 +115,19 @@ it("saves a no without posting", async () => {
 	await act(() => hook().start({ mediaId: "42" }));
 	await press(0);
 	expect(state.save.mock.calls[0][0]).toEqual({
-		body: { blueskyCheckInPosts: false },
+		path: { rkey: "key" },
+		body: { post: false },
 	});
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("does not post after answering a stale question", async () => {
+	startReturns("ask");
+	state.save.mockResolvedValue({ saved: false });
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.error).toHaveBeenCalledOnce();
 	expect(state.post).not.toHaveBeenCalled();
 });
 

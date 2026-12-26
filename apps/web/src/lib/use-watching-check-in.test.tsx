@@ -32,7 +32,9 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 	}),
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
-	usersControllerUpdateMySettingsMutation: () => ({ mutationFn: state.save }),
+	checkInsControllerAnswerBlueskyPromptMutation: () => ({
+		mutationFn: state.save,
+	}),
 }));
 
 function setup() {
@@ -52,7 +54,7 @@ function startReturns(blueskyPosting: string) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	state.save.mockResolvedValue({});
+	state.save.mockResolvedValue({ saved: true });
 	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
 });
 
@@ -92,7 +94,8 @@ it("asks the first time, then saves a yes before posting that check-in", async (
 	expect(state.post).not.toHaveBeenCalled();
 	await act(() => prompt.current.answer(true));
 	expect(state.save.mock.calls[0][0]).toEqual({
-		body: { blueskyCheckInPosts: true },
+		path: { rkey: "key" },
+		body: { post: true },
 	});
 	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
 	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
@@ -108,7 +111,8 @@ it("saves a no without posting", async () => {
 	await waitFor(() => expect(prompt.current.open).toBe(true));
 	await act(() => prompt.current.answer(false));
 	expect(state.save.mock.calls[0][0]).toEqual({
-		body: { blueskyCheckInPosts: false },
+		path: { rkey: "key" },
+		body: { post: false },
 	});
 	expect(state.post).not.toHaveBeenCalled();
 });
@@ -121,6 +125,18 @@ it("saves and posts nothing when the question is dismissed", async () => {
 	act(() => prompt.current.dismiss());
 	await waitFor(() => expect(prompt.current.open).toBe(false));
 	expect(state.save).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("closes a stale question without posting", async () => {
+	startReturns("ask");
+	state.save.mockResolvedValue({ saved: false });
+	const { menu, prompt } = setup();
+	await act(() => menu.result.current.start({ mediaId: "42" }));
+	await waitFor(() => expect(prompt.current.open).toBe(true));
+	await act(() => prompt.current.answer(true));
+	await waitFor(() => expect(prompt.current.open).toBe(false));
+	expect(state.error).toHaveBeenCalledOnce();
 	expect(state.post).not.toHaveBeenCalled();
 });
 

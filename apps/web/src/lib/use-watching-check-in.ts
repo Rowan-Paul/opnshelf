@@ -1,6 +1,7 @@
 import {
 	type BlueskyCrossPostResultDto,
 	type CheckInsDto,
+	checkInsControllerAnswerBlueskyPromptMutation,
 	checkInsControllerCancelMutation,
 	checkInsControllerFinishMutation,
 	checkInsControllerFollowingQueryKey,
@@ -14,7 +15,6 @@ import {
 	type StartCheckInDto,
 	showsControllerGetShowWatchHistory,
 	usersControllerGetMySettingsQueryKey,
-	usersControllerUpdateMySettingsMutation,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -72,8 +72,8 @@ export function useBlueskyCheckInPrompt() {
 		enabled: false,
 	});
 	const save = useMutation({
-		...usersControllerUpdateMySettingsMutation(),
-		mutationKey: ["users", "me", "settings", "update"],
+		...checkInsControllerAnswerBlueskyPromptMutation(),
+		mutationKey: ["check-in", "bluesky-prompt"],
 	});
 	const dismiss = () => client.setQueryData(queryKey, null);
 	return {
@@ -83,8 +83,12 @@ export function useBlueskyCheckInPrompt() {
 		dismiss,
 		answer: async (post: boolean) => {
 			if (!rkey) return;
+			let saved: boolean;
 			try {
-				await save.mutateAsync({ body: { blueskyCheckInPosts: post } });
+				({ saved } = await save.mutateAsync({
+					path: { rkey },
+					body: { post },
+				}));
 			} catch {
 				toast.error("Couldn’t save your choice. Try again.");
 				return;
@@ -93,6 +97,12 @@ export function useBlueskyCheckInPrompt() {
 			void client.invalidateQueries({
 				queryKey: usersControllerGetMySettingsQueryKey(),
 			});
+			if (!saved) {
+				toast.error(
+					"Nothing was posted. You can choose in Settings whether check-ins go to Bluesky.",
+				);
+				return;
+			}
 			if (post) await postToBluesky(rkey);
 		},
 	};

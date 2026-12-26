@@ -68,6 +68,7 @@ function fixture() {
 	};
 	const users = {
 		findFirst: vi.fn().mockResolvedValue({ blueskyCheckInPosts: null }),
+		updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 	};
 	const service = new CheckInsService(
 		{ watchingCheckIn: table, user: users } as unknown as PrismaService,
@@ -617,5 +618,25 @@ describe("Watching Check-ins", () => {
 			},
 			select: { blueskyCheckInPosts: true },
 		});
+	});
+
+	it("saves the first-time answer only for the check-in that asked", async () => {
+		const { service, users, row, userDid } = fixture();
+		await expect(
+			service.answerBlueskyPrompt(userDid, row.rkey, true),
+		).resolves.toEqual({ saved: true });
+		// Another account's session or a newer choice matches no row.
+		expect(users.updateMany).toHaveBeenCalledWith({
+			where: {
+				did: userDid,
+				watchingCheckIn: { is: { rkey: row.rkey } },
+				OR: [{ blueskyCheckInPosts: null }, { blueskyCheckInPosts: true }],
+			},
+			data: { blueskyCheckInPosts: true },
+		});
+		users.updateMany.mockResolvedValue({ count: 0 });
+		await expect(
+			service.answerBlueskyPrompt(userDid, "stale", true),
+		).resolves.toEqual({ saved: false });
 	});
 });

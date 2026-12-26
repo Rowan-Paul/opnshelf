@@ -647,6 +647,11 @@ export function createScenarioServer(
 			}
 			if (url.pathname.startsWith("/check-ins")) {
 				const rkey = url.pathname.split("/")[2];
+				if (url.pathname.endsWith("/bluesky-prompt")) {
+					settings.blueskyCheckInPosts = body.post;
+					json({ saved: true }, 201);
+					return;
+				}
 				if (url.pathname.endsWith("/bluesky-post")) {
 					json({ status: "posted", uri: `at://${user.did}/app.bsky.feed.post/${rkey}`, url: "https://bsky.app/" }, 201);
 					return;

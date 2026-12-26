@@ -1,6 +1,7 @@
 import {
 	type BlueskyCrossPostResultDto,
 	type CheckInsDto,
+	checkInsControllerAnswerBlueskyPromptMutation,
 	checkInsControllerCancelMutation,
 	checkInsControllerFinishMutation,
 	checkInsControllerFollowingQueryKey,
@@ -14,7 +15,6 @@ import {
 	type StartCheckInDto,
 	showsControllerGetShowWatchHistory,
 	usersControllerGetMySettingsQueryKey,
-	usersControllerUpdateMySettingsMutation,
 	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -166,12 +166,16 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 
 	const postToBluesky = usePostCheckInToBluesky();
 	const savePreference = useMutation({
-		...usersControllerUpdateMySettingsMutation(),
-		mutationKey: ["users", "me", "settings", "update"],
+		...checkInsControllerAnswerBlueskyPromptMutation(),
+		mutationKey: ["check-in", "bluesky-prompt"],
 	});
 	const answerBlueskyPrompt = async (rkey: string, post: boolean) => {
+		let saved: boolean;
 		try {
-			await savePreference.mutateAsync({ body: { blueskyCheckInPosts: post } });
+			({ saved } = await savePreference.mutateAsync({
+				path: { rkey },
+				body: { post },
+			}));
 		} catch {
 			toast.error("Couldn’t save your choice. We’ll ask again next time.");
 			return;
@@ -179,6 +183,12 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		void client.invalidateQueries({
 			queryKey: usersControllerGetMySettingsQueryKey(),
 		});
+		if (!saved) {
+			toast.error(
+				"Nothing was posted. You can choose in Settings whether check-ins go to Bluesky.",
+			);
+			return;
+		}
 		if (post) await postToBluesky(rkey);
 	};
 	const askToPostCheckIns = (rkey: string) =>
@@ -196,6 +206,8 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 					onPress: () => void answerBlueskyPrompt(rkey, true),
 				},
 			],
+			// Android only; dismissing without an answer asks again next time.
+			{ cancelable: true },
 		);
 	const active = user ? query.data?.items[0] : undefined;
 

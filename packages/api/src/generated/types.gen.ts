@@ -2894,6 +2894,20 @@ export type StartedCheckInDto = {
     blueskyPosting: 'unavailable' | 'ask' | 'always' | 'never';
 };
 
+export type AnswerBlueskyPromptDto = {
+    /**
+     * Post this and later check-ins to Bluesky
+     */
+    post: boolean;
+};
+
+export type BlueskyPromptResultDto = {
+    /**
+     * False when the check-in is gone or another choice was already made
+     */
+    saved: boolean;
+};
+
 export type UnifiedSearchResultDto = {
     id: number;
     media_type: 'movie' | 'tv';
@@ -7107,6 +7121,21 @@ export type CheckInsControllerFinishResponses = {
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
+
+export type CheckInsControllerAnswerBlueskyPromptData = {
+    body: AnswerBlueskyPromptDto;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-prompt';
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponses = {
+    201: BlueskyPromptResultDto;
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponse = CheckInsControllerAnswerBlueskyPromptResponses[keyof CheckInsControllerAnswerBlueskyPromptResponses];
 
 export type CheckInsControllerPostToBlueskyData = {
     body?: never;
