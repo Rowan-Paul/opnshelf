@@ -9,13 +9,13 @@ export type AccountDeletionJobData = {
 	// Dynamic PDS-listed steps whose counts have already
 	// been folded into totalRecords. Tracked so a resumed run doesn't double-add.
 	countedDynamicSteps?: string[];
-	// Accumulated deletedRecords value at the start of the current worker tick.
-	// Each bounded tick adds its successfully handled records to this baseline.
-	stepBaseline?: number;
 	// Last successfully processed key for steps backed by an immutable local
 	// snapshot (currently managed blog mirrors). PDS-enumerated steps resume by
 	// listing the records that still exist instead.
 	stepCursor?: string;
+	// Blog mirrors the PDS refused to delete. Tried again before the profile
+	// record is deleted; the job fails while one remains.
+	refusedMirrors?: string[];
 	// Consecutive PDS throttles without a successful worker batch.
 	rateLimitRetries?: number;
 };
@@ -32,9 +32,10 @@ export function parseAccountDeletionData(
 		countedDynamicSteps: Array.isArray(data.countedDynamicSteps)
 			? data.countedDynamicSteps.map((step) => String(step))
 			: undefined,
-		stepBaseline:
-			data.stepBaseline != null ? Number(data.stepBaseline) : undefined,
 		stepCursor: data.stepCursor ? String(data.stepCursor) : undefined,
+		refusedMirrors: Array.isArray(data.refusedMirrors)
+			? data.refusedMirrors.map((rkey) => String(rkey))
+			: undefined,
 		rateLimitRetries:
 			typeof data.rateLimitRetries === "number" &&
 			Number.isSafeInteger(data.rateLimitRetries) &&

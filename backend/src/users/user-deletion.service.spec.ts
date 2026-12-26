@@ -8,6 +8,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { BackendEnv } from "../config/env.schema";
 
 const mockDeleteRecord = vi.fn();
+const mockApplyWrites = vi.fn();
 const mockListRecords = vi.fn();
 const mockRemoveRepos = vi.fn();
 
@@ -18,6 +19,7 @@ vi.mock("@atproto/api", () => ({
 				repo: {
 					listRecords: mockListRecords,
 					deleteRecord: mockDeleteRecord,
+					applyWrites: mockApplyWrites,
 				},
 			},
 		};
@@ -33,6 +35,10 @@ vi.mock("@atproto/tap", () => ({
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthService } from "../auth/auth.service";
 import { UserDeletionService } from "./user-deletion.service";
+
+type ApplyWrites = {
+	writes: { $type: string; collection: string; rkey: string }[];
+};
 
 describe("UserDeletionService", () => {
 	let service: UserDeletionService;
@@ -138,6 +144,7 @@ describe("UserDeletionService", () => {
 
 		mockListRecords.mockResolvedValue({ data: { records: [] } });
 		mockDeleteRecord.mockResolvedValue(undefined);
+		mockApplyWrites.mockResolvedValue(undefined);
 		mockRemoveRepos.mockResolvedValue(undefined);
 
 		service = new UserDeletionService(
@@ -414,11 +421,9 @@ describe("UserDeletionService", () => {
 					};
 				},
 			);
-			mockDeleteRecord.mockImplementation(
-				({ collection, rkey }: { collection: string; rkey: string }) => {
-					if (collection === "xyz.opnshelf.episode") episodeRkeys.delete(rkey);
-				},
-			);
+			mockApplyWrites.mockImplementation(({ writes }: ApplyWrites) => {
+				for (const { rkey } of writes) episodeRkeys.delete(rkey);
+			});
 			prisma.backgroundJob.update = vi.fn().mockImplementation(({ data }) => {
 				if (data.data) job.data = data.data;
 				if (data.status) job.status = data.status;
@@ -432,10 +437,8 @@ describe("UserDeletionService", () => {
 
 			expect(episodeRkeys.size).toBe(0);
 			expect(
-				mockDeleteRecord.mock.calls
-					.filter(([input]) => input.collection === "xyz.opnshelf.episode")
-					.map(([input]) => input.rkey),
-			).toHaveLength(250);
+				mockApplyWrites.mock.calls.map(([input]) => input.writes.length),
+			).toEqual([200, 50]);
 			expect(prisma.user.delete).toHaveBeenCalledWith({
 				where: { did: "did:plc:test" },
 			});
@@ -460,14 +463,12 @@ describe("UserDeletionService", () => {
 			}));
 			const remaining = new Set(mirrorRows.map(({ rkey }) => rkey));
 			prisma.review.findMany = vi.fn().mockResolvedValue(mirrorRows);
-			mockDeleteRecord.mockImplementation(
-				({ collection, rkey }: { collection: string; rkey: string }) => {
-					if (collection !== "site.standard.document") return;
-					if (!remaining.delete(rkey)) {
-						throw { message: "Delete target record does not exist" };
-					}
-				},
-			);
+			mockApplyWrites.mockImplementation(({ writes }: ApplyWrites) => {
+				for (const { collection, rkey } of writes) {
+					expect(collection).toBe("site.standard.document");
+					expect(remaining.delete(rkey)).toBe(true);
+				}
+			});
 			prisma.backgroundJob.update = vi.fn().mockImplementation(({ data }) => {
 				if (data.data) job.data = data.data;
 				if (data.status) job.status = data.status;
@@ -637,7 +638,9 @@ describe("UserDeletionService", () => {
 			await service.processNextDeletionJob();
 
 			// DELETION_BATCH_SIZE: one tick deletes at most 200 records, then yields.
-			expect(mockDeleteRecord).toHaveBeenCalledTimes(200);
+			expect(mockApplyWrites).toHaveBeenCalledOnce();
+			expect(mockApplyWrites.mock.calls[0][0].writes).toHaveLength(200);
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
 			expect(prisma.user.delete).not.toHaveBeenCalled();
 			expect(authService.revoke).not.toHaveBeenCalled();
 			expect(prisma.backgroundJob.update).toHaveBeenCalledWith(
@@ -748,7 +751,6 @@ describe("UserDeletionService", () => {
 			expect(job.data).toMatchObject({
 				currentStep: "episodes",
 				deletedRecords: 1,
-				stepBaseline: 1,
 				rateLimitRetries: 1,
 			});
 			expect(prisma.user.delete).not.toHaveBeenCalled();
@@ -868,6 +870,300 @@ describe("UserDeletionService", () => {
 
 			expect(prisma.backgroundJob.findUnique).not.toHaveBeenCalled();
 			expect(prisma.user.delete).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("deleting PDS records in batches", () => {
+		const DID = "did:plc:test";
+		const MOVIES = "xyz.opnshelf.movie";
+		const EPISODES = "xyz.opnshelf.episode";
+		const LIST_ITEMS = "xyz.opnshelf.list.item";
+		const DOCUMENTS = "site.standard.document";
+		const PROFILE = "xyz.opnshelf.profile";
+		const refused = { status: 500, message: "Internal Server Error" };
+		const noAnswer = { status: 1, message: "fetch failed" };
+
+		let repo: Map<string, Set<string>>;
+		let job: { status: string; data: Record<string, unknown> } & Record<
+			string,
+			unknown
+		>;
+		const badRecords = new Set<string>();
+
+		const keys = (prefix: string, count: number) =>
+			Array.from(
+				{ length: count },
+				(_, i) => `${prefix}${String(i).padStart(4, "0")}`,
+			);
+		const left = (collection: string) => [...(repo.get(collection) ?? [])];
+		const listed = (collection: string) =>
+			mockListRecords.mock.calls.filter(
+				([input]) => input.collection === collection,
+			).length;
+		const accountDeleted = () =>
+			vi.mocked(prisma.user.delete).mock.calls.length > 0;
+
+		function remove(collection: string, rkeys: string[]) {
+			const records = repo.get(collection);
+			// Like the PDS: a batch is applied whole or not at all.
+			if (rkeys.some((rkey) => badRecords.has(rkey))) throw refused;
+			if (rkeys.some((rkey) => !records?.has(rkey)))
+				throw { status: 400, message: "Delete target record does not exist" };
+			for (const rkey of rkeys) records?.delete(rkey);
+		}
+
+		function start(
+			records: Record<string, string[]>,
+			data: Record<string, unknown> = {},
+		) {
+			repo = new Map(
+				Object.entries({ [PROFILE]: ["self"], ...records }).map(([c, r]) => [
+					c,
+					new Set(r),
+				]),
+			);
+			job = {
+				id: "job-1",
+				userDid: DID,
+				status: "queued",
+				startedAt: null,
+				data: {
+					deletePdsData: true,
+					totalRecords: 1,
+					deletedRecords: 0,
+					...data,
+				},
+			};
+		}
+
+		async function run(maxTicks = 20) {
+			let ticks = 0;
+			while (
+				ticks < maxTicks &&
+				!["completed", "failed"].includes(job.status)
+			) {
+				await service.processNextDeletionJob();
+				ticks++;
+			}
+			return ticks;
+		}
+
+		beforeEach(() => {
+			badRecords.clear();
+			authService.restore = vi.fn().mockResolvedValue({ did: DID });
+			prisma.backgroundJob.findFirst = vi.fn(async () => job) as never;
+			prisma.backgroundJob.findUnique = vi.fn(async () => job) as never;
+			prisma.backgroundJob.update = vi.fn(async ({ data }) => {
+				job = { ...job, ...JSON.parse(JSON.stringify(data)) };
+				return job;
+			}) as never;
+			mockListRecords.mockImplementation(
+				async ({ repo: did, collection, limit, cursor }) => {
+					expect(did).toBe(DID);
+					const all = left(collection).filter((r) => !cursor || r > cursor);
+					const page = all.slice(0, limit);
+					return {
+						data: {
+							records: page.map((rkey) => ({
+								uri: `at://${DID}/${collection}/${rkey}`,
+							})),
+							cursor: page.length < all.length ? page.at(-1) : undefined,
+						},
+					};
+				},
+			);
+			mockDeleteRecord.mockImplementation(
+				async ({ repo: did, collection, rkey }) => {
+					expect(did).toBe(DID);
+					remove(collection, [rkey]);
+				},
+			);
+			mockApplyWrites.mockImplementation(async ({ repo: did, writes }) => {
+				expect(did).toBe(DID);
+				expect(writes.length).toBeLessThanOrEqual(200);
+				for (const { $type } of writes)
+					expect($type).toBe("com.atproto.repo.applyWrites#delete");
+				remove(
+					writes[0].collection,
+					writes.map((write: { rkey: string }) => write.rkey),
+				);
+			});
+		});
+
+		it("lists only what one tick can delete", async () => {
+			start({ [EPISODES]: keys("e", 1000) });
+			await service.processNextDeletionJob();
+
+			expect(listed(EPISODES)).toBe(2);
+			expect(mockApplyWrites).toHaveBeenCalledOnce();
+			expect(left(EPISODES)).toEqual(keys("e", 1000).slice(200));
+			expect(job.status).toBe("waiting_retry");
+		});
+
+		it("counts list items into the total once and keeps the progress exact", async () => {
+			start({ [LIST_ITEMS]: keys("i", 450) });
+			await service.processNextDeletionJob();
+			expect(job.data).toMatchObject({
+				totalRecords: 451,
+				deletedRecords: 200,
+			});
+
+			await run();
+			expect(job.status).toBe("completed");
+			expect(job.data).toMatchObject({
+				totalRecords: 451,
+				deletedRecords: 451,
+			});
+		});
+
+		it("deletes everything around a refused record and then fails", async () => {
+			start({
+				[MOVIES]: keys("m", 450),
+				[EPISODES]: keys("e", 30),
+				[LIST_ITEMS]: keys("i", 30),
+			});
+			badRecords.add("m0003");
+			await run();
+
+			expect(job.status).toBe("failed");
+			expect(job.lastError).toContain("movies record m0003");
+			expect(left(MOVIES)).toEqual(["m0003"]);
+			expect(left(EPISODES)).toEqual([]);
+			expect(left(LIST_ITEMS)).toEqual([]);
+			expect(left(PROFILE)).toEqual(["self"]);
+			expect(job.data.deletedRecords).toBe(449 + 30 + 30);
+			expect(accountDeleted()).toBe(false);
+		});
+
+		it("deletes a record the PDS refused only the first time", async () => {
+			start({ [MOVIES]: keys("m", 3) });
+			badRecords.add("m0001");
+			const list = mockListRecords.getMockImplementation();
+			mockListRecords.mockImplementation(async (input) => {
+				if (input.collection === EPISODES) badRecords.clear();
+				return list?.(input);
+			});
+			await run();
+
+			expect(left(MOVIES)).toEqual([]);
+			expect(job.status).toBe("completed");
+			expect(job.data.deletedRecords).toBe(4);
+		});
+
+		it("stops quickly when the PDS refuses every delete", async () => {
+			start({ [MOVIES]: keys("m", 200), [EPISODES]: keys("e", 30) });
+			for (const rkey of keys("m", 200)) badRecords.add(rkey);
+			await run();
+
+			expect(job.status).toBe("failed");
+			expect(job.data.deletedRecords).toBe(0);
+			expect(
+				mockApplyWrites.mock.calls.length + mockDeleteRecord.mock.calls.length,
+			).toBe(22);
+			expect(accountDeleted()).toBe(false);
+		});
+
+		it("recovers when the reply to an applied batch is lost", async () => {
+			start({ [EPISODES]: keys("e", 45) });
+			mockApplyWrites.mockImplementationOnce(async () => {
+				repo.set(EPISODES, new Set());
+				throw noAnswer;
+			});
+			await run();
+
+			expect(job.status).toBe("completed");
+			expect(job.data.deletedRecords).toBe(46);
+		});
+
+		it("fails without splitting on when the PDS stays unreachable", async () => {
+			start({ [EPISODES]: keys("e", 200) });
+			mockApplyWrites.mockRejectedValue(noAnswer);
+			await run();
+
+			expect(mockApplyWrites).toHaveBeenCalledTimes(2);
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
+			expect(job.status).toBe("failed");
+			expect(accountDeleted()).toBe(false);
+			mockApplyWrites.mockReset();
+		});
+
+		it("resumes after a crash between the PDS delete and the job update", async () => {
+			// The PDS is a full batch ahead of the persisted progress.
+			start(
+				{ [EPISODES]: keys("e", 450).slice(200) },
+				{
+					currentStep: "episodes",
+					totalRecords: 451,
+					// Written by a worker from before batches; no longer read.
+					stepBaseline: 0,
+				},
+			);
+			await run();
+
+			expect(job.status).toBe("completed");
+			expect(left(EPISODES)).toEqual([]);
+			expect(job.data.deletedRecords).toBe(251);
+		});
+
+		it("deletes records that appear in a collection it already finished", async () => {
+			start({ [MOVIES]: keys("m", 3), [LIST_ITEMS]: keys("i", 250) });
+			await service.processNextDeletionJob();
+			expect(left(MOVIES)).toEqual([]);
+			repo.get(MOVIES)?.add("late");
+
+			await run();
+			expect(left(MOVIES)).toEqual([]);
+			expect(job.status).toBe("completed");
+		});
+
+		it("keeps moving when a rate limit has room for less than a batch", async () => {
+			start({ [EPISODES]: keys("e", 200) });
+			let room = 0;
+			const apply = mockApplyWrites.getMockImplementation();
+			mockApplyWrites.mockImplementation(async (input) => {
+				if (input.writes.length > room)
+					throw { status: 429, headers: { "retry-after": "1" } };
+				room -= input.writes.length;
+				await apply?.(input);
+			});
+
+			for (let tick = 0; tick < 40 && job.status !== "completed"; tick++) {
+				room = 60;
+				await service.processNextDeletionJob();
+				expect(accountDeleted()).toBe(left(EPISODES).length === 0);
+				expect(job.status).not.toBe("failed");
+			}
+			expect(left(EPISODES)).toEqual([]);
+			expect(job.status).toBe("completed");
+			expect(job.data.deletedRecords).toBe(201);
+		});
+
+		it("remembers a refused blog mirror and leaves other documents alone", async () => {
+			start({
+				[DOCUMENTS]: [...keys("r", 3), "someone-elses-article"],
+				[LIST_ITEMS]: keys("i", 250),
+			});
+			const rows = keys("r", 3).map((rkey) => ({ rkey }));
+			prisma.review.findMany = vi
+				.fn()
+				.mockResolvedValueOnce(rows)
+				// Ingestion removed the local Reviews after their records went.
+				.mockResolvedValue([]);
+			badRecords.add("r0001");
+			await run();
+
+			expect(job.status).toBe("failed");
+			expect(job.lastError).toContain("blog_mirrors record r0001");
+			expect(left(DOCUMENTS)).toEqual(["r0001", "someone-elses-article"]);
+			expect(left(LIST_ITEMS)).toEqual([]);
+			expect(accountDeleted()).toBe(false);
+		});
+
+		it("completes for an account without any records", async () => {
+			start({ [PROFILE]: [] });
+			expect(await run()).toBe(1);
+			expect(job.status).toBe("completed");
+			expect(mockApplyWrites).not.toHaveBeenCalled();
 		});
 	});
 

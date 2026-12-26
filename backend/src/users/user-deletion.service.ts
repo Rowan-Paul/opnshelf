@@ -68,12 +68,18 @@ const ACTIVE_DELETION_STATUSES = ["queued", "running", "waiting_retry"];
 // (single-instance worker — nothing else owns it). Reset it so it re-runs and
 // the user is no longer blocked by createDeletionJob's Conflict guard.
 const STALE_RUNNING_MS = 5 * 60 * 1000;
-// Persist progress at most once per this many deleted records (instead of after
-// every single record) to avoid thousands of DB writes in one run.
+// Persist progress once at least this many records were deleted (instead of
+// after every single record) to avoid thousands of DB writes in one run.
 const PROGRESS_FLUSH_EVERY = 50;
 // Delete at most this many records per worker tick, then yield so other jobs
 // (privacy changes + other deletions) get a turn instead of being starved.
+// It is also the most writes one com.atproto.repo.applyWrites may hold.
 const DELETION_BATCH_SIZE = 200;
+// A failed batch is retried in parts of this size, then record by record.
+const DELETION_RETRY_SIZE = 20;
+// Refused records one tick steps over before it gives up. Below the batch size,
+// so a tick that yields has always deleted something.
+const MAX_REFUSED_RECORDS = 20;
 const MAX_CONSECUTIVE_RATE_LIMIT_RETRIES = 6;
 const RATE_LIMIT_WAIT_MESSAGE =
 	"Your data store is rate limiting deletion. We'll resume automatically.";
@@ -96,6 +102,47 @@ const PDS_DELETION_STEPS = [
 	"profile",
 ] as const;
 type PdsDeletionStep = (typeof PDS_DELETION_STEPS)[number];
+
+const STEP_COLLECTIONS = {
+	movies: MOVIE_COLLECTION,
+	episodes: EPISODE_COLLECTION,
+	library_items: LIBRARY_ITEM_COLLECTION,
+	ratings: RATING_COLLECTION,
+	follows: FOLLOW_COLLECTION,
+	notes: NOTE_COLLECTION,
+	reviews: REVIEW_COLLECTION,
+	review_likes: REVIEW_LIKE_COLLECTION,
+	blog_mirrors: DOCUMENT_COLLECTION,
+	list_items: LIST_ITEM_COLLECTION,
+	lists: LIST_COLLECTION,
+	profile: PROFILE_COLLECTION,
+} satisfies Record<PdsDeletionStep, string>;
+// Steps whose records are found by listing the User's own repository. A blog
+// mirror shares its collection with documents Opnshelf did not write, so mirrors
+// only ever come from local Reviews.
+type ListedStep = Exclude<PdsDeletionStep, "blog_mirrors" | "profile">;
+const LISTED_STEPS = PDS_DELETION_STEPS.filter(
+	(step): step is ListedStep => step !== "blog_mirrors" && step !== "profile",
+);
+// Listed steps missing from the local estimate; the first listing counts them.
+const DYNAMIC_STEPS: readonly ListedStep[] = [
+	"library_items",
+	"review_likes",
+	"list_items",
+	"lists",
+];
+
+/** What one worker tick shares between its steps. */
+interface DeletionTick {
+	agent: Agent;
+	repoDid: string;
+	userDid: string;
+	jobId: string;
+	jobData: AccountDeletionJobData;
+	remaining: number;
+	sinceFlush: number;
+	refused: number;
+}
 
 @Injectable()
 export class UserDeletionService {
@@ -449,9 +496,8 @@ export class UserDeletionService {
 		}
 
 		const nextRunAt = dbDateFromMs(nextRunMs);
-		// Re-list remaining PDS records and keep the cursor for local blog mirrors.
-		// Include writes that succeeded before the rejection, even if not yet flushed.
-		jobData.stepBaseline = jobData.deletedRecords;
+		// jobData includes writes that succeeded before the rejection, even if not
+		// yet flushed, and the cursor for local blog mirrors.
 		jobData.rateLimitRetries = retries + 1;
 		await this.prisma.backgroundJob.update({
 			where: { id: jobId },
@@ -472,9 +518,13 @@ export class UserDeletionService {
 	 * call so a huge account doesn't monopolize the single-instance worker.
 	 *
 	 * Resumes from jobData.currentStep: earlier steps are skipped (their records
-	 * are already deleted). Within a step we re-list/re-query each tick and rely
-	 * on idempotency — tryDeleteRecord treats missing records as success
-	 * (isAtprotoRecordMissingError), so re-running deletes nothing twice.
+	 * are already deleted). Within a step each tick lists only as many records as
+	 * it may delete, from the start: deleted records are gone from the listing, so
+	 * a tick needs no cursor and a crash loses nothing. A record already missing
+	 * counts as success, so re-running deletes nothing twice.
+	 *
+	 * A record the PDS refuses to delete is stepped over so it cannot hold back
+	 * the others. The profile step finds it again and fails the job.
 	 *
 	 * Returns true when all PDS steps are complete, false when the per-tick
 	 * budget was exhausted and the caller should yield and reschedule.
@@ -600,7 +650,16 @@ export class UserDeletionService {
 			session as unknown as ConstructorParameters<typeof Agent>[0],
 		);
 
-		const budget = { remaining: DELETION_BATCH_SIZE, sinceFlush: 0 };
+		const tick: DeletionTick = {
+			agent,
+			repoDid: session.did,
+			userDid,
+			jobId,
+			jobData,
+			remaining: DELETION_BATCH_SIZE,
+			sinceFlush: 0,
+			refused: 0,
+		};
 		const startStep = this.resolveStartStepIndex(jobData.currentStep);
 
 		for (let i = startStep; i < PDS_DELETION_STEPS.length; i++) {
@@ -608,31 +667,14 @@ export class UserDeletionService {
 
 			// Mark the step we're entering before doing work, so a crash mid-step
 			// resumes at this step (idempotent re-delete) rather than skipping it.
-			// On a genuinely new step, snapshot the deletedRecords baseline; on a
-			// resume into the same step we keep the persisted baseline so progress
-			// is recomputed (not double-counted) as the step is re-walked.
 			if (jobData.currentStep !== step) {
-				jobData.stepBaseline = jobData.deletedRecords;
 				jobData.stepCursor = undefined;
 				await this.updateJobData(jobId, jobData, { currentStep: step });
 			}
 
-			const done = await this.runDeletionStep(
-				step,
-				agent,
-				session.did,
-				userDid,
-				jobId,
-				jobData,
-				budget,
-			);
-
-			if (!done) {
-				// Per-tick budget exhausted partway through this step. Persist
-				// the accumulated baseline and signal the caller to yield + reschedule.
-				// PDS-backed steps will list only records that still exist; locally
-				// sourced mirror records resume after stepCursor.
-				jobData.stepBaseline = jobData.deletedRecords;
+			if (!(await this.runDeletionStep(step, tick))) {
+				// Per-tick budget exhausted partway through this step. Persist the
+				// progress and signal the caller to yield + reschedule.
 				await this.updateJobData(jobId, jobData);
 				return false;
 			}
@@ -656,178 +698,227 @@ export class UserDeletionService {
 	 */
 	private async runDeletionStep(
 		step: PdsDeletionStep,
-		agent: Agent,
-		repoDid: string,
-		userDid: string,
-		jobId: string,
-		jobData: AccountDeletionJobData,
-		budget: { remaining: number; sinceFlush: number },
+		tick: DeletionTick,
 	): Promise<boolean> {
-		// Progress within a step is derived from this baseline so a resumed run
-		// that re-walks the step recomputes deletedRecords instead of inflating it.
-		const stepBaseline = jobData.stepBaseline ?? jobData.deletedRecords;
+		if (tick.remaining <= 0) return false;
+		if (step === "profile") return this.finishPdsDeletion(tick);
+		if (step === "blog_mirrors") return this.deleteBlogMirrors(tick);
+		return (await this.deleteListedRecords(step, tick)).done;
+	}
 
-		if (step === "profile") {
-			if (budget.remaining <= 0) {
-				return false;
-			}
-			const removed = await this.tryDeleteRecord(
-				agent,
-				repoDid,
-				PROFILE_COLLECTION,
-				"self",
-				"Failed to delete profile record from PDS",
-			);
-			if (removed) jobData.rateLimitRetries = undefined;
-			jobData.deletedRecords = stepBaseline + 1;
-			budget.remaining--;
-			return true;
-		}
-
-		const { collection, rkeys } = await this.collectStepRkeys(
-			step,
-			agent,
-			repoDid,
-			userDid,
-			jobId,
-			jobData,
+	/** Delete the records of one collection that fit in this tick. */
+	private async deleteListedRecords(
+		step: ListedStep,
+		tick: DeletionTick,
+	): Promise<{ done: boolean; refusal?: unknown }> {
+		const { jobData } = tick;
+		const uncounted =
+			DYNAMIC_STEPS.includes(step) &&
+			!jobData.countedDynamicSteps?.includes(step);
+		// Counting a collection needs all of it, once. Otherwise list only what
+		// this tick can delete.
+		const { rkeys, complete } = await this.listRepoRecordKeys(
+			tick.agent,
+			tick.repoDid,
+			STEP_COLLECTIONS[step],
+			uncounted ? Number.POSITIVE_INFINITY : tick.remaining,
 		);
+		if (uncounted) await this.addDynamicTotal(tick, step, rkeys.length);
 
-		let processedInStep = 0;
-		for (const rkey of rkeys) {
-			if (budget.remaining <= 0) {
-				return false;
-			}
-			const removed = await this.tryDeleteRecord(
-				agent,
-				repoDid,
-				collection,
-				rkey,
-				`Failed to delete ${step} record ${rkey} from PDS`,
-			);
-			if (removed) jobData.rateLimitRetries = undefined;
-			if (step === "blog_mirrors") {
-				jobData.stepCursor = rkey;
-			}
-			processedInStep++;
-			jobData.deletedRecords = stepBaseline + processedInStep;
-			budget.remaining--;
-			budget.sinceFlush++;
+		const batch = rkeys.slice(0, tick.remaining);
+		const refusal = await this.deleteRecords(step, batch, tick);
+		return { done: complete && batch.length === rkeys.length, refusal };
+	}
 
-			if (budget.sinceFlush >= PROGRESS_FLUSH_EVERY) {
-				budget.sinceFlush = 0;
-				await this.updateJobData(jobId, jobData);
+	/**
+	 * Delete opnshelf-authored blog-mirror documents (ADR-0013). The mirror reuses
+	 * the review rkey. We do NOT touch the user-owned site.standard.publication
+	 * these point at — opnshelf never minted it.
+	 */
+	private async deleteBlogMirrors(tick: DeletionTick): Promise<boolean> {
+		const { stepCursor } = tick.jobData;
+		const rows = await this.prisma.review.findMany({
+			where: { userDid: tick.userDid, blogDocumentUri: { not: null } },
+			select: { rkey: true },
+		});
+		const rkeys = rows
+			.map((row) => row.rkey)
+			.sort()
+			.filter((rkey) => !stepCursor || rkey > stepCursor);
+		const batch = rkeys.slice(0, tick.remaining);
+		await this.deleteRecords("blog_mirrors", batch, tick);
+		return batch.length === rkeys.length;
+	}
+
+	/**
+	 * The last look before local account data goes. Records can appear in a
+	 * collection after its step finished, and a refused record is still there, so
+	 * go over every collection again. Only then delete the profile record. The job
+	 * fails instead while the PDS still refuses a record.
+	 */
+	private async finishPdsDeletion(tick: DeletionTick): Promise<boolean> {
+		let refusal: unknown;
+		for (const step of LISTED_STEPS) {
+			if (tick.remaining <= 0) return false;
+			const result = await this.deleteListedRecords(step, tick);
+			refusal ??= result.refusal;
+			if (!result.done) return false;
+		}
+		for (const rkey of tick.jobData.refusedMirrors ?? []) {
+			try {
+				await this.tryDeleteRecord(tick, "blog_mirrors", rkey);
+			} catch (error) {
+				refusal ??= error;
 			}
 		}
+		if (refusal) throw refusal;
 
+		if (tick.remaining <= 0) return false;
+		await this.tryDeleteRecord(tick, "profile", "self");
+		tick.jobData.deletedRecords++;
+		tick.remaining--;
 		return true;
 	}
 
-	private async collectStepRkeys(
+	/**
+	 * Delete these records, at most one tick's worth, and return the first
+	 * refusal. Every record is counted only once it is confirmed absent.
+	 *
+	 * The PDS applies a batch whole or not at all, so one missing record rejects
+	 * every delete in it, and a lost reply leaves its outcome unknown. Neither
+	 * says anything about a single record: a failed batch is split, down to single
+	 * deletes, which are safe to repeat and decide each record alone.
+	 */
+	private async deleteRecords(
 		step: Exclude<PdsDeletionStep, "profile">,
-		agent: Agent,
-		repoDid: string,
-		userDid: string,
-		jobId: string,
-		jobData: AccountDeletionJobData,
-	): Promise<{ collection: string; rkeys: string[] }> {
-		switch (step) {
-			case "movies":
-				return this.listCollectionRecordKeys(agent, repoDid, MOVIE_COLLECTION);
-			case "episodes":
-				return this.listCollectionRecordKeys(
-					agent,
-					repoDid,
-					EPISODE_COLLECTION,
-				);
-			case "library_items": {
-				const result = await this.listCollectionRecordKeys(
-					agent,
-					repoDid,
-					LIBRARY_ITEM_COLLECTION,
-				);
-				await this.reconcileDynamicTotal(
-					jobId,
-					jobData,
-					"library_items",
-					result.rkeys.length,
-				);
-				return result;
+		rkeys: string[],
+		tick: DeletionTick,
+	): Promise<unknown> {
+		// A rate limit can have room for fewer than 200 writes. After a rejection
+		// use smaller batches, down to one record, so the job keeps moving.
+		const size = Math.max(
+			1,
+			Math.floor(
+				DELETION_BATCH_SIZE / 4 ** (tick.jobData.rateLimitRetries ?? 0),
+			),
+		);
+		let refusal: unknown;
+		for (let start = 0; start < rkeys.length; start += size) {
+			const failure = await this.deleteBatch(
+				step,
+				rkeys.slice(start, start + size),
+				tick,
+			);
+			refusal ??= failure;
+		}
+		return refusal;
+	}
+
+	private async deleteBatch(
+		step: Exclude<PdsDeletionStep, "profile">,
+		rkeys: string[],
+		tick: DeletionTick,
+		isRetry = false,
+	): Promise<unknown> {
+		if (rkeys.length === 1) {
+			let refusal: unknown;
+			try {
+				await this.tryDeleteRecord(tick, step, rkeys[0]);
+			} catch (error) {
+				if (!this.isRefusal(error)) throw error;
+				refusal = error;
 			}
-			case "ratings":
-				return this.listCollectionRecordKeys(agent, repoDid, RATING_COLLECTION);
-			case "follows":
-				return this.listCollectionRecordKeys(agent, repoDid, FOLLOW_COLLECTION);
-			case "notes":
-				return this.listCollectionRecordKeys(agent, repoDid, NOTE_COLLECTION);
-			case "reviews":
-				return this.listCollectionRecordKeys(agent, repoDid, REVIEW_COLLECTION);
-			case "review_likes": {
-				const result = await this.listCollectionRecordKeys(
-					agent,
-					repoDid,
-					REVIEW_LIKE_COLLECTION,
-				);
-				await this.reconcileDynamicTotal(
-					jobId,
-					jobData,
-					"review_likes",
-					result.rkeys.length,
-				);
-				return result;
-			}
-			case "blog_mirrors": {
-				// Delete opnshelf-authored blog-mirror documents (ADR-0013). The
-				// mirror reuses the review rkey. We do NOT touch the user-owned
-				// site.standard.publication these point at — opnshelf never minted it.
-				const rows = await this.prisma.review.findMany({
-					where: { userDid, blogDocumentUri: { not: null } },
-					select: { rkey: true },
-				});
-				const rkeys = rows
-					.map((row) => row.rkey)
-					.sort()
-					.filter((rkey) => !jobData.stepCursor || rkey > jobData.stepCursor);
-				return {
-					collection: DOCUMENT_COLLECTION,
-					rkeys,
-				};
-			}
-			case "list_items": {
-				const rkeys = await this.listRepoRecordKeys(
-					agent,
-					repoDid,
-					LIST_ITEM_COLLECTION,
-				);
-				await this.reconcileDynamicTotal(
-					jobId,
-					jobData,
-					"list_items",
-					rkeys.length,
-				);
-				return { collection: LIST_ITEM_COLLECTION, rkeys };
-			}
-			case "lists": {
-				const rkeys = await this.listRepoRecordKeys(
-					agent,
-					repoDid,
-					LIST_COLLECTION,
-				);
-				await this.reconcileDynamicTotal(jobId, jobData, "lists", rkeys.length);
-				return { collection: LIST_COLLECTION, rkeys };
-			}
+			await this.recordHandled(step, rkeys, tick, refusal);
+			return refusal;
+		}
+
+		let failure: Error | undefined;
+		try {
+			await tick.agent.com.atproto.repo.applyWrites({
+				repo: tick.repoDid,
+				writes: rkeys.map((rkey) => ({
+					$type: "com.atproto.repo.applyWrites#delete" as const,
+					collection: STEP_COLLECTIONS[step],
+					rkey,
+				})),
+			});
+		} catch (error) {
+			failure = new Error(
+				`Failed to delete ${rkeys.length} ${step} records from PDS: ${this.getErrorMessage(error)}`,
+				{ cause: error },
+			);
+		}
+		if (!failure) {
+			tick.jobData.rateLimitRetries = undefined;
+			await this.recordHandled(step, rkeys, tick);
+			return undefined;
+		}
+
+		// Splitting only adds requests to a rate limit. A lost connection is worth
+		// one more try; a second one in a row means the PDS is unreachable.
+		if (pdsRequestError(failure)?.upstreamStatus === 429) throw failure;
+		if (isRetry && !this.isRefusal(failure)) throw failure;
+
+		// The upstream message can name records, so log only its status.
+		this.logger.warn(
+			`Account deletion job ${tick.jobId}: batch of ${rkeys.length} ${step} deletes failed (${this.causeStatus(failure) ?? "no response"}); retrying in smaller parts`,
+		);
+		const size = rkeys.length > DELETION_RETRY_SIZE ? DELETION_RETRY_SIZE : 1;
+		let refusal: unknown;
+		for (let start = 0; start < rkeys.length; start += size) {
+			const partRefusal = await this.deleteBatch(
+				step,
+				rkeys.slice(start, start + size),
+				tick,
+				true,
+			);
+			refusal ??= partRefusal;
+		}
+		return refusal;
+	}
+
+	/** Book records the PDS answered for: confirmed absent, or one it refused. */
+	private async recordHandled(
+		step: Exclude<PdsDeletionStep, "profile">,
+		rkeys: string[],
+		tick: DeletionTick,
+		refusal?: unknown,
+	): Promise<void> {
+		const { jobData } = tick;
+		tick.remaining -= rkeys.length;
+		if (step === "blog_mirrors") {
+			jobData.stepCursor = rkeys.at(-1);
+			// Their local Review can be gone before the job ends, so remember them.
+			if (refusal)
+				jobData.refusedMirrors = [...(jobData.refusedMirrors ?? []), ...rkeys];
+		}
+		if (refusal) {
+			// Many refusals are not a bad record but a PDS that deletes nothing.
+			if (++tick.refused >= MAX_REFUSED_RECORDS) throw refusal;
+		} else {
+			jobData.deletedRecords += rkeys.length;
+		}
+		tick.sinceFlush += rkeys.length;
+		if (tick.sinceFlush >= PROGRESS_FLUSH_EVERY) {
+			tick.sinceFlush = 0;
+			await this.updateJobData(tick.jobId, jobData);
 		}
 	}
 
-	private async listCollectionRecordKeys(
-		agent: Agent,
-		repoDid: string,
-		collection: string,
-	): Promise<{ collection: string; rkeys: string[] }> {
-		return {
-			collection,
-			rkeys: await this.listRepoRecordKeys(agent, repoDid, collection),
-		};
+	/** The PDS answered and said no, for a reason other than its rate limit. */
+	private isRefusal(error: unknown): boolean {
+		return (
+			(this.causeStatus(error) ?? 0) >= 400 &&
+			pdsRequestError(error)?.upstreamStatus !== 429
+		);
+	}
+
+	/** The HTTP status behind a wrapped PDS error. XRPC reports a request that got
+	 * no usable answer as status 1 or 2. */
+	private causeStatus(error: unknown): number | undefined {
+		const cause = (error as { cause?: { status?: unknown } } | undefined)
+			?.cause;
+		return typeof cause?.status === "number" ? cause.status : undefined;
 	}
 
 	/**
@@ -835,18 +926,16 @@ export class UserDeletionService {
 	 * from the PDS. Add their count to totalRecords exactly once, even
 	 * across resumes, by tracking which dynamic steps we've already counted.
 	 */
-	private async reconcileDynamicTotal(
-		jobId: string,
-		jobData: AccountDeletionJobData,
-		step: "library_items" | "review_likes" | "list_items" | "lists",
+	private async addDynamicTotal(
+		{ jobId, jobData }: DeletionTick,
+		step: ListedStep,
 		count: number,
 	): Promise<void> {
-		const counted = jobData.countedDynamicSteps ?? [];
-		if (counted.includes(step)) {
-			return;
-		}
 		jobData.totalRecords += count;
-		jobData.countedDynamicSteps = [...counted, step];
+		jobData.countedDynamicSteps = [
+			...(jobData.countedDynamicSteps ?? []),
+			step,
+		];
 		await this.updateJobData(jobId, jobData);
 	}
 
@@ -864,35 +953,36 @@ export class UserDeletionService {
 		});
 	}
 
+	/** Delete one record. A record that is already missing counts as deleted. */
 	private async tryDeleteRecord(
-		agent: Agent,
-		repoDid: string,
-		collection: string,
+		{ agent, repoDid, jobData }: DeletionTick,
+		step: PdsDeletionStep,
 		rkey: string,
-		warnPrefix: string,
-	) {
+	): Promise<void> {
 		try {
 			await agent.com.atproto.repo.deleteRecord({
 				repo: repoDid,
-				collection,
+				collection: STEP_COLLECTIONS[step],
 				rkey,
 			});
-			return true;
+			jobData.rateLimitRetries = undefined;
 		} catch (error) {
-			if (isAtprotoRecordMissingError(error)) {
-				return false;
-			}
-			throw new Error(`${warnPrefix}: ${this.getErrorMessage(error)}`, {
-				cause: error,
-			});
+			if (isAtprotoRecordMissingError(error)) return;
+			throw new Error(
+				`Failed to delete ${step} record ${rkey} from PDS: ${this.getErrorMessage(error)}`,
+				{ cause: error },
+			);
 		}
 	}
 
+	/** List record keys from the start of a collection until there are `wanted`.
+	 * `complete` means the collection holds no records beyond those returned. */
 	private async listRepoRecordKeys(
 		agent: Agent,
 		repoDid: string,
 		collection: string,
-	): Promise<string[]> {
+		wanted: number,
+	): Promise<{ rkeys: string[]; complete: boolean }> {
 		const rkeys: string[] = [];
 		let cursor: string | undefined;
 
@@ -910,7 +1000,7 @@ export class UserDeletionService {
 				}
 
 				cursor = response.data.cursor;
-			} while (cursor);
+			} while (cursor && rkeys.length < wanted);
 		} catch (error) {
 			throw new Error(
 				`Failed to list ${collection} records from PDS for user ${repoDid}: ${this.getErrorMessage(error)}`,
@@ -918,7 +1008,7 @@ export class UserDeletionService {
 			);
 		}
 
-		return rkeys;
+		return { rkeys, complete: !cursor };
 	}
 
 	private extractRkeyFromUri(
