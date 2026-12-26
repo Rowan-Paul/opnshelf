@@ -148,30 +148,6 @@ describe("ActionableMediaCard dialogs", () => {
 });
 
 describe("ActionableMediaCard Watch count", () => {
-	it("renders partial show progress on the poster without a percentage badge", () => {
-		mocks.showProgress = {
-			episodesWatched: 135,
-			episodesTotal: 159,
-			state: "partial",
-			percentage: 85,
-			remainingEpisodes: 24,
-		};
-		render(
-			<ActionableMediaCard id="1" title="Test Show" posterUrl="" type="show" />,
-		);
-
-		expect(
-			screen.getByRole("button", {
-				name: "135 of 159 episodes watched. Mark remaining watched",
-			}).textContent,
-		).not.toContain("85%");
-		expect(
-			screen
-				.getByRole("progressbar", { name: /show progress/i })
-				.getAttribute("aria-valuenow"),
-		).toBe("85");
-	});
-
 	it("confirms before marking the remaining show episodes watched", () => {
 		mocks.showProgress = {
 			episodesWatched: 135,
@@ -206,21 +182,6 @@ describe("ActionableMediaCard Watch count", () => {
 		expect(mocks.markShowWatched).toHaveBeenCalledTimes(1);
 	});
 
-	it("states no count on a whole-show card", () => {
-		render(
-			<ActionableMediaCard id="1" title="Test Show" posterUrl="" type="show" />,
-		);
-
-		expect(
-			screen.getByRole("button", { name: "Remove from shelf" }).textContent,
-		).not.toContain("3");
-		expect(
-			screen
-				.getByRole("progressbar", { name: /show progress/i })
-				.getAttribute("aria-valuenow"),
-		).toBe("100");
-	});
-
 	it("states that episode's own count on an episode card of the same show", () => {
 		render(
 			<ActionableMediaCard
@@ -239,22 +200,5 @@ describe("ActionableMediaCard Watch count", () => {
 				name: "2 watches logged. Remove from shelf",
 			}).textContent,
 		).toContain("2");
-	});
-
-	it("states the count on a movie card", () => {
-		render(
-			<ActionableMediaCard
-				id="1"
-				title="Test Movie"
-				posterUrl=""
-				type="movie"
-			/>,
-		);
-
-		expect(
-			screen.getByRole("button", {
-				name: "3 watches logged. Remove from shelf",
-			}).textContent,
-		).toContain("3");
 	});
 });

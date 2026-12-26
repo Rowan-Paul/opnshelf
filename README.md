@@ -303,7 +303,7 @@ pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 
 # Web (*.test.ts under Node, *.test.tsx under jsdom)
 pnpm --filter web run test
-pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
+pnpm --filter web exec vitest run src/components/StarRating.test.tsx
 
 # Mobile (*.test.ts(x) with src/test/setup.ts)
 pnpm --filter mobile run test

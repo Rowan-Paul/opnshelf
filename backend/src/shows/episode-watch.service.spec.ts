@@ -630,6 +630,7 @@ describe("EpisodeWatchService", () => {
 					{ rkey: "private-c" },
 				]);
 				const error = new Error("private upstream body");
+				mockApplyWrites.mockRejectedValueOnce(error);
 				mockDeleteRecord
 					.mockResolvedValueOnce({})
 					.mockRejectedValueOnce({ error: "RecordNotFound" })
@@ -684,7 +685,7 @@ describe("EpisodeWatchService", () => {
 				rkey: "rk1",
 			});
 			expect(mockPrismaService.trackedEpisode.deleteMany).toHaveBeenCalledWith({
-				where: { userDid: "did:plc:abc123", rkey: "rk1" },
+				where: { userDid: "did:plc:abc123", rkey: { in: ["rk1"] } },
 			});
 		});
 
@@ -702,11 +703,129 @@ describe("EpisodeWatchService", () => {
 				"all",
 			);
 
-			expect(mockDeleteRecord).toHaveBeenCalledTimes(2);
-			expect(mockPrismaService.trackedEpisode.deleteMany).toHaveBeenCalledTimes(
-				2,
-			);
+			expect(mockApplyWrites).toHaveBeenCalledExactlyOnceWith({
+				repo: "did:plc:abc123",
+				writes: ["rk1", "rk2"].map((rkey) => ({
+					$type: "com.atproto.repo.applyWrites#delete",
+					collection: "xyz.opnshelf.episode",
+					rkey,
+				})),
+			});
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
+			expect(
+				mockPrismaService.trackedEpisode.deleteMany,
+			).toHaveBeenCalledExactlyOnceWith({
+				where: { userDid: "did:plc:abc123", rkey: { in: ["rk1", "rk2"] } },
+			});
 			expect(result).toEqual({ showId: "123", mode: "all", deletedCount: 2 });
+		});
+
+		describe("with a repository that applies a batch whole or not at all", () => {
+			const did = "did:plc:abc123";
+			const keys = (count: number) =>
+				Array.from({ length: count }, (_, i) => `rk${i}`);
+			let records: Set<string>;
+			let rows: Set<string>;
+
+			function start(indexed: string[], missing: string[] = []) {
+				rows = new Set(indexed);
+				records = new Set(indexed.filter((rkey) => !missing.includes(rkey)));
+				mockPrismaService.trackedEpisode.findMany.mockResolvedValue(
+					indexed.map((rkey) => ({ rkey })),
+				);
+				mockPrismaService.trackedEpisode.deleteMany.mockImplementation(
+					async ({ where }: { where: { rkey: { in: string[] } } }) => {
+						for (const rkey of where.rkey.in) rows.delete(rkey);
+					},
+				);
+				mockApplyWrites.mockImplementation(applyBatch);
+				mockDeleteRecord.mockImplementation(
+					async ({ rkey }: { rkey: string }) => {
+						records.delete(rkey);
+					},
+				);
+			}
+			async function applyBatch({ writes }: { writes: { rkey: string }[] }) {
+				if (writes.some(({ rkey }) => !records.has(rkey))) {
+					throw Object.assign(
+						new Error("Delete target record does not exist"),
+						{ status: 400, error: "InvalidRequest" },
+					);
+				}
+				for (const { rkey } of writes) records.delete(rkey);
+			}
+			const remove = () =>
+				service.unmarkEpisodeWatched(did, { did }, "123", "all");
+
+			afterEach(() => {
+				mockApplyWrites.mockReset();
+				mockDeleteRecord.mockReset();
+				mockPrismaService.trackedEpisode.deleteMany.mockReset();
+			});
+
+			it("removes 450 Watches in three batches, each with one local delete", async () => {
+				start(keys(450));
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 450 });
+				expect(
+					mockApplyWrites.mock.calls.map(([call]) => call.writes.length),
+				).toEqual([200, 200, 50]);
+				expect(mockDeleteRecord).not.toHaveBeenCalled();
+				expect(
+					mockPrismaService.trackedEpisode.deleteMany,
+				).toHaveBeenCalledTimes(3);
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+			});
+
+			it("does not treat a batch rejected for one missing record as deleted", async () => {
+				start(keys(200), ["rk45"]);
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 200 });
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+				// Only the part holding the missing record is deleted one by one.
+				expect(mockApplyWrites).toHaveBeenCalledTimes(11);
+				expect(mockDeleteRecord).toHaveBeenCalledTimes(20);
+			});
+
+			it("settles a batch whose reply was lost after it was applied", async () => {
+				start(keys(30));
+				mockApplyWrites.mockImplementationOnce(async (input) => {
+					await applyBatch(input);
+					throw new Error("socket closed");
+				});
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 30 });
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+			});
+
+			it("keeps only the Watches that fail and still removes later batches", async () => {
+				start(keys(250));
+				const failure = new Error("network unavailable");
+				mockApplyWrites.mockImplementation(async (input) => {
+					if (input.writes.some((w: { rkey: string }) => w.rkey === "rk7"))
+						throw failure;
+					return applyBatch(input);
+				});
+				mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+					if (rkey === "rk7") throw failure;
+					records.delete(rkey);
+				});
+				await expect(remove()).rejects.toBe(failure);
+				expect([...records]).toEqual(["rk7"]);
+				expect([...rows]).toEqual(["rk7"]);
+			});
+
+			it("leaves a Watch marked during the removal alone", async () => {
+				start(keys(3));
+				mockApplyWrites.mockImplementationOnce(async (input) => {
+					records.add("new");
+					rows.add("new");
+					return applyBatch(input);
+				});
+				await remove();
+				expect([...records]).toEqual(["new"]);
+				expect([...rows]).toEqual(["new"]);
+			});
 		});
 
 		it("attempts the full batch but preserves rows for transient failures", async () => {
@@ -716,6 +835,7 @@ describe("EpisodeWatchService", () => {
 				{ id: "2", rkey: "missing" },
 				{ id: "3", rkey: "transient" },
 			]);
+			mockApplyWrites.mockRejectedValueOnce(transient);
 			mockDeleteRecord
 				.mockResolvedValueOnce({})
 				.mockRejectedValueOnce({ error: "RecordNotFound" })
@@ -732,8 +852,14 @@ describe("EpisodeWatchService", () => {
 
 			expect(mockDeleteRecord).toHaveBeenCalledTimes(3);
 			expect(mockPrismaService.trackedEpisode.deleteMany.mock.calls).toEqual([
-				[{ where: { userDid: "did:plc:abc123", rkey: "success" } }],
-				[{ where: { userDid: "did:plc:abc123", rkey: "missing" } }],
+				[
+					{
+						where: {
+							userDid: "did:plc:abc123",
+							rkey: { in: ["success", "missing"] },
+						},
+					},
+				],
 			]);
 		});
 

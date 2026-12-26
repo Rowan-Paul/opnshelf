@@ -129,27 +129,22 @@ export class ShelfService {
 					})
 				: null;
 		const timezone = shelfTimezone(owner?.timezone);
-		const day =
-			owner && groupEpisodes === "day"
-				? Prisma.sql`, (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
-				: Prisma.empty;
-		const sameDay =
-			owner && groupEpisodes === "day"
-				? Prisma.sql`AND (te."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date
-				IS NOT DISTINCT FROM (anchor."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
-				: Prisma.empty;
+		const localDay = (instant: Prisma.Sql) =>
+			Prisma.sql`(${instant} AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`;
+		const byDay = !!owner && groupEpisodes === "day";
+		const withDayCounts = includeDayCounts && !!owner;
+		const episodeDay = localDay(Prisma.sql`te."watchedDate"`);
+		const sameDay = byDay
+			? Prisma.sql`AND ${episodeDay} IS NOT DISTINCT FROM ${localDay(Prisma.sql`anchor."watchedDate"`)}`
+			: Prisma.empty;
 		const episodeFilter = preview
 			? Prisma.sql`AND EXISTS (
 				SELECT 1 FROM "TrackedEpisode" anchor WHERE anchor.id = ${episodeGroupId.replace(/^episode:/, "")}
 				AND anchor."userDid" = te."userDid" AND anchor."showId" = te."showId" ${sameDay}
 				)`
 			: searchTerm
-				? Prisma.sql`AND s.title ILIKE ${`%${searchTerm}%`}`
+				? Prisma.sql`AND te."showId" IN (SELECT "showId" FROM "Show" WHERE title ILIKE ${`%${searchTerm}%`})`
 				: Prisma.empty;
-		const groups = Prisma.sql`
-			FROM "TrackedEpisode" te JOIN "Show" s ON s."showId" = te."showId"
-			WHERE te."userDid" = ${userDid} ${episodeFilter}
-			GROUP BY te."showId" ${day}`;
 		// Build count queries conditionally based on type filter
 		const countPromises: Promise<number>[] = [];
 		if (!type || type === "movie") {
@@ -183,7 +178,11 @@ export class ShelfService {
 			countPromises.push(
 				this.prisma
 					.$queryRaw<{ total: number }[]>(
-						Prisma.sql`SELECT COUNT(*)::int AS total FROM (SELECT 1 ${groups}) grouped`,
+						Prisma.sql`SELECT COUNT(*)::int AS total FROM (
+							SELECT 1 FROM "TrackedEpisode" te
+							WHERE te."userDid" = ${userDid} ${episodeFilter}
+							GROUP BY te."showId" ${byDay ? Prisma.sql`, ${episodeDay}` : Prisma.empty}
+						) grouped`,
 					)
 					.then((rows) => rows[0].total),
 			);
@@ -209,125 +208,115 @@ export class ShelfService {
 
 		const [trackedMovieCount, trackedEpisodeCount] =
 			await Promise.all(countPromises);
-		const dividerDay =
-			includeDayCounts && owner
-				? Prisma.sql`(shelf."watchedDate" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone})::date`
-				: null;
-		const dayColumns = dividerDay
-			? Prisma.sql`
-                 to_char(${dividerDay}, 'YYYY-MM-DD') AS "dayKey",
-                 COUNT(*) OVER (PARTITION BY ${dividerDay})::int AS "dayCount"`
-			: Prisma.sql`NULL::text AS "dayKey", NULL::int AS "dayCount"`;
 		const total = trackedMovieCount + trackedEpisodeCount;
 		const pagination = getPaginationMeta(total, requestedPage, safePageSize);
 		const currentPage = pagination.page;
 		const offset = (currentPage - 1) * safePageSize;
 
-		// Build search conditions for raw SQL
 		const movieSearchCondition = searchTerm
-			? Prisma.sql`AND m.title ILIKE ${`%${searchTerm}%`}`
+			? Prisma.sql`AND tm."movieId" IN (SELECT "movieId" FROM "Movie" WHERE title ILIKE ${`%${searchTerm}%`})`
 			: Prisma.empty;
-		const groupJoin = grouped
-			? Prisma.sql`
-			JOIN (
-			SELECT (array_agg(te.id ORDER BY te."watchedDate" DESC NULLS LAST, te."createdAt" DESC, te.id DESC))[1] AS id,
-			COUNT(DISTINCT (te."seasonNumber",te."episodeNumber"))::int AS "groupedEpisodes",
-			COUNT(*)::int AS "groupedWatches"
-			${groups}
-			) g ON g.id = te.id`
-			: Prisma.empty;
+		const noDay = Prisma.sql`NULL::date`;
 
-		// Build the UNION query conditionally based on type filter
-		const movieQuery = Prisma.sql`
+		// Every entry of the filtered Shelf, holding only what ordering, day counts and
+		// the later joins need. Catalogue text is joined once the page is known.
+		const movieEntries = Prisma.sql`
 			SELECT
-				'movie:' || tm.id AS "trackedId",
-				'movie' AS "type", NULL::int AS "groupedEpisodes", NULL::int AS "groupedWatches",
-				tm."watchedDate" AS "watchedDate",
-				tm."createdAt" AS "createdAt",
-				m.colors AS "colors",
-				tm."watchedDate" IS NULL AS "isUndated",
-				tm."watchedDate" AS "sortDate",
-				tm."movieId" AS "movieId",
-				NULL::text AS "showId",
-				m.title AS "title",
-				m."posterPath" AS "posterPath",
-				m."backdropPath" AS "backdropPath",
-				NULL::text AS "stillPath",
-				m."releaseYear" AS "releaseYear",
-				m."releaseDate" AS "releaseDate",
-				NULL::integer AS "seasonNumber",
-				NULL::integer AS "episodeNumber",
-				NULL::text AS "episodeName",
-				NULL::integer AS "firstAirYear",
-				NULL::timestamp AS "firstAirDate",
-				m.overview AS "overview"
+				'movie:' || tm.id AS "trackedId", 'movie' AS "type",
+				tm."watchedDate" AS "watchedDate", tm."createdAt" AS "createdAt",
+				tm."movieId" AS "movieId", NULL::text AS "showId",
+				NULL::integer AS "seasonNumber", NULL::integer AS "episodeNumber",
+				${withDayCounts ? localDay(Prisma.sql`tm."watchedDate"`) : noDay} AS "localDay"
 			FROM "TrackedMovie" tm
-			INNER JOIN "Movie" m ON m."movieId" = tm."movieId"
-			WHERE tm."userDid" = ${userDid}
-				${movieSearchCondition}
-		`;
-
-		const episodeQuery = Prisma.sql`
+			WHERE tm."userDid" = ${userDid} ${movieSearchCondition}`;
+		const episodeEntries = grouped
+			? Prisma.sql`
 			SELECT
-				'episode:' || te.id AS "trackedId",
-				 'episode' AS "type", ${grouped ? Prisma.sql`g."groupedEpisodes"` : Prisma.sql`NULL::int`} AS "groupedEpisodes",
-				${grouped ? Prisma.sql`g."groupedWatches"` : Prisma.sql`NULL::int`} AS "groupedWatches",
-				te."watchedDate" AS "watchedDate",
-				te."createdAt" AS "createdAt",
-				s.colors AS "colors",
-				te."watchedDate" IS NULL AS "isUndated",
-				te."watchedDate" AS "sortDate",
-				NULL::text AS "movieId",
-				te."showId" AS "showId",
-				s.title AS "title",
-				s."posterPath" AS "posterPath",
-				s."backdropPath" AS "backdropPath",
-				ep."stillPath" AS "stillPath",
-				NULL::integer AS "releaseYear",
-				NULL::timestamp AS "releaseDate",
-				te."seasonNumber" AS "seasonNumber",
-				te."episodeNumber" AS "episodeNumber",
-				ep.name AS "episodeName",
-				s."firstAirYear" AS "firstAirYear",
-				s."firstAirDate" AS "firstAirDate",
-				ep.overview AS "overview"
-			FROM "TrackedEpisode" te ${groupJoin}
-			INNER JOIN "Show" s ON s."showId" = te."showId"
-			LEFT JOIN "Episode" ep ON ep."showId" = te."showId"
-				AND ep."seasonNumber" = te."seasonNumber"
-				AND ep."episodeNumber" = te."episodeNumber"
-			WHERE te."userDid" = ${userDid}
-				${episodeFilter}
-		`;
+				NULL::text AS "trackedId", 'episode' AS "type",
+				MAX(te."watchedDate") AS "watchedDate", NULL::timestamp AS "createdAt",
+				NULL::text AS "movieId", te."showId" AS "showId",
+				NULL::integer AS "seasonNumber", NULL::integer AS "episodeNumber",
+				${byDay ? episodeDay : withDayCounts ? localDay(Prisma.sql`MAX(te."watchedDate")`) : noDay} AS "localDay"
+			FROM "TrackedEpisode" te
+			WHERE te."userDid" = ${userDid} ${episodeFilter}
+			GROUP BY te."showId" ${byDay ? Prisma.sql`, "localDay"` : Prisma.empty}`
+			: Prisma.sql`
+			SELECT
+				'episode:' || te.id AS "trackedId", 'episode' AS "type",
+				te."watchedDate" AS "watchedDate", te."createdAt" AS "createdAt",
+				NULL::text AS "movieId", te."showId" AS "showId",
+				te."seasonNumber" AS "seasonNumber", te."episodeNumber" AS "episodeNumber",
+				${withDayCounts ? episodeDay : noDay} AS "localDay"
+			FROM "TrackedEpisode" te
+			WHERE te."userDid" = ${userDid} ${episodeFilter}`;
+		const entries =
+			type === "movie"
+				? movieEntries
+				: type === "episode"
+					? episodeEntries
+					: Prisma.sql`${movieEntries} UNION ALL ${episodeEntries}`;
 
-		let shelfQuery: Prisma.Sql;
-		if (type === "movie") {
-			shelfQuery = Prisma.sql`(${movieQuery})`;
-		} else if (type === "episode") {
-			shelfQuery = Prisma.sql`(${episodeQuery})`;
-		} else {
-			shelfQuery = Prisma.sql`(
-				${movieQuery}
+		// A group's position follows its latest Watch, whose tie-breakers are unknown until
+		// that Watch is found. Find it only for groups dated up to the end of this page;
+		// WITH TIES keeps every entry that the tie-breakers could still move onto the page.
+		// COALESCE to infinity, which no Watch date is, compares undated Watches with an
+		// equality PostgreSQL can hash; IS NOT DISTINCT FROM would compare every pair.
+		const candidates = grouped
+			? Prisma.sql`, nearest AS MATERIALIZED (
+				SELECT * FROM entries
+				ORDER BY "watchedDate" ${sortDirection} NULLS LAST
+				FETCH FIRST (${offset + safePageSize}) ROWS WITH TIES
+			), candidates AS (
+				SELECT * FROM nearest WHERE "type" = 'movie'
 				UNION ALL
-				${episodeQuery}
-			)`;
-		}
+				(SELECT DISTINCT ON (nearest."showId", nearest."watchedDate")
+					'episode:' || te.id, 'episode', te."watchedDate", te."createdAt",
+					NULL::text, te."showId", te."seasonNumber", te."episodeNumber",
+					nearest."localDay"
+				FROM nearest
+				JOIN "TrackedEpisode" te ON te."showId" = nearest."showId"
+					AND COALESCE(te."watchedDate", 'infinity') = COALESCE(nearest."watchedDate", 'infinity')
+				WHERE te."userDid" = ${userDid}
+				ORDER BY nearest."showId", nearest."watchedDate", te."createdAt" DESC, te.id DESC)
+			)`
+			: Prisma.empty;
+		// Counts each show on the page once. Joining Watches to every group instead would
+		// reread a long-running show for each of its days.
+		const groupCounts = grouped
+			? Prisma.sql`, group_counts AS (
+				SELECT te."showId", ${byDay ? episodeDay : noDay} AS "localDay",
+					COUNT(DISTINCT (te."seasonNumber", te."episodeNumber"))::int AS "groupedEpisodes",
+					COUNT(*)::int AS "groupedWatches"
+				FROM "TrackedEpisode" te
+				WHERE te."userDid" = ${userDid}
+					AND te."showId" IN (SELECT "showId" FROM page WHERE type = 'episode')
+				GROUP BY te."showId", "localDay"
+			)`
+			: Prisma.empty;
+		// Day totals cover every filtered entry, not just this page. Undated Watches share one.
+		const dayCounts = withDayCounts
+			? Prisma.sql`, day_counts AS (
+				SELECT "localDay", COUNT(*)::int AS "dayCount" FROM entries
+				WHERE "localDay" IN (SELECT "localDay" FROM page) OR "localDay" IS NULL
+				GROUP BY "localDay"
+			)`
+			: Prisma.empty;
+		const shelfOrder = Prisma.sql`
+			shelf."watchedDate" IS NULL ASC,
+			shelf."watchedDate" ${sortDirection} NULLS LAST,
+			shelf."createdAt" ${sortDirection},
+			shelf."type" ${sortDirection},
+			shelf."trackedId" ${sortDirection}`;
 
-		// Materialize the ordered page before counting rewatches. Day totals, when requested,
-		// must see every filtered row before pagination.
 		const rows =
 			total === 0
 				? []
 				: await this.prisma.$queryRaw<RawShelfRow[]>(Prisma.sql`
-					WITH page AS MATERIALIZED (
-						SELECT shelf.*, ${dayColumns} FROM ${shelfQuery} shelf
-						ORDER BY shelf."isUndated" ASC,
-							shelf."sortDate" ${sortDirection} NULLS LAST,
-							shelf."createdAt" ${sortDirection},
-							shelf."type" ${sortDirection},
-							shelf."trackedId" ${sortDirection}
+					WITH entries AS (${entries}) ${candidates}, page AS MATERIALIZED (
+						SELECT * FROM ${grouped ? Prisma.sql`candidates` : Prisma.sql`entries`} shelf
+						ORDER BY ${shelfOrder}
 						OFFSET ${offset} LIMIT ${safePageSize}
-					), movie_counts AS (
+					) ${groupCounts} ${dayCounts}, movie_counts AS (
 						SELECT tm."movieId", COUNT(*) AS count
 						FROM "TrackedMovie" tm
 						WHERE tm."userDid" = ${userDid}
@@ -343,37 +332,47 @@ export class ShelfService {
 						GROUP BY te."showId", te."seasonNumber", te."episodeNumber"
 					)
 					SELECT
-						shelf."trackedId", shelf."groupedEpisodes", shelf."groupedWatches", shelf."dayCount", shelf."dayKey",
+						shelf."trackedId",
+						${grouped ? Prisma.sql`gc."groupedEpisodes", gc."groupedWatches"` : Prisma.sql`NULL::int AS "groupedEpisodes", NULL::int AS "groupedWatches"`},
+						${withDayCounts ? Prisma.sql`dc."dayCount"` : Prisma.sql`NULL::int AS "dayCount"`},
+						${withDayCounts ? Prisma.sql`to_char(shelf."localDay", 'YYYY-MM-DD')` : Prisma.sql`NULL::text`} AS "dayKey",
 						shelf."type",
 						shelf."watchedDate",
 						shelf."createdAt",
 						CASE WHEN shelf.type = 'movie' THEN mc.count ELSE ec.count END AS "watchCount",
-							shelf.colors,
+						CASE WHEN shelf.type = 'movie' THEN m.colors ELSE s.colors END AS "colors",
 						shelf."movieId",
 						shelf."showId",
-						shelf."title",
-						shelf."posterPath",
-						shelf."backdropPath",
-						shelf."stillPath",
-						shelf."releaseYear",
-						shelf."releaseDate",
+						CASE WHEN shelf.type = 'movie' THEN m.title ELSE s.title END AS "title",
+						CASE WHEN shelf.type = 'movie' THEN m."posterPath" ELSE s."posterPath" END AS "posterPath",
+						CASE WHEN shelf.type = 'movie' THEN m."backdropPath" ELSE s."backdropPath" END AS "backdropPath",
+						ep."stillPath",
+						m."releaseYear",
+						m."releaseDate",
 						shelf."seasonNumber",
 						shelf."episodeNumber",
-						shelf."episodeName",
-						shelf."firstAirYear",
-						shelf."firstAirDate",
-						shelf."overview"
+						ep.name AS "episodeName",
+						s."firstAirYear",
+						s."firstAirDate",
+						CASE WHEN shelf.type = 'movie' THEN m.overview ELSE ep.overview END AS "overview"
 					FROM page shelf
+						LEFT JOIN "Movie" m ON m."movieId" = shelf."movieId"
+						LEFT JOIN "Show" s ON s."showId" = shelf."showId"
+						LEFT JOIN "Episode" ep ON ep."showId" = shelf."showId"
+							AND ep."seasonNumber" = shelf."seasonNumber"
+							AND ep."episodeNumber" = shelf."episodeNumber"
 						LEFT JOIN movie_counts mc ON mc."movieId" = shelf."movieId"
 						LEFT JOIN episode_counts ec ON ec."showId" = shelf."showId"
 							AND ec."seasonNumber" = shelf."seasonNumber"
 							AND ec."episodeNumber" = shelf."episodeNumber"
-					ORDER BY
-						shelf."isUndated" ASC,
-						shelf."sortDate" ${sortDirection} NULLS LAST,
-						shelf."createdAt" ${sortDirection},
-						shelf."type" ${sortDirection},
-						shelf."trackedId" ${sortDirection}
+						${
+							grouped
+								? Prisma.sql`LEFT JOIN group_counts gc ON gc."showId" = shelf."showId"
+							${byDay ? Prisma.sql`AND gc."localDay" IS NOT DISTINCT FROM shelf."localDay"` : Prisma.empty}`
+								: Prisma.empty
+						}
+						${withDayCounts ? Prisma.sql`LEFT JOIN day_counts dc ON dc."localDay" IS NOT DISTINCT FROM shelf."localDay"` : Prisma.empty}
+					ORDER BY ${shelfOrder}
 				`);
 
 		// Catalogue upserts populate colors; scripts/backfill-catalogue-colors.cjs

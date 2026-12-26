@@ -15,6 +15,12 @@ export type ShowColors = {
 	muted?: string;
 };
 
+/** Prisma counts a relation by grouping its whole table, here every Episode in
+ * the catalogue, unless the count itself is filtered. */
+function episodeCountOf(showId: string) {
+	return { episodes: { where: { season: { showId } } } } as const;
+}
+
 /**
  * The persisted Show / Season / Episode catalogue: TMDB metadata indexed into
  * Postgres, plus the local reads that prefer that index over a TMDB round-trip.
@@ -72,7 +78,7 @@ export class ShowCatalogueService {
 				seasonNumber: true,
 				episodeCount: true,
 				updatedAt: true,
-				_count: { select: { episodes: true } },
+				_count: { select: episodeCountOf(showId) },
 			},
 		});
 		const newestMetadata = existingSeasons.reduce<Date | undefined>(
@@ -283,7 +289,7 @@ export class ShowCatalogueService {
 		return this.prisma.season.findMany({
 			where: { showId, seasonNumber: { not: 0 } },
 			orderBy: { seasonNumber: "asc" },
-			include: { _count: { select: { episodes: true } } },
+			include: { _count: { select: episodeCountOf(showId) } },
 		});
 	}
 

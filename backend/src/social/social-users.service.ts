@@ -73,7 +73,7 @@ export class SocialUsersService {
 			blueskyMatchDids.length > 0
 				? await this.prisma.user.findMany({
 						where: { did: { in: blueskyMatchDids } },
-						select: socialUserSelect,
+						select: socialUserSelect(blueskyMatchDids),
 						take: safeLimit,
 					})
 				: [];
@@ -103,9 +103,10 @@ export class SocialUsersService {
    WHERE u.did NOT IN (${Prisma.join([...excludeDids])})
    ORDER BY (SELECT COUNT(*) FROM "TrackedMovie" tm WHERE tm."userDid" = u.did
     AND ${publicWatchOwnerSql(Prisma.sql`u.did`)}) DESC, u.did ASC LIMIT ${safeLimit}`);
+		const rankedDids = ranked.map((row) => row.did);
 		const selected = await this.prisma.user.findMany({
-			where: { did: { in: ranked.map((row) => row.did) } },
-			select: socialUserSelect,
+			where: { did: { in: rankedDids } },
+			select: socialUserSelect(rankedDids),
 		});
 		const byDid = new Map(selected.map((user) => [user.did, user]));
 		const activeUsers = ranked.flatMap((row) => {
@@ -237,7 +238,7 @@ export class SocialUsersService {
 				(
 					await this.prisma.user.findMany({
 						where: { did: { in: uniqueUserDids } },
-						select: socialUserSelect,
+						select: socialUserSelect(uniqueUserDids),
 					})
 				).map((user) => [user.did, user]),
 			);
@@ -309,7 +310,7 @@ export class SocialUsersService {
 
 		const users = await this.prisma.user.findMany({
 			where: { did: { in: uniqueUserDids } },
-			select: socialUserSelect,
+			select: socialUserSelect(uniqueUserDids),
 		});
 
 		return new Map(
@@ -419,18 +420,22 @@ export class SocialUsersService {
 	}
 }
 
-export const socialUserSelect = {
-	did: true,
-	handle: true,
-	displayName: true,
-	avatar: true,
-	_count: {
-		select: {
-			followers: true,
-			following: true,
+/** Pass the DIDs the query selects. Prisma counts a relation by grouping its
+ * whole table, for every User, unless the count itself is filtered. */
+function socialUserSelect(dids: string[]) {
+	return {
+		did: true,
+		handle: true,
+		displayName: true,
+		avatar: true,
+		_count: {
+			select: {
+				followers: { where: { followingDid: { in: dids } } },
+				following: { where: { followerDid: { in: dids } } },
+			},
 		},
-	},
-} as const;
+	} as const;
+}
 
 const watcherUserSelect = {
 	did: true,

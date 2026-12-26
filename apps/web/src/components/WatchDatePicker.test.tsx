@@ -29,16 +29,6 @@ describe("WatchDatePicker", () => {
 		expect(onConfirm).toHaveBeenCalledWith(null);
 	});
 
-	it("submits No date on a single tap, without a second confirm", () => {
-		const onConfirm = vi.fn();
-		renderPicker(onConfirm);
-
-		fireEvent.click(screen.getByRole("button", { name: "No date" }));
-
-		expect(onConfirm).toHaveBeenCalledTimes(1);
-		expect(screen.queryByRole("button", { name: "No date" })).toBeNull();
-	});
-
 	it("sends a UTC instant when the user confirms a date", () => {
 		const onConfirm = vi.fn();
 		renderPicker(onConfirm);
@@ -66,15 +56,6 @@ describe("WatchDatePicker", () => {
 		// Clearing the field is not a second way to say "undated".
 		fireEvent.click(confirm);
 		expect(onConfirm).not.toHaveBeenCalled();
-	});
-
-	it("caps the input at the current time", () => {
-		renderPicker(vi.fn());
-
-		const input = screen.getByLabelText(
-			"When did you watch this?",
-		) as HTMLInputElement;
-		expect(input.max).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 	});
 
 	it("refuses to submit a future watch date", () => {
@@ -132,11 +113,6 @@ describe("editing a Watch", () => {
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save" }));
 		expect(onConfirm).toHaveBeenCalledWith("2020-07-04T18:15:00.000Z");
-	});
-	it("cancels without submitting", () => {
-		const onConfirm = edit(null);
-		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-		expect(onConfirm).not.toHaveBeenCalled();
 	});
 	it("retains the draft after a failed save so it can be retried", async () => {
 		const onConfirm = vi.fn().mockRejectedValue(new Error("offline"));

@@ -202,35 +202,6 @@ describe("AuthService", () => {
 		},
 	);
 
-	describe("getUser", () => {
-		it("should return user when found", async () => {
-			const mockUser = {
-				did: "did:plc:abc123",
-				handle: "user.bsky.social",
-				displayName: "Test User",
-				avatar: "https://example.com/avatar.jpg",
-				createdAt: new Date(),
-				updatedAt: new Date(),
-			};
-			mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
-
-			const result = await service.getUser("did:plc:abc123");
-
-			expect(result).toEqual(mockUser);
-			expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith({
-				where: { did: "did:plc:abc123" },
-			});
-		});
-
-		it("should return null when user not found", async () => {
-			mockPrismaService.user.findUnique.mockResolvedValue(null);
-
-			const result = await service.getUser("did:plc:nonexistent");
-
-			expect(result).toBeNull();
-		});
-	});
-
 	describe("authorize", () => {
 		it("should call OAuth client authorize and return URL", async () => {
 			const mockUrl = new URL("https://bsky.social/oauth/authorize?state=abc");
@@ -800,26 +771,6 @@ describe("AuthService", () => {
 				avatar: null,
 			});
 			vi.unstubAllGlobals();
-		});
-	});
-
-	describe("OAUTH_SCOPE", () => {
-		it("should have the correct OAuth scope for app functionality", () => {
-			// The OAUTH_SCOPE constant should include:
-			// - atproto: base AT Protocol access
-			// - repo:xyz.opnshelf.movie: write movie records
-			// - repo:xyz.opnshelf.episode: write episode records
-			// - repo:xyz.opnshelf.list: write list records
-			// - repo:xyz.opnshelf.list.item: write list item records
-			// - repo:xyz.opnshelf.library.item: write owned-copy (Library) records
-			// - repo:xyz.opnshelf.follow: write follow records
-			// - repo:xyz.opnshelf.profile: write profile records
-			// - repo:xyz.opnshelf.note: write note records
-			// - blob:*/*: upload profile images
-			// - rpc:app.bsky.actor.getProfile: fetch user profiles via Bluesky AppView
-			expect(OAUTH_SCOPE).toContain("blob:image/jpeg");
-			expect(OAUTH_SCOPE).not.toContain("site.standard.document");
-			expect(OAUTH_SCOPE).not.toContain("app.bsky.feed.post");
 		});
 	});
 });

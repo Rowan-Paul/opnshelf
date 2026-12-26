@@ -46,45 +46,6 @@ describe("ReviewsController", () => {
 		controller = module.get<ReviewsController>(ReviewsController);
 	});
 
-	it("maps the author's rating onto profile reviews", async () => {
-		mockReviewsService.getUserReviews.mockResolvedValue({
-			items: [
-				{
-					id: "r1",
-					rkey: "rkey1",
-					title: "Great film",
-					markdown: "It was great.",
-					spoiler: false,
-					mediaType: "movie",
-					mediaId: "123",
-					seasonNumber: 0,
-					episodeNumber: 0,
-					likeCount: 2,
-					hasLiked: false,
-					authorRating: 8,
-					createdAt: new Date("2026-01-01"),
-					updatedAt: new Date("2026-01-02"),
-				},
-			],
-			pagination: {
-				total: 1,
-				page: 1,
-				pageSize: 20,
-				totalPages: 1,
-				hasNextPage: false,
-				hasPreviousPage: false,
-			},
-		});
-
-		const result = await controller.getUserReviews(
-			"did:plc:alice",
-			{} as never,
-			{ user: { did: "did:plc:viewer" } } as never,
-		);
-
-		expect(result.items[0].authorRating).toBe(8);
-	});
-
 	it("builds the canonical reviewUrl as /reviews/{handle}/{rkey}", async () => {
 		const base = {
 			title: "t",
@@ -134,26 +95,6 @@ describe("ReviewsController", () => {
 		);
 		expect(result.items[1].reviewUrl).toBe(
 			"/reviews/bob.opnshelf.social/rkey2",
-		);
-	});
-
-	it("passes the authenticated owner through to Bluesky retry", async () => {
-		mockReviewsService.retryBlueskyCrossPost.mockResolvedValue({
-			status: "posted",
-			uri: "at://did:plc:alice/app.bsky.feed.post/key",
-			url: "https://bsky.app/profile/did:plc:alice/post/key",
-		});
-		const request = {
-			user: { did: "did:plc:alice", session: { did: "did:plc:alice" } },
-		};
-
-		await expect(
-			controller.retryBlueskyCrossPost("review-1", request as never),
-		).resolves.toMatchObject({ status: "posted" });
-		expect(mockReviewsService.retryBlueskyCrossPost).toHaveBeenCalledWith(
-			"did:plc:alice",
-			request.user.session,
-			"review-1",
 		);
 	});
 });

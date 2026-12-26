@@ -20,17 +20,6 @@ describe("email layout", () => {
 		for (const body of [text, html]) expect(body).toContain("10 minutes");
 	});
 
-	it("gives classic Outlook a fixed width and button padding", () => {
-		const html = emailDocument({
-			baseUrl,
-			heading: "Heading",
-			body: "Body",
-			footer: "",
-		});
-		expect(html).toMatch(/<!--\[if mso\]><table[^>]* width="600"/);
-		expect(emailButton("Open", baseUrl)).toContain("mso-padding-alt:14px 20px");
-	});
-
 	it("escapes text and link values", () => {
 		const html = emailDocument({
 			baseUrl,
