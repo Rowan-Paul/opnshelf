@@ -159,8 +159,9 @@ any privacy change or account deletion.
   than fifteen minutes old. The run after a skip follows two minutes later, so an
   idle connection has a complete run about every seventeen minutes at most, plus
   any time it waits for other connections. That bounds the effect of a hash
-  collision (about 1 in 2^64 per change) and of transaction ID reuse. It does not
-  shorten the day that an edit Trakt does not report can take, described above.
+  collision (about 1 in 2^64 per change) and of transaction ID reuse. How soon Sync
+  finds an edit that Trakt does not report depends on the reuse of its history,
+  not on skipped runs.
 - Only connections that sync nothing but Watches and Ratings qualify. Lists, the
   watchlist, Favorites, Notes, Library Items and Reviews are read from the User's
   repository, which the signature does not cover. An item in Needs attention, an
@@ -170,5 +171,7 @@ any privacy change or account deletion.
 Signatures live in the memory of the process and are dropped after fifteen
 minutes. A restart costs one complete run per connection. Two processes during a
 deploy can both hold one: whatever either of them writes changes the signature or
-`remoteReadAt`, so the other notices. An expired provider login can look healthy,
-with a recent last-synced time, for those seventeen minutes instead of two.
+`remoteReadAt`, so the other notices. A Trakt run that takes over an expired lease
+clears `remoteReadAt` before it can yield, for the same reason. An expired
+provider login can look healthy, with a recent last-synced time, for those
+seventeen minutes instead of two.

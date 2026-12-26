@@ -1525,6 +1525,14 @@ export abstract class IntegrationSyncService<Credential>
 				// ask for the lease, or it would wait for the complete run that may follow.
 				const activeRun = { id: candidate.id, yieldRequested: false };
 				this.activeRun = activeRun;
+				// A lease that expired instead of being released belongs to a run that
+				// never finished. Do not let Trakt's saved history vouch for it. Save that
+				// before this run can yield: another process may remember the old read.
+				if (this.provider === "trakt" && candidate.leaseUntil)
+					await this.prisma.integrationConnection.updateMany({
+						where: owned,
+						data: { remoteReadAt: null },
+					});
 				const state = await this.prisma.integrationConnection.findUnique({
 					where: due,
 					omit: { remoteSnapshot: true, remoteFeed: true },
@@ -1554,10 +1562,6 @@ export abstract class IntegrationSyncService<Credential>
 					where: due,
 				});
 				if (!c) return;
-				// A lease that expired instead of being released belongs to a run that
-				// never finished. Do not let Trakt's saved history vouch for it.
-				if (this.provider === "trakt" && candidate.leaseUntil)
-					c.remoteReadAt = null;
 				try {
 					const idle = await this.process(c, lease, leaseId);
 					if (idle && signature)
@@ -1948,7 +1952,7 @@ export abstract class IntegrationSyncService<Credential>
 		if (
 			freshKinds.size ||
 			!c.remoteReadAt ||
-			c.remoteReadAt.getTime() < nowMs() - REMOTE_READ_MS
+			c.remoteReadAt.getTime() <= nowMs() - REMOTE_READ_MS
 		) {
 			remote = await this.readRemote(c, token, leaseId, freshKinds);
 			await lease();

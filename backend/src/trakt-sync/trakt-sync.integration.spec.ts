@@ -3771,11 +3771,11 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 		});
 
 		it.each([
-			["15 minutes ago", 15 * 60_000],
-			["in the future", -60_000],
+			["exactly 15 minutes ago", 15 * 60_000, true],
+			["in the future", -60_000, false],
 		])(
 			"reads everything when the last remote read is %s",
-			async (_when, ms) => {
+			async (_when, ms, asksTrakt) => {
 				const readAt = (await connection()).remoteReadAt?.getTime();
 				if (!readAt) throw new Error("Missing remote read");
 				// Move the clock, not the saved time, which would differ by itself.
@@ -3784,6 +3784,7 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 					.mockReturnValue(Temporal.Instant.fromEpochMilliseconds(readAt + ms));
 				try {
 					expect(await runReads()).toBe(true);
+					expect(trakt.requests.length > 0).toBe(asksTrakt);
 				} finally {
 					clock.mockRestore();
 				}
@@ -3842,6 +3843,21 @@ describe.skipIf(!url)("Trakt history reuse", () => {
 			await runInterrupted();
 			expect((await connection()).remoteFeed).toMatchObject({ settled: false });
 			expect(await runReads()).toBe(true);
+		});
+
+		it("tells other processes when a run that recovered from a crash yields", async () => {
+			// A recent complete read, which a yield alone does not invalidate.
+			await service.action(userDid, "sync");
+			await run();
+			await run();
+			expect(await runReads()).toBe(false);
+			const remembering = service;
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			restart();
+			await runInterrupted();
+			service = remembering;
+			expect(await runReads()).toBe(true);
+			expect((await connection()).remoteReadAt).not.toBeNull();
 		});
 
 		it("keeps reading while Lists, which are not in the database, are synced", async () => {
