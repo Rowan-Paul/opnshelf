@@ -85,11 +85,11 @@ vi.mock("@/components/lists/ListItemCard", () => ({
 	getItemLabel: () => "",
 }));
 vi.mock("@/components/lists/ListSortSheet", () => ({
-	ListSortSheet: () => null,
+	ListSortSheet: "sort-sheet",
 	sortLabel: () => "",
 }));
 vi.mock("./ListSortSheet", () => ({
-	ListSortSheet: () => null,
+	ListSortSheet: "sort-sheet",
 	sortLabel: () => "",
 }));
 vi.mock("@/components/lists/ReorderableItemGrid", () => ({
@@ -152,7 +152,6 @@ beforeEach(async () => {
 		items: items(30),
 		allLoaded: false,
 		isLoadingAll: false,
-		loadAllFailed: false,
 		isFetching: false,
 		isError: false,
 		refetch: mocks.refetch,
@@ -193,14 +192,35 @@ it("starts Reorder with every item, after a running refetch", async () => {
 
 it("gives up on Reorder when the List cannot load, and tries again", async () => {
 	await pressReorder();
-	await update({ loadAllFailed: true, isError: true });
+	await update({ isError: true });
 	expect(mocks.toast.error).toHaveBeenCalledOnce();
 	expect(mocks.loadAll.at(-1)).toBe(false);
 	expect(find("spinner")).toHaveLength(0);
 
-	await update({ loadAllFailed: false });
+	await update({ isFetching: true });
 	await pressReorder();
 	expect(mocks.refetch).toHaveBeenCalledOnce();
-	await update({ items: items(300), allLoaded: true, isError: false });
+	await update({
+		items: items(300),
+		allLoaded: true,
+		isError: false,
+		isFetching: false,
+	});
 	expect(find("reorder-grid")[0].props.items).toHaveLength(300);
+});
+
+it("does not start Reorder from a List whose refresh failed", async () => {
+	await update({ items: items(300), allLoaded: true, isError: true });
+	await pressReorder();
+	expect(find("reorder-grid")).toHaveLength(0);
+	expect(mocks.refetch).toHaveBeenCalledOnce();
+	expect(mocks.toast.error).toHaveBeenCalledOnce();
+});
+
+it("cancels Reorder when the sort changes while it loads", async () => {
+	await pressReorder();
+	await act(async () => find("sort-sheet")[0].props.onChange("title"));
+	expect(mocks.loadAll.at(-1)).toBe(false);
+	await update({ items: items(300), allLoaded: true });
+	expect(find("reorder-grid")).toHaveLength(0);
 });

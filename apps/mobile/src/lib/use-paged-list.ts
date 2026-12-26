@@ -15,9 +15,10 @@ import { useEffect, useMemo } from "react";
 export const LIST_PAGE_SIZE = 30;
 
 /**
- * With this many pages left, finishing page by page beats one full read: the
- * full read repeats what is already on screen, so on slow 3G the first new
- * match arrives later. Above it, one request wins on every connection.
+ * One page left: fetching it is one request too, and a smaller one. From about
+ * 75 items the full read finds the average item sooner even on slow 3G, and it
+ * always finishes sooner. An item on the very next page does arrive later
+ * there (300 items: 6.4 s instead of 2.5 s).
  */
 const MAX_PAGES_TO_FINISH = 1;
 

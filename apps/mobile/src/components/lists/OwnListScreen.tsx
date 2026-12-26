@@ -116,7 +116,6 @@ export function OwnListScreen() {
 		isFetchingNextPage,
 		allLoaded,
 		isLoadingAll,
-		loadAllFailed,
 		loadNextPage,
 	} = useList(slug, sort, !!query || preparingReorder);
 	const updateList = useUpdateList();
@@ -168,19 +167,19 @@ export function OwnListScreen() {
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
-	// Enter reorder mode once the whole List is here and no refetch is still
-	// bringing in a change; the working copy would miss it.
+	// Enter reorder mode once the whole List is here and up to date. A working
+	// copy from before a running or failed refetch could miss a change.
 	useEffect(() => {
-		if (!preparingReorder) return;
-		if (loadAllFailed) {
+		if (!preparingReorder || isFetching) return;
+		if (isError) {
 			setPreparingReorder(false);
 			toast.error("Couldn't load the whole list. Please try again.");
-		} else if (allLoaded && !isFetching) {
+		} else if (allLoaded) {
 			setOrderedItems(items);
 			setReorderMode(true);
 			setPreparingReorder(false);
 		}
-	}, [preparingReorder, loadAllFailed, allLoaded, isFetching, items, toast]);
+	}, [preparingReorder, isError, allLoaded, isFetching, items, toast]);
 
 	const handleRemove = (item: MediaInListDto) => {
 		removeItem.mutate({
@@ -235,7 +234,7 @@ export function OwnListScreen() {
 			toast.show("Switch to Order sort to reorder", "error");
 			return;
 		}
-		if (isError && !allLoaded) refetch();
+		if (isError) refetch();
 		setPreparingReorder(true);
 	};
 
@@ -493,7 +492,11 @@ export function OwnListScreen() {
 				visible={sortVisible}
 				onDismiss={() => setSortVisible(false)}
 				value={sort}
-				onChange={setSort}
+				onChange={(next) => {
+					// Reorder saves the Order sort; never prepare it from another one.
+					setPreparingReorder(false);
+					setSort(next);
+				}}
 			/>
 
 			<AddItemsToListSheet

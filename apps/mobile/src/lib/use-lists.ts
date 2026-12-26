@@ -21,7 +21,6 @@ import {
 	listsControllerUpdateListMutation,
 	listsForItem,
 	readListAddRetryOffer,
-	retryUnlessNotFound,
 	useListAddRetry,
 	withMembership,
 } from "@opnshelf/api";
@@ -117,7 +116,6 @@ export function useList(
 		// leaves no page behind to dereference.
 		getNextPageParam: (lastPage) =>
 			lastPage.hasNextPage ? lastPage.page + 1 : undefined,
-		retry: retryUnlessNotFound,
 	});
 	return usePagedList(
 		query,
@@ -380,6 +378,12 @@ export function useListMembership(target: ListMembershipTarget) {
 	const settle = (slug?: string) => {
 		queryClient.invalidateQueries({ queryKey: membershipsKey });
 		queryClient.invalidateQueries({ queryKey: userListsKey });
+		// The List screen can sit below this one, still loading its items.
+		if (slug) {
+			queryClient.invalidateQueries({
+				queryKey: listsControllerGetListQueryKey({ path: { slug } }),
+			});
+		}
 		invalidatePublicListQueries(queryClient, user?.did, slug);
 	};
 

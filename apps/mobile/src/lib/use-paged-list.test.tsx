@@ -2,6 +2,7 @@ import type { ListWithItemsDto } from "@opnshelf/api";
 import {
 	configureApiClient,
 	listsControllerGetListQueryKey,
+	retryTransientFailures,
 } from "@opnshelf/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -90,7 +91,13 @@ beforeEach(() => {
 	intercept = async () => undefined;
 	props = { loadAll: false, sort: "position" };
 	client = new QueryClient({
-		defaultOptions: { queries: { retryDelay: 1, staleTime: 60_000 } },
+		defaultOptions: {
+			queries: {
+				retry: retryTransientFailures,
+				retryDelay: 1,
+				staleTime: 60_000,
+			},
+		},
 	});
 	vi.stubGlobal("fetch", async (request: Request) => {
 		const url = new URL(request.url);
@@ -201,6 +208,31 @@ it("stops on 429 instead of asking again, and Retry loads the List", async () =>
 	await act(async () => state.refetch());
 	await until(() => expect(state.allLoaded).toBe(true));
 	expect(shown()).toEqual(ids);
+	expect(state.isError).toBe(false);
+});
+
+it("stops on 429 for the last page too", async () => {
+	await open(60);
+	intercept = async () => json({ statusCode: 429 }, 429);
+	await set({ loadAll: true });
+	await until(() => expect(state.loadAllFailed).toBe(true));
+	await settle();
+	expect(requests).toEqual(["page 1", "page 2"]);
+});
+
+it("reports a failed refresh of the whole List and keeps its rows", async () => {
+	await open(300);
+	await set({ loadAll: true });
+	await until(() => expect(state.allLoaded).toBe(true));
+	intercept = async (url) => (isFull(url) ? json({}, 429) : undefined);
+	ids = ids.slice(1);
+	await invalidate();
+	await until(() => expect(state.isError).toBe(true));
+	expect(state.items).toHaveLength(300);
+
+	intercept = async () => undefined;
+	await act(async () => state.refetch());
+	await until(() => expect(shown()).toEqual(ids));
 	expect(state.isError).toBe(false);
 });
 

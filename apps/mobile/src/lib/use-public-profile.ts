@@ -5,7 +5,6 @@ import {
 	notesControllerGetUserNotes,
 	notesControllerGetUserNotesInfiniteQueryKey,
 	notesControllerGetUserNotesOptions,
-	retryUnlessNotFound,
 	reviewsControllerGetUserReviews,
 	reviewsControllerGetUserReviewsInfiniteQueryKey,
 	reviewsControllerGetUserReviewsOptions,
@@ -191,9 +190,6 @@ export function useProfileList(
 		initialPageParam: 1,
 		getNextPageParam: (lastPage) =>
 			lastPage.hasNextPage ? lastPage.page + 1 : undefined,
-		// A renamed list leaves its old slug dead, and the endpoint answers 404
-		// for it. Retrying that only delays the not-found state.
-		retry: retryUnlessNotFound,
 	});
 	return usePagedList(
 		query,
