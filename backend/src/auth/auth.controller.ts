@@ -674,7 +674,14 @@ export class AuthController {
 
 		const [user, deletionJob] = await Promise.all([
 			this.authService.getUser(did),
-			this.usersService.getCurrentDeletionJob(did),
+			// Not worth failing the session for. A client that misses the field asks
+			// /users/me/account-deletion itself.
+			this.usersService
+				.getCurrentDeletionJob(did)
+				.catch((error: unknown) => {
+					this.logger.error("Failed to read the account deletion state", error);
+					return undefined;
+				}),
 		]);
 		if (!user) {
 			// AuthSession has no FK to User, so a session can outlive its user row
@@ -704,9 +711,7 @@ export class AuthController {
 			tangledProfileUrl: user.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
-			accountDeletion: deletionJob
-				? toAccountDeletionJobDto(deletionJob)
-				: null,
+			accountDeletion: deletionJob && toAccountDeletionJobDto(deletionJob),
 		};
 	}
 

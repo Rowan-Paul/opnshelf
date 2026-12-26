@@ -35,12 +35,16 @@ vi.mock("#/lib/auth-context", () => ({
 vi.mock("#/lib/recent-accounts", () => ({ forgetAccount: vi.fn() }));
 
 const did = "did:plc:member";
-const job = (status: string, id = "job-1"): AccountDeletionJobDto => ({
+const job = (
+	status: string,
+	id = "job-1",
+	created = "2026-12-01",
+): AccountDeletionJobDto => ({
 	id,
 	status: status as AccountDeletionJobDto["status"],
 	totalRecords: 10,
 	deletedRecords: 5,
-	createdAt: "2026-12-01T00:00:00.000Z",
+	createdAt: `${created}T00:00:00.000Z`,
 });
 
 let queryClient: QueryClient;
@@ -131,6 +135,25 @@ it("does not let the session answer undo a deletion started on this page", async
 
 	expect(view.result.current.blocking?.status).toBe("queued");
 	expect(view.result.current.latest?.status).toBe("queued");
+});
+
+it.each([
+	["no deletion", null],
+	["an earlier failed attempt", job("failed", "job-0", "2026-11-01")],
+])("blocks and polls when a later session answer brings a deletion after %s", async (_name, before) => {
+	vi.useFakeTimers();
+	auth.user = { did, accountDeletion: before };
+	const view = renderGate();
+	expect(view.result.current.blocking).toBeNull();
+
+	api.getDeletion.mockResolvedValue(job("completed"));
+	auth.user = { did, accountDeletion: job("running") };
+	view.rerender();
+	expect(view.result.current.blocking?.status).toBe("running");
+
+	await act(() => vi.advanceTimersByTimeAsync(2_100));
+	expect(view.result.current.blocking?.status).toBe("completed");
+	expect(auth.logout).toHaveBeenCalledOnce();
 });
 
 it("keeps a failed attempt available for the settings page without blocking", () => {

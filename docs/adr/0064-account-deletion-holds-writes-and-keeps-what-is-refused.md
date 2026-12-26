@@ -49,8 +49,8 @@ is not asked thousands of times.
 latest deletion job. The Web App covers the page with the deletion dialog in the same
 render that shows the account, on every device, and nobody else waits for a separate
 check. The cover is there to explain what happens; the backend is what stops writes.
-So when the state is unknown, because an older API leaves the field out and the
-separate check is slow or fails, the page stays usable instead of blocked. The Mobile
+So when the state is unknown, because the API could not read it or is older and leaves
+the field out, Web asks separately and the page stays usable meanwhile. The Mobile
 App still makes the separate check before it shows the account.
 
 ## Considered options

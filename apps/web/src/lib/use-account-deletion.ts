@@ -11,31 +11,42 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "#/lib/auth-context";
 import { forgetAccount } from "#/lib/recent-accounts";
 
+type AccountDeletionAnswer = AccountDeletionJobDto | null | undefined;
+
+/** Either answer can be the older one, but a newer job always replaces an older
+ * one. For the same job the query wins, because only the query is polled. */
+function latestAccountDeletion(
+	polled: AccountDeletionAnswer,
+	session: AccountDeletionAnswer,
+): AccountDeletionAnswer {
+	if (polled === undefined) return session;
+	if (session && (!polled || session.createdAt > polled.createdAt))
+		return session;
+	return polled;
+}
+
 /**
  * `/auth/me` carries the deletion state, so the page is covered in the render
  * that shows the account, and nobody waits for a second request. The query
  * takes that state over as its first answer and asks the API from then on. It
- * asks at once only when an older API left the field out, and the page stays
- * usable meanwhile: the API refuses the account's writes itself (ADR 0064).
+ * asks at once only when the API left the field out, and the page stays usable
+ * meanwhile: the API refuses the account's writes itself (ADR 0064).
  */
 function useAccountDeletionQuery() {
 	const { isAuthenticated, user } = useAuth();
-	// The generated query type leaves out the null that the API can answer.
-	const initialData = user?.accountDeletion as
-		| AccountDeletionJobDto
-		| undefined;
+	const session = user?.accountDeletion;
 	const { data, error } = useQuery({
 		...usersControllerGetMyAccountDeletionOptions(),
-		initialData,
+		// The generated query type leaves out the null that the API can answer.
+		initialData: session as AccountDeletionJobDto | undefined,
 		enabled: isAuthenticated,
-		refetchInterval: (query) =>
-			query.state.data && isActiveAccountDeletionStatus(query.state.data.status)
-				? 2000
-				: false,
+		refetchInterval: (query) => {
+			const job = latestAccountDeletion(query.state.data, session);
+			return job && isActiveAccountDeletionStatus(job.status) ? 2000 : false;
+		},
 		retry: false,
 	});
-	// The query takes `initialData` over in an effect, one paint after the user.
-	return { data: data === undefined ? initialData : data, error };
+	return { data: latestAccountDeletion(data, session), error };
 }
 
 export function useAccountDeletionJob(): AccountDeletionJobDto | null {

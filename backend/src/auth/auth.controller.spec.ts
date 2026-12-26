@@ -52,7 +52,7 @@ describe("AuthController", () => {
 
 	const mockUsersService = {
 		initializeProfileForNewUser: vi.fn().mockResolvedValue(undefined),
-		getCurrentDeletionJob: vi.fn(),
+		getCurrentDeletionJob: vi.fn().mockResolvedValue(null),
 	};
 
 	const mockBackendEnv = mockEnvironment({
@@ -424,6 +424,22 @@ describe("AuthController", () => {
 				lastError: "Your data store is rate limiting deletion.",
 				createdAt: "2026-12-01T00:00:00.000Z",
 			});
+		});
+
+		it("keeps the session when the deletion state cannot be read", async () => {
+			mockAuthService.getUser.mockResolvedValue({ did: "did:plc:abc123" });
+			mockUsersService.getCurrentDeletionJob.mockRejectedValueOnce(
+				new Error("connection timed out"),
+			);
+
+			const result = await controller.me(
+				createMockRequest({
+					user: { did: "did:plc:abc123", session: {} },
+				} as unknown as import("express").Request) as unknown as import("../auth/types").AuthenticatedRequest,
+			);
+
+			expect(result.did).toBe("did:plc:abc123");
+			expect(result.accountDeletion).toBeUndefined();
 		});
 
 		it("gates a native account whose email is not yet verified", async () => {
