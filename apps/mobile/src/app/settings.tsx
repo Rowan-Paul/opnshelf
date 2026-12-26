@@ -76,6 +76,13 @@ import {
 } from "@/lib/use-account-deletion";
 import { useThemeColors } from "@/theme/colors";
 
+// Choosing a publication moves nothing (ADR 0013), so say when reviews appear.
+const MIRROR_TIMING =
+	"New reviews will be mirrored there, older ones once you edit them.";
+// Choosing the current publication again rewrites its mirrors (ADR 0013).
+const RESYNC_TIMING =
+	"Reviews already mirrored there will be updated now, other older ones once you edit them.";
+
 /** Amber primary used for active switches + selected radios. */
 
 /** Section card wrapper, matching the web settings `card` sections. */
@@ -264,11 +271,15 @@ export function SettingsCategoryScreen({
 		url: string;
 		service: "leaflet" | "offprint" | "pckt" | "unknown";
 	}) => {
+		const timing =
+			settings?.blogIntegrationEnabled &&
+			publication.uri === storedPublicationUri
+				? RESYNC_TIMING
+				: MIRROR_TIMING;
 		const continueWithCompatibilityMode = () => {
 			showDialog({
 				title: "Choose the publication service",
-				description:
-					"If it isn't listed, we'll still mirror your reviews, but they may not display as expected.",
+				description: `If it isn't listed, reviews may not display as expected. ${timing}`,
 				actions: [
 					{ label: "Cancel" },
 					{
@@ -330,7 +341,7 @@ export function SettingsCategoryScreen({
 
 		showDialog({
 			title: `Is this a ${serviceName} publication?`,
-			description: `We recognised ${publication.name} as ${serviceName}. Confirm to mirror your reviews there.`,
+			description: `We recognised ${publication.name} as ${serviceName}. ${timing}`,
 			actions: [
 				{ label: "Cancel" },
 				{

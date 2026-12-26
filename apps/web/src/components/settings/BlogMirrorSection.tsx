@@ -34,6 +34,10 @@ const SERVICES = {
 	pckt: { label: "Pckt", article: "a" },
 } as const;
 
+// Choosing a publication moves nothing (ADR 0013), so say when reviews appear.
+const MIRROR_TIMING =
+	"New reviews will be mirrored there, older ones once you edit them.";
+
 /**
  * Reviews publication (#118). The live picker — not the cached setting — is the
  * source of truth at selection time; the user can only pick a publication that
@@ -226,10 +230,10 @@ export function BlogMirrorSection() {
 						</DialogTitle>
 						<DialogDescription>
 							{requiresServiceChoice
-								? "Select the service you use. If it isn't listed, we'll still mirror your reviews, but they may not display as expected."
+								? `Select the service you use. If it isn't listed, reviews may not display as expected. ${MIRROR_TIMING}`
 								: recognised
-									? `We recognised ${pendingPublication?.name} as ${recognised.label}. Confirm to mirror your reviews there.`
-									: "We couldn't recognise the service behind this publication. We'll still mirror your reviews, but they may not display as expected."}
+									? `We recognised ${pendingPublication?.name} as ${recognised.label}. ${MIRROR_TIMING}`
+									: `We couldn't recognise the service behind this publication, so reviews may not display as expected. ${MIRROR_TIMING}`}
 						</DialogDescription>
 					</DialogHeader>
 					{requiresServiceChoice && (
