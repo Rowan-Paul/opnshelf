@@ -272,7 +272,8 @@ export class ShelfService {
 				: byDay
 					? Prisma.sql`${episodeDay} <= (SELECT MAX("localDay") FROM nearest WHERE "type" = 'episode')`
 					: Prisma.sql`EXISTS (SELECT 1 FROM nearest WHERE "type" = 'episode')`;
-		// IS TRUE makes this a lookup per Watch instead of a second join to Show.
+		// IS TRUE keeps this from becoming a second join to Show: PostgreSQL reads the
+		// matching Shows once and hashes them, as long as they fit in its working memory.
 		const inSearch = searchTerm
 			? Prisma.sql`AND (te."showId" IN (SELECT "showId" FROM "Show" WHERE title ILIKE ${`%${searchTerm}%`})) IS TRUE`
 			: Prisma.empty;
