@@ -32,8 +32,11 @@ environment's branch (`develop` for Staging, `main` for production) has the
 Dockerfile, a deployment with an empty root directory fails, so change it right
 before merging.
 
-1. Clear the root directory of `Server` in that environment only.
-2. Merge into the environment's branch.
+1. Clear the root directory of `Server` in that environment only. The dashboard
+   stages the change. Hold Alt (Option on a Mac) while clicking **Deploy** to
+   commit it without redeploying: a normal click rebuilds the old commit with
+   the new root, and a change left staged does not apply to the merge.
+2. Check that no staged change is left, then merge into the environment's branch.
 3. In the build log, check that the Dockerfile is used and that
    `pnpm install --frozen-lockfile` ran. Wait for the deployment to reach
    `SUCCESS`, and check the pre-deploy migration in its log.
