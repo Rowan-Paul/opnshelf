@@ -287,7 +287,10 @@ export function OwnListScreen() {
 		// The server refuses the save if one lands between this read and ours.
 		setSaving(true);
 		const latest = await whole.refetch();
-		if (!latest || idsOf(latest.items) !== draftSource) {
+		const current = latest && idsOf(latest.items);
+		// Already the new order: an earlier save landed but its answer got lost.
+		const saved = current === idsOf(orderedItems);
+		if (!latest || (current !== draftSource && !saved)) {
 			restartReorder(latest?.items);
 		} else {
 			try {

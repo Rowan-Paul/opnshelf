@@ -261,6 +261,29 @@ it("does not overwrite an order saved between the check and the save", async () 
 	await until(() => expect(api.ids).toEqual(pressed));
 });
 
+it("confirms its own save on a second Done when the first answer was lost", async () => {
+	await openReorder(20);
+	await move(0, 1);
+	const pressed = draft();
+	const next = api.intercept;
+	api.intercept = async (name) => {
+		if (name !== "save") return next(name);
+		api.ids = pressed;
+		return json({ statusCode: 502 }, 502);
+	};
+	await pressDone();
+	await until(() => expect(mocks.toast.error).toHaveBeenCalledOnce());
+	await settle();
+	expect(draft()).toEqual(pressed);
+
+	api.intercept = next;
+	mocks.toast.error.mockClear();
+	await pressDone();
+	await until(() => expect(mocks.toast.success).toHaveBeenCalledOnce());
+	expect(mocks.toast.error).not.toHaveBeenCalled();
+	expect(api.ids).toEqual(pressed);
+});
+
 it("keeps the draft when the List is too long to save", async () => {
 	await openReorder(20);
 	await move(0, 1);
