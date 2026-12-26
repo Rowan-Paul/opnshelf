@@ -282,7 +282,7 @@ describe("LibraryTab", () => {
 		expect(cards().some((card) => card.props.isLoading)).toBe(false);
 	});
 
-	it("keeps the Library usable offline and fills in progress afterwards", async () => {
+	it("stays usable offline and retries progress when the tab is opened again", async () => {
 		doubles.getProgress.mockRejectedValue(new TypeError("Network failed"));
 		await open(shows(130));
 		await reachEnd();
@@ -292,10 +292,9 @@ describe("LibraryTab", () => {
 		doubles.getProgress.mockImplementation(async (ids: string[]) =>
 			progressFor(ids),
 		);
-		await act(async () => {
-			await invalidateWatchActivityQueries(client);
-		});
-		await settle();
+		act(() => renderer?.unmount());
+		await open(shows(130));
+		expect(titles()).toHaveLength(60);
 		expect(cards().every((card) => card.props.watched === 1)).toBe(true);
 	});
 
