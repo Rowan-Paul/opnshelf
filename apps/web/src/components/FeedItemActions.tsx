@@ -158,14 +158,15 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 				type="button"
 				onClick={() => setListDialogOpen(true)}
 				disabled={isListsLoading}
+				aria-busy={isListsLoading}
 				className="btn btn-secondary btn-sm gap-1.5"
 			>
-				{isListsLoading ? (
-					<Loader2 className="size-3.5 animate-spin" />
-				) : (
-					<ListPlus className="size-3.5" />
-				)}
-				{otherLists.length > 0 ? "Manage lists" : "Add to list"}
+				<ListPlus className="size-3.5" />
+				{!listsForItem
+					? "Lists"
+					: otherLists.length > 0
+						? "Manage lists"
+						: "Add to list"}
 			</button>
 
 			<ManageListsDialog

@@ -101,11 +101,7 @@ it("does not let a note be written until the existing one has loaded", async () 
 	await show(<NoteDialog {...target} {...open} />);
 	expect(textarea()).toBeNull();
 	expect(button("Save").disabled).toBe(true);
-	await step(() => {
-		fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true });
-		fireEvent.keyUp(document.body, { key: "Enter", ctrlKey: true });
-	});
-	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
+	expect(screen.queryByRole("alert")).toBeNull();
 
 	await step(() => last("/notes").answer({ id: "n1", content: "Mine" }));
 	expect(textarea().value).toBe("Mine");
@@ -141,12 +137,54 @@ it("keeps what the User is typing when a newer note arrives", async () => {
 	);
 	await refresh("Newest");
 	expect(textarea().value).toBe("My draft");
+	// Saving now would replace a note they have not seen, so it is shown first.
+	expect(screen.getByRole("alert").textContent).toContain("Newest");
+	expect(button("Replace saved note")).toBeTruthy();
+	await click("Use saved note");
+	expect(textarea().value).toBe("Newest");
+	expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("ignores the save shortcut while a kept draft waits for a fresh read", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer(null));
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "My draft" } }),
+	);
+	const submit = () =>
+		step(() => {
+			const dialog = screen.getByRole("dialog");
+			fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+			fireEvent.keyUp(dialog, { key: "Enter", ctrlKey: true });
+		});
+	const writes = () => requests.filter((r) => r.method !== "GET");
+	await step(() => void queryClient.resetQueries());
+	expect(textarea()).toBeNull();
+	await submit();
+	expect(writes()).toHaveLength(0);
+
+	await step(() => last("/notes").answer({ id: "n1", content: "Mine" }));
+	await submit();
+	expect(writes()).toHaveLength(1);
+});
+
+it("shows a saved note even when the refresh after it fails", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer(null));
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "First" } }),
+	);
+	await click("Save");
+	const write = requests.find((r) => r.method !== "GET");
+	await step(() => write?.answer({ id: "n1", content: "First" }));
+	await step(() => last("/notes").fail());
+	expect(screen.getByText("Edit Note")).toBeTruthy();
 });
 
 it("does not take a new Rating until the existing one has loaded", async () => {
 	await show(<ReviewDialog {...target} {...open} includeRating />);
 	expect(screen.queryByText("Not rated")).toBeNull();
-	expect(screen.queryByRole("button", { name: /out of 10/ })).toBeNull();
+	expect(screen.queryByRole("slider", { name: "Set rating" })).toBeNull();
 
 	await step(() => last("/ratings").fail());
 	expect(screen.getByRole("alert").textContent).toContain(
@@ -155,6 +193,7 @@ it("does not take a new Rating until the existing one has loaded", async () => {
 	await click("Try again");
 	await step(() => last("/ratings").answer({ id: "r1", rating: 8 }));
 	expect(screen.getByText("8 /10")).toBeTruthy();
+	expect(screen.getByRole("slider", { name: "Set rating" })).toBeTruthy();
 });
 
 it("says Lists failed to load instead of loading forever", async () => {

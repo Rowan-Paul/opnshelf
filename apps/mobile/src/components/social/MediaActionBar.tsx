@@ -159,7 +159,9 @@ export function MediaActionBar({
 				</Pressable>
 			</View>
 
+			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<MediaQuickActionsSheet
+				key={`quick:${owner}`}
 				checkInTarget={
 					isMovie || ep
 						? {
@@ -203,7 +205,6 @@ export function MediaActionBar({
 				}}
 			/>
 
-			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<RatingSheet
 				key={`rating:${owner}`}
 				visible={ratingVisible}

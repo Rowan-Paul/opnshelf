@@ -101,8 +101,10 @@ export function useUpsertNote({
 	return useMutation({
 		mutationKey: ["notes", "upsert", resolvedMediaType, mediaId],
 		...notesControllerUpsertNoteMutation(),
-		onSuccess: () => {
+		onSuccess: (saved) => {
 			toast.success("Note saved");
+			// The refetch below can fail, and must not leave the old note behind.
+			queryClient.setQueryData(noteKey, saved);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},
@@ -151,6 +153,7 @@ export function useDeleteNote({
 		...notesControllerDeleteNoteMutation(),
 		onSuccess: () => {
 			toast.success("Note deleted");
+			queryClient.setQueryData(noteKey, null);
 			queryClient.invalidateQueries({ queryKey: noteKey });
 			invalidateUserNotesQueries(queryClient, userDid);
 		},

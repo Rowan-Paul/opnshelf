@@ -19,7 +19,10 @@ vi.mock("@opnshelf/api", () => ({
 
 vi.mock("@tanstack/react-query", () => ({
 	useMutation: () => ({ isPending: false, mutate: profile.mutate }),
-	useQueryClient: () => ({ invalidateQueries: profile.invalidateQueries }),
+	useQueryClient: () => ({
+		invalidateQueries: profile.invalidateQueries,
+		setQueryData: vi.fn(),
+	}),
 }));
 
 vi.mock("@/lib/use-note", () => ({

@@ -51,9 +51,7 @@ export function AddToListSheet({
 						</Pressable>
 					</View>
 
-					{isLoading ? (
-						<ListRowsSkeleton rows={2} />
-					) : isLoadError ? (
+					{isLoadError ? (
 						<View className="items-start gap-3 py-4">
 							<Text className="text-muted-foreground text-sm">
 								Couldn’t load your lists.
@@ -68,6 +66,8 @@ export function AddToListSheet({
 								</Text>
 							</Pressable>
 						</View>
+					) : isLoading ? (
+						<ListRowsSkeleton rows={2} />
 					) : memberships.length === 0 ? (
 						<Text className="py-4 text-muted-foreground text-sm">
 							You have no lists yet. Create one from the Lists screen.

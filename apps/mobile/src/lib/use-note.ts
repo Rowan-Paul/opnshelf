@@ -103,7 +103,7 @@ export function useNote(target: NoteTarget) {
 		const trimmed = content.trim();
 		if (!trimmed) return;
 		try {
-			await upsertMutation.mutateAsync({
+			const saved = await upsertMutation.mutateAsync({
 				body: {
 					mediaType: resolvedMediaType,
 					mediaId: target.mediaId,
@@ -112,6 +112,8 @@ export function useNote(target: NoteTarget) {
 					content: trimmed,
 				},
 			});
+			// The refetch below can fail, and must not leave the old note behind.
+			queryClient.setQueryData(noteKey, saved);
 			void Haptics.notificationAsync(
 				Haptics.NotificationFeedbackType.Success,
 			).catch(() => {});
@@ -128,6 +130,7 @@ export function useNote(target: NoteTarget) {
 		if (!isAuthenticated || !note?.id) return;
 		try {
 			await deleteMutation.mutateAsync({ path: { noteId: note.id } });
+			queryClient.setQueryData(noteKey, null);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
 			);

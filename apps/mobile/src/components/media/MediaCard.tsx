@@ -599,7 +599,9 @@ function MediaCardWithActions({
 				}
 			/>
 
+			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<MediaQuickActionsSheet
+				key={`quick:${owner}`}
 				checkInTarget={
 					isMovie || ep
 						? {
@@ -643,7 +645,6 @@ function MediaCardWithActions({
 				}}
 			/>
 
-			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<RatingSheet
 				key={`rating:${owner}`}
 				visible={ratingVisible}

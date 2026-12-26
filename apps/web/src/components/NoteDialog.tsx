@@ -1,5 +1,6 @@
+import { useNoteDraft } from "@opnshelf/api";
 import { Loader2, Save, StickyNote, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { LoadFailed } from "#/components/LoadFailed";
 import {
 	Dialog,
@@ -65,29 +66,15 @@ export function NoteDialog({
 		episodeNumber,
 	});
 
-	const [content, setContent] = useState("");
 	const dialogRef = useRef<HTMLDivElement>(null);
 
-	// Fill the field when the dialog opens on a loaded note. A newer note that
-	// arrives while it is open only shows if the User has not typed: their text
-	// is never replaced, nor carried over to another title or User.
-	const owner = [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(
-		":",
-	);
-	const filledWith = useRef<{ owner: string; text: string } | null>(null);
-	useEffect(() => {
-		if (!open || !isKnown) {
-			filledWith.current = null;
-			return;
-		}
-		const text = note?.content ?? "";
-		const previous =
-			filledWith.current?.owner === owner ? filledWith.current.text : null;
-		filledWith.current = { owner, text };
-		setContent((current) =>
-			previous === null || current === previous ? text : current,
-		);
-	}, [open, isKnown, owner, note?.content]);
+	// Once the User has typed, their text stays and a saved note they have not
+	// seen shows as `newerNote`, before a save replaces it.
+	const { content, setContent, newerNote, takeNewerNote } = useNoteDraft({
+		open: open && isKnown,
+		owner: [userDid, mediaType, mediaId, seasonNumber, episodeNumber].join(":"),
+		saved: note?.content ?? "",
+	});
 
 	const startSave = useDialogOpening(open);
 
@@ -179,6 +166,26 @@ export function NoteDialog({
 						className="block min-h-[140px] w-full animate-pulse rounded-md bg-(--background-subtle)"
 					/>
 				)}
+				{newerNote && (
+					<div
+						role="alert"
+						className="space-y-2 rounded-md border border-(--border) p-3 text-sm"
+					>
+						<p className="font-medium">
+							Your saved note has changed. Saving replaces it:
+						</p>
+						<p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-(--foreground-muted)">
+							{newerNote}
+						</p>
+						<button
+							type="button"
+							onClick={takeNewerNote}
+							className="btn btn-secondary btn-sm"
+						>
+							Use saved note
+						</button>
+					</div>
+				)}
 				<div className="flex items-center justify-between">
 					<span className="text-(--foreground-subtle) text-xs">
 						{isKnown ? `${content.length}/5000` : null}
@@ -217,7 +224,7 @@ export function NoteDialog({
 							) : (
 								<Save className="size-3.5" />
 							)}
-							Save
+							{newerNote ? "Replace saved note" : "Save"}
 						</button>
 					</div>
 				</div>

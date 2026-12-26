@@ -1,10 +1,10 @@
 import type { MediaReviewItemDto } from "@opnshelf/api";
 import { MessageSquare, Star } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { ReviewEditorSheet } from "@/components/detail/ReviewEditorSheet";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
+import { useOwnedState } from "@/lib/use-owned-state";
 import { useReview } from "@/lib/use-review";
 import { useThemeColors } from "@/theme/colors";
 
@@ -25,9 +25,19 @@ export function RateReviewButton({
 	episodeNumber?: number;
 }) {
 	const colors = useThemeColors();
-	const { isAuthenticated } = useAuth();
-	const [sheetVisible, setSheetVisible] = useState(false);
-	const [editingReview, setEditingReview] = useState<MediaReviewItemDto>();
+	const { isAuthenticated, user } = useAuth();
+	// Whose editor this is: the screen can move to another title under it.
+	const owner = [
+		user?.did,
+		mediaType,
+		mediaId,
+		seasonNumber,
+		episodeNumber,
+	].join(":");
+	const [sheetVisible, setSheetVisible] = useOwnedState(owner, false);
+	const [editingReview, setEditingReview] = useOwnedState<
+		MediaReviewItemDto | undefined
+	>(owner, undefined);
 	const {
 		rating,
 		reviews,
@@ -106,6 +116,7 @@ export function RateReviewButton({
 			</Pressable>
 
 			<ReviewEditorSheet
+				key={owner}
 				visible={sheetVisible}
 				onDismiss={() => setSheetVisible(false)}
 				isEditing={!!editingReview}

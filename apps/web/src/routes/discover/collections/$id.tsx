@@ -205,11 +205,13 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 						<button
 							type="button"
 							disabled={isPending || (!listsForItem && !isLoadError)}
-							aria-busy={isPending}
+							aria-busy={isPending || (!listsForItem && !isLoadError)}
 							aria-label={
 								isLoadError
 									? "Couldn’t load your Watchlist. Try again"
-									: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
+									: !listsForItem
+										? `${item.title}, loading Watchlist`
+										: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
 							}
 							className="btn btn-secondary inline-flex items-center gap-2 text-sm"
 							onClick={() =>

@@ -9,6 +9,7 @@ function host(name: string) {
 }
 vi.mock("react-native", () => ({
 	Pressable: host("Pressable"),
+	ScrollView: host("ScrollView"),
 	View: host("View"),
 }));
 vi.mock("react-native-keyboard-controller", () => ({
@@ -42,15 +43,29 @@ function open() {
 		});
 	const input = () =>
 		view.root.find((node) => (node.type as unknown) === "Input").props;
-	return { show, input };
+	const has = (text: string) =>
+		view.root.findAll((node) => node.children.includes(text)).length > 0;
+	const saveLabel = () =>
+		view.root.find((node) => (node.type as unknown) === "Button").props.label;
+	const useSaved = () =>
+		act(() =>
+			view.root
+				.findAll((node) => (node.type as unknown) === "Pressable")
+				.at(-1)
+				?.props.onPress(),
+		);
+	return { show, input, has, saveLabel, useSaved };
 }
 
 it("keeps what the User is typing when a newer note arrives", () => {
-	const { show, input } = open();
+	const { show, input, has, saveLabel } = open();
 	show("Old");
 	act(() => input().onChangeText("My draft"));
 	show("Newer");
 	expect(input().value).toBe("My draft");
+	// Saving now would replace a note they have not seen, so it is shown first.
+	expect(has("Newer")).toBe(true);
+	expect(saveLabel()).toBe("Replace saved note");
 
 	show("Newer", false);
 	show("Newer");
@@ -64,4 +79,17 @@ it("follows a newer note while the User has typed nothing", () => {
 	expect(input().value).toBe("Newer");
 	show("Newest");
 	expect(input().value).toBe("Newest");
+});
+
+it("shows a note that turns up after a cached read said there was none", () => {
+	const { show, input, has, saveLabel, useSaved } = open();
+	show("");
+	act(() => input().onChangeText("My draft"));
+	expect(saveLabel()).toBe("Save");
+	show("Written on Web");
+	expect(input().value).toBe("My draft");
+	expect(has("Written on Web")).toBe(true);
+	useSaved();
+	expect(input().value).toBe("Written on Web");
+	expect(saveLabel()).toBe("Save");
 });

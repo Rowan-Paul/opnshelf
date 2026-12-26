@@ -1,4 +1,5 @@
 import {
+	type NoteResponseDto,
 	notesControllerDeleteNoteMutation,
 	notesControllerGetNoteQueryKey,
 	notesControllerUpsertNoteMutation,
@@ -114,19 +115,20 @@ function NoteCard({
 
 	// The list plus this item's own note query, so the detail screen's note
 	// button reflects the change too.
-	const invalidate = () => {
-		invalidateUserNotesQueries(queryClient, userDid);
-		void queryClient.invalidateQueries({
-			queryKey: notesControllerGetNoteQueryKey({
-				path: { userDid },
-				query: {
-					mediaType: note.mediaType,
-					mediaId: note.mediaId,
-					seasonNumber: note.seasonNumber,
-					episodeNumber: note.episodeNumber,
-				},
-			}),
+	const invalidate = (saved: NoteResponseDto | null) => {
+		const noteKey = notesControllerGetNoteQueryKey({
+			path: { userDid },
+			query: {
+				mediaType: note.mediaType,
+				mediaId: note.mediaId,
+				seasonNumber: note.seasonNumber,
+				episodeNumber: note.episodeNumber,
+			},
 		});
+		// The refetch below can fail, and must not leave the old note behind.
+		queryClient.setQueryData(noteKey, saved);
+		invalidateUserNotesQueries(queryClient, userDid);
+		void queryClient.invalidateQueries({ queryKey: noteKey });
 	};
 
 	const handleSave = (content: string) => {
@@ -145,9 +147,9 @@ function NoteCard({
 				},
 			},
 			{
-				onSuccess: () => {
+				onSuccess: (saved) => {
 					closeEditor();
-					invalidate();
+					invalidate(saved);
 					toast.success("Note saved");
 				},
 				onError: () => toast.error("Failed to save note"),
@@ -160,7 +162,7 @@ function NoteCard({
 			{ path: { noteId: note.id } },
 			{
 				onSuccess: () => {
-					invalidate();
+					invalidate(null);
 					toast.success("Note deleted");
 				},
 				onError: () => toast.error("Failed to delete note"),

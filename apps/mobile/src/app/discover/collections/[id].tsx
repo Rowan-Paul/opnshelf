@@ -197,11 +197,13 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 						accessibilityLabel={
 							isLoadError
 								? "Couldn’t load your Watchlist. Try again"
-								: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
+								: isLoading
+									? `${item.title}, loading Watchlist`
+									: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
 						}
 						accessibilityState={{
 							disabled: isPending || isLoading,
-							busy: isPending,
+							busy: isPending || isLoading,
 						}}
 						disabled={isPending || isLoading}
 						onPress={

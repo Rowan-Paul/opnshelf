@@ -13,6 +13,7 @@ import { RateReviewButton } from "@/components/detail/RateReviewButton";
 import { WatchlistButton } from "@/components/detail/WatchlistButton";
 import { MediaCard } from "@/components/media/MediaCard";
 import { MediaActionBar } from "@/components/social/MediaActionBar";
+import { useOwnedState } from "@/lib/use-owned-state";
 
 // The sheets behind a poster, a feed card and a detail screen all edit a value
 // that is still being read when they open. These run the real sheets and hooks
@@ -210,7 +211,8 @@ const tap = (label: string | RegExp) => {
 	const target = button(label);
 	if (!target) throw new Error(`No button ${label} in: ${screenText()}`);
 	if (target.props.disabled) throw new Error(`${label} is disabled`);
-	return step(() => target.props.onPress({ stopPropagation: () => {} }));
+	// Not awaited: a handler may wait for a write the test answers later.
+	return step(() => void target.props.onPress({ stopPropagation: () => {} }));
 };
 const pending = (kind: "/notes" | "/ratings" | "/lists", mediaId?: string) =>
 	reads.filter(
@@ -330,6 +332,42 @@ describe.each([
 		expect(screenText()).toContain("Watchlist");
 	});
 
+	it("offers another try as soon as one Lists read fails", async () => {
+		await render(ui());
+		await open();
+		await tap("Add to list");
+		await step(() => pending("/lists")[0]?.fail());
+		expect(screenText()).toContain("Couldn’t load your lists");
+	});
+
+	it("shows what was saved even when the refresh after it fails", async () => {
+		await render(ui());
+		await open();
+		await step(() => {
+			latest("/notes").answer(null);
+			latest("/ratings").answer(null);
+		});
+		await tap("Add note");
+		await step(() => input()?.onChangeText("First"));
+		await tap("Save");
+		await step(() => writes()[0]?.answer({ id: "n1", content: "First" }));
+		await step(() => latest("/notes").fail());
+		await open();
+		await tap("Rate");
+		await tap("Rate 8 out of 10");
+		await step(() => writes()[1]?.answer({ id: "r1", rating: 8 }));
+		await step(() => latest("/ratings").fail());
+		expect(screenText()).not.toContain("Choose a rating");
+		await step(() =>
+			all("Sheet")[0]
+				?.findAllByProps({ className: "flex-1" })[0]
+				?.props.onPress(),
+		);
+		await open();
+		await tap("Edit note");
+		expect(input()?.value).toBe("First");
+	});
+
 	it("keeps the read going through a quick close and reopen", async () => {
 		await render(ui());
 		await open();
@@ -381,6 +419,24 @@ describe.each([
 		await render(ui());
 		expect(all("Sheet")).toHaveLength(0);
 	});
+});
+
+it("drops a late callback from the title a card showed before", () => {
+	let state!: ReturnType<typeof useOwnedState<boolean>>;
+	function Fixture({ owner }: { owner: string }) {
+		state = useOwnedState(owner, false);
+		return null;
+	}
+	let fixture!: ReactTestRenderer;
+	act(() => {
+		fixture = create(<Fixture owner="a" />);
+	});
+	const setForA = state[1];
+	act(() => fixture.update(<Fixture owner="b" />));
+	act(() => state[1](true));
+	act(() => setForA(false));
+	expect(state[0]).toBe(true);
+	act(() => fixture.unmount());
 });
 
 it("does not read for a title a reused poster has not been pressed for", async () => {
@@ -437,5 +493,8 @@ describe("detail screen", () => {
 			visible: true,
 			rating: 8,
 		});
+
+		await render(<RateReviewButton {...target} mediaId="43" />);
+		expect(all("ReviewEditor")[0]?.props.visible).toBe(false);
 	});
 });
