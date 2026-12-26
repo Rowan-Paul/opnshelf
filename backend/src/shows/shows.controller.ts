@@ -441,6 +441,7 @@ export class ShowsController {
 		);
 		return history.map((item) => ({
 			id: item.id,
+			rkey: item.rkey,
 			watchedDate: item.watchedDate?.toISOString(),
 			seasonNumber: item.seasonNumber,
 			episodeNumber: item.episodeNumber,

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, create } from "react-test-renderer";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	confirmWatchingCheckIn,
 	useWatchingCheckIn,
@@ -8,6 +8,11 @@ import {
 
 const state = vi.hoisted(() => ({
 	start: vi.fn(),
+	finish: vi.fn(),
+	history: vi.fn(),
+	progress: vi.fn(),
+	celebrate: vi.fn(),
+	own: vi.fn(),
 	post: vi.fn(),
 	save: vi.fn(),
 	permission: vi.fn(),
@@ -38,15 +43,15 @@ vi.mock("@/components/settings/permission-request", () => ({
 	usePermissionRequest: () => state.explain,
 }));
 vi.mock("@/lib/watch-completion", () => ({
-	cachedCompletionProgress: vi.fn(),
-	celebrateWatchCompletion: vi.fn(),
+	cachedCompletionProgress: state.progress,
+	celebrateWatchCompletion: state.celebrate,
 }));
 vi.mock("@opnshelf/api", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@opnshelf/api")>()),
-	checkInsControllerOwn: async () => ({
-		data: { items: [] },
-	}),
+	checkInsControllerOwn: state.own,
 	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
+	checkInsControllerFinishMutation: () => ({ mutationFn: state.finish }),
+	showsControllerGetShowWatchHistory: state.history,
 	authControllerPermissionsMutation: () => ({ mutationFn: state.permission }),
 	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
 	checkInsControllerAnswerBlueskyPromptMutation: () => ({
@@ -56,6 +61,7 @@ vi.mock("@opnshelf/api", async (importOriginal) => ({
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	state.own.mockResolvedValue({ data: { items: [] } });
 	state.save.mockResolvedValue({ saved: true });
 	state.explain.mockResolvedValue(true);
 	state.permission.mockResolvedValue({ authorizationUrl: "https://host/ok" });
@@ -71,7 +77,7 @@ function startReturns(blueskyPosting: string) {
 const press = (index: number) =>
 	act(async () => state.alert.mock.calls[0][2][index].onPress());
 
-async function setup() {
+async function setup(client = new QueryClient()) {
 	let hook!: ReturnType<typeof useWatchingCheckIn>;
 	function Fixture() {
 		hook = useWatchingCheckIn();
@@ -79,7 +85,7 @@ async function setup() {
 	}
 	await act(async () => {
 		create(
-			<QueryClientProvider client={new QueryClient()}>
+			<QueryClientProvider client={client}>
 				<Fixture />
 			</QueryClientProvider>,
 		);
@@ -221,4 +227,75 @@ it("starts a replacement only after it is confirmed", () => {
 	expect(start).not.toHaveBeenCalled();
 	state.alert.mock.calls[0][2][1].onPress();
 	expect(start).toHaveBeenCalledWith({ mediaId: "42", replaceId: "old" });
+});
+
+describe("celebrating a completed season or show", () => {
+	const checkIn = {
+		rkey: "check-in",
+		userDid: "did:plc:test",
+		mediaId: "1399",
+		seasonNumber: 1,
+		episodeNumber: 2,
+		startedAt: "2026-12-26T20:00:00.000Z",
+		endsAt: "2026-12-26T20:30:00.000Z",
+	};
+	const before = { showId: "1399" };
+	/** The backend dates the Watch at completion, never at the start (ADR 0054). */
+	const watch = (rkey: string, watchedDate: string) => ({
+		id: `watch-${rkey}`,
+		rkey,
+		watchedDate,
+		seasonNumber: 1,
+		episodeNumber: 2,
+	});
+
+	async function watching() {
+		const client = new QueryClient();
+		state.progress.mockReturnValue(before);
+		state.own.mockResolvedValue({ data: { items: [checkIn] } });
+		const hook = await setup(client);
+		await vi.waitFor(() => expect(hook().active).toBeDefined());
+		state.own.mockResolvedValue({ data: { items: [] } });
+		state.finish.mockResolvedValue({ items: [] });
+		return {
+			finish: () => act(async () => void hook().finish()),
+			poll: () => act(() => client.refetchQueries()),
+		};
+	}
+
+	it("celebrates after a manual finish", async () => {
+		const { finish } = await watching();
+		state.history.mockResolvedValue({
+			data: [watch("check-in", "2026-12-26T20:12:34.567Z")],
+		});
+		await finish();
+		await vi.waitFor(() =>
+			expect(state.celebrate).toHaveBeenCalledWith(before, 1),
+		);
+	});
+
+	it("celebrates after the scheduled end", async () => {
+		const { poll } = await watching();
+		state.history.mockResolvedValue({
+			data: [watch("check-in", checkIn.endsAt)],
+		});
+		await poll();
+		await vi.waitFor(() =>
+			expect(state.celebrate).toHaveBeenCalledWith(before, 1),
+		);
+	});
+
+	it("does not take a separately logged Watch for a cancelled check-in's", async () => {
+		const { poll } = await watching();
+		state.history.mockResolvedValue({
+			data: [
+				watch("separate", checkIn.startedAt),
+				watch("other", checkIn.endsAt),
+			],
+		});
+		await poll();
+		await vi.waitFor(() => expect(state.history).toHaveBeenCalled());
+		await act(async () => {});
+		expect(state.celebrate).not.toHaveBeenCalled();
+	});
 });

@@ -1,10 +1,10 @@
 import type { MediaReviewItemDto } from "@opnshelf/api";
 import { MessageSquare, Star } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { ReviewEditorSheet } from "@/components/detail/ReviewEditorSheet";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
+import { useOwnedState } from "@/lib/use-owned-state";
 import { useReview } from "@/lib/use-review";
 import { useThemeColors } from "@/theme/colors";
 
@@ -25,9 +25,19 @@ export function RateReviewButton({
 	episodeNumber?: number;
 }) {
 	const colors = useThemeColors();
-	const { isAuthenticated } = useAuth();
-	const [sheetVisible, setSheetVisible] = useState(false);
-	const [editingReview, setEditingReview] = useState<MediaReviewItemDto>();
+	const { isAuthenticated, user } = useAuth();
+	// Whose editor this is: the screen can move to another title under it.
+	const owner = [
+		user?.did,
+		mediaType,
+		mediaId,
+		seasonNumber,
+		episodeNumber,
+	].join(":");
+	const [sheetVisible, setSheetVisible] = useOwnedState(owner, false);
+	const [editingReview, setEditingReview] = useOwnedState<
+		MediaReviewItemDto | undefined
+	>(owner, undefined);
 	const {
 		rating,
 		reviews,
@@ -36,6 +46,9 @@ export function RateReviewButton({
 		createReview,
 		updateReview,
 		isLoading,
+		isRatingKnown,
+		isRatingError,
+		refetchRating,
 		isReviewError,
 		refetchReviews,
 		isClearingRating,
@@ -44,6 +57,10 @@ export function RateReviewButton({
 
 	if (!isAuthenticated) return null;
 
+	const ratingFailed = !isRatingKnown && isRatingError;
+	const failed = isReviewError || ratingFailed;
+	// A failed read wins, so that it can be tried again while the other runs.
+	const waiting = !failed && (isLoading || !isRatingKnown);
 	const hasActivity = rating > 0 || reviews.length > 0;
 
 	const handleSave = (input: {
@@ -63,14 +80,18 @@ export function RateReviewButton({
 			<Pressable
 				accessibilityRole="button"
 				accessibilityLabel={
-					rating > 0
-						? `Your rating: ${rating} out of 10. Rate and review`
-						: "Rate and review"
+					failed
+						? `Couldn’t load your ${isReviewError ? "reviews" : "rating"}. Try again`
+						: rating > 0
+							? `Your rating: ${rating} out of 10. Rate and review`
+							: "Rate and review"
 				}
-				disabled={isLoading}
+				accessibilityState={{ disabled: waiting, busy: waiting }}
+				disabled={waiting}
 				onPress={() => {
-					if (isReviewError) {
-						void refetchReviews();
+					if (failed) {
+						if (ratingFailed) void refetchRating();
+						if (isReviewError) void refetchReviews();
 						return;
 					}
 					setEditingReview(reviews[0]);
@@ -78,7 +99,7 @@ export function RateReviewButton({
 				}}
 				className="h-12 min-w-12 flex-row items-center justify-center gap-1 rounded-lg border border-border px-3"
 			>
-				{isReviewError ? (
+				{failed ? (
 					<Text className="font-medium text-foreground text-xs">Retry</Text>
 				) : rating > 0 ? (
 					<>
@@ -97,6 +118,7 @@ export function RateReviewButton({
 			</Pressable>
 
 			<ReviewEditorSheet
+				key={owner}
 				visible={sheetVisible}
 				onDismiss={() => setSheetVisible(false)}
 				isEditing={!!editingReview}

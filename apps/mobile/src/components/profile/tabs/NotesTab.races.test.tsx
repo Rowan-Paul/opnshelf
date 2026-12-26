@@ -28,7 +28,10 @@ vi.mock("@/components/detail/NoteEditorSheet", async () => ({
 		await import("@/test/async-races")
 	).keyboardSheetStandIn("note-editor"),
 }));
-vi.mock("@/lib/use-note", () => ({ invalidateUserNotesQueries: vi.fn() }));
+vi.mock("@/lib/use-note", () => ({
+	cacheNote: vi.fn(),
+	invalidateUserNotesQueries: vi.fn(),
+}));
 vi.mock("@/components/ui/dialog", () => ({
 	useDialog: () => ({ showDialog: vi.fn() }),
 }));

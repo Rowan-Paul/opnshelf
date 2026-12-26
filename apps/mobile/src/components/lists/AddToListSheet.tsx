@@ -19,6 +19,7 @@ export function AddToListSheet({
 	memberships,
 	isLoading,
 	isLoadError,
+	onRetry,
 	onToggle,
 	pendingRetry,
 	cancelPendingAdd,
@@ -29,6 +30,7 @@ export function AddToListSheet({
 	isLoading?: boolean;
 	/** The Lists could not be read, which is not the same as having none. */
 	isLoadError?: boolean;
+	onRetry?: () => void;
 	onToggle: (slug: string, isInList: boolean) => void;
 	pendingRetry?: (slug: string) => PendingListAddDto | undefined;
 	cancelPendingAdd?: (slug: string) => void;
@@ -49,12 +51,23 @@ export function AddToListSheet({
 						</Pressable>
 					</View>
 
-					{isLoading ? (
+					{isLoadError ? (
+						<View className="items-start gap-3 py-4">
+							<Text className="text-muted-foreground text-sm">
+								Couldn’t load your lists.
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								onPress={onRetry}
+								className="rounded-lg border border-border px-4 py-2.5"
+							>
+								<Text className="font-semibold text-accent-text text-sm">
+									Try again
+								</Text>
+							</Pressable>
+						</View>
+					) : isLoading ? (
 						<ListRowsSkeleton rows={2} />
-					) : isLoadError ? (
-						<Text className="py-4 text-muted-foreground text-sm">
-							Couldn’t load your lists. Close this and try again.
-						</Text>
 					) : memberships.length === 0 ? (
 						<Text className="py-4 text-muted-foreground text-sm">
 							You have no lists yet. Create one from the Lists screen.

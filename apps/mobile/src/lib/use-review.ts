@@ -214,7 +214,7 @@ export function useReview(target: ReviewTarget) {
 	const setRating = async (rating: number) => {
 		if (!isAuthenticated || rating <= 0) return;
 		try {
-			await setRatingMutation.mutateAsync({
+			const saved = await setRatingMutation.mutateAsync({
 				body: {
 					mediaType: resolvedMediaType,
 					mediaId: target.mediaId,
@@ -223,6 +223,8 @@ export function useReview(target: ReviewTarget) {
 					rating,
 				},
 			});
+			// The refetch below can fail, and must not leave the old rating behind.
+			queryClient.setQueryData(ratingKey, saved);
 			posthog?.capture("rating_saved", {
 				media_type: resolvedMediaType,
 				rating,
@@ -246,6 +248,7 @@ export function useReview(target: ReviewTarget) {
 			await clearRatingMutation.mutateAsync({
 				path: { ratingId: ratingRecord.id },
 			});
+			queryClient.setQueryData(ratingKey, null);
 			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
 				() => {},
 			);
