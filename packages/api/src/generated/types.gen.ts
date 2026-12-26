@@ -2845,6 +2845,79 @@ export type RemovePushDeviceDto = {
     token: string;
 };
 
+export type UnifiedSearchResultDto = {
+    id: number;
+    media_type: 'movie' | 'tv';
+    title?: string;
+    name?: string;
+    poster_path?: string;
+    backdrop_path?: string;
+    release_date?: string;
+    first_air_date?: string;
+    overview?: string;
+    popularity: number;
+    vote_average: number;
+    vote_count: number;
+    original_language?: string;
+    genre_ids?: Array<string>;
+    original_title?: string;
+    original_name?: string;
+    adult?: boolean;
+    video?: boolean;
+};
+
+export type PopularOnYourServicesRowDto = {
+    items: Array<UnifiedSearchResultDto>;
+    serviceId: number;
+    serviceName: string;
+};
+
+export type PopularOnYourServicesResponseDto = {
+    rows: Array<PopularOnYourServicesRowDto>;
+};
+
+export type DiscoverSectionResponseDto = {
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedRowDto = {
+    seedId: number;
+    seedMediaType: 'movie' | 'tv';
+    seedTitle: string;
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedResponseDto = {
+    rows: Array<BecauseYouWatchedRowDto>;
+};
+
+export type StreamingServiceDto = {
+    /**
+     * TMDB watch-provider id
+     */
+    id: number;
+    /**
+     * Display name, e.g. Netflix
+     */
+    name: string;
+    /**
+     * Absolute URL of the service logo, or null when TMDB has none
+     */
+    logoUrl: string | null;
+    /**
+     * TMDB display priority within the requested country; lower is more prominent
+     */
+    displayPriority: number;
+};
+
+export type StreamingServicesResponseDto = {
+    /**
+     * ISO 3166-1 alpha-2 country the list is for
+     */
+    country: string;
+    services: Array<StreamingServiceDto>;
+};
+
 export type WatchingCheckInDto = {
     rkey: string;
     userDid: string;
@@ -2867,27 +2940,6 @@ export type StartCheckInDto = {
     seasonNumber?: number;
     episodeNumber?: number;
     replaceId?: string;
-};
-
-export type UnifiedSearchResultDto = {
-    id: number;
-    media_type: 'movie' | 'tv';
-    title?: string;
-    name?: string;
-    poster_path?: string;
-    backdrop_path?: string;
-    release_date?: string;
-    first_air_date?: string;
-    overview?: string;
-    popularity: number;
-    vote_average: number;
-    vote_count: number;
-    original_language?: string;
-    genre_ids?: Array<string>;
-    original_title?: string;
-    original_name?: string;
-    adult?: boolean;
-    video?: boolean;
 };
 
 export type UnifiedSearchResponseDto = {
@@ -3112,58 +3164,6 @@ export type FeedbackResponseDto = {
     category: string;
     message: string;
     createdAt: string;
-};
-
-export type PopularOnYourServicesRowDto = {
-    items: Array<UnifiedSearchResultDto>;
-    serviceId: number;
-    serviceName: string;
-};
-
-export type PopularOnYourServicesResponseDto = {
-    rows: Array<PopularOnYourServicesRowDto>;
-};
-
-export type DiscoverSectionResponseDto = {
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedRowDto = {
-    seedId: number;
-    seedMediaType: 'movie' | 'tv';
-    seedTitle: string;
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedResponseDto = {
-    rows: Array<BecauseYouWatchedRowDto>;
-};
-
-export type StreamingServiceDto = {
-    /**
-     * TMDB watch-provider id
-     */
-    id: number;
-    /**
-     * Display name, e.g. Netflix
-     */
-    name: string;
-    /**
-     * Absolute URL of the service logo, or null when TMDB has none
-     */
-    logoUrl: string | null;
-    /**
-     * TMDB display priority within the requested country; lower is more prominent
-     */
-    displayPriority: number;
-};
-
-export type StreamingServicesResponseDto = {
-    /**
-     * ISO 3166-1 alpha-2 country the list is for
-     */
-    country: string;
-    services: Array<StreamingServiceDto>;
 };
 
 export type FeaturedDto = {
@@ -7012,6 +7012,89 @@ export type NotificationsControllerRegisterDeviceResponses = {
 
 export type NotificationsControllerRegisterDeviceResponse = NotificationsControllerRegisterDeviceResponses[keyof NotificationsControllerRegisterDeviceResponses];
 
+export type DiscoverControllerPopularOnYourServicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/popular-on-your-services';
+};
+
+export type DiscoverControllerPopularOnYourServicesResponses = {
+    200: PopularOnYourServicesResponseDto;
+};
+
+export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
+
+export type DiscoverControllerTrendingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/trending';
+};
+
+export type DiscoverControllerTrendingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
+
+export type DiscoverControllerOnboardingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/onboarding';
+};
+
+export type DiscoverControllerOnboardingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
+
+export type DiscoverControllerFromFollowsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/from-follows';
+};
+
+export type DiscoverControllerFromFollowsResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
+
+export type DiscoverControllerBecauseYouWatchedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/because-you-watched';
+};
+
+export type DiscoverControllerBecauseYouWatchedResponses = {
+    200: BecauseYouWatchedResponseDto;
+};
+
+export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
+
+export type StreamingServicesControllerListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
+         */
+        country?: string;
+    };
+    url: '/streaming-services';
+};
+
+export type StreamingServicesControllerListResponses = {
+    200: StreamingServicesResponseDto;
+};
+
+export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
+
 export type CheckInsControllerOwnData = {
     body?: never;
     path?: never;
@@ -7263,89 +7346,6 @@ export type FeedbackControllerCreateFeedbackResponses = {
 };
 
 export type FeedbackControllerCreateFeedbackResponse = FeedbackControllerCreateFeedbackResponses[keyof FeedbackControllerCreateFeedbackResponses];
-
-export type DiscoverControllerPopularOnYourServicesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/popular-on-your-services';
-};
-
-export type DiscoverControllerPopularOnYourServicesResponses = {
-    200: PopularOnYourServicesResponseDto;
-};
-
-export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
-
-export type DiscoverControllerTrendingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/trending';
-};
-
-export type DiscoverControllerTrendingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
-
-export type DiscoverControllerOnboardingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/onboarding';
-};
-
-export type DiscoverControllerOnboardingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
-
-export type DiscoverControllerFromFollowsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/from-follows';
-};
-
-export type DiscoverControllerFromFollowsResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
-
-export type DiscoverControllerBecauseYouWatchedData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/because-you-watched';
-};
-
-export type DiscoverControllerBecauseYouWatchedResponses = {
-    200: BecauseYouWatchedResponseDto;
-};
-
-export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
-
-export type StreamingServicesControllerListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
-         */
-        country?: string;
-    };
-    url: '/streaming-services';
-};
-
-export type StreamingServicesControllerListResponses = {
-    200: StreamingServicesResponseDto;
-};
-
-export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
 
 export type FeaturedControllerSelectionData = {
     body?: never;
