@@ -42,7 +42,7 @@ identity and why Trakt omits it cannot be determined from these responses.
 
 Saving settings queues an initial comparison. The UI reports that comparison is in progress and can be closed. Future changes only begins after that comparison finishes, based on record additions/changes rather than watch dates. Previously linked records remain linked across scope changes, pauses, and reconnection.
 
-A database lease serializes each account's operations, with a two-minute expiry and a thirty-second heartbeat. The worker checks due accounts every five seconds. Each run holds the lease, which pausing, resuming, disconnecting and resolving Needs attention items also need, so an account is not run again for two minutes after a run that changed nothing; while a backlog drains, or right after a transfer, the next batch follows within five seconds. It ordinarily refreshes Trakt at fifteen-minute intervals and reads fresh remote state before potential outbound changes. Complete pagination and unchanged activity markers are required before using a remote snapshot. An incomplete read never proves deletion. Trakt request pacing and rate-limit responses can delay work.
+A database lease serializes each account's operations, with a two-minute expiry and a thirty-second heartbeat. The worker checks due accounts every five seconds. Each run holds the lease, which pausing, resuming, disconnecting and resolving Needs attention items also need, so an account is not run again for two minutes after a run that changed nothing; while a backlog drains, or right after a transfer, the next batch follows within five seconds. It ordinarily refreshes Trakt at fifteen-minute intervals and reads fresh remote state before potential outbound changes. The refresh keeps the saved Watches while Trakt reports no Watch activity; see [Unchanged Watch history](#unchanged-watch-history-december-26). Complete pagination and unchanged activity markers are required before using a remote snapshot. An incomplete read never proves deletion. Trakt request pacing and rate-limit responses can delay work.
 
 The first version uses complete snapshots rather than an incremental feed. Large histories can therefore take time to compare. Inbound transfers run in bounded batches of ten; Watch/Rating outbound work shares one full remote read across up to ten transfers and yields after 30 seconds between items. List/content outbound work yields after one item and scoped readback. Watch confirmation pages only the affected movie or episode history; Rating confirmation pages only its media category. The full pre-write snapshot is retained, so large outbound backlogs still scale with total history size. Scoped reads preserve unrelated cached records and do not advance the full-snapshot freshness timestamp. Request pacing is separated by access-token identity (hashed in memory). A durable pending intent recovers uncertain acknowledgements; after a failed attempt Sync retries it automatically once five minutes have passed, or immediately when the User chooses Retry. Item errors appear in Needs attention, while other eligible records continue. When a run yields with records still waiting, it stores that count and the largest backlog since sync last caught up; the status endpoint reports them as `remaining` and `progress`, which drive the site-wide Banner on both clients. Last successful check describes a completed reconciliation pass, not a claim that every unresolved item transferred.
 
@@ -311,3 +311,23 @@ existing lint warnings remain. No live provider calls or deployment were used.
 These are verified reductions in reads/writes, not production timing benchmarks.
 Further changes to full-snapshot storage, idle polling or cross-account worker
 concurrency need workload measurements and a separate design for consistency.
+
+## Unchanged Watch history (December 26)
+
+A refresh first asks `/sync/last_activities`. When `movies.watched_at` and
+`episodes.watched_at` equal the values stored with the last complete history read,
+and the newest history page and total still match the saved Watches, the saved
+Watches are kept and the other history pages are not requested. Ratings, Lists,
+watchlist, Favorites, Notes, Library Items and Reviews are always read, because
+Trakt does not document that removals and edits move their dates. The reasoning
+and sources are in [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#unchanged-trakt-history-is-not-read-again-2026-12-26).
+
+The whole history is read again after 23 hours, after saving settings, Sync now,
+resuming (which includes reconnecting), resolving an item, any failed or yielded
+run, a run whose lease expired, and before any Watch is sent to Trakt. A read taken
+within ten minutes of a history change is not reused either, because Trakt pages
+can lag its dates.
+
+The state is in the connection's `remoteFeed`: `activity` (the two dates), `readAt`
+(the last complete history read) and `settled` (whether it may be reused). To force
+a complete read for a connection, use Sync now, or set `remoteReadAt` to null.

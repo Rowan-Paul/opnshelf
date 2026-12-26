@@ -7,6 +7,7 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { BackendEnv } from "../config/env.schema";
 import {
+	fingerprint,
 	isListRecord,
 	type MediaType,
 	type SyncRecord,
@@ -29,7 +30,12 @@ import {
 } from "../integrations/integration-fetch";
 import { snapshotContent, writeContent } from "./remote-content";
 import { snapshotLists, writeList } from "./remote-lists";
-import { epochMs, isoOf } from "../common/time";
+import { epochMs, isoOf, nowMs } from "../common/time";
+import {
+	completedHistory,
+	historyActivity,
+	type SavedHistory,
+} from "./saved-history";
 
 const ids = z.object({
 	trakt: z.number().int().positive(),
@@ -100,6 +106,14 @@ export class TraktUnavailable extends IntegrationUnavailable {
 		super(message, status, retrySeconds);
 	}
 }
+
+/** Lets a snapshot keep the saved Watches while Trakt's history is unchanged. */
+export type HistoryReuse = {
+	/** The last complete history read, or undefined to require a new one. */
+	saved?: { activity: string; watches: SyncRecord[] };
+	/** Called after the history is read in full; null when it cannot be reused later. */
+	onRead: (history: SavedHistory | null) => void;
+};
 
 export function normalizeRemote(
 	payload: unknown,
@@ -286,13 +300,24 @@ export class TraktSyncClient implements IntegrationRemote<string> {
 		// A long history is hundreds of paced requests. Let a waiting User action
 		// end the read between them; nothing is kept from a read that stops.
 		checkpoint?: () => void,
+		history?: HistoryReuse,
 	): Promise<SyncRecord[]> {
 		checkpoint?.();
+		const startedAt = nowMs();
 		const before = (await this.request("/sync/last_activities", token)).data;
+		const activity = historyActivity(before);
+		const saved = history?.saved;
+		const reused =
+			options.watches !== false &&
+			saved !== undefined &&
+			activity === saved.activity &&
+			(await this.historyMatches(token, saved.watches));
 		const watches =
 			options.watches === false
 				? []
-				: await this.pages("/sync/history", token, "watch", checkpoint);
+				: reused
+					? saved.watches
+					: await this.pages("/sync/history", token, "watch", checkpoint);
 		const ratings: SyncRecord[] = [];
 		for (const type of options.ratings === false
 			? []
@@ -320,7 +345,33 @@ export class TraktSyncClient implements IntegrationRemote<string> {
 			throw new TraktSyncError(
 				"Trakt changed during the read. Sync will read a fresh snapshot.",
 			);
+		if (options.watches !== false && !reused)
+			history?.onRead(activity ? completedHistory(activity, startedAt) : null);
 		return [...watches, ...ratings, ...lists, ...content];
+	}
+	/**
+	 * Compare the saved Watches with Trakt's newest page and total. Equal activity
+	 * dates already say nothing changed; this also catches an added or removed
+	 * Watch, or an edit on that page, if Trakt ever leaves a date behind.
+	 */
+	private async historyMatches(token: string, saved: SyncRecord[]) {
+		const { data, headers } = await this.request(
+			"/sync/history?page=1&limit=100",
+			token,
+		);
+		if (headers.get("x-pagination-item-count") !== String(saved.length))
+			return false;
+		const byKey = new Map(saved.map((record) => [record.key, record]));
+		const newest = z.array(z.unknown()).parse(data);
+		return (
+			newest.length === Math.min(saved.length, 100) &&
+			newest.every((row) => {
+				const record = normalizeRemote(row, "watch");
+				return (
+					fingerprint(byKey.get(record.key) ?? null) === fingerprint(record)
+				);
+			})
+		);
 	}
 	/** Confirm only the affected title's Watches, or the affected Rating category.
 	 * Ratings have no item-ID filter: the final path segment filters rating value. */

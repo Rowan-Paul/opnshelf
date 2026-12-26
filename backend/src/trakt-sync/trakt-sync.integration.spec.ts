@@ -30,7 +30,7 @@ import {
 	isListRecord,
 	type SyncRecord,
 } from "../integrations/reconcile";
-import { type TraktSyncClient, TraktSyncError } from "./trakt-sync.client";
+import { TraktSyncClient, TraktSyncError } from "./trakt-sync.client";
 import { TraktSyncService } from "./trakt-sync.service";
 import {
 	deleteFixtureOwner,
@@ -2944,5 +2944,460 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		} finally {
 			await db.user.delete({ where: { did: otherUser.did } });
 		}
+	});
+});
+
+// In this file, not its own: every suite's tick() runs any due Trakt connection
+// in the shared database, and separate files run in parallel.
+const HOUR = 60 * 60_000;
+const ago = (ms: number) => new Date(Date.now() - ms);
+type Row = {
+	id: number;
+	type: "movie";
+	watched_at: string;
+	movie: { title: string; ids: { trakt: number; tmdb: number } };
+};
+const row = (id: number, minute = id): Row => ({
+	id,
+	type: "movie",
+	watched_at: new Date(Date.UTC(2020, 0, 1, 0, minute)).toISOString(),
+	movie: { title: `Movie ${id}`, ids: { trakt: id, tmdb: id } },
+});
+
+/** Trakt at the HTTP boundary, so paging, pacing and errors use the real client. */
+class FakeTrakt {
+	history: Row[] = [];
+	ratings: { type: "movie"; rating: number; movie: Row["movie"] }[] = [];
+	watchedAt = "2020-06-01T00:00:00.000Z";
+	requests: string[] = [];
+	writes: { path: string; body: Record<string, unknown> }[] = [];
+	/** Runs before a request is answered; may change data, throw or answer it. */
+	intercept?: (path: string) => Response | undefined;
+	get historyPages() {
+		return this.requests.filter((path) => path.startsWith("/sync/history?"))
+			.length;
+	}
+	readonly fetch = async (
+		input: string | URL | Request,
+		init?: RequestInit,
+	) => {
+		const target = new URL(String(input));
+		const path = target.pathname + target.search;
+		if (target.hostname !== "api.trakt.tv")
+			throw new Error(`Unexpected request to ${target.hostname}`);
+		this.requests.push(path);
+		const answered = this.intercept?.(path);
+		if (answered) return answered;
+		if (init?.method === "POST") return this.write(path, String(init.body));
+		if (path === "/sync/last_activities")
+			return Response.json({
+				all: this.watchedAt,
+				movies: { watched_at: this.watchedAt },
+				episodes: { watched_at: "2020-06-01T00:00:00.000Z" },
+			});
+		const search = /^\/search\/tmdb\/(\d+)/.exec(path);
+		if (search)
+			return Response.json([{ type: "movie", movie: row(+search[1]).movie }]);
+		const title = /^\/sync\/history\/movies\/(\d+)/.exec(path);
+		const rows = title
+			? this.history.filter((r) => r.movie.ids.trakt === +title[1])
+			: path.startsWith("/sync/history?")
+				? this.history
+				: path.startsWith("/sync/ratings/movies")
+					? this.ratings
+					: [];
+		const page = Number(target.searchParams.get("page"));
+		return Response.json(rows.slice((page - 1) * 100, page * 100), {
+			headers: {
+				"x-pagination-item-count": String(rows.length),
+				"x-pagination-page-count": String(Math.ceil(rows.length / 100)),
+			},
+		});
+	};
+	private write(path: string, text: string) {
+		const body = JSON.parse(text);
+		this.writes.push({ path, body });
+		this.watchedAt = new Date().toISOString();
+		if (path === "/sync/history/remove")
+			this.history = this.history.filter((r) => !body.ids.includes(r.id));
+		else if (path === "/sync/history") {
+			const item = body.movies[0];
+			this.history.unshift({
+				...row(item.ids.trakt ?? item.ids.tmdb),
+				id: 9000 + this.writes.length,
+				watched_at: item.watched_at,
+			});
+		}
+		return Response.json({});
+	}
+}
+
+describe.skipIf(!url)("Trakt history reuse", () => {
+	const db = new PrismaClient({
+		adapter: new PrismaPg({ connectionString: url, max: 5 }),
+	});
+	const lockPool = new Pool({
+		connectionString: url,
+		max: 2,
+		query_timeout: 5000,
+		connectionTimeoutMillis: 5000,
+	});
+	const owner = fixtureOwner("trakt-history");
+	const userDid = owner.did;
+	const config = parseEnvironment({
+		NODE_ENV: "test",
+		TRAKT_API_KEY: "fixture-client",
+		BACKEND_PUBLIC_URL: "http://localhost",
+		FRONTEND_URL: "http://localhost:3000",
+		PROVIDER_STATE_SECRET: "local-fixture-key-not-an-actual-credential-123456",
+	});
+	let trakt: FakeTrakt;
+	let service: TraktSyncService;
+	let local: SyncRecord[];
+	let onLocalRead: (() => void) | undefined;
+	const localApi = {
+		snapshot: async (
+			_did: string,
+			_options: unknown,
+			kinds?: ReadonlySet<string>,
+		) => {
+			onLocalRead?.();
+			return structuredClone(local.filter((r) => !kinds || kinds.has(r.kind)));
+		},
+		confirmDeleted: async () => undefined,
+		write: async (
+			_did: string,
+			_connection: string,
+			desired: SyncRecord | null,
+			previous: SyncRecord | null,
+		) => {
+			local = local.filter((r) => r.key !== previous?.key);
+			if (!desired) return null;
+			const record = {
+				...desired,
+				key: previous?.key ?? `movie:local-${desired.key}`,
+			};
+			local.push(record);
+			return record;
+		},
+	};
+	const watches = () => local.filter((r) => r.kind === "watch");
+	const connection = () =>
+		db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+	const update = (data: Record<string, unknown>) =>
+		db.integrationConnection.updateMany({ where: { userDid }, data });
+	const settings = {
+		direction: "both" as const,
+		historyScope: "all" as const,
+		watches: true,
+		ratings: true,
+		publicationConsent: true,
+	};
+	/** Run once, with the requests of only that run left in `trakt.requests`. */
+	async function run() {
+		trakt.requests = [];
+		await update({ nextRunAt: new Date(0) });
+		await service.tick();
+	}
+	/** Pretend the last complete history read, and the check after it, are older. */
+	async function age(ms: number, checked = 16 * 60_000) {
+		const c = await connection();
+		await update({
+			remoteFeed: {
+				...(c.remoteFeed as object),
+				readAt: ago(ms).toISOString(),
+			},
+			remoteReadAt: ago(checked),
+		});
+	}
+	function client() {
+		const api = new TraktSyncClient(config);
+		// Pacing has its own tests; without it these take seconds instead of minutes.
+		const { policy } = (
+			api as unknown as {
+				requests: { policy: { intervalMs: number; budgets: unknown[] } };
+			}
+		).requests;
+		policy.intervalMs = 0;
+		policy.budgets = [];
+		return api;
+	}
+	/** A new process: nothing in memory survives, including rate-limit cooldowns. */
+	function restart() {
+		service = new TraktSyncService(
+			db as unknown as PrismaService,
+			client(),
+			localApi as unknown as LocalSyncRecords,
+			config,
+			new WatchAccountLock(lockPool),
+		);
+		Object.assign(service, { credential: async () => "fixture-token" });
+	}
+
+	beforeEach(async () => {
+		await deleteFixtureOwner(db, userDid);
+		await db.user.create({ data: { did: userDid, handle: owner.handle } });
+		await db.integrationConnection.create({
+			data: {
+				userDid,
+				provider: "trakt",
+				accountId: `${owner.prefix}-account`,
+				username: "fixture",
+				accessToken: "fixture",
+				refreshToken: "fixture",
+			},
+		});
+		trakt = new FakeTrakt();
+		vi.stubGlobal("fetch", trakt.fetch);
+		onLocalRead = undefined;
+		// 250 linked Watches: three pages, so one page is visibly not a full read.
+		trakt.history = Array.from({ length: 250 }, (_, i) => row(250 - i));
+		local = trakt.history.map((r) => ({
+			key: `movie:${r.id}`,
+			kind: "watch",
+			mediaType: "movie",
+			mediaId: String(r.movie.ids.tmdb),
+			season: 0,
+			episode: 0,
+			title: r.movie.title,
+			value: r.watched_at,
+		}));
+		restart();
+		await service.configure(userDid, settings);
+		await run();
+		await run();
+		expect(trakt.writes).toEqual([]);
+		await age(HOUR);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+	afterAll(async () => {
+		await deleteFixtureOwner(db, userDid);
+		await db.$disconnect();
+		await lockPool.end();
+	});
+
+	it("keeps unchanged Watches and still reads Ratings", async () => {
+		// A Rating change that no activity date reports.
+		trakt.ratings = [{ type: "movie", rating: 8, movie: row(7).movie }];
+		await run();
+		expect(trakt.requests.map((path) => path.split("?")[0])).toEqual([
+			"/sync/last_activities",
+			"/sync/history",
+			"/sync/ratings/movies",
+			"/sync/ratings/shows",
+			"/sync/ratings/seasons",
+			"/sync/ratings/episodes",
+			"/sync/last_activities",
+		]);
+		expect(local.filter((r) => r.kind === "rating")).toMatchObject([
+			{ mediaId: "7", value: 8 },
+		]);
+		expect(watches()).toHaveLength(250);
+		// The reuse does not make the last complete read look newer.
+		await update({ remoteReadAt: ago(16 * 60_000) });
+		await run();
+		expect(trakt.historyPages).toBe(1);
+		await age(24 * HOUR);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+	});
+
+	it.each<[string, () => Promise<unknown>]>([
+		["a day", () => age(24 * HOUR)],
+		["saved settings", () => service.configure(userDid, settings)],
+		["Sync now", () => service.action(userDid, "sync")],
+		[
+			"a reconnect",
+			async () => {
+				// The OAuth callback leaves the connection paused; the User resumes it.
+				await update({ status: "paused" });
+				await service.action(userDid, "resume");
+			},
+		],
+		[
+			"a run whose process died",
+			() => update({ leaseId: "gone", leaseUntil: ago(60_000) }),
+		],
+		[
+			"a history change just before the last read",
+			async () => {
+				trakt.watchedAt = ago(60_000).toISOString();
+				await run();
+				await age(HOUR);
+			},
+		],
+		[
+			"missing activity dates",
+			async () => {
+				trakt.intercept = (path) =>
+					path === "/sync/last_activities"
+						? Response.json({ all: "2020-06-01T00:00:00.000Z" })
+						: undefined;
+			},
+		],
+	])("reads the whole history after %s", async (_name, prepare) => {
+		await prepare();
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect((await connection()).lastError).toBeNull();
+	});
+
+	it.each([
+		["reports", true],
+		["does not report", false],
+	])(
+		"removes a Watch removed on Trakt when its activity date %s it",
+		async (_name, reported) => {
+			trakt.history = trakt.history.filter((r) => r.id !== 3);
+			if (reported) trakt.watchedAt = "2020-07-01T00:00:00.000Z";
+			await run();
+			await run();
+			expect(watches().map((r) => r.mediaId)).not.toContain("3");
+			expect(watches()).toHaveLength(249);
+			expect(trakt.writes).toEqual([]);
+		},
+	);
+
+	it("never writes a Watch to Trakt from a reused history", async () => {
+		// Trakt changed an old Watch without any sign of it, and the User edits the
+		// same Watch in Opnshelf while the saved history is being reused.
+		const old = trakt.history.find((r) => r.id === 3);
+		if (!old) throw new Error("Missing fixture");
+		old.watched_at = "2019-03-03T03:03:00.000Z";
+		let reads = 0;
+		onLocalRead = () => {
+			if (++reads === 2)
+				local = local.map((r) =>
+					r.mediaId === "3" ? { ...r, value: "2018-08-08T08:08:00.000Z" } : r,
+				);
+		};
+		await run();
+		expect(trakt.historyPages).toBe(1);
+		expect(trakt.writes).toEqual([]);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect(trakt.writes).toEqual([]);
+		expect(old.watched_at).toBe("2019-03-03T03:03:00.000Z");
+		const entry = await db.integrationEntry.findFirstOrThrow({
+			where: { connection: { userDid }, remoteKey: "watch:3" },
+		});
+		expect(entry.issue).toContain("Both services changed this Watch");
+	});
+
+	it.each([
+		["an hour", HOUR],
+		["five minutes", HOUR / 12],
+	])(
+		"sends a Watch added while reusing a history read %s ago once, after a complete read",
+		async (_n, readAgo) => {
+			await age(readAgo);
+			let reads = 0;
+			onLocalRead = () => {
+				if (++reads === 2)
+					local.push({
+						...local[0],
+						key: "movie:new",
+						mediaId: "777",
+						value: "2021-01-01T10:00:00.000Z",
+					});
+			};
+			await run();
+			expect(trakt.historyPages).toBe(1);
+			expect(trakt.writes).toEqual([]);
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			expect(trakt.writes.map((w) => w.path)).toEqual(["/sync/history"]);
+			await run();
+			expect(trakt.writes).toHaveLength(1);
+			expect(watches()).toHaveLength(251);
+			expect(trakt.history).toHaveLength(251);
+		},
+	);
+
+	it("never deletes a Watch because an old saved history lacks it", async () => {
+		const c = await connection();
+		await update({
+			remoteSnapshot: (c.remoteSnapshot as SyncRecord[]).filter(
+				(r) => r.key !== "watch:3",
+			),
+			remoteReadAt: new Date(),
+		});
+		await run();
+		expect(trakt.requests).toEqual([]);
+		expect(watches()).toHaveLength(250);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect(watches()).toHaveLength(250);
+		expect(trakt.writes).toEqual([]);
+	});
+
+	it.each<[string, (path: string) => Response | undefined]>([
+		[
+			"Trakt activity changes during it",
+			(path) => {
+				if (path.startsWith("/sync/ratings/shows"))
+					trakt.watchedAt = "2020-08-01T00:00:00.000Z";
+				return undefined;
+			},
+		],
+		[
+			"the connection drops",
+			(path) => {
+				if (path.startsWith("/sync/ratings/shows"))
+					throw new TypeError("fetch failed");
+				return undefined;
+			},
+		],
+		[
+			"the connection drops while comparing the newest page",
+			(path) => {
+				if (path.startsWith("/sync/history")) throw new TypeError("failed");
+				return undefined;
+			},
+		],
+		[
+			"Trakt answers 429",
+			(path) =>
+				path.startsWith("/sync/ratings/shows")
+					? new Response(null, {
+							status: 429,
+							headers: { "retry-after": "60" },
+						})
+					: undefined,
+		],
+	])("changes nothing and reads everything again when %s", async (_n, fail) => {
+		// This removal must wait for a read that completes.
+		trakt.history = trakt.history.filter((r) => r.id !== 3);
+		trakt.history.push(row(900, 1));
+		trakt.intercept = fail;
+		const saved = (await connection()).remoteSnapshot;
+		await run();
+		const failed = await connection();
+		expect(failed.lastError).not.toBeNull();
+		expect(failed.remoteSnapshot).toEqual(saved);
+		expect(failed.remoteFeed).toMatchObject({ settled: false });
+		expect(watches()).toHaveLength(250);
+		trakt.intercept = undefined;
+		restart();
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		await run();
+		expect((await connection()).lastError).toBeNull();
+		expect(watches().map((r) => r.mediaId)).not.toContain("3");
+		expect(trakt.writes).toEqual([]);
+	});
+
+	it("does not reuse a history whose run failed after reading it", async () => {
+		await service.configure(userDid, settings);
+		let reads = 0;
+		onLocalRead = () => {
+			if (++reads === 2) throw new Error("database went away");
+		};
+		await run();
+		onLocalRead = undefined;
+		// Even if the error handler's own request for a complete read was lost.
+		await update({ remoteReadAt: ago(16 * 60_000) });
+		await run();
+		expect(trakt.historyPages).toBe(3);
 	});
 });

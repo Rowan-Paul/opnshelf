@@ -166,7 +166,7 @@ const SOURCE_CHANGED =
 	"The source changed during an interrupted transfer. Choose which version to keep.";
 const json = (v: SyncRecord | null) =>
 	v === null ? Prisma.DbNull : (v as unknown as Prisma.InputJsonValue);
-const records = (v: unknown): SyncRecord[] =>
+export const records = (v: unknown): SyncRecord[] =>
 	Array.isArray(v)
 		? v.map(readRecord).filter((r): r is SyncRecord => r !== null)
 		: [];
@@ -349,7 +349,7 @@ export abstract class IntegrationSyncService<Credential>
 	// Check each phase boundary and per-entry loop before starting more work.
 	private activeRun?: { id: string; yieldRequested: boolean };
 
-	private throwIfYieldRequested(c: IntegrationConnection): void {
+	protected throwIfYieldRequested(c: IntegrationConnection): void {
 		if (this.activeRun?.id === c.id && this.activeRun.yieldRequested)
 			throw new SyncRunYield();
 	}
@@ -725,6 +725,8 @@ export abstract class IntegrationSyncService<Credential>
 					data: {
 						status: action === "pause" ? "paused" : "active",
 						nextRunAt: dbNow(),
+						// A reconnected account resumes here: compare it completely.
+						...(action === "resume" ? { remoteReadAt: null } : {}),
 					},
 				});
 			}
@@ -1497,7 +1499,7 @@ export abstract class IntegrationSyncService<Credential>
 		let ran: string | null = null;
 		try {
 			const candidate = await this.prisma.integrationConnection.findFirst({
-				select: { id: true, accountId: true },
+				select: { id: true, accountId: true, leaseUntil: true },
 				where: {
 					provider: this.provider,
 					status: "active",
@@ -1516,6 +1518,9 @@ export abstract class IntegrationSyncService<Credential>
 					where: { ...owned, status: "active", nextRunAt: { lte: dbNow() } },
 				});
 				if (!c) return;
+				// A lease that expired instead of being released belongs to a run that
+				// never finished, so read the remote side completely.
+				if (candidate.leaseUntil) c.remoteReadAt = null;
 				this.activeRun = { id: c.id, yieldRequested: false };
 				try {
 					await this.process(c, lease, leaseId);
@@ -1776,6 +1781,30 @@ export abstract class IntegrationSyncService<Credential>
 		return `${this.name} replaced or added a Watch for this title. Confirm whether it is the same viewing before applying the deletion.`;
 	}
 
+	/**
+	 * Read the remote side for one run. A null `remoteReadAt` asks for a complete
+	 * read; otherwise an adapter may keep saved records it can prove unchanged,
+	 * except for the kinds this run may write.
+	 */
+	protected readRemote(
+		c: IntegrationConnection,
+		token: Credential,
+		leaseId: string | undefined,
+		_pushKinds: ReadonlySet<string>,
+	): Promise<SyncRecord[]> {
+		return this.remote.snapshot(token, c, leaseId, () =>
+			this.throwIfYieldRequested(c),
+		);
+	}
+	/** True when this run's records are too old to write, delete or overwrite one. */
+	protected needsFreshRead(
+		_c: IntegrationConnection,
+		_kind: string,
+		_decision: "push" | "pull",
+	): boolean {
+		return false;
+	}
+
 	protected async process(
 		c: IntegrationConnection,
 		lease: () => Promise<void>,
@@ -1804,30 +1833,33 @@ export abstract class IntegrationSyncService<Credential>
 		let recoveredWatchIds = 0;
 		const knownLocalKeys = new Set(known.map((e) => e.localKey));
 		let localByKey = new Map(local.map((r) => [r.key, r]));
-		const mayPush =
-			c.direction !== "inbound" &&
-			(local.some((l) => enabled(c, l) && !knownLocalKeys.has(l.key)) ||
-				known.some(
-					(e) =>
-						!e.ignored &&
-						!coolingDown(e) &&
-						(!e.issue || e.resolution || e.pending) &&
-						enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
-						(e.resolution === "opnshelf" ||
-							e.resolution === "bulk-opnshelf" ||
-							e.pending ||
-							fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
-								fingerprint(readRecord(e.localBase)) ||
-							(c.direction === "outbound" && e.eligible && !e.linked)),
-				));
+		// Record kinds that may be written to the service in this run.
+		const pushKinds = new Set<string>();
+		if (c.direction !== "inbound") {
+			for (const l of local)
+				if (enabled(c, l) && !knownLocalKeys.has(l.key)) pushKinds.add(l.kind);
+			for (const e of known)
+				if (
+					!pushKinds.has(e.kind) &&
+					!e.ignored &&
+					!coolingDown(e) &&
+					(!e.issue || e.resolution || e.pending) &&
+					enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
+					(e.resolution === "opnshelf" ||
+						e.resolution === "bulk-opnshelf" ||
+						e.pending ||
+						fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
+							fingerprint(readRecord(e.localBase)) ||
+						(c.direction === "outbound" && e.eligible && !e.linked))
+				)
+					pushKinds.add(e.kind);
+		}
 		if (
-			mayPush ||
+			pushKinds.size ||
 			!c.remoteReadAt ||
 			c.remoteReadAt.getTime() < nowMs() - 15 * 60_000
 		) {
-			remote = await this.remote.snapshot(token, c, leaseId, () =>
-				this.throwIfYieldRequested(c),
-			);
+			remote = await this.readRemote(c, token, leaseId, pushKinds);
 			await lease();
 			this.throwIfYieldRequested(c);
 			local = await this.publicWatchOperation(c, async () => {
@@ -1950,6 +1982,7 @@ export abstract class IntegrationSyncService<Credential>
 		// so clients can show how far a large catch-up has come.
 		let stopped = false;
 		let remaining = 0;
+		let freshReadNeeded = false;
 		for (const entry of entries) {
 			this.throwIfYieldRequested(c);
 			if (!enabled(c, { kind: entry.kind as SyncRecord["kind"] })) continue;
@@ -2100,6 +2133,17 @@ export abstract class IntegrationSyncService<Credential>
 						fingerprint(r) !== fingerprint(base.remoteBase))
 				)
 					await this.complete(entry, l, r);
+				continue;
+			}
+			// A reused read may miss a remote change. Creating a missing local record
+			// is safe; anything else waits for the complete read of the next run.
+			if (
+				(decision === "push" || l) &&
+				this.needsFreshRead(c, entry.kind, decision)
+			) {
+				freshReadNeeded = true;
+				stopped = true;
+				remaining++;
 				continue;
 			}
 			await lease();
@@ -2258,6 +2302,7 @@ export abstract class IntegrationSyncService<Credential>
 				nextRunAt: dbDateFromNow(
 					writes || remaining ? BUSY_RUN_MS : IDLE_RUN_MS,
 				),
+				...(freshReadNeeded ? { remoteReadAt: null } : {}),
 				remaining,
 				// Do not invent a start time for a backlog already present at rollout.
 				catchUpStartedAt: remaining
