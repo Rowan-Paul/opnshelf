@@ -23,6 +23,7 @@ describe("ShowCatalogueService", () => {
 			findUnique: vi.fn(),
 			upsert: vi.fn(),
 			update: vi.fn(),
+			updateManyAndReturn: vi.fn(),
 		},
 		season: {
 			findFirst: vi.fn(),
@@ -129,6 +130,9 @@ describe("ShowCatalogueService", () => {
 				colors,
 			});
 
+			mockPrismaService.show.updateManyAndReturn.mockResolvedValueOnce([
+				{ showId: "123" },
+			]);
 			await service.upsertShow({
 				id: 123,
 				name: "Test Show",
@@ -141,11 +145,14 @@ describe("ShowCatalogueService", () => {
 			expect(
 				mockColorExtractionService.extractColorsFromPoster,
 			).not.toHaveBeenCalled();
-			expect(mockPrismaService.show.upsert).toHaveBeenCalledWith(
-				expect.objectContaining({
-					update: expect.objectContaining({ colors }),
-				}),
-			);
+			expect(mockPrismaService.show.updateManyAndReturn).toHaveBeenCalledWith({
+				where: {
+					showId: "123",
+					posterPath: "/poster.jpg",
+					colors: { equals: colors },
+				},
+				data: expect.objectContaining({ posterPath: "/poster.jpg", colors }),
+			});
 		});
 	});
 

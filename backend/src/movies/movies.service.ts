@@ -17,7 +17,7 @@ import type {
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
 import { ColorExtractionService } from "./color-extraction.service";
-import { resolvePosterColors } from "./poster-colors";
+import { saveWithPosterColors } from "./poster-colors";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -149,45 +149,37 @@ export class MoviesService {
 
 	async upsertMovie(movieData: TMDBMovie) {
 		const movieId = movieData.id.toString();
-		const stored = await this.prisma.movie.findUnique({
-			where: { movieId },
-			select: { posterPath: true, colors: true },
-		});
-		const colors = await resolvePosterColors(
-			this.colorExtraction,
-			movieData.poster_path ?? null,
-			stored,
-		);
+		const posterPath = movieData.poster_path ?? null;
+		const data = {
+			title: movieData.title,
+			posterPath,
+			backdropPath: movieData.backdrop_path ?? null,
+			releaseYear: movieData.release_date
+				? yearOf(movieData.release_date)
+				: null,
+			releaseDate: movieData.release_date
+				? dbDateOf(movieData.release_date)
+				: null,
+			overview: movieData.overview ?? null,
+		};
 
-		return this.prisma.movie.upsert({
-			where: { movieId },
-			create: {
-				movieId,
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				colors,
-			},
-			update: {
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				colors,
-			},
+		return saveWithPosterColors(this.colorExtraction, posterPath, {
+			read: () =>
+				this.prisma.movie.findUnique({
+					where: { movieId },
+					select: { posterPath: true, colors: true },
+				}),
+			upsert: (colors) =>
+				this.prisma.movie.upsert({
+					where: { movieId },
+					create: { movieId, ...data, colors },
+					update: { ...data, colors },
+				}),
+			updateIf: (match, colors) =>
+				this.prisma.movie.updateManyAndReturn({
+					where: { movieId, ...match },
+					data: { ...data, colors },
+				}),
 		});
 	}
 
