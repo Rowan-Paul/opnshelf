@@ -1,4 +1,4 @@
-import { NodeOAuthClient, requestLocalLock } from "@atproto/oauth-client-node";
+import { NodeOAuthClient } from "@atproto/oauth-client-node";
 import { pdsRequestError } from "../common/pds-request-error";
 import { OAuthMetadataCache } from "./oauth-metadata-cache";
 
@@ -66,7 +66,17 @@ describe("OAuthMetadataCache", () => {
 				token_endpoint_auth_method: "none",
 				dpop_bound_access_tokens: true,
 			},
-			stateStore: { get: vi.fn(), set: vi.fn(), del: vi.fn() },
+			stateStore: {
+				get: async () =>
+					({
+						iss: ISSUER,
+						dpopJwk,
+						authMethod: { method: "none" },
+						verifier: "verifier",
+					}) as never,
+				set: vi.fn(),
+				del: vi.fn(),
+			},
 			sessionStore: {
 				get: async () => saved as never,
 				set: async (_sub, session) => {
@@ -76,7 +86,7 @@ describe("OAuthMetadataCache", () => {
 					saved = undefined;
 				},
 			},
-			requestLock: requestLocalLock,
+			requestLock: cache.requestLock,
 			plcDirectoryUrl: "https://plc.example.test",
 			authorizationServerMetadataCache: cache.forSessions,
 			fetch: cache.fetch,
@@ -92,6 +102,52 @@ describe("OAuthMetadataCache", () => {
 		await vi.advanceTimersByTimeAsync(ms);
 		return promise;
 	};
+
+	/** A PDS that moved its token endpoint; the old one answers invalid_grant. */
+	const moved = `${ISSUER}/v2/token`;
+	const moveTokenEndpoint = () =>
+		network.mockImplementation(async (input, init) => {
+			const request = new Request(input, init);
+			const { hostname, pathname } = new URL(request.url);
+			if (hostname === "plc.example.test") {
+				return Response.json({
+					"@context": ["https://www.w3.org/ns/did/v1"],
+					id: DID,
+					service: [
+						{
+							id: "#atproto_pds",
+							type: "AtprotoPersonalDataServer",
+							serviceEndpoint: ISSUER,
+						},
+					],
+				});
+			}
+			if (pathname === "/.well-known/oauth-protected-resource") {
+				return Response.json({
+					resource: ISSUER,
+					authorization_servers: [ISSUER],
+				});
+			}
+			if (pathname === METADATA_PATH) {
+				return Response.json(metadata(ISSUER, moved));
+			}
+			if (pathname !== "/v2/token") {
+				return Response.json({ error: "invalid_grant" }, { status: 400 });
+			}
+			vi.advanceTimersByTime(20_000);
+			tokenAborts.push(request.signal.aborted);
+			return Response.json({
+				access_token: "new",
+				refresh_token: "new-refresh",
+				token_type: "DPoP",
+				scope: "atproto",
+				sub: DID,
+				expires_in: 3600,
+			});
+		});
+	const tokenAborts: boolean[] = [];
+	const strictly = (issuer = ISSUER) =>
+		cache.fetch(new Request(issuer + METADATA_PATH, { cache: "no-cache" }));
 
 	beforeAll(async () => {
 		const pair = await crypto.subtle.generateKey(
@@ -119,6 +175,7 @@ describe("OAuthMetadataCache", () => {
 			return controller.signal;
 		});
 		vi.stubGlobal("fetch", network);
+		tokenAborts.length = 0;
 		network.mockReset();
 		network.mockImplementation(async () => Response.json(metadata()));
 		cache = new OAuthMetadataCache();
@@ -156,52 +213,14 @@ describe("OAuthMetadataCache", () => {
 		expect(requests()).toHaveLength(2);
 	});
 
-	it.each([
-		["is unreachable", () => Promise.reject(new TypeError("fetch failed"))],
-		["answers 503", async () => new Response("down", { status: 503 })],
-		["answers 429", async () => new Response("slow", { status: 429 })],
-	])(
-		"uses old metadata for a day when the server %s",
-		async (_name, answer) => {
-			await restore();
-			network.mockImplementation(answer);
-
-			// Hourly use must not extend the day.
-			for (let hour = 1; hour < 24; hour++) {
-				vi.advanceTimersByTime(HOUR);
-				await expect(restore()).resolves.toMatchObject({ did: DID });
-			}
-			vi.advanceTimersByTime(HOUR);
-
-			expect(pdsRequestError(await failure(restore()))).toBeDefined();
-		},
-	);
-
-	it("waits two seconds, once a minute, when a refetch hangs", async () => {
+	it("serves valid tokens for the rest of the hour when the server is down", async () => {
 		await restore();
-		hang();
-		vi.advanceTimersByTime(HOUR);
-
-		await settle(restore(), 2000);
-		await restore();
-		expect(requests()).toHaveLength(2);
-
-		await vi.advanceTimersByTimeAsync(60_000);
-		await settle(restore(), 2000);
-		expect(requests()).toHaveLength(3);
-	});
-
-	it("stops using old metadata once the server gives another answer", async () => {
-		await restore();
-		vi.advanceTimersByTime(HOUR);
-		network.mockImplementation(async () =>
-			Response.json(metadata("https://other.example.test")),
-		);
-		await expect(restore()).rejects.toThrow();
-
-		vi.advanceTimersByTime(2000);
 		network.mockRejectedValue(new TypeError("fetch failed"));
-		await expect(restore()).rejects.toThrow();
+		vi.advanceTimersByTime(HOUR - 1);
+		await expect(restore()).resolves.toMatchObject({ did: DID });
+
+		vi.advanceTimersByTime(1);
+		expect(pdsRequestError(await failure(restore()))).toBeDefined();
 	});
 
 	it("fails every waiting request after one timeout, then recovers", async () => {
@@ -249,14 +268,14 @@ describe("OAuthMetadataCache", () => {
 
 		for (let i = 0; i < 1000; i++) {
 			const issuer = `https://pds${i}.example.test`;
-			await cache.forLogin.set(issuer as never, metadata(issuer) as never);
+			await strictly(issuer);
 		}
 		await vi.advanceTimersByTimeAsync(1000);
 		await restore();
-		expect(requests()).toHaveLength(3);
+		expect(requests()).toHaveLength(1003);
 	});
 
-	it("lets login reuse metadata for a minute and never use it stale", async () => {
+	it("lets login reuse metadata for a minute", async () => {
 		await restore();
 		vi.advanceTimersByTime(59_999);
 		expect(await cache.forLogin.get(ISSUER)).toBeDefined();
@@ -265,59 +284,45 @@ describe("OAuthMetadataCache", () => {
 		expect(await cache.forSessions.get(ISSUER)).toBeDefined();
 	});
 
-	it("verifies the issuer over the network before a token refresh", async () => {
-		await restore();
-		const moved = `${ISSUER}/v2/token`;
-		const tokenSignals: boolean[] = [];
-		network.mockImplementation(async (input, init) => {
-			const request = new Request(input, init);
-			const { hostname, pathname } = new URL(request.url);
-			if (hostname === "plc.example.test") {
-				return Response.json({
-					"@context": ["https://www.w3.org/ns/did/v1"],
-					id: DID,
-					service: [
-						{
-							id: "#atproto_pds",
-							type: "AtprotoPersonalDataServer",
-							serviceEndpoint: ISSUER,
-						},
-					],
-				});
-			}
-			if (pathname === "/.well-known/oauth-protected-resource") {
-				return Response.json({
-					resource: ISSUER,
-					authorization_servers: [ISSUER],
-				});
-			}
-			if (pathname === METADATA_PATH) {
-				return Response.json(metadata(ISSUER, moved));
-			}
-			vi.advanceTimersByTime(20_000);
-			tokenSignals.push(request.signal.aborted);
-			return Response.json({
-				access_token: "new",
-				refresh_token: "new-refresh",
-				token_type: "DPoP",
-				scope: "atproto",
-				sub: DID,
-				expires_in: 3600,
+	it.each([
+		["an expired token", { expiresAt: "2020-01-01T00:00:00.000Z" }, "auto"],
+		["a forced refresh", {}, true],
+	] as const)(
+		"refreshes %s at the endpoint that the server names now",
+		async (_name, session, refresh) => {
+			await restore();
+			await vi.advanceTimersByTimeAsync(1000);
+			moveTokenEndpoint();
+			const client = device(session);
+
+			await expect(client.restore(DID, refresh)).resolves.toMatchObject({
+				did: DID,
 			});
-		});
 
-		await restore(device({ expiresAt: "2020-01-01T00:00:00.000Z" }));
+			expect(requests("/oauth/token")).toHaveLength(0);
+			expect(requests("/v2/token")).toHaveLength(1);
+			// Slower than any metadata timeout, and still not aborted.
+			expect(tokenAborts).toEqual([false]);
+			// The issuer check asked the server itself.
+			expect(requests().at(refresh === true ? -2 : -1)?.cache).toBe("no-cache");
+			// The device is still signed in.
+			await expect(restore(client)).resolves.toMatchObject({ did: DID });
+		},
+	);
 
-		expect(requests().map((request) => request.cache)).toEqual([
-			"default",
-			"no-cache",
-		]);
-		expect(requests("/.well-known/oauth-protected-resource")).toHaveLength(1);
-		expect(requests("/oauth/token")).toHaveLength(1);
-		expect(tokenSignals).toEqual([false]);
-		// The answer of the check replaces the shared metadata.
-		const session = await restore();
-		expect(session.serverMetadata.token_endpoint).toBe(moved);
+	it("exchanges a login code at the endpoint that the server names now", async () => {
+		await restore();
+		await vi.advanceTimersByTimeAsync(1000);
+		moveTokenEndpoint();
+
+		const { session } = await cache.withoutCache(() =>
+			device().callback(
+				new URLSearchParams({ state: "state", code: "code", iss: ISSUER }),
+			),
+		);
+
+		expect(session.did).toBe(DID);
+		expect(requests("/oauth/token")).toHaveLength(0);
 	});
 
 	it("refuses a refresh with cached metadata while the server is down", async () => {
@@ -330,7 +335,30 @@ describe("OAuthMetadataCache", () => {
 		expect(requests("/oauth/token")).toHaveLength(0);
 	});
 
-	it("does not let an older answer replace that of an issuer check", async () => {
+	it.each([
+		["a 404", () => new Response("gone", { status: 404 })],
+		["another issuer", () => Response.json(metadata("https://b.example.test"))],
+	])("forgets metadata when an issuer check gets %s", async (_name, answer) => {
+		await restore();
+		network.mockImplementation(async () => answer());
+		await strictly();
+
+		expect(pdsRequestError(await failure(restore()))).toBeUndefined();
+		expect(requests()).toHaveLength(3);
+	});
+
+	it("keeps metadata when an issuer check gets a temporary failure", async () => {
+		await restore();
+		network.mockResolvedValue(new Response("down", { status: 503 }));
+		await strictly();
+
+		await expect(restore()).resolves.toMatchObject({ did: DID });
+	});
+
+	it.each([
+		["metadata", () => Response.json(metadata())],
+		["a 404", () => new Response("gone", { status: 404 })],
+	])("keeps the newer answer when %s arrives late", async (_name, late) => {
 		let answerLate: (response: Response) => void = () => {};
 		network.mockImplementationOnce(
 			() =>
@@ -338,36 +366,48 @@ describe("OAuthMetadataCache", () => {
 					answerLate = resolve;
 				}),
 		);
-		const waiting = restore();
+		const waiting = failure(restore());
 		await vi.advanceTimersByTimeAsync(0);
-		const moved = `${ISSUER}/v2/token`;
-		network.mockImplementation(async () =>
-			Response.json(metadata(ISSUER, moved)),
-		);
-		await cache.fetch(
-			new Request(ISSUER + METADATA_PATH, { cache: "no-cache" }),
-		);
-		answerLate(Response.json(metadata()));
+		moveTokenEndpoint();
+		await strictly();
+		answerLate(late());
+		await waiting;
 
-		expect((await waiting).serverMetadata.token_endpoint).toBe(moved);
-		expect((await restore()).serverMetadata.token_endpoint).toBe(moved);
-	});
-
-	it("renews metadata for a callback, and keeps it when that fails", async () => {
-		await restore();
-		await vi.advanceTimersByTimeAsync(1000);
-		network.mockRejectedValueOnce(new TypeError("fetch failed"));
-		await cache.renew(ISSUER);
-		await restore();
+		const session = await restore();
+		expect(session.serverMetadata.token_endpoint).toBe(moved);
 		expect(requests()).toHaveLength(2);
-
-		await vi.advanceTimersByTimeAsync(1000);
-		const moved = `${ISSUER}/v2/token`;
-		network.mockImplementation(async () =>
-			Response.json(metadata(ISSUER, moved)),
-		);
-		await cache.renew(ISSUER);
-		expect((await restore()).serverMetadata.token_endpoint).toBe(moved);
-		expect(requests()).toHaveLength(3);
 	});
+
+	it.each([
+		["an error page", 404, "text/html", 0],
+		["another content type", 200, "text/html", 0],
+		["an endless document", 200, "application/json", 100_000],
+	])(
+		"rejects %s without reading it to the end",
+		async (_name, status, type, size) => {
+			const cancel = vi.fn();
+			let pulls = 0;
+			network.mockResolvedValue(
+				new Response(
+					new ReadableStream({
+						// Without a size, the body never comes.
+						pull: (controller) => {
+							pulls++;
+							if (!size) return new Promise(() => {});
+							controller.enqueue(new Uint8Array(size).fill(32));
+						},
+						cancel,
+					}),
+					{ status, headers: { "content-type": type } },
+				),
+			);
+
+			// No timer moves here, so a wait for the body would hang this test.
+			const error = await failure(restore());
+			expect(error).toBeDefined();
+			expect(pdsRequestError(error)).toBeUndefined();
+			expect(cancel).toHaveBeenCalled();
+			expect(pulls).toBeLessThan(10);
+		},
+	);
 });

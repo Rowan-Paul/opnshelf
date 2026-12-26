@@ -1,34 +1,34 @@
-import type {
-	AuthorizationServerMetadataCache,
-	OAuthAuthorizationServerMetadata,
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+	type AuthorizationServerMetadataCache,
+	type OAuthAuthorizationServerMetadata,
+	OAuthAuthorizationServerMetadataResolver,
+	requestLocalLock,
+	type RuntimeLock,
 } from "@atproto/oauth-client-node";
 import { nowMs } from "../common/time";
 
 const AUTHORIZATION_SERVER_PATH = "/.well-known/oauth-authorization-server";
 const PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource";
 
-/** How old metadata may be before a restored session asks for it again. */
-const SESSION_MAX_AGE_MS = 60 * 60 * 1000;
-/** Login keeps the 60 seconds that the OAuth client uses by default. */
+/** For a session whose token is still valid: it sends nothing to an endpoint. */
+const READ_MAX_AGE_MS = 60 * 60 * 1000;
+/** The OAuth client's own default. */
 const LOGIN_MAX_AGE_MS = 60 * 1000;
-/** Counted from the last real answer, so an outage cannot extend it. */
-const MAX_STALE_MS = 24 * 60 * 60 * 1000;
-/** After a failure with old metadata at hand, use that for a while. */
-const STALE_RETRY_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
-/** How long a caller with old metadata waits for new metadata. */
-const STALE_WAIT_MS = 2000;
 /**
  * The OAuth client lets waiting requests retry one by one after a failure. They
  * get the answer that just arrived, so a hang costs one timeout, not one each.
  */
 const REUSE_ANSWER_MS = 1000;
-const MAX_ISSUERS = 1000;
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_SERVERS = 1000;
 
 interface Entry {
 	metadata: OAuthAuthorizationServerMetadata;
-	fetchedAt: number;
-	retryAt: number;
+	askedAt: number;
+	/** Orders requests, also within one millisecond. */
+	order: number;
 }
 
 interface Answer {
@@ -42,95 +42,70 @@ interface Answer {
  * Each device has its own client (see DeviceSessionsService), and restoring a
  * session waits for this metadata even when the request never contacts the PDS.
  *
- * The client validates metadata before it stores it here, including that the
- * issuer is the one it asked, so a server can only write its own entry. Its
- * issuer check (on login and before every token refresh) asks for `no-cache`,
- * which skips this cache and its timeouts, then stores the new answer.
+ * `fetch` fills the cache with what the client's own validation accepts,
+ * including that the issuer is the origin it asked, so a server can only write
+ * its own entry. The client's issuer check (on login and before every token
+ * refresh) asks for `no-cache`: that always goes to the server.
  */
 export class OAuthMetadataCache {
-	/** Least recently used first. */
+	/** By metadata URL, least recently used first. */
 	private readonly entries = new Map<string, Entry>();
 	private readonly answers = new Map<string, Promise<Answer>>();
+	private readonly skipsCache = new AsyncLocalStorage<true>();
+	private requests = 0;
 
-	/** Store for a client that restores saved sessions. */
-	readonly forSessions = this.store(SESSION_MAX_AGE_MS, MAX_STALE_MS);
-
-	/** Store for the client that starts a login: never older than before. */
-	readonly forLogin = this.store(LOGIN_MAX_AGE_MS, 0);
-
-	/** `fetch` for the OAuth clients; only cacheable metadata GETs differ. */
-	readonly fetch: typeof globalThis.fetch = async (input, init) => {
-		if (!(input instanceof Request) || init || !isMetadata(input)) {
-			return globalThis.fetch(input, init);
-		}
-		if (input.cache === "no-cache") {
-			const response = await globalThis.fetch(input);
-			// A shared request that is still open is older than this answer.
-			this.answers.delete(input.url);
-			return response;
-		}
-		const asked = this.ask(input.url);
-		let answer = await asked;
-		// Once is enough: on a busy server, checks can finish all the time.
-		if (this.answers.get(input.url) !== asked) {
-			answer = await this.ask(input.url);
-		}
-		const { status, headers, body } = answer;
-		return new Response(body || null, { status, headers });
-	};
+	readonly forSessions = this.store(READ_MAX_AGE_MS);
+	readonly forLogin = this.store(LOGIN_MAX_AGE_MS);
 
 	/**
-	 * Make the next read use a new answer, for the callback of a login. When the
-	 * server does not answer, the metadata that the login started with remains.
+	 * The client holds this lock when it reads a session and, when needed,
+	 * refreshes its token. It reads metadata in here only to refresh. A refresh
+	 * token sent to an endpoint that moved can cost the device its session, and
+	 * other devices keep this cache warm, so even a minute is too old here.
 	 */
-	async renew(issuer: string): Promise<void> {
-		if (!this.entries.has(issuer)) return;
-		if (!(await isUnavailable(this.ask(metadataUrl(issuer))))) {
-			this.entries.delete(issuer);
-		}
+	readonly requestLock: RuntimeLock = (name, fn) =>
+		requestLocalLock(name, () => this.withoutCache(fn));
+
+	/** Ask the server for metadata, at most a second ago, to send it a token. */
+	withoutCache<T>(callback: () => T): T {
+		return this.skipsCache.run(true, callback);
 	}
 
-	private store(
-		maxAgeMs: number,
-		maxStaleMs: number,
-	): AuthorizationServerMetadataCache {
+	/** `fetch` for the OAuth clients; only metadata GETs differ. */
+	readonly fetch: typeof globalThis.fetch = async (input, init) => {
+		if (!(input instanceof Request) || init || input.method !== "GET") {
+			return globalThis.fetch(input, init);
+		}
+		const { pathname } = new URL(input.url);
+		const isServer = pathname === AUTHORIZATION_SERVER_PATH;
+		if (!isServer && pathname !== PROTECTED_RESOURCE_PATH) {
+			return globalThis.fetch(input);
+		}
+		if (input.cache !== "no-cache") {
+			return toResponse(await this.ask(input.url));
+		}
+		if (!isServer) return globalThis.fetch(input);
+		const answer = await this.request(input.url, input);
+		// Any shared answer was asked for earlier.
+		this.answers.delete(input.url);
+		return toResponse(answer);
+	};
+
+	private store(maxAgeMs: number): AuthorizationServerMetadataCache {
 		return {
 			get: async (issuer) => {
-				const entry = this.entries.get(issuer);
-				if (!entry) return undefined;
-				this.entries.delete(issuer);
-				this.entries.set(issuer, entry);
-
-				const age = nowMs() - entry.fetchedAt;
-				if (age < maxAgeMs) return entry.metadata;
-				if (age >= maxStaleMs) return undefined;
-				if (nowMs() < entry.retryAt) return entry.metadata;
-
-				const answer = this.ask(metadataUrl(issuer));
-				if (await isUnavailable(answer, STALE_WAIT_MS)) {
-					entry.retryAt = nowMs() + STALE_RETRY_MS;
-					return entry.metadata;
-				}
-				// The server answered. The client reads that same answer through
-				// `fetch`, then stores it when valid and fails when it is not.
-				if (this.entries.get(issuer) === entry) this.entries.delete(issuer);
-				return undefined;
+				if (this.skipsCache.getStore()) return undefined;
+				const url = new URL(AUTHORIZATION_SERVER_PATH, issuer).href;
+				const entry = this.entries.get(url);
+				if (entry?.metadata.issuer !== issuer) return undefined;
+				if (nowMs() - entry.askedAt >= maxAgeMs) return undefined;
+				this.entries.delete(url);
+				this.entries.set(url, entry);
+				return entry.metadata;
 			},
-			set: async (issuer, metadata) => {
-				this.entries.delete(issuer);
-				this.entries.set(issuer, {
-					metadata,
-					fetchedAt: nowMs(),
-					retryAt: 0,
-				});
-				if (this.entries.size > MAX_ISSUERS) {
-					const oldest = this.entries.keys().next().value;
-					if (oldest) this.entries.delete(oldest);
-				}
-			},
-			del: async (issuer) => {
-				this.entries.delete(issuer);
-			},
+			// `fetch` stored it already, and knows when the server was asked.
+			set: async () => {},
+			del: async () => {},
 		};
 	}
 
@@ -138,7 +113,12 @@ export class OAuthMetadataCache {
 	private ask(url: string): Promise<Answer> {
 		const current = this.answers.get(url);
 		if (current) return current;
-		const answer = request(url);
+		const answer = this.request(url, url, {
+			headers: { accept: "application/json" },
+			redirect: "manual",
+			// Covers the body too.
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+		});
 		this.answers.set(url, answer);
 		const forget = () => {
 			setTimeout(() => {
@@ -148,47 +128,67 @@ export class OAuthMetadataCache {
 		answer.then(forget, forget);
 		return answer;
 	}
-}
 
-const metadataUrl = (issuer: string): string =>
-	new URL(AUTHORIZATION_SERVER_PATH, issuer).href;
+	private async request(
+		url: string,
+		...args: Parameters<typeof globalThis.fetch>
+	): Promise<Answer> {
+		const asked = { askedAt: nowMs(), order: ++this.requests };
+		const answer = await readAnswer(await globalThis.fetch(...args));
+		const isServer = new URL(url).pathname === AUTHORIZATION_SERVER_PATH;
+		const isTemporary = answer.status === 429 || answer.status >= 500;
+		if (!isServer || isTemporary) return answer;
 
-async function isUnavailable(
-	asked: Promise<Answer>,
-	waitMs = FETCH_TIMEOUT_MS,
-): Promise<boolean> {
-	try {
-		const answer = await Promise.race([
-			asked,
-			new Promise<undefined>((resolve) => {
-				setTimeout(() => resolve(undefined), waitMs).unref();
-			}),
-		]);
-		return !answer || answer.status === 429 || answer.status >= 500;
-	} catch {
-		return true;
+		const metadata = await validate(url, answer);
+		// The server may have given a newer answer to a later request.
+		if ((this.entries.get(url)?.order ?? 0) > asked.order) return answer;
+		this.entries.delete(url);
+		if (metadata) this.entries.set(url, { metadata, ...asked });
+		if (this.entries.size > MAX_SERVERS) {
+			const oldest = this.entries.keys().next().value;
+			if (oldest) this.entries.delete(oldest);
+		}
+		return answer;
 	}
 }
 
-function isMetadata(request: Request): boolean {
-	if (request.method !== "GET") return false;
-	const { pathname } = new URL(request.url);
-	return (
-		pathname === AUTHORIZATION_SERVER_PATH ||
-		pathname === PROTECTED_RESOURCE_PATH
+/** The OAuth client's own checks, on an answer that is already here. */
+async function validate(
+	url: string,
+	answer: Answer,
+): Promise<OAuthAuthorizationServerMetadata | undefined> {
+	const resolver = new OAuthAuthorizationServerMetadataResolver(
+		{ get: () => undefined, set: () => {}, del: () => {} },
+		async () => toResponse(answer),
+		// The client refused an http issuer before it asked, outside development.
+		{ allowHttpIssuer: true },
 	);
+	try {
+		return await resolver.get(new URL(url).origin);
+	} catch {
+		return undefined;
+	}
 }
 
-async function request(url: string): Promise<Answer> {
-	const response = await globalThis.fetch(url, {
-		headers: { accept: "application/json" },
-		redirect: "manual",
-		// Covers the body too.
-		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-	});
-	return {
-		status: response.status,
-		headers: response.headers,
-		body: await response.text(),
-	};
+const toResponse = ({ status, headers, body }: Answer): Response =>
+	new Response(body || null, { status, headers });
+
+/** The client only reads the body of a 200 with JSON, so nor does this. */
+async function readAnswer(response: Response): Promise<Answer> {
+	const { status, headers } = response;
+	const type = headers.get("content-type")?.split(";")[0].trim();
+	const chunks: Uint8Array[] = [];
+	const reader = response.body?.getReader();
+	let size = 0;
+	let isWanted = status === 200 && type === "application/json";
+	while (reader && isWanted) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		chunks.push(value);
+		size += value.byteLength;
+		isWanted = size <= MAX_BODY_BYTES;
+	}
+	if (!isWanted) reader?.cancel().catch(() => {});
+	const body = isWanted ? Buffer.concat(chunks).toString("utf8") : "";
+	return { status, headers, body };
 }

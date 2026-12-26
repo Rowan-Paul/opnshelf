@@ -1,4 +1,3 @@
-import { requestLocalLock } from "@atproto/oauth-client-node";
 import {
 	NodeOAuthClient,
 	type NodeSavedSession,
@@ -90,16 +89,7 @@ export class OAuthClientFactory implements OnModuleInit {
 				return JSON.parse(record.stateData) as NodeSavedState;
 			},
 			del: async (key: string) => {
-				const record = await this.prisma.authState.findUnique({
-					where: { key },
-				});
 				await this.prisma.authState.deleteMany({ where: { key } });
-				// Only a callback deletes its state, right before it exchanges the
-				// code. Renew after the delete, so a replay cannot use the wait.
-				if (record) {
-					const { iss } = JSON.parse(record.stateData) as NodeSavedState;
-					await this.metadataCache.renew(iss);
-				}
 			},
 		};
 	}
@@ -134,7 +124,7 @@ export class OAuthClientFactory implements OnModuleInit {
 			clientMetadata,
 			stateStore: this.stateStore,
 			sessionStore,
-			requestLock: requestLocalLock,
+			requestLock: this.metadataCache.requestLock,
 			authorizationServerMetadataCache,
 			fetch: this.metadataCache.fetch,
 			allowHttp: oauthClientConfig.allowHttp,
@@ -145,6 +135,11 @@ export class OAuthClientFactory implements OnModuleInit {
 				plcDirectoryUrl: this.configService.PLC_DIRECTORY_URL,
 			}),
 		});
+	}
+
+	/** Complete a login without metadata from the cache. */
+	withoutMetadataCache<T>(callback: () => T): T {
+		return this.metadataCache.withoutCache(callback);
 	}
 
 	/** Client for starting the login flow (authorize). Writes no session. */
