@@ -14,7 +14,32 @@ test("issue fixtures exercise populated layouts and picker empty results without
   assert.equal((await read("/watch-picker?minutes=15")).items.length, 0);
   assert.equal((await read("/shows/user/synthetic.test/up-next")).items.length, 6);
   assert.equal((await read("/trakt-sync")).reviews, true);
+  assert.equal((await read("/integrations/trakt")).reviews, true);
+  assert.deepEqual((await read("/integrations/trakt/issues")).items, []);
  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test("achievement fixtures separate owner, visitor and Private Shelf, and announce once", async () => {
+	const server = createScenarioServer("achievements");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const read = async (path, init) => (await fetch(`${base}${path}`, init)).json();
+	const check = () => read("/users/me/achievements/check", { method: "POST" });
+	try {
+		const own = await read("/users/synthetic.test/achievements");
+		assert.equal(own.items.length, 6);
+		assert.equal(own.items[0].value, 512);
+		const visitor = await read("/users/alex.test/achievements");
+		assert.equal(visitor.items[0].value, undefined);
+		const hidden = await read("/users/private.test/achievements");
+		assert.deepEqual(hidden.items.map((item) => item.key), ["reviews", "ratings"]);
+		assert.equal((await check()).unlocks[0].position, 5);
+		assert.equal((await check()).unlocks.length, 2);
+		assert.equal((await check()).unlocks[0].unlockedAt, null);
+		assert.equal((await check()).unlocks.length, 0);
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
 });
 
 test("local scenarios reset failures and never proxy unknown or cross-origin requests", async () => {
@@ -164,6 +189,22 @@ test("sync review queue pages single episodes and advances after resolution", as
         assert.equal((await read(1)).total, 0);
 	} finally {
 		await new Promise((resolve) => server.close(resolve));
+	}
+});
+
+test("the import fixture reports as many items as its review queue holds", async () => {
+	const server = createScenarioServer("trakt-sync-import");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}/integrations/trakt`;
+	try {
+		const read = async (path) => (await fetch(`${base}${path}`)).json();
+		assert.equal((await read("")).needsAttention, 44);
+		assert.equal(
+			(await read("/issues?view=attention&page=1&pageSize=1")).total,
+			44,
+		);
+	} finally {
+		server.close();
 	}
 });
 

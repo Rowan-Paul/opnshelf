@@ -1,6 +1,6 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Lock } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
 import {
@@ -54,16 +54,22 @@ export default function ProfileScreen() {
 		handle,
 		tab: tabParam,
 		type: typeParam,
+		achievement,
 	} = useLocalSearchParams<{
 		handle: string;
 		tab?: string;
 		type?: string;
+		/** Tier key of a shared Achievement, opened on the Overview. */
+		achievement?: string;
 	}>();
 	const { user, isAuthenticated } = useAuth();
 
 	const { data: profile, isLoading, isError } = usePublicProfile(handle ?? "");
 
 	const [tab, setTab] = useState<ProfileTab>(() => toProfileTab(tabParam));
+	useEffect(() => {
+		if (achievement) setTab("overview");
+	}, [achievement]);
 	const [shelfFilter, setShelfFilter] = useState<"all" | "movie" | "episode">(
 		() =>
 			typeParam === "movie" || typeParam === "episode" ? typeParam : "all",
@@ -135,6 +141,11 @@ export default function ProfileScreen() {
 							canReadWatches={isOwner || profile.watchesPublic}
 							profile={profile}
 							userDid={userDid}
+							isOwner={isOwner}
+							openAchievement={achievement}
+							onCloseAchievement={() =>
+								router.setParams({ achievement: undefined })
+							}
 							onNavigate={navigate}
 						/>
 					) : tab === "shelf" ? (

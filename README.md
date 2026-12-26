@@ -174,6 +174,7 @@ Notes:
 | `CLOUDFLARE_API_TOKEN` | Required in production | Cloudflare Email Sending API token for notifications. |
 | `CLOUDFLARE_ACCOUNT_ID` | Required in production | Cloudflare account ID for notification delivery. |
 | `TRAKT_API_KEY` | Required in production | Trakt client ID for ongoing sync. |
+| `FIRST_WATCH_EMAIL_FROM` | Optional | Turns on the one-time first Watch email for accounts created at or after this UTC timestamp; unset sends none (ADR 0062). |
 | `FEEDBACK_GITHUB_TOKEN` | Optional | Optional GitHub token for feedback issues; absent configuration saves feedback only (ADR 0007). |
 | `FEEDBACK_GITHUB_REPOSITORY` | Optional | Optional owner/repository receiving feedback issues. |
 | `PDS_MAINTENANCE_MODE` | Defaulted | Pause PDS writes and authentication; true/false, 1/0, yes/no or on/off; defaults to false. |
@@ -227,7 +228,11 @@ indexed from AT Protocol records, so you get test data by producing records and
 letting the ingester index them:
 
 1. `docker-compose up -d` starts a local Postgres (`opnshelf`/`opnshelf` on
-   `5432`) and a local Tab on `2480` filtered to `xyz.opnshelf.*`.
+   `5432`) and a local Tab on `2480` filtered to `xyz.opnshelf.*`. That Tab
+   follows `opnshelf.social`, so it streams live updates only for accounts
+   hosted there. An account hosted elsewhere is backfilled once, when Tab first
+   tracks it. To get later changes made outside your local stack, set
+   `TAB_RELAY_URL` in the root `.env` (see `.env.example`).
 2. Point `DATABASE_URL`, `TAB_URL` and `TAB_ADMIN_PASSWORD` in `backend/.env`
    at those containers (the Quick Start values), run `pnpm prisma:migrate`,
    then `pnpm dev`.
@@ -292,7 +297,7 @@ Each workspace's `test` script is `vitest run`. Run the whole suite, or a
 single file by passing its path to `vitest` directly:
 
 ```bash
-# Backend (picks up src/**/*.spec.ts)
+# Backend (src/**/*.spec.ts; specs without lasting side effects share a module graph)
 pnpm --filter backend run test
 pnpm --filter backend exec vitest run src/auth/auth.guard.spec.ts
 
@@ -304,6 +309,10 @@ pnpm --filter web exec vitest run src/components/StoreBadges.test.tsx
 pnpm --filter mobile run test
 pnpm --filter mobile exec vitest run src/lib/relative-time.test.ts
 ```
+
+Locally, the backend and Web suites use half the cores so worktrees can test at
+the same time without running out of memory. On an idle machine, `--maxWorkers=9`
+is faster for Web.
 
 In CI, the pull request's Artifacts tab (a GitHub preview feature, enabled per
 account) shows the results and any failures. It links to a browsable HTML report

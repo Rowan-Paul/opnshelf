@@ -6,6 +6,7 @@ import {
 	ratingsControllerGetRatingOptions,
 	ratingsControllerGetRatingQueryKey,
 	ratingsControllerSetRatingMutation,
+	requestAchievementCheck,
 	reviewsControllerCreateReviewMutation,
 	reviewsControllerDeleteReviewMutation,
 	reviewsControllerGetMediaReviewsOptions,
@@ -144,6 +145,7 @@ export function useReview(target: ReviewTarget) {
 			}),
 		});
 		queryClient.invalidateQueries({ queryKey: mediaReviewsKey });
+		requestAchievementCheck();
 	};
 
 	const setRatingMutation = useMutation({

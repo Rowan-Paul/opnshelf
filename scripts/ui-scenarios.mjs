@@ -11,6 +11,8 @@ import {
 	processIdentity,
 	recordRoutesWhenReady,
 } from "./dev-session.mjs";
+// The real catalogue: Node strips its types.
+import { ACHIEVEMENTS } from "../backend/src/achievements/catalogue.ts";
 
 const spec = JSON.parse(readFileSync(join(root, "backend/openapi.json")));
 const routes = Object.entries(spec.paths).map(([path, operations]) => ({
@@ -18,6 +20,7 @@ const routes = Object.entries(spec.paths).map(([path, operations]) => ({
 	operations,
 }));
 export const scenarios = [
+	"achievements",
  "social-bundles",
 	"normal",
  "watch-completion",
@@ -35,6 +38,7 @@ export const scenarios = [
 	"compact",
 	"large-text",
 	"trakt-sync-catch-up",
+	"trakt-sync-import",
 	"trakt-sync-error",
 	"trakt-sync-attention",
 	"trakt-sync-lists",
@@ -66,7 +70,19 @@ function sample(schema, seen = new Set()) {
 			.map(([key, value]) => [key, sample(value, seen)]),
 	);
 }
+function achievementFixture(own, watchesPublic = true) {
+	const values = { movies: 512, episodes: 2184, seasons: 47, streak: 23, reviews: 8, ratings: 1042 };
+	return ACHIEVEMENTS.map(({ key, name, description, fromWatches, requirement, summary, tiers }) => ({
+		key, name, description, public: watchesPublic || !fromWatches, ...(own && { value: values[key] }),
+		tiers: tiers.map((tier, index) => {
+			const threshold = tier.threshold.toLocaleString("en-US");
+			const unlocked = values[key] >= tier.threshold;
+			return { ...tier, requirement: requirement(threshold), summary: summary(threshold), unlocked, unlockedAt: unlocked && index > 1 ? "2026-12-09T20:00:00.000Z" : null };
+		}),
+	}));
+}
 const scenariosWithCompletedOnboarding = [
+	"achievements",
 	"watching-check-in",
 	"watch-completion",
 	"social-bundles",
@@ -84,6 +100,7 @@ export function createScenarioServer(
 	if (!scenarios.includes(initial)) throw new Error("Unknown UI scenario");
 	const watchedEpisodes = new Set([1]);
 	let activeCheckIn;
+	let announcements = 0;
 	const fixtureMovieWatches = [];
  let bingersStatus = "disconnected", bingersIgnored = false;
  let bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
@@ -93,7 +110,9 @@ export function createScenarioServer(
  fixtureSyncState = "idle",
  fixtureIssue = true,
  fixtureIgnored = false;
- const reviewQueue = [1, 2, 3].map((episode) => ({ id: `episode-${episode}`, ignored: false, resolved: false, episode }));
+ const createReviewQueue = () => Array.from({ length: scenario === "trakt-sync-import" ? 44 : 3 }, (_, index) => ({ id: `episode-${index + 1}`, ignored: false, resolved: false, episode: index + 1 }));
+ let reviewQueue = createReviewQueue();
+ const hasReviewQueue = () => ["trakt-sync-attention", "trakt-sync-import"].includes(scenario);
 	const settings = {
 		...sampleSchema("UserSettingsDto"),
 		timezone: "Europe/Amsterdam",
@@ -120,6 +139,12 @@ export function createScenarioServer(
 	};
 	return createServer(async (req, res) => {
 		const url = new URL(req.url, "http://127.0.0.1:3391");
+		const requestedPath = url.pathname;
+		// Clients call /integrations/{id}; the fixtures answer on the older paths.
+		url.pathname = url.pathname.replace(
+			/^\/integrations\/(trakt|bingers)(?=\/|$)/,
+			"/$1-sync",
+		);
 		const origin = req.headers.origin;
 		if (
 			origin &&
@@ -176,13 +201,14 @@ export function createScenarioServer(
 			}
 			scenario = body.scenario;
 			activeCheckIn = undefined;
+			announcements = 0;
 			fixtureMovieWatches.length = 0;
  bingersStatus = "disconnected"; bingersIgnored = false;
  bingersSettings = {direction: "inbound", watches: true, ratings: true, historyScope: "all", publicationConsent: false};
  watchedEpisodes.clear(); watchedEpisodes.add(1);
  fixtureSyncState = "idle";
  fixtureIssue = true;
- reviewQueue.forEach((item) => { item.ignored = false; item.resolved = false; });
+ reviewQueue = createReviewQueue();
  fixtureIgnored = false;
 			authorized = !["sheet-overlap", "delayed-auth"].includes(scenario);
 			completed = scenariosWithCompletedOnboarding.includes(scenario);
@@ -487,7 +513,7 @@ export function createScenarioServer(
 			json({}); return;
 		}
 		if (
-			scenario === "trakt-sync-attention" &&
+			hasReviewQueue() &&
 			url.pathname === "/trakt-sync/issues"
 		) {
 			const items = reviewQueue.filter(
@@ -530,6 +556,7 @@ export function createScenarioServer(
 						recovery: "retry",
 						issue: "Confirm whether these Watches are the same viewing.",
 						trakt: record(item.episode, item.id, "2026-10-18T19:55:00Z"),
+						remote: record(item.episode, item.id, "2026-10-18T19:55:00Z"),
 						candidates: [
 							record(item.episode, `local-${item.id}`, "2026-10-18T19:53:00Z"),
 						],
@@ -538,7 +565,7 @@ export function createScenarioServer(
 			return;
 		}
 		if (
-			scenario === "trakt-sync-attention" &&
+			hasReviewQueue() &&
 			url.pathname.startsWith("/trakt-sync/issues/") &&
 			req.method === "POST"
 		) {
@@ -577,23 +604,24 @@ export function createScenarioServer(
   }
   if (url.pathname === "/trakt-sync") {
 			json(
-				["trakt-sync-catch-up", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
+				["trakt-sync-catch-up", "trakt-sync-import", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
 					? {
 							...sampleSchema("SyncStatusDto"),
 							configured: true,
 							status: scenario === "trakt-sync-error" ? "preparing" : scenario === "trakt-sync-lists" ? "paused" : "active",
 							lastError: scenario === "trakt-sync-error" ? "Trakt could not finish the request. Your data is retained; sync will retry." : undefined,
 							username: "fixture",
- syncState: fixtureSyncState,
+ syncState: scenario === "trakt-sync-import" ? "running" : fixtureSyncState,
+ lastSuccessAt: scenario === "trakt-sync-import" ? "2026-12-20T17:57:20.000Z" : undefined,
  publicationConsent: true,
  listPublicationConsent: true,
- needsAttention: scenario === "trakt-sync-attention"
+ needsAttention: hasReviewQueue()
  ? reviewQueue.filter((item) => !item.resolved && !item.ignored).length
  : scenario === "trakt-sync-recovery" && fixtureIssue && !fixtureIgnored ? 1 : 0,
- ignored: scenario === "trakt-sync-attention"
+ ignored: hasReviewQueue()
  ? reviewQueue.filter((item) => !item.resolved && item.ignored).length
  : scenario === "trakt-sync-recovery" && fixtureIssue && fixtureIgnored ? 1 : 0,
-							direction: "inbound",
+							direction: scenario === "trakt-sync-import" ? "both" : "inbound",
 							watches: true,
 							ratings: true,
 							lists: ["trakt-sync-lists", "issue-fixes"].includes(scenario),
@@ -603,8 +631,8 @@ export function createScenarioServer(
        library: scenario === "issue-fixes",
        reviews: scenario === "issue-fixes",
 							historyScope: "all",
-							remaining: scenario === "trakt-sync-catch-up" ? 15 : 0,
-							progress: 40,
+							remaining: scenario === "trakt-sync-import" ? 2287 : scenario === "trakt-sync-catch-up" ? 15 : 0,
+							progress: scenario === "trakt-sync-import" ? 68 : 40,
 						}
 					: { configured: false, connected: false },
 			);
@@ -713,6 +741,20 @@ export function createScenarioServer(
 		if (decodeURIComponent(url.pathname) === `/users/${user.did}/shelf`) {
 			json({ ...sampleSchema("ShelfResponseDto"), page: 1, pageSize: 20, total: 2, totalPages: 1, hasPreviousPage: false, hasNextPage: false, items: [1, 2].map(index => ({ id: `fixture-${index}`, type: "movie", movieId: String(index), title: `Fixture film ${index}`, watchCount: 1, watchedDate: `2026-10-${index === 1 ? "15" : "14"}T12:00:00.000Z`, createdAt: "2026-10-15T12:00:00.000Z" })) }); return;
 		}
+		if (scenario === "achievements" && url.pathname.endsWith("/achievements")) {
+			// alex.test is someone else's profile; private.test has a Private Shelf.
+			const own = url.pathname === "/users/synthetic.test/achievements";
+			json({ items: achievementFixture(own, !url.pathname.includes("private.test")).filter((item) => item.public) }); return;
+		}
+		if (scenario === "achievements" && url.pathname === "/users/me/achievements/check") {
+			// One unlock, then two at once, then history from before the feature.
+			const picks = [["projectionist"], ["pilot", "columnist"], ["opening-night", "regular", "season-finale", "first-word"]][announcements++] ?? [];
+			json({ unlocks: achievementFixture(true).flatMap((item) => item.tiers.flatMap((tier, index) => picks.includes(tier.key) ? [{ ...tier, achievement: item.key, achievementName: item.name, position: index + 1, public: true, unlockedAt: announcements === 3 ? null : new Date().toISOString() }] : [])) }); return;
+		}
+		if (scenario === "achievements" && /^\/users\/(alex|private)\.test\/profile$/.test(url.pathname)) {
+			const handle = url.pathname.split("/")[2];
+			json({ ...sampleSchema("PublicUserProfileDto"), did: `did:plc:fixture-${handle}`, handle, displayName: "Alex", watchesPublic: handle === "alex.test" }); return;
+		}
 		if (url.pathname === "/users/synthetic.test/profile") {
 			json({ ...sampleSchema("PublicUserProfileDto"), ...user, watchesPublic: true, watchedThisMonth: 42, watchStreak: 35, mostWatchedShow: { showId: "1399", title: "Local fixture show with a long title", posterPath: null, episodeWatchCount: 12 }, activityLast30Days: Array.from({ length: 30 }, (_, index) => ({ date: new Date(Date.now() - (29 - index) * 86400000).toISOString().slice(0, 10), count: index % 4 })) }); return;
 		}
@@ -734,7 +776,7 @@ export function createScenarioServer(
    const page = Number(url.searchParams.get("page")) || 1;
    json({ items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, totalPages: Math.ceil(items.length / pageSize), hasNextPage: page * pageSize < items.length, hasPreviousPage: page > 1 }); return;
   }
-		const requestSegments = url.pathname.split("/");
+		const requestSegments = requestedPath.split("/");
 		const route = routes.find(
 			({ segments }) =>
 				segments.length === requestSegments.length &&

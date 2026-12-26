@@ -519,6 +519,23 @@ it("keeps retained attention visible after disconnecting", async () => {
 	).toBeTruthy();
 });
 
+it("opens ignored items straight away when asked to", async () => {
+	mocks.ignored = true;
+	render(
+		<QueryClientProvider client={new QueryClient()}>
+			<IntegrationSyncManager
+				integration={integration}
+				issuesOnly
+				showIgnored
+			/>
+		</QueryClientProvider>,
+	);
+	expect(
+		within(await screen.findByRole("dialog")).getByText(
+			/Ignored items aren’t synced/,
+		),
+	).toBeTruthy();
+});
 it("keeps the queue off the settings page", async () => {
 	mocks.issue = true;
 	mount();
