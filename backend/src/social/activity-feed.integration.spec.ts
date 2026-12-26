@@ -5,6 +5,7 @@ import { PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { ActivityFeedService } from "./activity-feed.service";
 import { CirclesService } from "./circles.service";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import { SocialUsersService } from "./social-users.service";
 
 // Opt-in against a disposable local database; never use backend/.env.
@@ -17,7 +18,7 @@ describe.skipIf(!url)("daily Activity Feed bundles on PostgreSQL", () => {
 		adapter: new PrismaPg({ connectionString: url }),
 	});
 	const prisma = db as unknown as PrismaService;
-	const users = new SocialUsersService(prisma);
+	const users = new SocialUsersService(prisma, new BlueskyFollowsService());
 	const circles = new CirclesService(prisma, users);
 	const service = new ActivityFeedService(prisma, users, circles);
 	const prefix = `activity-test-${randomUUID()}`;

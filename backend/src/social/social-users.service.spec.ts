@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { PrismaService } from "../prisma/prisma.service";
+import type { BlueskyFollowsService } from "./bluesky-follows.service";
 import { SocialUsersService } from "./social-users.service";
 
 describe("SocialUsersService", () => {
@@ -17,9 +18,12 @@ describe("SocialUsersService", () => {
 	};
 	const prisma = prismaMock as unknown as PrismaService;
 
+	const batches = vi.fn();
+	const blueskyFollows = { batches } as unknown as BlueskyFollowsService;
+
 	beforeEach(() => {
 		vi.clearAllMocks();
-		service = new SocialUsersService(prisma);
+		service = new SocialUsersService(prisma, blueskyFollows);
 	});
 
 	it("searches people without returning the viewer and ranks stronger handle matches first", async () => {
@@ -50,6 +54,80 @@ describe("SocialUsersService", () => {
 		expect(result.items[2]).toMatchObject({
 			isFollowing: false,
 			isFollowedBy: true,
+		});
+	});
+
+	describe("suggestions from Bluesky follows", () => {
+		const people = ["did:plc:a", "did:plc:b", "did:plc:c"];
+		let following: string[];
+		let pagesRead: number;
+
+		beforeEach(() => {
+			following = [];
+			pagesRead = 0;
+			batches.mockImplementation(async function* () {
+				for (const batch of [
+					["did:plc:stranger", "did:plc:b"],
+					["did:plc:a", "did:plc:b", "did:plc:self"],
+					["did:plc:c"],
+				]) {
+					pagesRead += 1;
+					yield batch;
+				}
+			});
+			// Stands in for `did = ANY(<candidates>)`.
+			prismaMock.$queryRaw.mockImplementation(
+				async (sql: { values: string[][] }) =>
+					people.flatMap((did) =>
+						sql.values[0]?.includes(did) ? [{ did }] : [],
+					),
+			);
+			prisma.follow.findMany = vi
+				.fn()
+				.mockImplementation(async ({ select }) =>
+					"followingDid" in select
+						? following.map((followingDid) => ({ followingDid }))
+						: [],
+				);
+			prisma.user.findMany = vi
+				.fn()
+				.mockImplementation(async ({ where }) =>
+					people
+						.filter((did) => where.did.in.includes(did))
+						.map((did) => makeUser(did, did, did, 0, 0)),
+				);
+		});
+
+		it("stops reading follows once enough people match", async () => {
+			const result = await service.getSuggestions("did:plc:self", 2);
+
+			expect(result.items.map((item) => item.did)).toEqual([
+				"did:plc:a",
+				"did:plc:b",
+			]);
+			expect(pagesRead).toBe(2);
+		});
+
+		it("leaves out someone followed since the previous visit", async () => {
+			await service.getSuggestions("did:plc:self");
+			following = ["did:plc:a"];
+
+			const result = await service.getSuggestions("did:plc:self");
+
+			expect(result.items.map((item) => item.did)).toEqual([
+				"did:plc:b",
+				"did:plc:c",
+			]);
+		});
+
+		it("suggests someone who joined since the previous visit", async () => {
+			const joined = people.pop() as string;
+			await service.getSuggestions("did:plc:self");
+			people.push(joined);
+
+			const result = await service.getSuggestions("did:plc:self");
+
+			expect(result.items.map((item) => item.did)).toContain(joined);
 		});
 	});
 

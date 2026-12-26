@@ -12,6 +12,7 @@ import { ReviewsService } from "../reviews/reviews.service";
 import { ShelfService } from "../shelf/shelf.service";
 import { ShowCatalogueService } from "../shows/show-catalogue.service";
 import type { ShowsTmdbService } from "../shows/shows-tmdb.service";
+import { BlueskyFollowsService } from "../social/bluesky-follows.service";
 import { SocialUsersService } from "../social/social-users.service";
 import { UsersService } from "../users/users.service";
 
@@ -30,7 +31,7 @@ describe.skipIf(!url)("Relation counts", () => {
 	db.$on("query", (event) => queries.push(event.query));
 	const prisma = db as unknown as PrismaService;
 
-	const social = new SocialUsersService(prisma);
+	const social = new SocialUsersService(prisma, new BlueskyFollowsService());
 	const reviews = new ReviewsService(
 		prisma,
 		new ReviewMediaService(prisma),
