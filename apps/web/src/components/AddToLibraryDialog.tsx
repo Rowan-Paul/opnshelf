@@ -1,5 +1,6 @@
 import { Check, Disc, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { LoadFailed } from "#/components/LoadFailed";
 import { RowListSkeleton } from "#/components/skeletons";
 import {
 	Dialog,
@@ -33,7 +34,11 @@ export default function AddToLibraryDialog({
 	onOpenChange,
 }: AddToLibraryDialogProps) {
 	const opts = { mediaType, mediaId, seasonNumber, episodeNumber };
-	const { data: owned, isLoading } = useLibraryForItem({
+	const {
+		data: owned,
+		isError,
+		refetch,
+	} = useLibraryForItem({
 		...opts,
 		enabled: open,
 	});
@@ -81,7 +86,12 @@ export default function AddToLibraryDialog({
 					</label>
 
 					<div className="space-y-1">
-						{isLoading ? (
+						{!owned && isError ? (
+							<LoadFailed
+								message="Couldn’t load your library."
+								onRetry={() => void refetch()}
+							/>
+						) : !owned ? (
 							<RowListSkeleton rows={2} />
 						) : (
 							LIBRARY_FORMATS.map(({ value, label }) => {
