@@ -284,6 +284,8 @@ export class ShowProgressService {
 				a."episodeNumber" DESC, a."createdAt" DESC, a."showId"
 		`);
 
+		if (rows.length === 0) return [];
+
 		const items = rows.map((row) => ({
 			showId: row.showId,
 			totalEpisodes: row.totalEpisodes,

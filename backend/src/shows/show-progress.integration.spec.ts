@@ -47,7 +47,9 @@ describe.skipIf(!url)("Show progress queries", () => {
 		),
 	) {
 		const showId = id(title);
-		await db.show.create({ data: { showId, title } });
+		await db.show.create({
+			data: { showId, title, colors: { primary: "#112233" } },
+		});
 		for (const seasonNumber of new Set(episodes.map(([season]) => season)))
 			await db.season.create({
 				data: {
@@ -162,6 +164,13 @@ describe.skipIf(!url)("Show progress queries", () => {
 			"caught-up",
 			[1, 2, 3].map((episode) => [1, episode, "2025-02-04"]),
 		);
+		// Everything watched, so a rewatch of S1E1 does not bring S1E2 back.
+		await show("finished-rewatch", [
+			[1, 1, "2025-01-03"],
+			[1, 2, "2025-01-04"],
+			[1, 3, "2025-01-05"],
+			[1, 1, "2025-01-06"],
+		]);
 		await show("no-catalogue", [[1, 1, "2025-02-05"]], []);
 	});
 
@@ -187,6 +196,7 @@ describe.skipIf(!url)("Show progress queries", () => {
 		["only-specials", undefined],
 		["unaired", undefined],
 		["caught-up", undefined],
+		["finished-rewatch", undefined],
 		["no-catalogue", undefined],
 	])("finds the next Episode for %s", async (title, expected) => {
 		await expect(upNext(title)).resolves.toEqual(expected);
@@ -218,11 +228,16 @@ describe.skipIf(!url)("Show progress queries", () => {
 			["season-break", 1],
 			["unaired", 1],
 			["only-specials", 1],
+			["finished-rewatch", 4],
 			["undated-only", 1],
 		]);
 		expect(shows[1]).toMatchObject({
 			watchedDate: dbDateOf("2025-06-01"),
-			show: { showId: id("rewatch"), title: "rewatch" },
+			show: {
+				showId: id("rewatch"),
+				title: "rewatch",
+				colors: { primary: "#112233" },
+			},
 		});
 		expect(shows.at(-1)?.watchedDate).toBeNull();
 		await expect(service.getUserShows(id("nobody"))).resolves.toEqual([]);
@@ -244,6 +259,7 @@ describe.skipIf(!url)("Show progress queries", () => {
 				"unaired",
 				"season-break",
 				"caught-up",
+				"finished-rewatch",
 			]),
 		);
 	});
