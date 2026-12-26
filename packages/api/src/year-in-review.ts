@@ -3,6 +3,7 @@ import { Temporal } from "temporal-polyfill";
 import { ACHIEVEMENT_COVERS } from "./achievements";
 import type {
 	YearInReviewDto,
+	YearInReviewShowDto,
 	YearInReviewTitleDto,
 	YearOnOpnshelfDto,
 } from "./generated/types.gen";
@@ -62,6 +63,36 @@ export const yearInReviewMonth = (month: number): string =>
 		month: "long",
 		timeZone: "UTC",
 	});
+
+const formatShortDay = (date: string) =>
+	formatInstant(date, "en-GB", {
+		day: "numeric",
+		month: "short",
+		timeZone: "UTC",
+	});
+
+export const yearInReviewShowDates = ({
+	firstDate,
+	lastDate,
+}: Pick<YearInReviewShowDto, "firstDate" | "lastDate">): string =>
+	firstDate === lastDate
+		? formatShortDay(firstDate)
+		: `${formatShortDay(firstDate)} to ${formatShortDay(lastDate)}`;
+
+export const yearInReviewShowMonths = ({
+	monthWatches,
+}: Pick<YearInReviewShowDto, "monthWatches">): {
+	month: string;
+	watches: number;
+	share: number;
+}[] => {
+	const most = Math.max(...monthWatches, 1);
+	return monthWatches.map((watches, index) => ({
+		month: yearInReviewMonth(index + 1),
+		watches,
+		share: watches / most,
+	}));
+};
 
 export const YEAR_IN_REVIEW_WEEKDAYS = [
 	"Monday",

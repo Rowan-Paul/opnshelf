@@ -6,6 +6,7 @@ import {
 	type YearInReviewHighlightDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
+	type YearInReviewShowDto,
 	type YearInReviewTitleDto,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
@@ -18,6 +19,8 @@ import {
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
+	yearInReviewShowDates,
+	yearInReviewShowMonths,
 	yearInReviewSummary,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
@@ -681,7 +684,7 @@ function Display({
 	titles,
 }: {
 	title: string;
-	titles: YearInReviewTitleDto[];
+	titles: (YearInReviewTitleDto | YearInReviewShowDto)[];
 }) {
 	const { ink, muted, plank } = useContext(LookContext);
 	if (titles.length === 0) return null;
@@ -733,6 +736,9 @@ function Display({
 											{watchCountLabel(item)}
 										</Text>
 									) : null}
+									{"monthWatches" in item ? (
+										<WhenWatched show={item} isLarge={isFirst} />
+									) : null}
 								</View>
 							</Pressable>
 						</Link>
@@ -740,6 +746,48 @@ function Display({
 				})}
 			</View>
 		</View>
+	);
+}
+
+/** When a show was watched: its first and last day, and a bar per month. */
+function WhenWatched({
+	show,
+	isLarge,
+}: {
+	show: YearInReviewShowDto;
+	isLarge: boolean;
+}) {
+	const { ink, plank } = useContext(LookContext);
+	const months = yearInReviewShowMonths(show);
+	const height = isLarge ? 40 : 24;
+	return (
+		<>
+			<Ink muted className={isLarge ? "text-lg" : "text-xs"}>
+				{yearInReviewShowDates(show)}
+			</Ink>
+			<View
+				accessible
+				accessibilityLabel={months
+					.filter(({ watches }) => watches)
+					.map(({ month, watches }) => `${watches} in ${month}`)
+					.join(", ")}
+				className={`flex-row items-end pt-2 ${isLarge ? "gap-1" : "gap-px"}`}
+			>
+				{months.map(({ month, share }) => (
+					<View key={month} className="flex-1">
+						<View
+							style={{
+								height: share ? height * (0.2 + share * 0.8) : 3,
+								backgroundColor: share ? ink : plank,
+							}}
+						/>
+						{isLarge ? (
+							<Ink className="text-center text-xs">{month[0]}</Ink>
+						) : null}
+					</View>
+				))}
+			</View>
+		</>
 	);
 }
 

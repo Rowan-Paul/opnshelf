@@ -58,7 +58,14 @@ const review: YearInReviewDto = {
 	busiestDay: { date: "2026-02-02", count: 3 },
 	months: [{ month: 2, watches: 3, titleCount: 4, titles: [{ ...show }] }],
 	weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
-	topShows: [show],
+	topShows: [
+		{
+			...show,
+			firstDate: "2026-02-02",
+			lastDate: "2026-03-05",
+			monthWatches: [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		},
+	],
 	topMovies: [],
 	firstWatch: {
 		title: "Opening Movie",
@@ -104,6 +111,12 @@ describe("YearInReview", () => {
 				.getAttribute("href"),
 		).toBe("/shows/9/a-show");
 		expect(screen.getByText("and 3 more")).toBeTruthy();
+	});
+
+	it("tells when a top show was watched", () => {
+		render(<YearInReview review={review} owner={owner} canShare />);
+		expect(screen.getByText("2 Feb to 5 Mar")).toBeTruthy();
+		expect(screen.getByText("2 in February, 1 in March")).toBeTruthy();
 	});
 
 	it("sets the year beside everyone's, without counting private Watches", () => {

@@ -67,7 +67,14 @@ const review: YearInReviewDto = {
 	busiestDay: { date: "2026-02-02", count: 3 },
 	months: [{ month: 2, watches: 4, titleCount: 4, titles: [show] }],
 	weekdayWatches: [3, 0, 0, 1, 0, 0, 0],
-	topShows: [show],
+	topShows: [
+		{
+			...show,
+			firstDate: "2026-02-02",
+			lastDate: "2026-03-05",
+			monthWatches: [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		},
+	],
 	topMovies: [],
 	firstWatch: null,
 	lastWatch: null,
@@ -116,6 +123,8 @@ describe("YearInReview", () => {
 		expect(labels).toContain("2024 in Review");
 		expect(labels).toContain("Share link");
 		expect(text).toContain("and 3 more");
+		expect(text).toContain("2 Feb to 5 Mar");
+		expect(labels).toContain("2 in February, 1 in March");
 		expect(text).toContain("12 people watched 10 movies and 10 episodes.");
 		expect(text).toContain("1 in every 5 of those Watches was Ada's.");
 		expect(text).toContain("4 people, Ada too");

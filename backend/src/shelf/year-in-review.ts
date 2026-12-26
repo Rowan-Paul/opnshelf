@@ -4,6 +4,7 @@ import type {
 	YearInReviewDto,
 	YearInReviewHighlightDto,
 	YearInReviewMonthDto,
+	YearInReviewShowDto,
 	YearInReviewTitleDto,
 } from "./year-in-review.dto";
 
@@ -104,6 +105,19 @@ export function buildYearInReview(
 	}
 
 	const shows = titles("show");
+	const withDates = (show: YearInReviewTitleDto): YearInReviewShowDto => {
+		const days = dated
+			.filter(({ key }) => key === `show:${show.mediaId}`)
+			.map(({ at }) => dayOf(at));
+		const monthWatches = Array<number>(12).fill(0);
+		for (const { month } of days) monthWatches[month - 1]++;
+		return {
+			...show,
+			firstDate: days[0].toString(),
+			lastDate: days[days.length - 1].toString(),
+			monthWatches,
+		};
+	};
 	return {
 		year,
 		movieWatches: recap.movieWatches,
@@ -114,7 +128,7 @@ export function buildYearInReview(
 		busiestDay,
 		months,
 		weekdayWatches,
-		topShows: shows.slice(0, TOP_TITLES),
+		topShows: shows.slice(0, TOP_TITLES).map(withDates),
 		// Most movies are watched once, so Watches alone would rank by recency.
 		// The sort is stable: equal ratings keep the recap's order.
 		topMovies: titles("movie")

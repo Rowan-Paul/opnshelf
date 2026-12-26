@@ -5,6 +5,7 @@ import {
 	type YearInReviewHighlightDto,
 	type YearInReviewLook,
 	type YearInReviewMonthDto,
+	type YearInReviewShowDto,
 	type YearInReviewTitleDto,
 	type YearOnOpnshelfDto,
 	type YearOnOpnshelfTitleDto,
@@ -18,6 +19,8 @@ import {
 	yearInReviewLook,
 	yearInReviewMonth,
 	yearInReviewPath,
+	yearInReviewShowDates,
+	yearInReviewShowMonths,
 	yearInReviewSummary,
 	yearOnOpnshelfShare,
 } from "@opnshelf/api";
@@ -359,23 +362,21 @@ const posterSrc = (path: string | null, size: "w342" | "w500") =>
 function Cover({
 	title,
 	size = "w342",
-	className = "",
 }: {
 	title: Pick<YearInReviewTitleDto, "title" | "posterPath">;
 	size?: "w342" | "w500";
-	className?: string;
 }) {
 	return title.posterPath ? (
 		<img
 			src={posterSrc(title.posterPath, size)}
 			alt=""
 			loading="lazy"
-			className={`aspect-[2/3] w-full rounded-t-[4px] object-cover ${className}`}
+			className={`aspect-[2/3] w-full rounded-t-[4px] object-cover`}
 		/>
 	) : (
 		<span
 			aria-hidden
-			className={`flex aspect-[2/3] w-full items-center justify-center rounded-t-[4px] bg-(--foreground) p-2 text-center font-bold text-(--background) text-sm ${className}`}
+			className={`flex aspect-[2/3] w-full items-center justify-center rounded-t-[4px] bg-(--foreground) p-2 text-center font-bold text-(--background) text-sm`}
 		>
 			{title.title}
 		</span>
@@ -396,17 +397,20 @@ function Display({
 	titles,
 }: {
 	title: string;
-	titles: YearInReviewTitleDto[];
+	titles: (YearInReviewTitleDto | YearInReviewShowDto)[];
 }) {
 	if (titles.length === 0) return null;
+	const hasDates = titles.some((item) => "monthWatches" in item);
 	return (
-		<section className="container-app pb-20 sm:pb-28">
+		<section
+			className={`container-app pb-20 sm:pb-28 ${hasDates ? "[--caption:216px]" : "[--caption:112px]"}`}
+		>
 			<h2 className="mb-8 font-bold font-display text-3xl sm:text-4xl">
 				{title}
 			</h2>
 			<ol
-				// The plank runs on past the last cover, above the 124px of captions.
-				className="grid grid-cols-4 gap-y-8 sm:flex sm:items-end sm:after:mb-[124px] sm:after:h-[3px] sm:after:flex-1 sm:after:bg-(--plank)"
+				// The plank runs on past the last cover, above the captions and their 12px margin.
+				className="grid grid-cols-4 gap-y-8 sm:flex sm:items-end sm:after:mb-[calc(var(--caption)+12px)] sm:after:h-[3px] sm:after:flex-1 sm:after:bg-(--plank)"
 			>
 				{titles.map((item, index) => (
 					<li
@@ -421,15 +425,14 @@ function Display({
 							<div
 								className={`border-(--plank) border-b-[3px] ${index === 0 ? "pr-[35%] sm:pr-8" : "px-1 sm:px-3"}`}
 							>
-								<Cover
-									title={item}
-									size={index === 0 ? "w500" : "w342"}
-									className="origin-bottom transition-transform duration-150 ease-out group-hover:scale-[1.03] motion-reduce:transition-none"
-								/>
+								<div className="relative origin-bottom transition-transform duration-150 ease-out group-hover:scale-[1.03] motion-reduce:transition-none">
+									<Cover title={item} size={index === 0 ? "w500" : "w342"} />
+									{"monthWatches" in item && <MonthCounts show={item} />}
+								</div>
 							</div>
 						</Link>
 						<div
-							className={`mt-3 sm:h-28 ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
+							className={`mt-3 sm:h-(--caption) ${index === 0 ? "sm:pr-8" : "px-1 sm:px-3"}`}
 						>
 							<p
 								aria-hidden
@@ -451,11 +454,74 @@ function Display({
 									watchCountLabel(item)
 								)}
 							</p>
+							{"monthWatches" in item && (
+								<WhenWatched show={item} isLarge={index === 0} />
+							)}
 						</div>
 					</li>
 				))}
 			</ol>
 		</section>
+	);
+}
+
+/** Over the cover while it is pointed at or focused: the exact months. */
+function MonthCounts({ show }: { show: YearInReviewShowDto }) {
+	const months = yearInReviewShowMonths(show).filter(({ watches }) => watches);
+	return (
+		<div
+			aria-hidden
+			className={`pointer-events-none absolute inset-x-0 bottom-0 hidden gap-x-4 gap-y-0.5 bg-(--foreground) p-3 text-(--background) text-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none lg:grid ${months.length > 6 ? "grid-flow-col grid-cols-2 grid-rows-6" : ""}`}
+		>
+			{months.map(({ month, watches }) => (
+				<span key={month} className="flex justify-between gap-2">
+					<span>{month.slice(0, 3)}</span>
+					<b className="tabular-nums">{watches}</b>
+				</span>
+			))}
+		</div>
+	);
+}
+
+/** When a show was watched: its first and last day, and a bar per month. */
+function WhenWatched({
+	show,
+	isLarge,
+}: {
+	show: YearInReviewShowDto;
+	isLarge: boolean;
+}) {
+	const months = yearInReviewShowMonths(show);
+	return (
+		<>
+			<p
+				className={`text-(--foreground-muted) ${isLarge ? "text-lg" : "text-sm"}`}
+			>
+				{yearInReviewShowDates(show)}
+			</p>
+			<p className="sr-only">
+				{months
+					.filter(({ watches }) => watches)
+					.map(({ month, watches }) => `${watches} in ${month}`)
+					.join(", ")}
+			</p>
+			<div
+				aria-hidden
+				className={`mt-3 flex max-w-72 items-end ${isLarge ? "gap-1" : "gap-px sm:gap-0.5"}`}
+			>
+				{months.map(({ month, share }) => (
+					<span key={month} className="flex-1 text-center text-xs">
+						<span className={`flex items-end ${isLarge ? "h-10" : "h-6"}`}>
+							<span
+								className={`w-full rounded-t-[1px] ${share ? "bg-(--foreground)" : "bg-(--plank)"}`}
+								style={{ height: share ? `${20 + share * 80}%` : 3 }}
+							/>
+						</span>
+						{isLarge && month[0]}
+					</span>
+				))}
+			</div>
+		</>
 	);
 }
 

@@ -63,6 +63,11 @@ describe("buildYearInReview", () => {
 			["9", 3],
 			["8", 1],
 		]);
+		expect(review.topShows[0]).toMatchObject({
+			firstDate: "2026-02-01",
+			lastDate: "2026-02-02",
+			monthWatches: [0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		});
 	});
 
 	it("ranks movies by Rating, then Watches, and keeps five", () => {

@@ -2430,6 +2430,37 @@ export type YearInReviewMonthDto = {
     titles: Array<YearInReviewTitleDto>;
 };
 
+export type YearInReviewShowDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+    /**
+     * Day of the year's first episode Watch, like the other days
+     */
+    firstDate: string;
+    /**
+     * Day of the year's last episode Watch
+     */
+    lastDate: string;
+    /**
+     * Episode Watches per month, January first; always 12 entries
+     */
+    monthWatches: Array<number>;
+};
+
 export type YearInReviewHighlightDto = {
     title: string;
     /**
@@ -2482,7 +2513,7 @@ export type YearInReviewDto = {
     /**
      * Up to five shows with the most episode Watches
      */
-    topShows: Array<YearInReviewTitleDto>;
+    topShows: Array<YearInReviewShowDto>;
     /**
      * Up to five movies, by the User's Rating and then by Watches
      */

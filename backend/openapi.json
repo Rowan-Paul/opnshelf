@@ -13337,6 +13337,70 @@
           "titles"
         ]
       },
+      "YearInReviewShowDto": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "show"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of the title's page in both clients"
+          },
+          "watchCount": {
+            "type": "number",
+            "description": "Movie Watches, or episode Watches for a show, in the year"
+          },
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "description": "The User's own Rating (1-10); always null for a show"
+          },
+          "firstDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the year's first episode Watch, like the other days"
+          },
+          "lastDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the year's last episode Watch"
+          },
+          "monthWatches": {
+            "description": "Episode Watches per month, January first; always 12 entries",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "mediaId",
+          "mediaType",
+          "title",
+          "posterPath",
+          "path",
+          "watchCount",
+          "rating",
+          "firstDate",
+          "lastDate",
+          "monthWatches"
+        ]
+      },
       "YearInReviewHighlightDto": {
         "type": "object",
         "properties": {
@@ -13427,7 +13491,7 @@
             "description": "Up to five shows with the most episode Watches",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/YearInReviewTitleDto"
+              "$ref": "#/components/schemas/YearInReviewShowDto"
             }
           },
           "topMovies": {

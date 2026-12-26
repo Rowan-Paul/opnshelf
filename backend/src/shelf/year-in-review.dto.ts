@@ -20,6 +20,24 @@ export class YearInReviewTitleDto {
 	rating!: number | null;
 }
 
+export class YearInReviewShowDto extends YearInReviewTitleDto {
+	@ApiProperty({
+		format: "date",
+		description: "Day of the year's first episode Watch, like the other days",
+	})
+	firstDate!: string;
+	@ApiProperty({
+		format: "date",
+		description: "Day of the year's last episode Watch",
+	})
+	lastDate!: string;
+	@ApiProperty({
+		type: [Number],
+		description: "Episode Watches per month, January first; always 12 entries",
+	})
+	monthWatches!: number[];
+}
+
 export class YearInReviewHighlightDto {
 	@ApiProperty() title!: string;
 	@ApiProperty({ description: "Path of the title's page in both clients" })
@@ -82,10 +100,10 @@ export class YearInReviewDto {
 	})
 	weekdayWatches!: number[];
 	@ApiProperty({
-		type: [YearInReviewTitleDto],
+		type: [YearInReviewShowDto],
 		description: "Up to five shows with the most episode Watches",
 	})
-	topShows!: YearInReviewTitleDto[];
+	topShows!: YearInReviewShowDto[];
 	@ApiProperty({
 		type: [YearInReviewTitleDto],
 		description: "Up to five movies, by the User's Rating and then by Watches",
