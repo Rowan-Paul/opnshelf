@@ -93,6 +93,9 @@ export function AddToLibrarySheet({
 									return (
 										<Pressable
 											key={value}
+											accessibilityRole="checkbox"
+											accessibilityState={{ checked: isOwned }}
+											accessibilityLabel={label}
 											onPress={() => onToggle(value, boxSet)}
 											className="flex-row items-center gap-3 rounded-lg border border-border p-3"
 										>

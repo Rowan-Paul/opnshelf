@@ -253,6 +253,7 @@ export function MoreActionsButton({
 				isDeleting={isDeleting}
 			/>
 			<AddToLibrarySheet
+				key={`library:${owner}`}
 				visible={sheet === "library"}
 				onDismiss={close}
 				ownedFormats={library.ownedFormats}
