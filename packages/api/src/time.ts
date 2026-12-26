@@ -43,13 +43,6 @@ export const NUMERIC_DATE: Intl.DateTimeFormatOptions = {
 	day: "numeric",
 };
 
-export const NUMERIC_DATE_TIME: Intl.DateTimeFormatOptions = {
-	...NUMERIC_DATE,
-	hour: "numeric",
-	minute: "numeric",
-	second: "numeric",
-};
-
 export function plainDate(value: string): Temporal.PlainDate | undefined {
 	try {
 		return Temporal.PlainDate.from(value.slice(0, 10));

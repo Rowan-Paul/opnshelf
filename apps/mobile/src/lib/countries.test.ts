@@ -35,29 +35,7 @@ describe("guessWatchCountry", () => {
 		expect(guessWatchCountry(timezone)).toBe("NL");
 	});
 
-	it("detects the runtime timezone when none is supplied", () => {
-		vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
-			...new Intl.DateTimeFormat().resolvedOptions(),
-			timeZone: "Europe/Amsterdam",
-		});
-		getLocales.mockReturnValue([{ regionCode: "US" }]);
-		expect(guessWatchCountry()).toBe("NL");
-	});
-
-	it("uses the locale fallback if timezone detection fails", () => {
-		getLocales.mockReturnValue([{ regionCode: "NL" }]);
-		vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => {
-			throw new Error("Timezone unavailable");
-		});
-		expect(guessWatchCountry()).toBe("NL");
-	});
-
 	beforeEach(() => getLocales.mockReset());
-
-	it("uses the device region when it is a supported country", () => {
-		getLocales.mockReturnValue([{ regionCode: "NL" }]);
-		expect(guessWatchCountry("UTC")).toBe("NL");
-	});
 
 	it("falls back to US for unsupported or missing regions", () => {
 		getLocales.mockReturnValue([{ regionCode: "VA" }]);

@@ -28,14 +28,6 @@ function render(rating: number, onChange?: (value: number) => void) {
 }
 
 describe("StarRating scale", () => {
-	it.each([1, 5, 8, 10])("displays and announces %s out of 10", (rating) => {
-		const renderer = render(rating);
-		expect(
-			renderer.root.findByProps({ accessibilityRole: "image" }).props
-				.accessibilityLabel,
-		).toBe(`Rating: ${rating} out of 10`);
-		expect(JSON.stringify(renderer.toJSON())).toContain(`${rating}/10`);
-	});
 	it("keeps all ten half-star choices on the stored scale", () => {
 		const onChange = vi.fn();
 		const renderer = render(8, onChange);

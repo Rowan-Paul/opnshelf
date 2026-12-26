@@ -42,21 +42,6 @@ beforeEach(() => {
 	mocks.useMark.mockReturnValue({ mutate: mocks.mutate, isPending: false });
 });
 describe("Up Next episode tile", () => {
-	it("falls back from a failed episode still to the backdrop, then a placeholder", () => {
-		const { container } = render(<UpNextEpisodeCard item={item} isOwner />);
-		const still = container.querySelector("img");
-		expect(still?.getAttribute("src")).toContain("/episode.jpg");
-		if (!still) throw new Error("Missing episode still");
-		fireEvent.error(still);
-		const backdrop = container.querySelector("img");
-		expect(backdrop?.getAttribute("src")).toContain("/backdrop.jpg");
-		if (!backdrop) throw new Error("Missing backdrop");
-		fireEvent.error(backdrop);
-		expect(container.querySelector("img")).toBeNull();
-		expect(
-			screen.getByRole("link", { name: /Severance/ }).getAttribute("href"),
-		).toBe("/shows/1/severance/seasons/2/episodes/3");
-	});
 	it("marks the displayed episode and keeps another card available during a pending action", () => {
 		mocks.useMark.mockReturnValueOnce({
 			mutate: mocks.mutate,

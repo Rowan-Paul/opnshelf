@@ -9,18 +9,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, Switch, View } from "react-native";
+import { AppState, Pressable, Switch, View } from "react-native";
 import { NotificationEmailSheet } from "@/components/settings/NotificationEmailSheet";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/cn";
 import {
 	invalidatePushRegistration,
 	isCurrentPushRegistered,
 	requestAndRegisterPush,
 	subscribeToPushRegistration,
 } from "@/lib/push-notifications";
+import { useThemeColors } from "@/theme/colors";
 
 const CATEGORIES = [
 	{
@@ -50,12 +52,97 @@ const CATEGORIES = [
 ] as const;
 type SettingKey = keyof UpdateNotificationSettingsDto;
 
-export function NotificationPreferences({
-	onboarding = false,
+const CHANNELS = [
+	{ key: "push", label: "Mobile" },
+	{ key: "email", label: "Email" },
+] as const;
+type Channel = (typeof CHANNELS)[number]["key"];
+
+const CARD = "rounded-xl border border-border bg-card p-4";
+
+function ChannelTabs({
+	active,
+	onChange,
 }: {
-	onboarding?: boolean;
+	active: Channel;
+	onChange: (channel: Channel) => void;
 }) {
-	const [emailExpanded, setEmailExpanded] = useState(false);
+	return (
+		<View
+			accessibilityRole="tablist"
+			className="flex-row gap-1 rounded-xl border border-border bg-card p-1"
+		>
+			{CHANNELS.map(({ key, label }) => {
+				const selected = active === key;
+				return (
+					<Pressable
+						key={key}
+						accessibilityRole="tab"
+						accessibilityLabel={label}
+						accessibilityState={{ selected }}
+						onPress={() => onChange(key)}
+						className={cn(
+							"min-h-11 flex-1 items-center justify-center rounded-lg px-3",
+							selected && "bg-background-subtle",
+						)}
+					>
+						<Text
+							className={cn(
+								"font-semibold text-sm",
+								selected ? "text-foreground" : "text-muted-foreground",
+							)}
+						>
+							{label}
+						</Text>
+					</Pressable>
+				);
+			})}
+		</View>
+	);
+}
+
+function PreferenceRow({
+	label,
+	detail,
+	value,
+	disabled,
+	divided,
+	onChange,
+}: {
+	label: string;
+	detail: string;
+	value: boolean;
+	disabled: boolean;
+	divided: boolean;
+	onChange: (checked: boolean) => void;
+}) {
+	const colors = useThemeColors();
+	return (
+		<View
+			className={cn(
+				"flex-row items-center justify-between gap-3 py-3",
+				divided && "border-border border-t",
+			)}
+		>
+			<View className="flex-1 gap-0.5">
+				<Text className="font-medium text-foreground text-sm">{label}</Text>
+				<Text className="text-muted-foreground text-xs">{detail}</Text>
+			</View>
+			<Switch
+				accessibilityLabel={label}
+				value={value}
+				onValueChange={onChange}
+				disabled={disabled}
+				trackColor={{ false: colors.borderStrong, true: colors.accent }}
+				thumbColor="#ffffff"
+			/>
+		</View>
+	);
+}
+
+/** Settings → Notifications: one tab per delivery channel. */
+export function NotificationPreferences() {
+	const [channel, setChannel] = useState<Channel>("push");
 	const toast = useToast();
 	const queryClient = useQueryClient();
 	const [pushGranted, setPushGranted] = useState(false);
@@ -178,8 +265,9 @@ export function NotificationPreferences({
 	if (isLoading) {
 		return (
 			<View className="gap-4">
-				<View className="h-10 rounded bg-background-subtle" />
-				<View className="h-28 rounded bg-background-subtle" />
+				<View className="h-14 rounded-xl bg-background-subtle" />
+				<View className="h-20 rounded-xl bg-background-subtle" />
+				<View className="h-80 rounded-xl bg-background-subtle" />
 			</View>
 		);
 	}
@@ -194,155 +282,127 @@ export function NotificationPreferences({
 
 	const pushConnected =
 		pushGranted && pushRegistered && settings.pushDeviceCount > 0;
-	return (
-		<View className="gap-5">
-			<View className="gap-2">
-				<Text className="font-medium text-foreground text-sm">
-					Mobile notifications
-				</Text>
-				<Text className="text-muted-foreground text-sm">
-					{pushConnected
-						? "Registered on this device"
-						: pushGranted
-							? "Allowed on this device"
-							: "Enable alerts on this device to receive mobile notifications."}
-				</Text>
-				{(!pushConnected || !onboarding) && (
-					<Button
-						label={
-							pushConnected
-								? "Refresh mobile registration"
-								: pushGranted
-									? "Reconnect mobile notifications"
-									: "Enable mobile notifications"
-						}
-						variant={pushConnected ? "secondary" : undefined}
-						loading={pushPending}
-						loadingLabel="Connecting mobile alerts…"
-						size="sm"
-						onPress={() => void enablePush()}
-						disabled={!Device.isDevice}
-					/>
-				)}
-				{pushError && (
-					<Text accessibilityRole="alert" className="text-destructive text-sm">
-						{pushError}
+	const emailConfirmed = settings.emailVerified && !!settings.email;
+
+	const mobileStatus = (
+		<View className={cn(CARD, "gap-3")}>
+			<View className="flex-row items-center gap-3">
+				<View className="flex-1 gap-0.5">
+					<Text className="font-medium text-foreground text-sm">
+						This device
 					</Text>
-				)}
+					<Text className="text-muted-foreground text-xs">
+						{!Device.isDevice
+							? "A physical device is required for push notifications."
+							: pushConnected
+								? "Connected"
+								: pushGranted
+									? "Allowed, but not connected"
+									: "Enable alerts to receive mobile notifications."}
+					</Text>
+				</View>
 				{pushConnected && (
 					<Button
-						label="Send test mobile notification"
+						label="Send test"
+						accessibilityLabel="Send test mobile notification"
 						size="sm"
 						variant="secondary"
-						disabled={testNotification.isPending || pushPending}
+						disabled={testNotification.isPending}
 						onPress={() => void sendTest("push")}
 					/>
 				)}
-				{!Device.isDevice && (
-					<Text className="text-muted-foreground text-xs">
-						A physical device is required for push notifications.
-					</Text>
-				)}
-				<View className="flex-row items-center justify-between gap-3 border-border border-t pt-3">
-					<View className="flex-1 gap-0.5">
-						<Text className="font-medium text-foreground text-sm">
-							Sync errors and disconnections
-						</Text>
-						<Text className="text-muted-foreground text-xs">
-							Mobile alerts for {integrationNames()} Sync
-						</Text>
-					</View>
-					<Switch
-						accessibilityLabel="Sync errors and disconnections"
-						value={settings.pushSyncErrors}
-						onValueChange={(checked) => void change("pushSyncErrors", checked)}
-						disabled={!pushGranted || pendingKey === "pushSyncErrors"}
-					/>
-				</View>
 			</View>
-
-			<View className="gap-2">
-				<Text className="font-medium text-foreground text-sm">
-					Email notifications
+			{!pushConnected && (
+				<Button
+					label={
+						pushGranted
+							? "Reconnect mobile notifications"
+							: "Enable mobile notifications"
+					}
+					loading={pushPending}
+					loadingLabel="Connecting mobile alerts…"
+					size="sm"
+					onPress={() => void enablePush()}
+					disabled={!Device.isDevice}
+				/>
+			)}
+			{pushError && (
+				<Text accessibilityRole="alert" className="text-destructive text-sm">
+					{pushError}
 				</Text>
-				{settings.emailVerified && settings.email ? (
-					<Text className="text-muted-foreground text-sm">
-						Sending to {settings.email}
-					</Text>
-				) : (
-					<Text className="text-muted-foreground text-sm">
-						Confirm an email address to receive email notifications.
-					</Text>
-				)}
-				{onboarding && settings.emailVerified && (
+			)}
+		</View>
+	);
+
+	// Hidden rather than unmounted on the Mobile tab: the sheet inside holds a
+	// sent code that is still waiting to be entered.
+	const emailStatus = (
+		<View className={cn(CARD, "gap-3", channel !== "email" && "hidden")}>
+			<View className="gap-0.5">
+				<Text className="font-medium text-foreground text-sm">
+					{emailConfirmed ? settings.email : "Email address"}
+				</Text>
+				<Text className="text-muted-foreground text-xs">
+					{emailConfirmed
+						? "Confirmed"
+						: "Confirm an email address to receive email notifications."}
+				</Text>
+			</View>
+			<View className="flex-row flex-wrap gap-2">
+				{emailConfirmed && (
 					<Button
-						label={emailExpanded ? "Hide email options" : "Email options"}
-						variant="secondary"
+						label="Send test"
+						accessibilityLabel="Send test email"
 						size="sm"
-						accessibilityState={{ expanded: emailExpanded }}
-						onPress={() => setEmailExpanded(!emailExpanded)}
+						variant="secondary"
+						disabled={testNotification.isPending}
+						onPress={() => void sendTest("email")}
 					/>
 				)}
-				{(!onboarding || emailExpanded || !settings.emailVerified) && (
-					<View className="flex-row flex-wrap gap-2">
-						{settings.emailVerified && (
-							<Button
-								label="Send test email"
-								size="sm"
-								variant="secondary"
-								disabled={testNotification.isPending}
-								onPress={() => void sendTest("email")}
-							/>
-						)}
-						<NotificationEmailSheet
-							verifiedEmail={(settings.emailVerified && settings.email) || null}
-						/>
-					</View>
-				)}
+				<NotificationEmailSheet
+					verifiedEmail={(settings.emailVerified && settings.email) || null}
+				/>
 			</View>
+		</View>
+	);
 
-			<View className="gap-3">
-				<View className="flex-row justify-end gap-3">
-					<Text className="w-16 text-center text-muted-foreground text-xs">
-						Mobile
-					</Text>
-					<Text className="w-16 text-center text-muted-foreground text-xs">
-						Email
-					</Text>
-				</View>
-				{CATEGORIES.map((category) => (
-					<View
-						key={category.label}
-						className="flex-row items-center justify-between gap-3 border-border border-t pt-3"
-					>
-						<View className="flex-1 gap-0.5">
-							<Text className="font-medium text-foreground text-sm">
-								{category.label}
-							</Text>
-							<Text className="text-muted-foreground text-xs">
-								{category.detail}
-							</Text>
-						</View>
-						<View className="w-16 items-center">
-							<Switch
-								value={settings[category.push]}
-								onValueChange={(checked) => void change(category.push, checked)}
-								disabled={!pushGranted || pendingKey === category.push}
-							/>
-						</View>
-						<View className="w-16 items-center">
-							<Switch
-								value={settings.emailVerified && settings[category.email]}
-								onValueChange={(checked) =>
-									void change(category.email, checked)
-								}
-								disabled={
-									!settings.emailVerified || pendingKey === category.email
-								}
-							/>
-						</View>
-					</View>
-				))}
+	return (
+		<View className="gap-4">
+			<ChannelTabs active={channel} onChange={setChannel} />
+			{channel === "push" && mobileStatus}
+			{emailStatus}
+			<View className="rounded-xl border border-border bg-card px-4 py-1">
+				{CATEGORIES.map((category, index) => {
+					const key = category[channel];
+					const available =
+						channel === "push" ? pushGranted : settings.emailVerified;
+					return (
+						<PreferenceRow
+							key={key}
+							label={category.label}
+							detail={category.detail}
+							// Push keeps showing the saved choice while permission is off.
+							value={
+								channel === "push"
+									? settings[key]
+									: settings.emailVerified && settings[key]
+							}
+							disabled={!available || pendingKey === key}
+							divided={index > 0}
+							onChange={(checked) => void change(key, checked)}
+						/>
+					);
+				})}
+				{channel === "push" && (
+					<PreferenceRow
+						label="Sync errors and disconnections"
+						detail={`Mobile alerts for ${integrationNames()} Sync`}
+						value={settings.pushSyncErrors}
+						disabled={!pushGranted || pendingKey === "pushSyncErrors"}
+						divided
+						onChange={(checked) => void change("pushSyncErrors", checked)}
+					/>
+				)}
 			</View>
 		</View>
 	);

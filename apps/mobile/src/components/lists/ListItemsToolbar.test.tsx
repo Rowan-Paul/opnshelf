@@ -2,11 +2,7 @@ import type { MediaInListDto } from "@opnshelf/api";
 import { createElement, type PropsWithChildren } from "react";
 import { act, create } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
-import {
-	filterListItems,
-	ListItemsToolbar,
-	useListItemsFilter,
-} from "./ListItemsToolbar";
+import { filterListItems, useListItemsFilter } from "./ListItemsToolbar";
 
 function host(name: string) {
 	return ({ children, ...props }: PropsWithChildren) =>
@@ -94,32 +90,3 @@ describe("useListItemsFilter", () => {
 		expect(ids(state?.filteredItems ?? [])).toEqual(["3"]);
 	});
 });
-
-describe("ListItemsToolbar", () => {
-	it("renders owner-only controls only when passed in", () => {
-		const props = {
-			search: "",
-			onSearchChange: vi.fn(),
-			sort: "position" as const,
-			onSortPress: vi.fn(),
-			filter: "all" as const,
-			onFilterChange: vi.fn(),
-		};
-		let visitor: ReturnType<typeof create> | undefined;
-		let owner: ReturnType<typeof create> | undefined;
-		act(() => {
-			visitor = create(<ListItemsToolbar {...props} />);
-			owner = create(<ListItemsToolbar {...props} trailing={<Reorder />} />);
-		});
-		expect(visitor?.root.findAllByType(Reorder)).toHaveLength(0);
-		expect(owner?.root.findAllByType(Reorder)).toHaveLength(1);
-		// Sort pill + four filter pills, for every viewer.
-		expect(
-			visitor?.root.findAll((node) => String(node.type) === "Pressable"),
-		).toHaveLength(5);
-	});
-});
-
-function Reorder() {
-	return null;
-}

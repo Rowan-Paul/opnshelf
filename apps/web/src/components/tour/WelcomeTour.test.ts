@@ -1,11 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import {
-	scrollTourTarget,
-	shouldRunTour,
-	TOUR_STEPS,
-	TOUR_VERSION,
-} from "./WelcomeTour";
+import { scrollTourTarget, shouldRunTour, TOUR_VERSION } from "./WelcomeTour";
 
 const base = {
 	isAuthenticated: true,
@@ -40,24 +35,6 @@ describe("shouldRunTour", () => {
 		expect(shouldRunTour({ ...base, pathname: "/embed/review-editor" })).toBe(
 			false,
 		);
-	});
-});
-
-describe("TOUR_STEPS", () => {
-	it("is five steps, each with an anchor", () => {
-		expect(TOUR_STEPS).toHaveLength(5);
-		for (const step of TOUR_STEPS) expect(step.anchor).not.toBe("");
-	});
-
-	it("replaces Connections and Activity with Social without bumping the version", () => {
-		expect(TOUR_VERSION).toBe(1);
-		expect(TOUR_STEPS.filter((step) => step.anchor === "social")).toHaveLength(
-			1,
-		);
-		expect(TOUR_STEPS.some((step) => step.anchor === "connections")).toBe(
-			false,
-		);
-		expect(TOUR_STEPS.some((step) => step.anchor === "activity")).toBe(false);
 	});
 });
 

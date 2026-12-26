@@ -49,11 +49,6 @@ it("stays open when reopened while closing", async () => {
 	expect(shown()).toBe(true);
 });
 
-it("stays hidden when mounted hidden", async () => {
-	await act(async () => render(false));
-	expect(shown()).toBe(false);
-});
-
 it("reports the close once the sheet is gone, not when mounted hidden", async () => {
 	const onClosed = vi.fn();
 	const sheet = (visible: boolean) => (

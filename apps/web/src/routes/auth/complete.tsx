@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { grantBlueskyCheckIn } from "#/lib/bluesky-connect-return";
 
 export const Route = createFileRoute("/auth/complete")({
 	head: () => ({
@@ -57,7 +58,7 @@ function AuthCompletePage() {
 					: permission === "privacy"
 						? "/settings/privacy"
 						: permission === "connections"
-							? "/settings/connections"
+							? (grantBlueskyCheckIn() ?? "/settings/connections")
 							: permission === "atstore"
 								? "/?review=compose"
 								: permission === "popfeed"

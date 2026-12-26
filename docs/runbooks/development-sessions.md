@@ -58,10 +58,39 @@ Expo modules. Repeat the invalidation if switching back to an older Xcode causes
 the same failure. A successful build still needs launch and feature verification
 on the target simulator.
 
+## Real local stack
+
+This is the default when the operator asks to start the servers, try a branch or
+sign in. They test with their own account and data, which the fixtures below
+cannot show. A new worktree has no env files, so borrow the main checkout's:
+
+1. Copy the env files without printing them:
+
+   ```sh
+   main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+   for f in backend/.env apps/web/.env apps/web/.env.local apps/mobile/.env; do
+     [ -e "$f" ] || [ ! -e "$main/$f" ] || cp "$main/$f" "$f"
+   done
+   ```
+
+   Web uses either of its two files. When the main checkout has no `backend/.env`,
+   or no file for the client you need, ask the operator instead of switching to
+   fixtures.
+2. `pnpm install --frozen-lockfile && pnpm prisma:generate`, then
+   `docker compose up -d` for Postgres, Redis and Tab. Only a new, empty database
+   also needs `pnpm --filter backend exec prisma migrate deploy`; check the
+   `DATABASE_URL` host first, as `AGENTS.md` describes.
+3. Start the clients the operator needs, each as its own background process:
+   `pnpm dev:backend` (3001), `pnpm dev:web` (3000), `pnpm dev:mobile` (8081).
+   When another worktree holds a port, say which one and ask before stopping it.
+4. Hand over once the backend and each client answer from this worktree. Give the
+   Web link as `http://127.0.0.1:3000`: `localhost` fails CORS and looks signed out.
+
+Sign-in here uses real accounts, and writes go to the PDS that account lives on.
 
 ## Real local PDS
 
-For privacy and real OAuth checks use [the isolated Spaces stack](spaces-local-trial.md).
+To verify Spaces privacy, OAuth protocol or consent changes, use [the isolated Spaces stack](spaces-local-trial.md).
 Its runner exclusively claims the stack during setup/start, records application
 PIDs and log paths in `session.json` under its state directory, and refuses to
 stop a stack owned by another worktree/thread. `node scripts/local-spaces.mjs status`
@@ -85,7 +114,8 @@ Only one fixture runner can own the fixed ports. Web is at
 scenario; reload the client to clear cached state. Scenarios include normal,
 failed-settings (503), delayed-auth (4.5-second return), sheet-overlap (ungranted
 Privacy), migration-running (3/10 records), conflict (409), compact, large-text
-and trakt-sync-catch-up (Trakt Sync Banner at 40%).
+trakt-sync-catch-up (Trakt Sync Banner at 40%) and trakt-sync-import (a large
+import at 68% with 44 items needing attention, for `/integrations/trakt`).
 Open `/settings/privacy` to exercise scope dialogs, individual Lists and progress.
 
 With `pnpm dev:scenarios web` running from this worktree, `pnpm dev:scenarios:check [SCENARIO]`
@@ -122,6 +152,11 @@ The fixture binds loopback, rejects unexpected browser origins and never proxies
 requests to another server. Unknown routes fail with an explicit 404. Data is
 in memory. Ctrl-C stops only the runner's child processes. After stopping Metro,
 reconnect a retained device to its usual server before handing it back.
+
+The `achievements` scenario shows `/profile/synthetic.test` as the owner's shelf,
+`/profile/alex.test` as a visitor's, and `/profile/private.test` with a Private Shelf.
+Checks announce one unlock, then two, then history from before the feature; each
+reload runs one. `/profile/alex.test?achievement=projectionist` is a shared link.
 
 The `watch-completion` scenario starts Show 1399 with Episode 1 of its two-episode
 Season already watched. Open `/shows/1399/local-fixture-show/seasons/1` and log

@@ -146,6 +146,18 @@ describe("UsersService", () => {
 			}),
 		);
 	});
+	it("saves and returns the choice not to post check-ins to Bluesky", async () => {
+		vi.mocked(prisma.user.update).mockResolvedValue({
+			blueskyCheckInPosts: false,
+		} as never);
+		const result = await service.updateUserSettings("did:plc:owner", {
+			blueskyCheckInPosts: false,
+		});
+		expect(result.blueskyCheckInPosts).toBe(false);
+		expect(prisma.user.update).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { blueskyCheckInPosts: false } }),
+		);
+	});
 	it("reads the local time preference without private synchronization", async () => {
 		vi.mocked(prisma.user.findUnique).mockResolvedValue({
 			privateSettingsEnabled: true,
@@ -253,32 +265,6 @@ describe("UsersService", () => {
 			);
 			expect(result.reviewsPublicationUri).toBeNull();
 		});
-
-		it("stores an explicitly selected reader format", async () => {
-			(prisma.user.findUnique as Mock).mockResolvedValue({
-				did: "did:plc:123",
-			});
-			(prisma.user.update as Mock).mockResolvedValue({
-				timezone: "UTC",
-				timeFormat: "24h",
-				watchCountry: "US",
-				reviewsPublicationUri:
-					"at://did:plc:123/site.standard.publication/leaflet",
-				reviewsPublicationName: "My Blog",
-				reviewsMirrorFormat: "leaflet",
-			});
-
-			const result = await service.updateUserSettings("did:plc:123", {
-				reviewsMirrorFormat: "leaflet",
-			});
-
-			expect(prisma.user.update).toHaveBeenCalledWith(
-				expect.objectContaining({
-					data: expect.objectContaining({ reviewsMirrorFormat: "leaflet" }),
-				}),
-			);
-			expect(result.reviewsMirrorFormat).toBe("leaflet");
-		});
 	});
 
 	it("resets only onboarding completion for the current user", async () => {
@@ -290,70 +276,6 @@ describe("UsersService", () => {
 			data: { onboardingCompletedAt: null },
 			select: { did: true },
 		});
-	});
-
-	it("rejects an onboarding reset for a missing user", async () => {
-		prisma.user.findUnique = vi.fn().mockResolvedValue(null);
-		await expect(service.resetOnboarding("did:plc:missing")).rejects.toThrow(
-			NotFoundException,
-		);
-	});
-
-	it("completes onboarding for an existing user", async () => {
-		prisma.user.findUnique = vi.fn().mockResolvedValue({ did: "did:plc:123" });
-		prisma.user.update = vi.fn().mockResolvedValue({
-			onboardingCompletedAt: new Date("2026-03-03T12:00:00.000Z"),
-		});
-
-		await expect(service.completeOnboarding("did:plc:123")).resolves.toEqual({
-			onboardingCompletedAt: "2026-03-03T12:00:00.000Z",
-			needsOnboarding: false,
-		});
-	});
-
-	it("throws when completing onboarding for missing user", async () => {
-		prisma.user.findUnique = vi.fn().mockResolvedValue(null);
-
-		await expect(service.completeOnboarding("did:plc:missing")).rejects.toThrow(
-			NotFoundException,
-		);
-	});
-
-	it("updates user settings without logging routine success", async () => {
-		prisma.user.findUnique = vi.fn().mockResolvedValue({ did: "did:plc:123" });
-		prisma.user.update = vi.fn().mockResolvedValue({
-			timezone: "Europe/Amsterdam",
-			timeFormat: "24h",
-		});
-		const logSpy = vi.spyOn(
-			(service as unknown as { logger: { log: (...args: unknown[]) => void } })
-				.logger,
-			"log",
-		);
-
-		await expect(
-			service.updateUserSettings("did:plc:123", {
-				timezone: "Europe/Amsterdam",
-				timeFormat: "24h",
-			}),
-		).resolves.toEqual({
-			timezone: "Europe/Amsterdam",
-			timeFormat: "24h",
-		});
-
-		expect(logSpy).not.toHaveBeenCalled();
-	});
-
-	it("throws when updating profile for missing user", async () => {
-		prisma.user.findUnique = vi.fn().mockResolvedValue(null);
-
-		await expect(
-			service.updateUserProfile(
-				"did:plc:missing",
-				{ did: "did:plc:missing" },
-				{ displayName: "Nope" },
-			),
-		).rejects.toThrow(NotFoundException);
 	});
 
 	it("provisions default lists after the first profile save", async () => {

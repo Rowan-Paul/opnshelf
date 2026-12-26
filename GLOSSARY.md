@@ -23,7 +23,7 @@ An AT Protocol access-control and synchronization boundary. Each author has a se
 
 **Release Notes**:
 Opnshelf's user-facing announcements explaining product changes, available in the Web App and Mobile App. They are the complete version of the shorter release announcements published on Bluesky.
-_Avoid_: Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review announcement)
+_Avoid_: Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review or Watching Check-in announcement)
 
 **Rating**:
 A user's numeric 1–10 score for a specific media item, with no text. Its own first-class entity. Each user has at most one Rating per media item. A Rating can exist with no Review and a Review with no Rating — the two are independent.
@@ -47,7 +47,7 @@ The reader-facing cover shown in place of a flagged Review's body (excerpt cards
 _Avoid_: Spoiler overlay, blur (implementation details), spoiler warning (ambiguous with the Flag)
 
 **Bluesky Cross-post**:
-An optional, one-time Bluesky post announcing a newly created Review and linking to its canonical Review page. It is an independent post, not a synchronized mirror: later Review edits or deletion do not change or delete it.
+An optional, one-time Bluesky post published with a newly created Review the User selects, linking to its canonical Review page, or with each new **Watching Check-in** on a Public Shelf once the User has chosen to post check-ins, linking to the movie or episode. It is an independent post, not a synchronized mirror: later Review edits or deletion, and finishing, cancelling or replacing the check-in, do not change or delete it.
 _Avoid_: Share (too broad), Bluesky mirror (implies ongoing synchronization)
 
 **Your Reviews**:
@@ -100,6 +100,10 @@ A saved summary of a User’s dated movie and episode Watches for a completed we
 **Notification**:
 An optional email or Mobile App push message about a watchlisted title's release, a new season of a followed show, new movies and shows in a weekly digest, or a weekly, monthly, or yearly **Watch Recap**. Email categories start enabled with a verified delivery address; Mobile App push categories start after device permission. Users manage delivery and categories in Settings → Notifications on both clients; there is no in-app notification inbox. Each category email includes an unsubscribe link that requires no sign-in and disables only that email category after confirmation. Weekly digests and alerts covering several titles open a **Notification Collection**; single-title alerts open the title directly. Registered Mobile App devices also receive push-only sync health Notifications when Trakt Sync or Popfeed Sync has a run error or needs reconnecting. These open the integration and are sent once per failure: a run error only after it has persisted for 15 minutes, a needed reconnection right away (also when it follows an earlier error warning). A successful run, a reconnect or a manual retry ends the failure, so a later one warns again. Recovery, pause and deliberate disconnect suppress pending sync warnings. The account-wide **Sync errors and disconnections** switch in Settings → Notifications in the Mobile App controls this push-only delivery, including queued warnings. It starts enabled, requires a registered mobile device, and is preserved across device registration and token refresh. OS notification permission is also required; media category switches do not apply.
 
+**First Watch Email**:
+The single email a new User gets when they have no Watch a day after Opnshelf first has their verified address. It links to movie search, suggests a few well-known and trending titles, and offers **Letterboxd Transfer** and every **Integration**. It is on by default, sent at most once per User, and has its own unsubscribe link. It is skipped once a Watch or **Watching Check-in** exists, a Letterboxd Transfer is writing or complete, or an **Integration** is active or has synced before, and when every Notification email category is off.
+_Avoid_: Newsletter, onboarding sequence, Notification (that is media, sync health and Watch Recap delivery)
+
 **Shelf**:
 The collection of media items a user has marked as watched or tracked. Its dated
 timeline view renders one card per **Watch**, so rewatches appear as separate
@@ -124,6 +128,17 @@ The number of movie and episode Watches dated in the current calendar month in t
 
 **Watch Streak**:
 The current number of consecutive calendar days with at least one dated movie or episode Watch, in the Watcher's timezone. A streak ends today or yesterday, allowing today to be completed; a missed full day resets it to zero. Rewatches count, multiple Watches on one day count as one day, and Watches with **No date** do not count.
+
+**Longest Watch Streak**:
+The largest number of consecutive calendar days with at least one dated Watch, in the Watcher's timezone, ignoring future dates. Unlike **Watch Streak** it does not reset after a missed day. It is the count behind the Watch Streak **Achievement**.
+
+**Achievement**:
+A named milestone track on a User's profile with ordered **Achievement Tiers**: Movies, Episodes, Seasons, Watch Streak, Reviews and Ratings. Movies and Episodes count different titles, so rewatches add nothing. Watch-based Achievements follow the visibility of the Shelf; the ones for Reviews and Ratings are always public. Shown as a shelf of disc cases, one per tier.
+_Avoid_: Badge, trophy, award, medal
+
+**Achievement Tier**:
+One threshold within an **Achievement**, with its own name, such as Projectionist for 500 different movies. Reaching it **unlocks** it: the unlock is stored once and stays when the Watches, Reviews or Ratings behind it are removed. An unlock from history that existed before Achievements has no date.
+_Avoid_: Level, rank, stage
 
 **Most-Watched Show**:
 The show for which a user has the most logged episode-Watches (rewatches included), ties broken by most recent Watch. Shown as the personal headline stat on a profile.

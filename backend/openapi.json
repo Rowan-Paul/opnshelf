@@ -6964,6 +6964,148 @@
         ]
       }
     },
+    "/discover/popular-on-your-services": {
+      "get": {
+        "operationId": "DiscoverController_popularOnYourServices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopularOnYourServicesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Popular movies and shows on your Streaming Services",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
+    "/discover/trending": {
+      "get": {
+        "operationId": "DiscoverController_trending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Trending movies and shows this week",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
+    "/discover/onboarding": {
+      "get": {
+        "operationId": "DiscoverController_onboarding",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Movies and shows for the onboarding swipe deck",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
+    "/discover/from-follows": {
+      "get": {
+        "operationId": "DiscoverController_fromFollows",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Titles the people you follow watched or rated highly",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
+    "/discover/because-you-watched": {
+      "get": {
+        "operationId": "DiscoverController_becauseYouWatched",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BecauseYouWatchedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Recommendation rows seeded from your recent watches",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
+    "/streaming-services": {
+      "get": {
+        "operationId": "StreamingServicesController_list",
+        "parameters": [
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingServicesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the Streaming Services available in a watch country, ordered by prominence",
+        "tags": [
+          "streaming-services"
+        ]
+      }
+    },
     "/check-ins": {
       "get": {
         "operationId": "CheckInsController_own",
@@ -7003,7 +7145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WatchingCheckInDto"
+                  "$ref": "#/components/schemas/StartedCheckInDto"
                 }
               }
             }
@@ -7094,6 +7236,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckInsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
+    "/check-ins/{rkey}/bluesky-prompt": {
+      "post": {
+        "operationId": "CheckInsController_answerBlueskyPrompt",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerBlueskyPromptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyPromptResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "check-ins"
+        ]
+      }
+    },
+    "/check-ins/{rkey}/bluesky-post": {
+      "post": {
+        "operationId": "CheckInsController_postToBluesky",
+        "parameters": [
+          {
+            "name": "rkey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlueskyCrossPostResultDto"
                 }
               }
             }
@@ -7433,148 +7645,6 @@
         ]
       }
     },
-    "/discover/popular-on-your-services": {
-      "get": {
-        "operationId": "DiscoverController_popularOnYourServices",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PopularOnYourServicesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Popular movies and shows on your Streaming Services",
-        "tags": [
-          "discover"
-        ]
-      }
-    },
-    "/discover/trending": {
-      "get": {
-        "operationId": "DiscoverController_trending",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Trending movies and shows this week",
-        "tags": [
-          "discover"
-        ]
-      }
-    },
-    "/discover/onboarding": {
-      "get": {
-        "operationId": "DiscoverController_onboarding",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Movies and shows for the onboarding swipe deck",
-        "tags": [
-          "discover"
-        ]
-      }
-    },
-    "/discover/from-follows": {
-      "get": {
-        "operationId": "DiscoverController_fromFollows",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscoverSectionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Titles the people you follow watched or rated highly",
-        "tags": [
-          "discover"
-        ]
-      }
-    },
-    "/discover/because-you-watched": {
-      "get": {
-        "operationId": "DiscoverController_becauseYouWatched",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BecauseYouWatchedResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Recommendation rows seeded from your recent watches",
-        "tags": [
-          "discover"
-        ]
-      }
-    },
-    "/streaming-services": {
-      "get": {
-        "operationId": "StreamingServicesController_list",
-        "parameters": [
-          {
-            "name": "country",
-            "required": false,
-            "in": "query",
-            "description": "ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StreamingServicesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "List the Streaming Services available in a watch country, ordered by prominence",
-        "tags": [
-          "streaming-services"
-        ]
-      }
-    },
     "/featured": {
       "get": {
         "operationId": "FeaturedController_selection",
@@ -7859,6 +7929,62 @@
         "summary": "Eligible watching sessions from your Up Next and watchlist",
         "tags": [
           "watch-picker"
+        ]
+      }
+    },
+    "/users/{handle}/achievements": {
+      "get": {
+        "operationId": "AchievementsController_getAchievements",
+        "parameters": [
+          {
+            "name": "handle",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found"
+          }
+        },
+        "summary": "Get a User's Achievements by handle",
+        "tags": [
+          "achievements"
+        ]
+      }
+    },
+    "/users/me/achievements/check": {
+      "post": {
+        "operationId": "AchievementsController_checkAchievements",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementCheckDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Unlock newly reached tiers and get the ones to announce",
+        "tags": [
+          "achievements"
         ]
       }
     }
@@ -10307,6 +10433,11 @@
           "blueskyCrossPostEnabled": {
             "type": "boolean"
           },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet",
+            "nullable": true
+          },
           "welcomeTourWebVersion": {
             "type": "number",
             "description": "Welcome Tour version the Web App has finished; 0 means it has never run"
@@ -10327,6 +10458,7 @@
           "reviewsMirrorFormat",
           "blogIntegrationEnabled",
           "blueskyCrossPostEnabled",
+          "blueskyCheckInPosts",
           "welcomeTourWebVersion",
           "welcomeTourMobileVersion"
         ]
@@ -10360,6 +10492,10 @@
           "alwaysShowSpoilers": {
             "type": "boolean",
             "description": "Reader preference: always show spoiler content, suppressing Spoiler Shields"
+          },
+          "blueskyCheckInPosts": {
+            "type": "boolean",
+            "description": "Post new check-ins to Bluesky while Cross-posts are connected"
           },
           "reviewsPublicationUri": {
             "type": "string",
@@ -14252,6 +14388,220 @@
           "token"
         ]
       },
+      "UnifiedSearchResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "poster_path": {
+            "type": "string"
+          },
+          "backdrop_path": {
+            "type": "string"
+          },
+          "release_date": {
+            "type": "string"
+          },
+          "first_air_date": {
+            "type": "string"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "popularity": {
+            "type": "number"
+          },
+          "vote_average": {
+            "type": "number"
+          },
+          "vote_count": {
+            "type": "number"
+          },
+          "original_language": {
+            "type": "string"
+          },
+          "genre_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "original_title": {
+            "type": "string"
+          },
+          "original_name": {
+            "type": "string"
+          },
+          "adult": {
+            "type": "boolean"
+          },
+          "video": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "media_type",
+          "popularity",
+          "vote_average",
+          "vote_count"
+        ]
+      },
+      "PopularOnYourServicesRowDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnifiedSearchResultDto"
+            }
+          },
+          "serviceId": {
+            "type": "number"
+          },
+          "serviceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "serviceId",
+          "serviceName"
+        ]
+      },
+      "PopularOnYourServicesResponseDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopularOnYourServicesRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "DiscoverSectionResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnifiedSearchResultDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BecauseYouWatchedRowDto": {
+        "type": "object",
+        "properties": {
+          "seedId": {
+            "type": "number"
+          },
+          "seedMediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ]
+          },
+          "seedTitle": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnifiedSearchResultDto"
+            }
+          }
+        },
+        "required": [
+          "seedId",
+          "seedMediaType",
+          "seedTitle",
+          "items"
+        ]
+      },
+      "BecauseYouWatchedResponseDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BecauseYouWatchedRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "StreamingServiceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "TMDB watch-provider id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name, e.g. Netflix"
+          },
+          "logoUrl": {
+            "type": "string",
+            "description": "Absolute URL of the service logo, or null when TMDB has none",
+            "nullable": true
+          },
+          "displayPriority": {
+            "type": "number",
+            "description": "TMDB display priority within the requested country; lower is more prominent"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "logoUrl",
+          "displayPriority"
+        ]
+      },
+      "StreamingServicesResponseDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 country the list is for"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreamingServiceDto"
+            }
+          }
+        },
+        "required": [
+          "country",
+          "services"
+        ]
+      },
       "WatchingCheckInDto": {
         "type": "object",
         "properties": {
@@ -14338,77 +14688,92 @@
           "mediaId"
         ]
       },
-      "UnifiedSearchResultDto": {
+      "StartedCheckInDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "number"
+          "rkey": {
+            "type": "string"
           },
-          "media_type": {
-            "type": "string",
-            "enum": [
-              "movie",
-              "tv"
-            ]
+          "userDid": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
           },
           "title": {
             "type": "string"
           },
-          "name": {
+          "seasonNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "episodeNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "startedAt": {
+            "format": "date-time",
             "type": "string"
           },
-          "poster_path": {
-            "type": "string"
+          "endsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
           },
-          "backdrop_path": {
-            "type": "string"
-          },
-          "release_date": {
-            "type": "string"
-          },
-          "first_air_date": {
-            "type": "string"
-          },
-          "overview": {
-            "type": "string"
-          },
-          "popularity": {
-            "type": "number"
-          },
-          "vote_average": {
-            "type": "number"
-          },
-          "vote_count": {
-            "type": "number"
-          },
-          "original_language": {
-            "type": "string"
-          },
-          "genre_ids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "original_title": {
-            "type": "string"
-          },
-          "original_name": {
-            "type": "string"
-          },
-          "adult": {
+          "finishing": {
             "type": "boolean"
           },
-          "video": {
-            "type": "boolean"
+          "blueskyPosting": {
+            "type": "string",
+            "description": "What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.",
+            "enum": [
+              "unavailable",
+              "ask",
+              "connect",
+              "always",
+              "never"
+            ]
           }
         },
         "required": [
-          "id",
-          "media_type",
-          "popularity",
-          "vote_average",
-          "vote_count"
+          "rkey",
+          "userDid",
+          "handle",
+          "mediaId",
+          "title",
+          "seasonNumber",
+          "episodeNumber",
+          "startedAt",
+          "endsAt",
+          "finishing",
+          "blueskyPosting"
+        ]
+      },
+      "AnswerBlueskyPromptDto": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "type": "boolean",
+            "description": "Post this and later check-ins to Bluesky"
+          }
+        },
+        "required": [
+          "post"
+        ]
+      },
+      "BlueskyPromptResultDto": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "description": "False when the check-in is gone or another choice was already made"
+          }
+        },
+        "required": [
+          "saved"
         ]
       },
       "UnifiedSearchResponseDto": {
@@ -14798,147 +15163,6 @@
           "createdAt"
         ]
       },
-      "PopularOnYourServicesRowDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnifiedSearchResultDto"
-            }
-          },
-          "serviceId": {
-            "type": "number"
-          },
-          "serviceName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "items",
-          "serviceId",
-          "serviceName"
-        ]
-      },
-      "PopularOnYourServicesResponseDto": {
-        "type": "object",
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PopularOnYourServicesRowDto"
-            }
-          }
-        },
-        "required": [
-          "rows"
-        ]
-      },
-      "DiscoverSectionResponseDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnifiedSearchResultDto"
-            }
-          }
-        },
-        "required": [
-          "items"
-        ]
-      },
-      "BecauseYouWatchedRowDto": {
-        "type": "object",
-        "properties": {
-          "seedId": {
-            "type": "number"
-          },
-          "seedMediaType": {
-            "type": "string",
-            "enum": [
-              "movie",
-              "tv"
-            ]
-          },
-          "seedTitle": {
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnifiedSearchResultDto"
-            }
-          }
-        },
-        "required": [
-          "seedId",
-          "seedMediaType",
-          "seedTitle",
-          "items"
-        ]
-      },
-      "BecauseYouWatchedResponseDto": {
-        "type": "object",
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BecauseYouWatchedRowDto"
-            }
-          }
-        },
-        "required": [
-          "rows"
-        ]
-      },
-      "StreamingServiceDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "description": "TMDB watch-provider id"
-          },
-          "name": {
-            "type": "string",
-            "description": "Display name, e.g. Netflix"
-          },
-          "logoUrl": {
-            "type": "string",
-            "description": "Absolute URL of the service logo, or null when TMDB has none",
-            "nullable": true
-          },
-          "displayPriority": {
-            "type": "number",
-            "description": "TMDB display priority within the requested country; lower is more prominent"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "logoUrl",
-          "displayPriority"
-        ]
-      },
-      "StreamingServicesResponseDto": {
-        "type": "object",
-        "properties": {
-          "country": {
-            "type": "string",
-            "description": "ISO 3166-1 alpha-2 country the list is for"
-          },
-          "services": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StreamingServiceDto"
-            }
-          }
-        },
-        "required": [
-          "country",
-          "services"
-        ]
-      },
       "FeaturedDto": {
         "type": "object",
         "properties": {
@@ -15234,6 +15458,184 @@
         "required": [
           "items",
           "genres"
+        ]
+      },
+      "AchievementTierDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key, also used in shared links",
+            "example": "projectionist"
+          },
+          "name": {
+            "type": "string",
+            "example": "Projectionist"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 500
+          },
+          "requirement": {
+            "type": "string",
+            "example": "Watch 500 different movies"
+          },
+          "summary": {
+            "type": "string",
+            "example": "500 different movies watched"
+          },
+          "unlocked": {
+            "type": "boolean"
+          },
+          "unlockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements."
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "threshold",
+          "requirement",
+          "summary",
+          "unlocked",
+          "unlockedAt"
+        ]
+      },
+      "AchievementDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.",
+            "example": "movies"
+          },
+          "name": {
+            "type": "string",
+            "example": "Movies"
+          },
+          "description": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "description": "Current progress. Only present for the owner."
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether other people can see this Achievement"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementTierDto"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "public",
+          "tiers"
+        ]
+      },
+      "AchievementsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Achievements the viewer may see; hidden ones are left out",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AchievementUnlockDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable key, also used in shared links",
+            "example": "projectionist"
+          },
+          "name": {
+            "type": "string",
+            "example": "Projectionist"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 500
+          },
+          "requirement": {
+            "type": "string",
+            "example": "Watch 500 different movies"
+          },
+          "summary": {
+            "type": "string",
+            "example": "500 different movies watched"
+          },
+          "unlocked": {
+            "type": "boolean"
+          },
+          "unlockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements."
+          },
+          "achievement": {
+            "type": "string",
+            "description": "Key of the Achievement",
+            "example": "movies"
+          },
+          "achievementName": {
+            "type": "string",
+            "example": "Movies"
+          },
+          "position": {
+            "type": "number",
+            "description": "Place of the tier within its Achievement, from 1",
+            "example": 5
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether other people can open this unlock"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "threshold",
+          "requirement",
+          "summary",
+          "unlocked",
+          "unlockedAt",
+          "achievement",
+          "achievementName",
+          "position",
+          "public"
+        ]
+      },
+      "AchievementCheckDto": {
+        "type": "object",
+        "properties": {
+          "unlocks": {
+            "description": "Unlocks to announce now. Each unlock is returned once per account.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementUnlockDto"
+            }
+          }
+        },
+        "required": [
+          "unlocks"
         ]
       }
     }

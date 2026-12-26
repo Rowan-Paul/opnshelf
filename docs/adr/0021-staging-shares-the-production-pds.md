@@ -233,3 +233,14 @@ Staging also runs without Redis, which ADR 0041 leaves optional.
   and their updates would silently stop arriving.
 - Moving Staging to another host was rejected. A small VPS costs more than the
   remaining Railway usage and adds a server to maintain.
+
+## Amendment: local development's Tab follows only our PDS
+
+`docker-compose.yml` left Tab on its default relay, so every local stack read the
+whole network's stream, whether or not a backend was connected. After a gap Tab
+also replays what it missed: one local container used 6,600 CPU seconds and
+received 124 GB in about 2.4 hours of uptime.
+
+Local Tab now defaults to `TAB_RELAY_URL=https://opnshelf.social`, with the same
+limits as on Staging. A developer who needs live updates from an account hosted
+elsewhere overrides it in the root `.env`. Production still never sets it.

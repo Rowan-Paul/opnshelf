@@ -1,0 +1,224 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, create } from "react-test-renderer";
+import { beforeEach, expect, it, vi } from "vitest";
+import {
+	confirmWatchingCheckIn,
+	useWatchingCheckIn,
+} from "./use-watching-check-in";
+
+const state = vi.hoisted(() => ({
+	start: vi.fn(),
+	post: vi.fn(),
+	save: vi.fn(),
+	permission: vi.fn(),
+	explain: vi.fn(),
+	authorize: vi.fn(),
+	error: vi.fn(),
+	success: vi.fn(),
+	alert: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+	Alert: { alert: state.alert },
+	Linking: { openURL: vi.fn() },
+}));
+vi.mock("@/components/ui/toast", () => ({
+	useToast: () => ({ error: state.error, success: state.success }),
+}));
+vi.mock("@/lib/auth-context", () => ({
+	useAuth: () => ({
+		user: { did: "did:plc:test" },
+		runAuthorizationUrl: state.authorize,
+	}),
+}));
+vi.mock("@/lib/auth-handoff", () => ({
+	beginHandoff: async () => "challenge",
+}));
+vi.mock("@/components/settings/permission-request", () => ({
+	usePermissionRequest: () => state.explain,
+}));
+vi.mock("@/lib/watch-completion", () => ({
+	cachedCompletionProgress: vi.fn(),
+	celebrateWatchCompletion: vi.fn(),
+}));
+vi.mock("@opnshelf/api", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@opnshelf/api")>()),
+	checkInsControllerOwn: async () => ({
+		data: { items: [] },
+	}),
+	checkInsControllerStartMutation: () => ({ mutationFn: state.start }),
+	authControllerPermissionsMutation: () => ({ mutationFn: state.permission }),
+	checkInsControllerPostToBlueskyMutation: () => ({ mutationFn: state.post }),
+	checkInsControllerAnswerBlueskyPromptMutation: () => ({
+		mutationFn: state.save,
+	}),
+}));
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	state.save.mockResolvedValue({ saved: true });
+	state.explain.mockResolvedValue(true);
+	state.permission.mockResolvedValue({ authorizationUrl: "https://host/ok" });
+	state.authorize.mockResolvedValue(true);
+	state.post.mockResolvedValue({ status: "posted", url: "https://bsky.app/x" });
+});
+
+function startReturns(blueskyPosting: string) {
+	state.start.mockResolvedValue({ rkey: "key", mediaId: "42", blueskyPosting });
+}
+
+/** Press a button of the last alert: 0 is "Don’t post", 1 is "Always post". */
+const press = (index: number) =>
+	act(async () => state.alert.mock.calls[0][2][index].onPress());
+
+async function setup() {
+	let hook!: ReturnType<typeof useWatchingCheckIn>;
+	function Fixture() {
+		hook = useWatchingCheckIn();
+		return null;
+	}
+	await act(async () => {
+		create(
+			<QueryClientProvider client={new QueryClient()}>
+				<Fixture />
+			</QueryClientProvider>,
+		);
+	});
+	return () => hook;
+}
+
+it.each([
+	"never",
+	"unavailable",
+])("neither posts nor asks when posting is %s", async (posting) => {
+	startReturns(posting);
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.start).toHaveBeenCalledOnce();
+	expect(state.post).not.toHaveBeenCalled();
+	expect(state.alert).not.toHaveBeenCalled();
+});
+
+it("posts without asking when that is the preference", async () => {
+	startReturns("always");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.alert).not.toHaveBeenCalled();
+	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
+	expect(state.success).toHaveBeenCalledOnce();
+});
+
+it("asks the first time, then saves a yes before posting that check-in", async () => {
+	startReturns("ask");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.alert.mock.calls[0][0]).toBe("Post check-ins to Bluesky?");
+	expect(state.post).not.toHaveBeenCalled();
+	await press(1);
+	expect(state.save.mock.calls[0][0]).toEqual({
+		path: { rkey: "key" },
+		body: { post: true },
+	});
+	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
+	expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(
+		state.post.mock.invocationCallOrder[0],
+	);
+});
+
+it("connects Bluesky after a yes, then saves it and posts", async () => {
+	startReturns("connect");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.explain).toHaveBeenCalledWith("bluesky");
+	expect(state.permission.mock.calls[0][0]).toEqual({
+		body: {
+			integration: "bluesky",
+			action: "connect",
+			platform: "mobile",
+			codeChallenge: "challenge",
+		},
+	});
+	expect(state.authorize).toHaveBeenCalledWith("https://host/ok");
+	expect(state.save).toHaveBeenCalledOnce();
+	expect(state.post).toHaveBeenCalledOnce();
+});
+
+it.each([
+	["the explanation is closed", () => state.explain.mockResolvedValue(false)],
+	["the browser is closed", () => state.authorize.mockResolvedValue(false)],
+	[
+		"the permission is declined",
+		() => state.authorize.mockRejectedValue(new Error("declined")),
+	],
+])("saves and posts nothing when %s", async (_, stop) => {
+	startReturns("connect");
+	stop();
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.save).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("saves a no without connecting", async () => {
+	startReturns("connect");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(0);
+	expect(state.save).toHaveBeenCalledOnce();
+	expect(state.explain).not.toHaveBeenCalled();
+});
+
+it("saves a no without posting", async () => {
+	startReturns("ask");
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(0);
+	expect(state.save.mock.calls[0][0]).toEqual({
+		path: { rkey: "key" },
+		body: { post: false },
+	});
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("does not post after answering a stale question", async () => {
+	startReturns("ask");
+	state.save.mockResolvedValue({ saved: false });
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.error).toHaveBeenCalledOnce();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("does not post when the preference could not be saved", async () => {
+	startReturns("ask");
+	state.save.mockRejectedValue(new Error("offline"));
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await press(1);
+	expect(state.error).toHaveBeenCalledOnce();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
+it("offers a retry that posts the same check-in without starting it again", async () => {
+	startReturns("always");
+	state.post.mockResolvedValue({ status: "failed" });
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await act(async () => state.error.mock.calls[0][1].action.onPress());
+	expect(state.start).toHaveBeenCalledOnce();
+	expect(state.post).toHaveBeenCalledTimes(2);
+});
+
+it("starts a replacement only after it is confirmed", () => {
+	const start = vi.fn();
+	confirmWatchingCheckIn({ mediaId: "42" }, {
+		active: { rkey: "old", title: "Dune" },
+		start,
+	} as never);
+	expect(start).not.toHaveBeenCalled();
+	state.alert.mock.calls[0][2][1].onPress();
+	expect(start).toHaveBeenCalledWith({ mediaId: "42", replaceId: "old" });
+});

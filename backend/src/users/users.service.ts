@@ -68,6 +68,7 @@ export class UsersService {
 				reviewsMirrorFormat: true,
 				blogIntegrationEnabled: true,
 				blueskyCrossPostEnabled: true,
+				blueskyCheckInPosts: true,
 				welcomeTourWebVersion: true,
 				welcomeTourMobileVersion: true,
 			},
@@ -88,6 +89,7 @@ export class UsersService {
 			reviewsMirrorFormat: user.reviewsMirrorFormat,
 			blogIntegrationEnabled: user.blogIntegrationEnabled,
 			blueskyCrossPostEnabled: user.blueskyCrossPostEnabled,
+			blueskyCheckInPosts: user.blueskyCheckInPosts,
 			welcomeTourWebVersion: user.welcomeTourWebVersion,
 			welcomeTourMobileVersion: user.welcomeTourMobileVersion,
 		};
@@ -160,6 +162,9 @@ export class UsersService {
 				...(dto.alwaysShowSpoilers !== undefined && {
 					alwaysShowSpoilers: dto.alwaysShowSpoilers,
 				}),
+				...(dto.blueskyCheckInPosts != null && {
+					blueskyCheckInPosts: dto.blueskyCheckInPosts,
+				}),
 				...(dto.reviewsMirrorFormat !== undefined && {
 					reviewsMirrorFormat: dto.reviewsMirrorFormat as BlogMirrorFormat,
 				}),
@@ -182,6 +187,7 @@ export class UsersService {
 				reviewsMirrorFormat: true,
 				blogIntegrationEnabled: true,
 				blueskyCrossPostEnabled: true,
+				blueskyCheckInPosts: true,
 				welcomeTourWebVersion: true,
 				welcomeTourMobileVersion: true,
 			},
@@ -217,6 +223,7 @@ export class UsersService {
 			reviewsMirrorFormat: updatedUser.reviewsMirrorFormat,
 			blogIntegrationEnabled: updatedUser.blogIntegrationEnabled,
 			blueskyCrossPostEnabled: updatedUser.blueskyCrossPostEnabled,
+			blueskyCheckInPosts: updatedUser.blueskyCheckInPosts,
 			welcomeTourWebVersion: updatedUser.welcomeTourWebVersion,
 			welcomeTourMobileVersion: updatedUser.welcomeTourMobileVersion,
 		};

@@ -18,10 +18,14 @@ import {
 } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { BlueskyCrossPostResultDto } from "../reviews/dto/review.dto";
+import type { ATSession } from "../reviews/reviews.service";
 import {
+	AnswerBlueskyPromptDto,
+	BlueskyPromptResultDto,
 	CheckInsDto,
 	StartCheckInDto,
-	WatchingCheckInDto,
+	StartedCheckInDto,
 } from "./check-ins.dto";
 import { CheckInsService } from "./check-ins.service";
 
@@ -70,7 +74,7 @@ export class CheckInsController {
 
 	@Post()
 	@UseGuards(AuthGuard)
-	@ApiCreatedResponse({ type: WatchingCheckInDto })
+	@ApiCreatedResponse({ type: StartedCheckInDto })
 	start(@Req() request: AuthenticatedRequest, @Body() body: StartCheckInDto) {
 		return this.checkIns.start(request.user.did, body);
 	}
@@ -80,6 +84,31 @@ export class CheckInsController {
 	@ApiCreatedResponse({ type: CheckInsDto })
 	finish(@Req() request: AuthenticatedRequest, @Param("rkey") rkey: string) {
 		return this.checkIns.finish(request.user.did, rkey, request.user.session);
+	}
+
+	@Post(":rkey/bluesky-prompt")
+	@UseGuards(AuthGuard)
+	@ApiCreatedResponse({ type: BlueskyPromptResultDto })
+	answerBlueskyPrompt(
+		@Req() request: AuthenticatedRequest,
+		@Param("rkey") rkey: string,
+		@Body() body: AnswerBlueskyPromptDto,
+	) {
+		return this.checkIns.answerBlueskyPrompt(request.user.did, rkey, body.post);
+	}
+
+	@Post(":rkey/bluesky-post")
+	@UseGuards(AuthGuard)
+	@ApiCreatedResponse({ type: BlueskyCrossPostResultDto })
+	postToBluesky(
+		@Req() request: AuthenticatedRequest,
+		@Param("rkey") rkey: string,
+	): Promise<BlueskyCrossPostResultDto> {
+		return this.checkIns.postToBluesky(
+			request.user.did,
+			rkey,
+			request.user.session as ATSession,
+		);
 	}
 
 	@Delete(":rkey")

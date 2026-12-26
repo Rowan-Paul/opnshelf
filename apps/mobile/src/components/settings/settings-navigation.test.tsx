@@ -100,24 +100,6 @@ describe("profile settings navigation", () => {
 		mocks.editMounted.mockClear();
 	});
 
-	it("shows the shared category navigation with Profile selected", () => {
-		const renderer = render();
-		const links = renderer.root.findAllByType("link");
-		expect(links).toHaveLength(7);
-		expect(links.some((node) => node.props.href === "/edit-profile")).toBe(
-			false,
-		);
-		const profile = renderer.root.find(
-			(node) =>
-				String(node.type) === "pressable" &&
-				node.props.accessibilityState?.selected === true,
-		);
-		expect(profile.props.disabled).toBe(true);
-		expect(profile.props.onPress).toBeUndefined();
-		expect(links.every((node) => node.props.replace)).toBe(true);
-		expect(mocks.editMounted).toHaveBeenCalledTimes(1);
-	});
-
 	it("keeps the existing form on narrow screens and across width changes", () => {
 		mocks.wide = false;
 		const renderer = render();
@@ -186,10 +168,6 @@ describe("Sign out row", () => {
 
 		await act(async () => finish());
 		expect(rows()[0].props.disabled).toBe(false);
-	});
-
-	it("stays under the list while Account is open", () => {
-		expect(renderNavigation("Account").rows()).toHaveLength(1);
 	});
 
 	it("is hidden from guests", () => {

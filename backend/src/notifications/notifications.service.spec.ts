@@ -165,6 +165,29 @@ describe("NotificationsService", () => {
 		);
 	});
 
+	it("lets push choices made before registration replace the defaults", async () => {
+		const push = {
+			pushNewReleases: false,
+			pushWatchlistReleases: true,
+			pushNewSeasons: false,
+			pushStats: false,
+		};
+		const saved = () =>
+			prisma.notificationSettings.upsert.mock.calls[0][0].update;
+		await service.updateSettings(settings.userDid, push);
+		expect(saved()).toMatchObject({ ...push, pushInitialized: true });
+
+		// Turning everything off, or one switch, must not cancel the later opt-in.
+		for (const patch of [
+			{ ...push, pushWatchlistReleases: false },
+			{ pushStats: true },
+		]) {
+			prisma.notificationSettings.upsert.mockClear();
+			await service.updateSettings(settings.userDid, patch);
+			expect(saved()).not.toHaveProperty("pushInitialized");
+		}
+	});
+
 	it("enables push defaults only on the first device registration", async () => {
 		prisma.pushDevice.upsert.mockResolvedValue({});
 		await service.registerPushDevice("did:plc:user", {

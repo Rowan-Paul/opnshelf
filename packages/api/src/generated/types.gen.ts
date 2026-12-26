@@ -1133,6 +1133,10 @@ export type UserSettingsDto = {
     blogIntegrationEnabled: boolean;
     blueskyCrossPostEnabled: boolean;
     /**
+     * Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet
+     */
+    blueskyCheckInPosts: boolean | null;
+    /**
      * Welcome Tour version the Web App has finished; 0 means it has never run
      */
     welcomeTourWebVersion: number;
@@ -1163,6 +1167,10 @@ export type UpdateUserSettingsDto = {
      * Reader preference: always show spoiler content, suppressing Spoiler Shields
      */
     alwaysShowSpoilers?: boolean;
+    /**
+     * Post new check-ins to Bluesky while Cross-posts are connected
+     */
+    blueskyCheckInPosts?: boolean;
     /**
      * AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.
      */
@@ -2845,6 +2853,79 @@ export type RemovePushDeviceDto = {
     token: string;
 };
 
+export type UnifiedSearchResultDto = {
+    id: number;
+    media_type: 'movie' | 'tv';
+    title?: string;
+    name?: string;
+    poster_path?: string;
+    backdrop_path?: string;
+    release_date?: string;
+    first_air_date?: string;
+    overview?: string;
+    popularity: number;
+    vote_average: number;
+    vote_count: number;
+    original_language?: string;
+    genre_ids?: Array<string>;
+    original_title?: string;
+    original_name?: string;
+    adult?: boolean;
+    video?: boolean;
+};
+
+export type PopularOnYourServicesRowDto = {
+    items: Array<UnifiedSearchResultDto>;
+    serviceId: number;
+    serviceName: string;
+};
+
+export type PopularOnYourServicesResponseDto = {
+    rows: Array<PopularOnYourServicesRowDto>;
+};
+
+export type DiscoverSectionResponseDto = {
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedRowDto = {
+    seedId: number;
+    seedMediaType: 'movie' | 'tv';
+    seedTitle: string;
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedResponseDto = {
+    rows: Array<BecauseYouWatchedRowDto>;
+};
+
+export type StreamingServiceDto = {
+    /**
+     * TMDB watch-provider id
+     */
+    id: number;
+    /**
+     * Display name, e.g. Netflix
+     */
+    name: string;
+    /**
+     * Absolute URL of the service logo, or null when TMDB has none
+     */
+    logoUrl: string | null;
+    /**
+     * TMDB display priority within the requested country; lower is more prominent
+     */
+    displayPriority: number;
+};
+
+export type StreamingServicesResponseDto = {
+    /**
+     * ISO 3166-1 alpha-2 country the list is for
+     */
+    country: string;
+    services: Array<StreamingServiceDto>;
+};
+
 export type WatchingCheckInDto = {
     rkey: string;
     userDid: string;
@@ -2869,25 +2950,35 @@ export type StartCheckInDto = {
     replaceId?: string;
 };
 
-export type UnifiedSearchResultDto = {
-    id: number;
-    media_type: 'movie' | 'tv';
-    title?: string;
-    name?: string;
-    poster_path?: string;
-    backdrop_path?: string;
-    release_date?: string;
-    first_air_date?: string;
-    overview?: string;
-    popularity: number;
-    vote_average: number;
-    vote_count: number;
-    original_language?: string;
-    genre_ids?: Array<string>;
-    original_title?: string;
-    original_name?: string;
-    adult?: boolean;
-    video?: boolean;
+export type StartedCheckInDto = {
+    rkey: string;
+    userDid: string;
+    handle: string;
+    mediaId: string;
+    title: string;
+    seasonNumber: number | null;
+    episodeNumber: number | null;
+    startedAt: string;
+    endsAt: string | null;
+    finishing: boolean;
+    /**
+     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.
+     */
+    blueskyPosting: 'unavailable' | 'ask' | 'connect' | 'always' | 'never';
+};
+
+export type AnswerBlueskyPromptDto = {
+    /**
+     * Post this and later check-ins to Bluesky
+     */
+    post: boolean;
+};
+
+export type BlueskyPromptResultDto = {
+    /**
+     * False when the check-in is gone or another choice was already made
+     */
+    saved: boolean;
 };
 
 export type UnifiedSearchResponseDto = {
@@ -3114,58 +3205,6 @@ export type FeedbackResponseDto = {
     createdAt: string;
 };
 
-export type PopularOnYourServicesRowDto = {
-    items: Array<UnifiedSearchResultDto>;
-    serviceId: number;
-    serviceName: string;
-};
-
-export type PopularOnYourServicesResponseDto = {
-    rows: Array<PopularOnYourServicesRowDto>;
-};
-
-export type DiscoverSectionResponseDto = {
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedRowDto = {
-    seedId: number;
-    seedMediaType: 'movie' | 'tv';
-    seedTitle: string;
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedResponseDto = {
-    rows: Array<BecauseYouWatchedRowDto>;
-};
-
-export type StreamingServiceDto = {
-    /**
-     * TMDB watch-provider id
-     */
-    id: number;
-    /**
-     * Display name, e.g. Netflix
-     */
-    name: string;
-    /**
-     * Absolute URL of the service logo, or null when TMDB has none
-     */
-    logoUrl: string | null;
-    /**
-     * TMDB display priority within the requested country; lower is more prominent
-     */
-    displayPriority: number;
-};
-
-export type StreamingServicesResponseDto = {
-    /**
-     * ISO 3166-1 alpha-2 country the list is for
-     */
-    country: string;
-    services: Array<StreamingServiceDto>;
-};
-
 export type FeaturedDto = {
     id: string;
     mediaType: 'movie' | 'show' | 'season';
@@ -3254,6 +3293,83 @@ export type WatchPickerItemDto = {
 export type WatchPickerResponseDto = {
     items: Array<WatchPickerItemDto>;
     genres: Array<string>;
+};
+
+export type AchievementTierDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+};
+
+export type AchievementDto = {
+    /**
+     * Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.
+     */
+    key: string;
+    name: string;
+    description: string;
+    /**
+     * Current progress. Only present for the owner.
+     */
+    value?: number;
+    /**
+     * Whether other people can see this Achievement
+     */
+    public: boolean;
+    tiers: Array<AchievementTierDto>;
+};
+
+export type AchievementsDto = {
+    /**
+     * Achievements the viewer may see; hidden ones are left out
+     */
+    items: Array<AchievementDto>;
+};
+
+export type AchievementUnlockDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+    /**
+     * Key of the Achievement
+     */
+    achievement: string;
+    achievementName: string;
+    /**
+     * Place of the tier within its Achievement, from 1
+     */
+    position: number;
+    /**
+     * Whether other people can open this unlock
+     */
+    public: boolean;
+};
+
+export type AchievementCheckDto = {
+    /**
+     * Unlocks to announce now. Each unlock is returned once per account.
+     */
+    unlocks: Array<AchievementUnlockDto>;
 };
 
 export type MoviesControllerSearchMoviesData = {
@@ -7012,6 +7128,89 @@ export type NotificationsControllerRegisterDeviceResponses = {
 
 export type NotificationsControllerRegisterDeviceResponse = NotificationsControllerRegisterDeviceResponses[keyof NotificationsControllerRegisterDeviceResponses];
 
+export type DiscoverControllerPopularOnYourServicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/popular-on-your-services';
+};
+
+export type DiscoverControllerPopularOnYourServicesResponses = {
+    200: PopularOnYourServicesResponseDto;
+};
+
+export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
+
+export type DiscoverControllerTrendingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/trending';
+};
+
+export type DiscoverControllerTrendingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
+
+export type DiscoverControllerOnboardingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/onboarding';
+};
+
+export type DiscoverControllerOnboardingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
+
+export type DiscoverControllerFromFollowsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/from-follows';
+};
+
+export type DiscoverControllerFromFollowsResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
+
+export type DiscoverControllerBecauseYouWatchedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/because-you-watched';
+};
+
+export type DiscoverControllerBecauseYouWatchedResponses = {
+    200: BecauseYouWatchedResponseDto;
+};
+
+export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
+
+export type StreamingServicesControllerListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
+         */
+        country?: string;
+    };
+    url: '/streaming-services';
+};
+
+export type StreamingServicesControllerListResponses = {
+    200: StreamingServicesResponseDto;
+};
+
+export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
+
 export type CheckInsControllerOwnData = {
     body?: never;
     path?: never;
@@ -7033,7 +7232,7 @@ export type CheckInsControllerStartData = {
 };
 
 export type CheckInsControllerStartResponses = {
-    201: WatchingCheckInDto;
+    201: StartedCheckInDto;
 };
 
 export type CheckInsControllerStartResponse = CheckInsControllerStartResponses[keyof CheckInsControllerStartResponses];
@@ -7082,6 +7281,36 @@ export type CheckInsControllerFinishResponses = {
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
+
+export type CheckInsControllerAnswerBlueskyPromptData = {
+    body: AnswerBlueskyPromptDto;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-prompt';
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponses = {
+    201: BlueskyPromptResultDto;
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponse = CheckInsControllerAnswerBlueskyPromptResponses[keyof CheckInsControllerAnswerBlueskyPromptResponses];
+
+export type CheckInsControllerPostToBlueskyData = {
+    body?: never;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-post';
+};
+
+export type CheckInsControllerPostToBlueskyResponses = {
+    201: BlueskyCrossPostResultDto;
+};
+
+export type CheckInsControllerPostToBlueskyResponse = CheckInsControllerPostToBlueskyResponses[keyof CheckInsControllerPostToBlueskyResponses];
 
 export type CheckInsControllerCancelData = {
     body?: never;
@@ -7264,89 +7493,6 @@ export type FeedbackControllerCreateFeedbackResponses = {
 
 export type FeedbackControllerCreateFeedbackResponse = FeedbackControllerCreateFeedbackResponses[keyof FeedbackControllerCreateFeedbackResponses];
 
-export type DiscoverControllerPopularOnYourServicesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/popular-on-your-services';
-};
-
-export type DiscoverControllerPopularOnYourServicesResponses = {
-    200: PopularOnYourServicesResponseDto;
-};
-
-export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
-
-export type DiscoverControllerTrendingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/trending';
-};
-
-export type DiscoverControllerTrendingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
-
-export type DiscoverControllerOnboardingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/onboarding';
-};
-
-export type DiscoverControllerOnboardingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
-
-export type DiscoverControllerFromFollowsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/from-follows';
-};
-
-export type DiscoverControllerFromFollowsResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
-
-export type DiscoverControllerBecauseYouWatchedData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/because-you-watched';
-};
-
-export type DiscoverControllerBecauseYouWatchedResponses = {
-    200: BecauseYouWatchedResponseDto;
-};
-
-export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
-
-export type StreamingServicesControllerListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
-         */
-        country?: string;
-    };
-    url: '/streaming-services';
-};
-
-export type StreamingServicesControllerListResponses = {
-    200: StreamingServicesResponseDto;
-};
-
-export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
-
 export type FeaturedControllerSelectionData = {
     body?: never;
     path?: never;
@@ -7473,3 +7619,38 @@ export type WatchPickerControllerGetResponses = {
 };
 
 export type WatchPickerControllerGetResponse = WatchPickerControllerGetResponses[keyof WatchPickerControllerGetResponses];
+
+export type AchievementsControllerGetAchievementsData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/achievements';
+};
+
+export type AchievementsControllerGetAchievementsErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type AchievementsControllerGetAchievementsResponses = {
+    200: AchievementsDto;
+};
+
+export type AchievementsControllerGetAchievementsResponse = AchievementsControllerGetAchievementsResponses[keyof AchievementsControllerGetAchievementsResponses];
+
+export type AchievementsControllerCheckAchievementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/users/me/achievements/check';
+};
+
+export type AchievementsControllerCheckAchievementsResponses = {
+    200: AchievementCheckDto;
+};
+
+export type AchievementsControllerCheckAchievementsResponse = AchievementsControllerCheckAchievementsResponses[keyof AchievementsControllerCheckAchievementsResponses];

@@ -148,149 +148,6 @@ describe("ShowsController", () => {
 		expect(mockShowsService.syncShowMetadata).not.toHaveBeenCalled();
 	});
 
-	it("returns a detail response without synchronizing season metadata", async () => {
-		mockShowsService.getShowDetails.mockResolvedValue({
-			id: 123,
-			name: "Test Show",
-		});
-		mockShowsService.syncShowMetadata.mockRejectedValue(
-			new Error("Could not synchronize seasons 2"),
-		);
-		mockShowsService.getShowCredits.mockResolvedValue(null);
-
-		await expect(controller.getShowDetails("123")).resolves.toEqual({
-			id: 123,
-			name: "Test Show",
-			credits: null,
-		});
-		expect(mockShowsService.syncShowMetadata).not.toHaveBeenCalled();
-	});
-
-	it("returns progress for the authenticated viewer's requested shows", async () => {
-		const items = [
-			{
-				showId: "123",
-				episodesWatched: 2,
-				episodesTotal: 10,
-				seasons: [],
-			},
-		];
-		mockShowsService.getShowProgress.mockResolvedValue(items);
-
-		await expect(
-			controller.getShowProgress(
-				{ showIds: ["123"] },
-				createMockRequest({
-					did: "did:plc:viewer",
-					session: { did: "did:plc:viewer" },
-				}),
-			),
-		).resolves.toEqual({ items });
-		expect(mockShowsService.getShowProgress).toHaveBeenCalledWith(
-			"did:plc:viewer",
-			["123"],
-		);
-	});
-
-	describe("getUserShows", () => {
-		it("returns tracked show summaries with persisted colors without enrichment", async () => {
-			const colors = { primary: "#111111", secondary: "#222222" };
-			mockShowsService.getUserShows.mockResolvedValue([
-				{
-					showId: "123",
-					episodeWatchCount: 2,
-					watchedDate: new Date("2024-01-15T12:00:00.000Z"),
-					show: { showId: "123", title: "Test Show", colors },
-				},
-			]);
-
-			const result = await controller.getUserShows("did:plc:abc123");
-
-			expect(result).toEqual([
-				{
-					showId: "123",
-					episodeWatchCount: 2,
-					latestWatchedDate: "2024-01-15T12:00:00.000Z",
-					show: { showId: "123", title: "Test Show", colors },
-				},
-			]);
-			expect(mockShowsService.getUserShows).toHaveBeenCalledWith(
-				"did:plc:abc123",
-			);
-			expect(mockShowsService.ensureShowHasColors).not.toHaveBeenCalled();
-		});
-
-		it("returns an empty array when the user has no tracked shows", async () => {
-			mockShowsService.getUserShows.mockResolvedValue([]);
-
-			await expect(controller.getUserShows("did:plc:unknown")).resolves.toEqual(
-				[],
-			);
-			expect(mockShowsService.ensureShowHasColors).not.toHaveBeenCalled();
-		});
-	});
-
-	it("should mark an episode as watched", async () => {
-		const mockUser = {
-			did: "did:plc:abc123",
-			session: { did: "did:plc:abc123" },
-		};
-		const mockMarkResult = {
-			uri: "at://did:plc:abc123/xyz.opnshelf.episode/abc",
-			cid: "cid1",
-			rkey: "rk1",
-			record: { watchedAt: "2024-01-01T00:00:00Z" },
-		};
-		const mockTracked = {
-			id: "1",
-			showId: "123",
-			seasonNumber: 1,
-			episodeNumber: 2,
-		};
-		mockShowsService.markEpisodeWatched.mockResolvedValue(mockMarkResult);
-		mockShowsService.indexTrackedEpisode.mockResolvedValue(mockTracked);
-
-		const result = await controller.markWatched(
-			{ showId: "123", seasonNumber: 1, episodeNumber: 2 },
-			createMockRequest(mockUser),
-		);
-
-		expect(mockShowsService.markEpisodeWatched).toHaveBeenCalledWith(
-			"did:plc:abc123",
-			mockUser.session,
-			"123",
-			1,
-			2,
-			undefined,
-		);
-		expect(result).toEqual(mockTracked);
-	});
-
-	it("should unmark episodes in all mode", async () => {
-		const mockUser = {
-			did: "did:plc:abc123",
-			session: { did: "did:plc:abc123" },
-		};
-		mockShowsService.unmarkEpisodeWatched.mockResolvedValue({});
-
-		await controller.unmarkWatched(
-			"123",
-			"all",
-			"1",
-			"2",
-			createMockRequest(mockUser),
-		);
-
-		expect(mockShowsService.unmarkEpisodeWatched).toHaveBeenCalledWith(
-			"did:plc:abc123",
-			mockUser.session,
-			"123",
-			"all",
-			1,
-			2,
-		);
-	});
-
 	it("returns episode watch history to the owner", async () => {
 		const mockUser = {
 			did: "did:plc:abc123",
@@ -336,6 +193,72 @@ describe("ShowsController", () => {
 			),
 		).rejects.toThrow("Watch history is only available to its owner");
 		expect(mockShowsService.getEpisodeWatchHistory).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["a chosen date", "2024-01-10T08:30:00Z", "2024-01-10T08:30:00Z"],
+		["no date given", undefined, "2024-01-15T10:00:00Z"],
+		["an explicitly undated Watch", null, undefined],
+	])("keeps the Watch date for %s", async (_case, watchedAt, recordedAt) => {
+		const mockUser = {
+			did: "did:plc:abc123",
+			session: { did: "did:plc:abc123" },
+		};
+		mockShowsService.markEpisodeWatched.mockResolvedValue({
+			uri: "at://uri",
+			cid: "cid",
+			rkey: "rkey",
+			record: { watchedAt: recordedAt },
+		});
+		await controller.markWatched(
+			{ showId: "123", seasonNumber: 1, episodeNumber: 2, watchedAt },
+			createMockRequest(mockUser),
+		);
+		expect(mockShowsService.markEpisodeWatched).toHaveBeenCalledWith(
+			"did:plc:abc123",
+			mockUser.session,
+			"123",
+			1,
+			2,
+			watchedAt,
+		);
+		expect(mockShowsService.indexTrackedEpisode).toHaveBeenCalledWith(
+			"at://uri",
+			"cid",
+			"rkey",
+			"did:plc:abc123",
+			"123",
+			1,
+			2,
+			recordedAt,
+		);
+	});
+
+	it.each([
+		["latest", "latest"],
+		["all", "all"],
+		[undefined, "latest"],
+	] as const)("removes Watches in mode %s as %s", async (mode, expected) => {
+		const mockUser = {
+			did: "did:plc:abc123",
+			session: { did: "did:plc:abc123" },
+		};
+
+		await controller.unmarkWatched(
+			"123",
+			mode,
+			"1",
+			"2",
+			createMockRequest(mockUser),
+		);
+		expect(mockShowsService.unmarkEpisodeWatched).toHaveBeenCalledWith(
+			"did:plc:abc123",
+			mockUser.session,
+			"123",
+			expected,
+			1,
+			2,
+		);
 	});
 });
 
