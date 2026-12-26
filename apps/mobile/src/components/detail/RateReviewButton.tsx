@@ -36,6 +36,9 @@ export function RateReviewButton({
 		createReview,
 		updateReview,
 		isLoading,
+		isRatingKnown,
+		isRatingError,
+		refetchRating,
 		isReviewError,
 		refetchReviews,
 		isClearingRating,
@@ -44,6 +47,8 @@ export function RateReviewButton({
 
 	if (!isAuthenticated) return null;
 
+	const ratingFailed = !isRatingKnown && isRatingError;
+	const failed = isReviewError || ratingFailed;
 	const hasActivity = rating > 0 || reviews.length > 0;
 
 	const handleSave = (input: {
@@ -63,14 +68,18 @@ export function RateReviewButton({
 			<Pressable
 				accessibilityRole="button"
 				accessibilityLabel={
-					rating > 0
-						? `Your rating: ${rating} out of 10. Rate and review`
-						: "Rate and review"
+					failed
+						? `Couldn’t load your ${isReviewError ? "reviews" : "rating"}. Try again`
+						: rating > 0
+							? `Your rating: ${rating} out of 10. Rate and review`
+							: "Rate and review"
 				}
+				accessibilityState={{ disabled: isLoading, busy: isLoading }}
 				disabled={isLoading}
 				onPress={() => {
-					if (isReviewError) {
-						void refetchReviews();
+					if (failed) {
+						if (ratingFailed) void refetchRating();
+						if (isReviewError) void refetchReviews();
 						return;
 					}
 					setEditingReview(reviews[0]);
@@ -78,7 +87,7 @@ export function RateReviewButton({
 				}}
 				className="h-12 min-w-12 flex-row items-center justify-center gap-1 rounded-lg border border-border px-3"
 			>
-				{isReviewError ? (
+				{failed ? (
 					<Text className="font-medium text-foreground text-xs">Retry</Text>
 				) : rating > 0 ? (
 					<>

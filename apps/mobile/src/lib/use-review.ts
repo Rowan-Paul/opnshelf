@@ -352,6 +352,11 @@ export function useReview(target: ReviewTarget) {
 	return {
 		rating: ratingRecord?.rating ?? 0,
 		hasRating: !!ratingRecord,
+		/** Whether the rating read has answered. Until then `rating` is 0 either
+		 *  way, and saving would replace a rating the user has not seen. */
+		isRatingKnown: ratingQuery.data !== undefined,
+		isRatingError: ratingQuery.isError,
+		refetchRating: ratingQuery.refetch,
 		reviews,
 		isLoading: ratingQuery.isLoading || reviewsQuery.isLoading,
 		isReviewError: reviewsQuery.isError,

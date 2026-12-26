@@ -1,0 +1,196 @@
+import { client } from "@opnshelf/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { step as race } from "#/test/async-races";
+import FeedItemActions from "./FeedItemActions";
+import ManageListsDialog from "./ManageListsDialog";
+import MediaActionsBar from "./MediaActionsBar";
+import { NoteDialog } from "./NoteDialog";
+import { ReviewDialog } from "./ReviewDialog";
+
+// These dialogs edit a value that is still being read when they open. They run
+// against a network the test answers, and pin that nothing can be replaced
+// before the User has seen it. Mobile has the same tests for its sheets.
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("#/integrations/posthog/provider", () => ({
+	posthog: { capture: vi.fn() },
+}));
+vi.mock("#/lib/auth-context", () => ({
+	useAuth: () => ({ user: { did: "did:example:one" }, isAuthenticated: true }),
+}));
+vi.mock("./MarkdownEditor", () => ({ default: () => null }));
+
+type Read = {
+	path: string;
+	method: string;
+	answer: (value: unknown) => void;
+	fail: () => void;
+};
+let requests: Read[] = [];
+let queryClient: QueryClient;
+
+beforeEach(() => {
+	requests = [];
+	client.setConfig({ baseUrl: "https://api.test" });
+	vi.stubGlobal(
+		"fetch",
+		(request: Request) =>
+			new Promise<Response>((resolve) => {
+				requests.push({
+					path: new URL(request.url).pathname,
+					method: request.method,
+					answer: (value) => resolve(Response.json(value)),
+					fail: () => resolve(new Response("{}", { status: 503 })),
+				});
+			}),
+	);
+	queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+	});
+});
+afterEach(() => {
+	cleanup();
+	queryClient.clear();
+	vi.unstubAllGlobals();
+});
+
+/** An answer crosses several timers before TanStack Query tells its hooks. */
+const step = (run: () => unknown) =>
+	race(async () => {
+		await run();
+		for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done));
+	});
+const show = (ui: ReactNode) =>
+	step(() =>
+		render(
+			<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+		),
+	);
+const reads = (kind: string) =>
+	requests.filter((r) => r.method === "GET" && r.path.startsWith(kind));
+const last = (kind: string) => {
+	const read = reads(kind).at(-1);
+	if (!read) throw new Error(`No ${kind} read`);
+	return read;
+};
+const failLists = () =>
+	step(() => {
+		for (const read of reads("/lists")) read.fail();
+	});
+const answerLists = () =>
+	step(() => {
+		for (const read of reads("/lists"))
+			read.answer(
+				read.path.includes("membership")
+					? []
+					: [{ id: "l1", slug: "watchlist", name: "Watchlist" }],
+			);
+	});
+const button = (name: string | RegExp) =>
+	screen.getAllByRole("button", { name })[0] as HTMLButtonElement;
+const click = (name: string | RegExp) =>
+	step(() => fireEvent.click(button(name)));
+const textarea = () => screen.queryByRole("textbox") as HTMLTextAreaElement;
+const target = { mediaType: "movie", mediaId: "42" } as const;
+const open = { open: true, onOpenChange: () => {} };
+
+it("does not let a note be written until the existing one has loaded", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	expect(textarea()).toBeNull();
+	expect(button("Save").disabled).toBe(true);
+	await step(() => {
+		fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true });
+		fireEvent.keyUp(document.body, { key: "Enter", ctrlKey: true });
+	});
+	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
+
+	await step(() => last("/notes").answer({ id: "n1", content: "Mine" }));
+	expect(textarea().value).toBe("Mine");
+	expect(button("Save").disabled).toBe(false);
+});
+
+it("says a note failed to load and reads it again on request", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").fail());
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your note",
+	);
+	expect(textarea()).toBeNull();
+	expect(button("Save").disabled).toBe(true);
+
+	await click("Try again");
+	expect(screen.queryByRole("alert")).toBeNull();
+	await step(() => last("/notes").answer(null));
+	expect(textarea().value).toBe("");
+});
+
+it("keeps what the User is typing when a newer note arrives", async () => {
+	await show(<NoteDialog {...target} {...open} />);
+	await step(() => last("/notes").answer({ id: "n1", content: "Old" }));
+	const refresh = async (content: string) => {
+		await step(() => void queryClient.invalidateQueries());
+		await step(() => last("/notes").answer({ id: "n1", content }));
+	};
+	await refresh("Newer");
+	expect(textarea().value).toBe("Newer");
+	await step(() =>
+		fireEvent.change(textarea(), { target: { value: "My draft" } }),
+	);
+	await refresh("Newest");
+	expect(textarea().value).toBe("My draft");
+});
+
+it("does not take a new Rating until the existing one has loaded", async () => {
+	await show(<ReviewDialog {...target} {...open} includeRating />);
+	expect(screen.queryByText("Not rated")).toBeNull();
+	expect(screen.queryByRole("button", { name: /out of 10/ })).toBeNull();
+
+	await step(() => last("/ratings").fail());
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your rating",
+	);
+	await click("Try again");
+	await step(() => last("/ratings").answer({ id: "r1", rating: 8 }));
+	expect(screen.getByText("8 /10")).toBeTruthy();
+});
+
+it("says Lists failed to load instead of loading forever", async () => {
+	await show(<ManageListsDialog {...target} {...open} />);
+	await failLists();
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your lists",
+	);
+	await click("Try again");
+	expect(screen.queryByRole("alert")).toBeNull();
+	await answerLists();
+	expect(button("Watchlist")).toBeTruthy();
+});
+
+it("holds Watchlist and Favorites back until membership is known", async () => {
+	await show(<MediaActionsBar {...target} />);
+	expect(button("Watchlist, loading").disabled).toBe(true);
+	expect(button("Favorites, loading").disabled).toBe(true);
+
+	await failLists();
+	await click("Couldn’t load your Watchlist. Try again");
+	expect(button("Favorites, loading").disabled).toBe(true);
+	expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
+	await answerLists();
+	expect(button("Watchlist").disabled).toBe(false);
+	expect(button("Add to Favorites").disabled).toBe(false);
+});
+
+it("lets a feed item's Lists be opened to retry a failed read", async () => {
+	await show(<FeedItemActions type="movie" mediaId="42" />);
+	const lists = () => button(/list/i);
+	expect(lists().disabled).toBe(true);
+	await failLists();
+	expect(lists().disabled).toBe(false);
+	await step(() => fireEvent.click(lists()));
+	expect(screen.getByRole("alert").textContent).toContain(
+		"Couldn’t load your lists",
+	);
+});

@@ -134,11 +134,12 @@ function formatDate(date: string) {
 }
 
 function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
-	const { memberships, toggle, isPending, isLoading } = useListMembership({
-		mediaType: item.mediaType,
-		mediaId: item.mediaId,
-		seasonNumber: item.seasonNumber ?? undefined,
-	});
+	const { memberships, toggle, isPending, isLoading, isLoadError, refetch } =
+		useListMembership({
+			mediaType: item.mediaType,
+			mediaId: item.mediaId,
+			seasonNumber: item.seasonNumber ?? undefined,
+		});
 	const isInWatchlist =
 		memberships.find((list) => list.listSlug === "watchlist")?.isInList ??
 		false;
@@ -193,13 +194,19 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 				{item.watchCount === undefined && (
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel={`${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`}
+						accessibilityLabel={
+							isLoadError
+								? "Couldn’t load your Watchlist. Try again"
+								: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
+						}
 						accessibilityState={{
 							disabled: isPending || isLoading,
 							busy: isPending,
 						}}
 						disabled={isPending || isLoading}
-						onPress={() => toggle("watchlist", isInWatchlist)}
+						onPress={
+							isLoadError ? refetch : () => toggle("watchlist", isInWatchlist)
+						}
 						className="flex-row items-center justify-center gap-2 self-start rounded-lg border border-border px-3 py-3"
 						style={{ opacity: isPending || isLoading ? 0.5 : 1 }}
 					>
@@ -209,7 +216,11 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 							<Bookmark size={16} color="#b88b00" />
 						)}
 						<Text className="font-semibold text-sm">
-							{isInWatchlist ? "In Watchlist" : "Watchlist"}
+							{isLoadError
+								? "Retry Watchlist"
+								: isInWatchlist
+									? "In Watchlist"
+									: "Watchlist"}
 						</Text>
 					</Pressable>
 				)}

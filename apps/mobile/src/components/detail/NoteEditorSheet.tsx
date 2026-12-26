@@ -1,5 +1,5 @@
 import { Trash2, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Button } from "@/components/ui/button";
@@ -48,9 +48,19 @@ export function NoteEditorSheet({
 	// RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
 
-	// Re-sync local state whenever the sheet is (re)opened for a target.
+	// Fill the field when the sheet opens. A newer note that arrives while it is
+	// open only shows if the User has not typed: their text is never replaced.
+	const filledWith = useRef<string | null>(null);
 	useEffect(() => {
-		if (visible) setContent(initialContent);
+		if (!visible) {
+			filledWith.current = null;
+			return;
+		}
+		const previous = filledWith.current;
+		filledWith.current = initialContent;
+		setContent((current) =>
+			previous === null || current === previous ? initialContent : current,
+		);
 	}, [visible, initialContent]);
 
 	const canSave = content.trim().length > 0 && !isSaving;

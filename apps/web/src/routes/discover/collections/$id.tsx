@@ -148,7 +148,8 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 		mediaId: item.mediaId,
 		seasonNumber: item.seasonNumber ?? undefined,
 	};
-	const { listsForItem, isInWatchlist } = useListItemStatus(target);
+	const { listsForItem, isInWatchlist, isLoadError, refetch } =
+		useListItemStatus(target);
 	const { toggleWatchlist, isPending } = useListActions(target);
 	return (
 		<article className="flex items-start gap-4">
@@ -203,18 +204,28 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 					<div>
 						<button
 							type="button"
-							disabled={isPending || !listsForItem}
+							disabled={isPending || (!listsForItem && !isLoadError)}
 							aria-busy={isPending}
-							aria-label={`${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`}
+							aria-label={
+								isLoadError
+									? "Couldn’t load your Watchlist. Try again"
+									: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
+							}
 							className="btn btn-secondary inline-flex items-center gap-2 text-sm"
-							onClick={() => toggleWatchlist(isInWatchlist)}
+							onClick={() =>
+								isLoadError ? refetch() : toggleWatchlist(isInWatchlist)
+							}
 						>
 							{isInWatchlist ? (
 								<Check className="size-4" />
 							) : (
 								<Bookmark className="size-4" />
 							)}
-							{isInWatchlist ? "In Watchlist" : "Watchlist"}
+							{isLoadError
+								? "Retry Watchlist"
+								: isInWatchlist
+									? "In Watchlist"
+									: "Watchlist"}
 						</button>
 					</div>
 				)}

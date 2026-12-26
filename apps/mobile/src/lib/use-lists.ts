@@ -518,6 +518,18 @@ export function useListMembership(target: ListMembershipTarget) {
 	return {
 		memberships,
 		isLoading: membershipsQuery.isLoading || userListsQuery.isLoading,
+		/** A read failed with nothing loaded, so empty `memberships` says nothing
+		 *  about whether the user has Lists. */
+		isLoadError:
+			(membershipsQuery.isError && !membershipsQuery.data) ||
+			(userListsQuery.isError && !userListsQuery.data),
+		/** Whether both reads have answered. Until then `memberships` is empty
+		 *  either way, and a toggle would guess which way to go. */
+		isKnown: !!membershipsQuery.data && !!userListsQuery.data,
+		refetch: () => {
+			if (membershipsQuery.isError) void membershipsQuery.refetch();
+			if (userListsQuery.isError) void userListsQuery.refetch();
+		},
 		toggle,
 		isPending: addMutation.isPending || removeMutation.isPending,
 		pendingRetry,

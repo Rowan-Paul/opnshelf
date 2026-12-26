@@ -1,0 +1,441 @@
+import { client } from "@opnshelf/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement, type PropsWithChildren, type ReactNode } from "react";
+import {
+	act,
+	create,
+	type ReactTestInstance,
+	type ReactTestRenderer,
+} from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MoreActionsButton } from "@/components/detail/MoreActionsButton";
+import { RateReviewButton } from "@/components/detail/RateReviewButton";
+import { WatchlistButton } from "@/components/detail/WatchlistButton";
+import { MediaCard } from "@/components/media/MediaCard";
+import { MediaActionBar } from "@/components/social/MediaActionBar";
+
+// The sheets behind a poster, a feed card and a detail screen all edit a value
+// that is still being read when they open. These run the real sheets and hooks
+// against a network the test answers, and pin that nothing can be replaced
+// before the User has seen it.
+
+const auth = vi.hoisted(() => ({
+	user: { did: "did:plc:one" } as { did: string } | null,
+}));
+
+function host(name: string) {
+	return ({ children, ...props }: PropsWithChildren) =>
+		createElement(name, props, children);
+}
+vi.mock("react-native", () => ({
+	ActivityIndicator: host("ActivityIndicator"),
+	Linking: {},
+	Pressable: host("Pressable"),
+	ScrollView: host("ScrollView"),
+	Share: {},
+	View: host("View"),
+}));
+vi.mock("react-native-keyboard-controller", () => ({
+	KeyboardAvoidingView: host("View"),
+}));
+vi.mock("react-native-svg", () => ({ default: host("Svg"), Path: () => null }));
+vi.mock("expo-haptics", () => ({
+	ImpactFeedbackStyle: {},
+	NotificationFeedbackType: {},
+	impactAsync: async () => {},
+	notificationAsync: async () => {},
+}));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: host("Gradient") }));
+vi.mock("expo-router", () => ({ Link: host("Link"), router: {} }));
+vi.mock("lucide-react-native", () => {
+	const icon = () => null;
+	return Object.fromEntries(
+		[
+			"Bookmark",
+			"Calendar",
+			"Check",
+			"ChevronRight",
+			"Disc",
+			"Heart",
+			"ListPlus",
+			"MessageSquare",
+			"MoreHorizontal",
+			"Pencil",
+			"Play",
+			"Plus",
+			"Share2",
+			"Star",
+			"StarOff",
+			"StickyNote",
+			"Trash2",
+			"X",
+		].map((name) => [name, icon]),
+	);
+});
+vi.mock("@/components/ui/bottom-sheet-modal", async () => {
+	const { useEffect, useRef } = await import("react");
+	return {
+		BottomSheetModal: ({
+			visible,
+			onClosed,
+			children,
+		}: PropsWithChildren<{ visible: boolean; onClosed?: () => void }>) => {
+			const wasOpen = useRef(false);
+			useEffect(() => {
+				if (!visible && wasOpen.current) onClosed?.();
+				wasOpen.current = visible;
+			});
+			return visible ? createElement("Sheet", null, children) : null;
+		},
+	};
+});
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({
+	KeyboardSheetModal: ({
+		visible,
+		children,
+	}: PropsWithChildren<{ visible: boolean }>) =>
+		visible ? createElement("Sheet", null, children) : null,
+}));
+vi.mock("@/components/ui/button", () => ({
+	Button: ({ label, ...props }: { label: string }) =>
+		createElement("Pressable", props, label),
+}));
+vi.mock("@/components/ui/text-field", () => ({ TextField: host("Input") }));
+vi.mock("@/components/ui/skeletons", () => ({
+	ListRowsSkeleton: host("Skeleton"),
+}));
+vi.mock("@/components/ui/text", () => ({ Text: host("Text") }));
+vi.mock("@/components/ui/toast", () => ({
+	useToast: () => ({ success: () => {}, error: () => {}, show: () => {} }),
+}));
+vi.mock("@/components/ui/dialog", () => ({ useDialog: () => ({}) }));
+vi.mock("@/components/media/PosterImage", () => ({ PosterImage: () => null }));
+vi.mock("@/components/library/AddToLibrarySheet", () => ({
+	AddToLibrarySheet: () => null,
+}));
+vi.mock("@/components/detail/ReviewEditorSheet", () => ({
+	ReviewEditorSheet: host("ReviewEditor"),
+}));
+vi.mock("@/lib/auth-context", () => ({
+	useAuth: () => ({ user: auth.user, isAuthenticated: !!auth.user }),
+}));
+vi.mock("@/lib/detail-layout-lock", () => ({ useDetailLayoutLock: () => {} }));
+vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
+vi.mock("@/lib/use-confirm-remove-watches", () => ({
+	useConfirmRemoveWatches: () => () => {},
+}));
+vi.mock("@/lib/use-library", () => ({
+	useLibraryOwnership: () => ({ ownedFormats: new Set() }),
+}));
+vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
+vi.mock("@/lib/use-watch-actions", () => ({ useWatchActions: () => ({}) }));
+vi.mock("@/lib/use-watch-status", () => ({
+	useWatchStatus: () => ({ episodeWatchCount: () => 0 }),
+}));
+vi.mock("@/lib/use-watching-check-in", () => ({
+	confirmWatchingCheckIn: () => {},
+	useWatchingCheckIn: () => ({}),
+}));
+vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
+
+type Read = {
+	path: string;
+	mediaId: string | null;
+	method: string;
+	body: unknown;
+	answer: (value: unknown) => void;
+	fail: () => void;
+};
+let reads: Read[] = [];
+let queryClient: QueryClient;
+let view: ReactTestRenderer | undefined;
+
+beforeEach(() => {
+	reads = [];
+	auth.user = { did: "did:plc:one" };
+	client.setConfig({ baseUrl: "https://api.test" });
+	vi.stubGlobal("fetch", async (request: Request) => {
+		const { pathname, searchParams } = new URL(request.url);
+		const body = request.method === "GET" ? null : await request.json();
+		return new Promise<Response>((resolve) => {
+			reads.push({
+				path: pathname,
+				mediaId: searchParams.get("mediaId"),
+				method: request.method,
+				body,
+				answer: (value) => resolve(Response.json(value)),
+				fail: () => resolve(new Response("{}", { status: 503 })),
+			});
+		});
+	});
+	queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+	});
+});
+afterEach(async () => {
+	await act(async () => view?.unmount());
+	view = undefined;
+	queryClient.clear();
+	vi.unstubAllGlobals();
+});
+
+/** Lets answers reach the hooks: TanStack Query tells them on the next timer. */
+const step = (run: () => unknown = () => {}) =>
+	act(async () => {
+		await run();
+		for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done));
+	});
+const render = (ui: ReactNode) =>
+	step(() => {
+		const tree = (
+			<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+		);
+		if (view) view.update(tree);
+		else view = create(tree);
+	});
+
+const text = (node: ReactTestInstance | string): string =>
+	typeof node === "string"
+		? node
+		: node.children.map(text).filter(Boolean).join(" ").trim();
+const all = (name: string) =>
+	view?.root.findAll((node) => (node.type as unknown) === name) ?? [];
+const screenText = () => (view ? text(view.root) : "");
+const button = (label: string | RegExp) =>
+	all("Pressable").find((node) => {
+		const name = node.props.accessibilityLabel ?? text(node);
+		return typeof label === "string" ? name === label : label.test(name);
+	});
+const tap = (label: string | RegExp) => {
+	const target = button(label);
+	if (!target) throw new Error(`No button ${label} in: ${screenText()}`);
+	if (target.props.disabled) throw new Error(`${label} is disabled`);
+	return step(() => target.props.onPress({ stopPropagation: () => {} }));
+};
+const pending = (kind: "/notes" | "/ratings" | "/lists", mediaId?: string) =>
+	reads.filter(
+		(read) =>
+			read.method === "GET" &&
+			read.path.startsWith(kind) &&
+			(!mediaId || read.mediaId === mediaId),
+	);
+const latest = (kind: Parameters<typeof pending>[0], mediaId?: string) => {
+	const read = pending(kind, mediaId).at(-1);
+	if (!read) throw new Error(`No ${kind} read`);
+	return read;
+};
+const writes = () => reads.filter((read) => read.method !== "GET");
+const input = () => all("Input")[0]?.props;
+const answerLists = (value: { memberships: unknown[]; lists: unknown[] }) =>
+	step(() => {
+		for (const read of pending("/lists"))
+			read.answer(
+				read.path.includes("membership") ? value.memberships : value.lists,
+			);
+	});
+const failLists = () =>
+	step(() => {
+		for (const read of pending("/lists")) read.fail();
+	});
+const watchlist = { id: "l1", slug: "watchlist", name: "Watchlist" };
+
+const card = (id = 42) => (
+	<MediaCard item={{ id, type: "movie", title: `Movie ${id}` }} actions />
+);
+const bar = (id = 42) => (
+	<MediaActionBar type="movie" id={String(id)} title={`Movie ${id}`} />
+);
+const openCard = () =>
+	step(() =>
+		all("Pressable")
+			.find((node) => node.props.onLongPress)
+			?.props.onLongPress(),
+	);
+const openBar = () =>
+	step(() =>
+		all("Pressable")
+			.find((node) => node.props.className?.includes("size-8"))
+			?.props.onPress({ stopPropagation: () => {} }),
+	);
+
+describe.each([
+	["poster", card, openCard],
+	["feed card", bar, openBar],
+])("%s quick actions", (_name, ui, open) => {
+	it("holds the note and Rating back until the existing ones have loaded", async () => {
+		await render(ui());
+		await open();
+
+		for (const row of ["Note Loading…", "Rate Loading…"]) {
+			expect(button(row)?.props.disabled).toBe(true);
+			expect(button(row)?.props.accessibilityState).toMatchObject({
+				disabled: true,
+				busy: true,
+			});
+		}
+		expect(screenText()).not.toContain("Add note");
+
+		await step(() => {
+			latest("/notes").answer({ id: "n1", content: "Rewatch in IMAX" });
+			latest("/ratings").answer({ id: "r1", rating: 8 });
+		});
+		expect(button("Rate")?.props.disabled).toBeFalsy();
+		await tap("Edit note");
+		expect(input()?.value).toBe("Rewatch in IMAX");
+	});
+
+	it("offers a new note only once the read says there is none", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		expect(input()?.value).toBe("");
+	});
+
+	it("says a read failed and reads again on request", async () => {
+		await render(ui());
+		await open();
+		await step(() => {
+			latest("/notes").fail();
+			latest("/ratings").fail();
+		});
+		await tap("Couldn’t load your note. Try again");
+		await tap("Couldn’t load your rating. Try again");
+		expect(button("Note Loading…")?.props.disabled).toBe(true);
+		expect(button("Rate Loading…")?.props.disabled).toBe(true);
+		expect(pending("/notes")).toHaveLength(2);
+
+		await step(() => {
+			latest("/notes").answer({ id: "n1", content: "Mine" });
+			latest("/ratings").answer({ id: "r1", rating: 8 });
+		});
+		expect(button("Edit note")).toBeDefined();
+		await tap("Rate");
+		expect(screenText()).toContain("8");
+		expect(screenText()).not.toContain("Choose a rating");
+	});
+
+	it("does not call failed Lists having none, and reads them again on request", async () => {
+		await render(ui());
+		await open();
+		await tap("Add to list");
+		expect(all("Skeleton")).toHaveLength(1);
+		await failLists();
+		expect(screenText()).toContain("Couldn’t load your lists");
+		expect(screenText()).not.toContain("You have no lists yet");
+
+		await tap("Try again");
+		expect(all("Skeleton")).toHaveLength(1);
+		await answerLists({ memberships: [], lists: [watchlist] });
+		expect(screenText()).toContain("Watchlist");
+	});
+
+	it("keeps the read going through a quick close and reopen", async () => {
+		await render(ui());
+		await open();
+		await step(() =>
+			all("Sheet")[0]
+				?.findAllByProps({ className: "flex-1" })[0]
+				?.props.onPress(),
+		);
+		expect(all("Sheet")).toHaveLength(0);
+		await step(() => latest("/notes").answer({ id: "n1", content: "Mine" }));
+		await open();
+		expect(button("Edit note")).toBeDefined();
+		expect(pending("/notes")).toHaveLength(1);
+	});
+
+	it("closes the note editor when the list reuses it for another title", async () => {
+		await render(ui(42));
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("About 42"));
+
+		await render(ui(43));
+		expect(all("Sheet")).toHaveLength(0);
+
+		await render(ui(42));
+		expect(all("Sheet")).toHaveLength(0);
+		await render(ui(43));
+		await open();
+		expect(button("Note Loading…")).toBeDefined();
+		await step(() => latest("/notes", "43").answer(null));
+		await tap("Add note");
+		expect(input()?.value).toBe("");
+		expect(writes()).toHaveLength(0);
+	});
+
+	it("closes the editor on sign-out and leaves it closed for the next User", async () => {
+		await render(ui());
+		await open();
+		await step(() => latest("/notes").answer(null));
+		await tap("Add note");
+		await step(() => input()?.onChangeText("Private to one"));
+
+		auth.user = null;
+		queryClient.clear();
+		await render(ui());
+		expect(all("Sheet")).toHaveLength(0);
+		auth.user = { did: "did:plc:two" };
+		await render(ui());
+		expect(all("Sheet")).toHaveLength(0);
+	});
+});
+
+it("does not read for a title a reused poster has not been pressed for", async () => {
+	await render(card(42));
+	await openCard();
+	await render(card(43));
+	expect(pending("/notes", "42")).toHaveLength(1);
+	expect(pending("/notes", "43")).toHaveLength(0);
+});
+
+describe("detail screen", () => {
+	const target = { mediaType: "movie", mediaId: "42" } as const;
+
+	it("holds the note and Favorites back in More, then retries what failed", async () => {
+		await render(<MoreActionsButton target={target} />);
+		await tap("More actions");
+		expect(button("Note Loading…")?.props.disabled).toBe(true);
+		expect(button("Favorites Loading…")?.props.disabled).toBe(true);
+		expect(screenText()).not.toContain("Add to a list");
+
+		await step(() => latest("/notes").fail());
+		await failLists();
+		await tap("Couldn’t load your note. Try again");
+		await tap("Couldn’t load Favorites. Try again");
+		await step(() => latest("/notes").answer({ id: "n1", content: "Mine" }));
+		await answerLists({ memberships: [], lists: [watchlist] });
+		expect(button("Add to Favorites")?.props.disabled).toBeFalsy();
+		await tap("Edit note");
+		expect(input()?.value).toBe("Mine");
+	});
+
+	it("does not offer to add to the Watchlist before membership is known", async () => {
+		await render(<WatchlistButton {...target} />);
+		expect(button("Watchlist, loading")?.props.disabled).toBe(true);
+		await failLists();
+		await tap("Couldn’t load your Watchlist. Try again");
+		expect(writes()).toHaveLength(0);
+		await answerLists({ memberships: [], lists: [watchlist] });
+		expect(button("Add to Watchlist")?.props.disabled).toBeFalsy();
+	});
+
+	it("retries a failed Rating instead of opening the editor as unrated", async () => {
+		await render(<RateReviewButton {...target} />);
+		await step(() => {
+			latest("/ratings").fail();
+			for (const read of reads)
+				if (read.path.startsWith("/reviews")) read.answer({ items: [] });
+		});
+		await tap("Couldn’t load your rating. Try again");
+		expect(all("ReviewEditor")[0]?.props.visible).toBe(false);
+		await step(() => latest("/ratings").answer({ id: "r1", rating: 8 }));
+		await tap("Your rating: 8 out of 10. Rate and review");
+		expect(all("ReviewEditor")[0]?.props).toMatchObject({
+			visible: true,
+			rating: 8,
+		});
+	});
+});
