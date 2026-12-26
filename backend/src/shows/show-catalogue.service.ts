@@ -210,28 +210,27 @@ export class ShowCatalogueService {
 	): Promise<void> {
 		try {
 			await this.syncFromTmdb(showId);
+			const seasons = await this.getSeasonCounts(showId);
+			const missing = await this.findMissingEpisodes(showId, episodes);
+			// Read after the last await: the other lane may have added to it.
+			const earlier = this.mismatchHolds.get(showId)?.missing ?? [];
+			this.mismatchHolds.delete(showId);
+			if (isCatalogueComplete(seasons)) return;
+			if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
+				const oldest = this.mismatchHolds.keys().next().value;
+				if (oldest !== undefined) this.mismatchHolds.delete(oldest);
+			}
+			this.mismatchHolds.set(showId, {
+				counts: countsKey(seasons),
+				syncedAt: nowMs(),
+				missing: new Set(
+					[...new Set([...earlier, ...missing])].slice(-MAX_MISSING_EPISODES),
+				),
+			});
 		} catch (error) {
 			this.mismatchHolds.delete(showId);
 			throw error;
 		}
-
-		const seasons = await this.getSeasonCounts(showId);
-		const missing = await this.findMissingEpisodes(showId, episodes);
-		// Read after the last await: the other lane may have added to it.
-		const earlier = this.mismatchHolds.get(showId)?.missing ?? [];
-		this.mismatchHolds.delete(showId);
-		if (isCatalogueComplete(seasons)) return;
-		if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
-			const oldest = this.mismatchHolds.keys().next().value;
-			if (oldest !== undefined) this.mismatchHolds.delete(oldest);
-		}
-		this.mismatchHolds.set(showId, {
-			counts: countsKey(seasons),
-			syncedAt: nowMs(),
-			missing: new Set(
-				[...new Set([...earlier, ...missing])].slice(-MAX_MISSING_EPISODES),
-			),
-		});
 	}
 
 	private async syncFromTmdb(showId: string): Promise<void> {

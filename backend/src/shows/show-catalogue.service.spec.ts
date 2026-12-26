@@ -391,6 +391,25 @@ describe("ShowCatalogueService", () => {
 			expect(getShow).toHaveBeenCalledTimes(3);
 		});
 
+		it.each(["season", "episode"] as const)(
+			"retries when the %s counts cannot be read after a sync",
+			async (table) => {
+				await service.syncShowMetadata("123", saved);
+				const { findMany } = mockPrismaService[table];
+				const stored = await findMany();
+				findMany
+					.mockResolvedValueOnce(stored)
+					.mockRejectedValueOnce(new Error("database is down"));
+				await expect(
+					service.syncShowMetadata("123", unstored(2)),
+				).rejects.toThrow("database is down");
+
+				getShow.mockClear();
+				await service.syncShowMetadata("123", saved);
+				expect(getShow).toHaveBeenCalledTimes(1);
+			},
+		);
+
 		describe("with a visitor and background work at the same moment", () => {
 			/** Each lane's Season read waits until the test settles it. */
 			const holdReads = () => {
@@ -513,27 +532,41 @@ describe("ShowCatalogueService", () => {
 		expect(getShow).toHaveBeenCalledTimes(1);
 	});
 
-	it("lets a visitor's sync take over the reads background work started", async () => {
-		let answer!: () => void;
-		const answered = new Promise<void>((resolve) => {
-			answer = resolve;
+	it("sends a read queued by background work at once when a visitor's sync needs it", async () => {
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "Date", "Temporal"],
 		});
-		mockFetch.mockImplementation(async () => {
-			await answered;
-			return {
+		try {
+			mockFetch.mockImplementation(async () => ({
 				ok: true,
 				status: 200,
 				json: async () => ({ id: 123, name: "Fixture", seasons: [] }),
-			};
-		});
-		const background = runInBackground(() => service.syncShowMetadata("123"));
-		await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
-		const started = mockFetch.mock.calls.length;
-		const visitor = service.syncShowMetadata("123");
-		await new Promise(setImmediate);
-		expect(mockFetch).toHaveBeenCalledTimes(started);
-		answer();
-		await Promise.all([background, visitor]);
+			}));
+			const settle = () => new Promise(setImmediate);
+			const showReads = () =>
+				mockFetch.mock.calls.filter(([url]) => /\/tv\/123\?/.test(String(url)))
+					.length;
+			// Uses half of the burst: background work has to wait, a visitor does not.
+			const tmdb = module.get(ShowsTmdbService);
+			await Promise.all(
+				[1, 2, 3, 4, 5].map((page) => tmdb.searchShows("busy", page)),
+			);
+
+			const background = runInBackground(() => service.syncShowMetadata("123"));
+			await settle();
+			expect(showReads()).toBe(0);
+
+			// No time passes, so only a visitor's priority can send it.
+			const visitor = service.syncShowMetadata("123");
+			await settle();
+			expect(showReads()).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(1_000);
+			await Promise.all([background, visitor]);
+			expect(showReads()).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	describe("getEpisodeContextLocal", () => {
