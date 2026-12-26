@@ -131,9 +131,12 @@ it("holds the note action back until the existing note has loaded", async () => 
 it("keeps the note action back after a failed read and asks again on the next press", async () => {
 	await act(async () => more().onPress(press));
 	await act(async () => answerNote(new Response("{}", { status: 503 })));
-	await vi.waitFor(() =>
-		expect(propsOf("Menu")).toMatchObject({ noteDisabled: true }),
-	);
+	await act(async () => {
+		await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		// TanStack Query tells its hooks on the next timer.
+		await new Promise((resolve) => setTimeout(resolve));
+	});
+	expect(propsOf("Menu")).toMatchObject({ noteDisabled: true });
 
 	await act(async () => more().onPress(press));
 	expect(requests.filter((path) => path === "notes")).toHaveLength(2);
