@@ -57,14 +57,29 @@ export function MediaActionBar({
 	const coords = ep
 		? { seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber }
 		: {};
-	const review = useReview({ mediaType: type, mediaId: id, ...coords });
-	const note = useNote({ mediaType: type, mediaId: id, ...coords });
+	// Rating, note and Lists only show inside the menu, so their reads wait for
+	// a finger on the ⋯ button: a feed page of bars otherwise asks for all of
+	// them on every launch. The shelf button's state is on the bar and stays.
+	const [engaged, setEngaged] = useOwnedState(owner, false);
+	const review = useReview({
+		mediaType: type,
+		mediaId: id,
+		...coords,
+		enabled: engaged,
+	});
+	const note = useNote({
+		mediaType: type,
+		mediaId: id,
+		...coords,
+		enabled: engaged,
+	});
 	const [listVisible, setListVisible] = useOwnedState(owner, false);
 	const listMembership = useListMembership({
 		observePendingAdds: listVisible,
 		mediaType: type,
 		mediaId: id,
 		...coords,
+		enabled: engaged,
 	});
 
 	const [quickVisible, setQuickVisible] = useOwnedState(owner, false);
@@ -150,8 +165,11 @@ export function MediaActionBar({
 
 				<Pressable
 					hitSlop={8}
+					onPressIn={() => setEngaged(true)}
 					onPress={(e) => {
 						e.stopPropagation();
+						// Screen readers activate the button without a press-in.
+						setEngaged(true);
 						setQuickVisible(true);
 					}}
 					className="size-8 items-center justify-center rounded-lg border border-border"

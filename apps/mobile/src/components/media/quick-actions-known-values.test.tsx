@@ -160,6 +160,8 @@ type Read = {
 	body: unknown;
 	answer: (value: unknown) => void;
 	fail: () => void;
+	/** No connection: the request ends without any response. */
+	drop: () => void;
 };
 let reads: Read[] = [];
 let queryClient: QueryClient;
@@ -172,7 +174,7 @@ beforeEach(() => {
 	vi.stubGlobal("fetch", async (request: Request) => {
 		const { pathname, searchParams } = new URL(request.url);
 		const body = request.method === "GET" ? null : await request.json();
-		return new Promise<Response>((resolve) => {
+		return new Promise<Response>((resolve, reject) => {
 			reads.push({
 				path: pathname,
 				mediaId: searchParams.get("mediaId"),
@@ -180,6 +182,7 @@ beforeEach(() => {
 				body,
 				answer: (value) => resolve(Response.json(value)),
 				fail: () => resolve(new Response("{}", { status: 503 })),
+				drop: () => reject(new TypeError("Network request failed")),
 			});
 		});
 	});
@@ -332,6 +335,19 @@ describe.each([
 		await tap("Rate");
 		expect(screenText()).toContain("8");
 		expect(screenText()).not.toContain("Choose a rating");
+	});
+
+	it("never offers an empty note or Rating offline", async () => {
+		await render(ui());
+		await open();
+		await step(() => {
+			latest("/notes").drop();
+			latest("/ratings").drop();
+		});
+		expect(button("Couldn’t load your note. Try again")).toBeDefined();
+		expect(button("Couldn’t load your rating. Try again")).toBeDefined();
+		expect(button("Add note")).toBeUndefined();
+		expect(button("Rate")).toBeUndefined();
 	});
 
 	it("does not call failed Lists having none, and reads them again on request", async () => {
@@ -491,6 +507,43 @@ it("does not read for a title a reused poster has not been pressed for", async (
 	await render(card(43));
 	expect(pending("/notes", "42")).toHaveLength(1);
 	expect(pending("/notes", "43")).toHaveLength(0);
+});
+
+describe("feed card reads", () => {
+	const menuReads = () => reads.map((read) => read.path.split("/")[1]).sort();
+	const everyMenuRead = ["lists", "lists", "notes", "ratings", "reviews"];
+	const pressIn = () =>
+		step(() =>
+			all("Pressable")
+				.find((node) => node.props.onPressIn)
+				?.props.onPressIn(),
+		);
+
+	it("wait for a finger on the menu button", async () => {
+		await render(bar());
+		expect(reads).toHaveLength(0);
+
+		await pressIn();
+		expect(menuReads()).toEqual(everyMenuRead);
+		expect(all("Sheet")).toHaveLength(0);
+
+		await openBar();
+		expect(menuReads()).toEqual(everyMenuRead);
+	});
+
+	it("start when a screen reader activates the button without a press-in", async () => {
+		await render(bar());
+		await openBar();
+		expect(menuReads()).toEqual(everyMenuRead);
+	});
+
+	it("do not start for a title a reused card has not been pressed for", async () => {
+		await render(bar(42));
+		await openBar();
+		await render(bar(43));
+		expect(pending("/notes", "42")).toHaveLength(1);
+		expect(pending("/notes", "43")).toHaveLength(0);
+	});
 });
 
 describe("detail screen", () => {
