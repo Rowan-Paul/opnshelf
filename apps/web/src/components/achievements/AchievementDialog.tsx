@@ -14,6 +14,11 @@ import {
 } from "#/components/ui/dialog";
 import { AchievementDisc } from "./AchievementDisc";
 
+/** Id of a case on the shelf, which gets the focus back from the dialog. */
+export function achievementCaseId(tierKey: string) {
+	return `achievement-${tierKey}`;
+}
+
 /** One case taken off the shelf, with Previous and Next inside its track. */
 export function AchievementDialog({
 	selected,
@@ -40,7 +45,17 @@ export function AchievementDialog({
 			}}
 		>
 			{shown.current.selected && (
-				<DialogContent className="p-6 sm:max-w-[640px]">
+				<DialogContent
+					className="p-6 sm:max-w-[640px]"
+					onCloseAutoFocus={(event) => {
+						event.preventDefault();
+						const tierKey = shown.current.selected?.tier.key;
+						if (tierKey)
+							document
+								.getElementById(achievementCaseId(tierKey))
+								?.focus({ preventScroll: true });
+					}}
+				>
 					<Details
 						selected={shown.current.selected}
 						cases={shown.current.cases}

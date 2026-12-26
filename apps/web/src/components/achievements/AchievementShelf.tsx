@@ -7,7 +7,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { cn } from "#/lib/utils";
-import { AchievementDialog } from "./AchievementDialog";
+import { AchievementDialog, achievementCaseId } from "./AchievementDialog";
 import { achievementColors } from "./AchievementDisc";
 
 const GRID = "grid grid-cols-2 gap-y-6 lg:grid-cols-3";
@@ -124,6 +124,7 @@ function Spine({
 	return (
 		<button
 			type="button"
+			id={achievementCaseId(tier.key)}
 			className={cn("achievement-case", !tier.unlocked && "is-locked")}
 			aria-label={`${tier.name}, ${tier.unlocked ? "unlocked" : "locked"}`}
 			onClick={onSelect}

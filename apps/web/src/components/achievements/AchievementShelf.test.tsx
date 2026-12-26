@@ -79,6 +79,13 @@ it("opens a case, moves within the track and shares only what is unlocked", asyn
 		"12 of 50, 38 to go",
 	);
 	expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+
+	fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+	await waitFor(() =>
+		expect(document.activeElement?.getAttribute("aria-label")).toBe(
+			"Regular, locked",
+		),
+	);
 });
 
 it("explains why a Private Shelf unlock cannot be shared", async () => {
