@@ -484,7 +484,13 @@ export function ProfileListsPage({
 	// on the page come in batches.
 	const { visibleItems, hasMore, loadMore, containerRef } = useVisibleBatches(
 		filteredItems,
-		JSON.stringify([selectedListSlug, sort, filter, searchQuery.trim()]),
+		JSON.stringify([
+			userDid,
+			selectedListSlug,
+			sort,
+			filter,
+			searchQuery.trim(),
+		]),
 	);
 
 	// Dedupe defensively — reorder ids must be unique.

@@ -52,9 +52,7 @@ vi.mock("@tanstack/react-router", () => ({
 		<span>{children}</span>
 	),
 	useNavigate: () => vi.fn(),
-	useRouter: () => ({
-		latestLocation: { pathname: "/", href: "/", state: {} },
-	}),
+	useLocation: () => ({ pathname: "/", href: "/", state: {} }),
 }));
 vi.mock("#/lib/auth-context", () => ({
 	useAuth: () => ({ isAuthenticated: true }),

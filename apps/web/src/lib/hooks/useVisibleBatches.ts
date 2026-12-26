@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getScrollRestorationKey } from "#/lib/scroll-restoration";
@@ -36,21 +36,28 @@ export function toBatches<T>(items: T[], offset = 0): T[][] {
  * is gone, and focus moves to the first new card instead of to the body.
  */
 export function useVisibleBatches<T>(items: T[], view: string) {
-	const router = useRouter();
+	const location = useLocation();
 	const containerRef = useRef<HTMLDivElement>(null);
 
-	const [state, setState] = useState(() => {
-		const key = getScrollRestorationKey(router.latestLocation);
-		return { view, key, count: expandedCounts.get(key) ?? BATCH_SIZE };
-	});
+	const key = getScrollRestorationKey(location);
+	const { pathname } = location;
+	const startAt = (entry: string) => expandedCounts.get(entry) ?? BATCH_SIZE;
+
+	const [state, setState] = useState(() => ({
+		view,
+		key,
+		pathname,
+		count: startAt(key),
+	}));
 	let { count } = state;
-	if (state.view !== view) {
-		// Moving between two lists reuses the page, so the history entry can
-		// change along with the view. Otherwise the reader changed a filter.
-		const key = getScrollRestorationKey(router.latestLocation);
-		count =
-			key === state.key ? BATCH_SIZE : (expandedCounts.get(key) ?? BATCH_SIZE);
-		setState({ view, key, count });
+	const viewChanged = state.view !== view;
+	// Another history entry of this same page. On the way to a different page
+	// the location changes first; the cards on screen then stay as they are.
+	const entryChanged =
+		state.key !== key && (viewChanged || state.pathname === pathname);
+	if (viewChanged || entryChanged) {
+		count = entryChanged ? startAt(key) : BATCH_SIZE;
+		setState({ view, key, pathname, count });
 	}
 
 	useEffect(() => {

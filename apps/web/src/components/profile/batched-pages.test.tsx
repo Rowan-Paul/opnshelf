@@ -8,6 +8,7 @@ import { ProfileListsPage } from "./ProfileListsPage";
 const mocks = vi.hoisted(() => ({
 	data: undefined as unknown,
 	entry: 0,
+	pathname: "",
 	mutate: vi.fn(),
 	scopes: [] as string[][],
 }));
@@ -21,12 +22,10 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 	useNavigate: () => vi.fn(),
-	useRouter: () => ({
-		latestLocation: {
-			pathname: "/profile/test/lists/watchlist",
-			href: "/profile/test/lists/watchlist",
-			state: { __TSR_key: `entry-${mocks.entry}` },
-		},
+	useLocation: () => ({
+		pathname: mocks.pathname,
+		href: mocks.pathname,
+		state: { __TSR_key: `entry-${mocks.entry}` },
 	}),
 }));
 vi.mock("#/lib/auth-context", () => ({
@@ -101,6 +100,7 @@ const search = (value: string) =>
 
 beforeEach(() => {
 	mocks.entry += 1;
+	mocks.pathname = "/profile/test/lists/watchlist";
 	mocks.scopes = [];
 	mocks.mutate.mockClear();
 });
@@ -168,6 +168,33 @@ it("restores the expanded count for the same history entry only", () => {
 
 	render(listPage());
 	expect(titles()).toHaveLength(60);
+});
+
+it("keeps a count per history entry when the same List is opened twice", () => {
+	showList(listItems(200));
+	const view = render(listPage());
+	loadMore();
+	mocks.entry += 1;
+	view.rerender(listPage());
+	expect(titles()).toHaveLength(60);
+	loadMore();
+	loadMore();
+	mocks.entry -= 1;
+	view.rerender(listPage());
+	expect(titles()).toHaveLength(120);
+	mocks.entry += 1;
+	view.rerender(listPage());
+	expect(titles()).toHaveLength(180);
+});
+
+it("keeps its cards while the next page is still loading", () => {
+	showList(listItems(200));
+	const view = render(listPage());
+	loadMore();
+	mocks.entry += 1;
+	mocks.pathname = "/movies/1/title";
+	view.rerender(listPage());
+	expect(titles()).toHaveLength(120);
 });
 
 it("starts over when the page switches to another List", () => {
