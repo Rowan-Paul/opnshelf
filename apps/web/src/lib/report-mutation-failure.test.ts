@@ -95,6 +95,7 @@ describe("app QueryClient mutation failure reporting", () => {
 			"notes/update",
 		],
 		[["reviews", "3mb2kq7xzfs2a", "like"], "reviews/like"],
+		[["notes", "cmjabcdefabcdabcdabcdefgh", "delete"], "notes/delete"],
 		[["social", "did:plc:secret", "follow"], "social/follow"],
 		[["social", "unfollow", "someone.example.com"], "social/unfollow"],
 		[["lists", { slug: "secret" }, "addItem"], "lists/addItem"],

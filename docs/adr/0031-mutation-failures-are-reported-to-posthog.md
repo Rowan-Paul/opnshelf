@@ -121,7 +121,9 @@ Mutation keys contain whatever makes a mutation unique: a TMDB or note ID, a
 handle, a DID, a List slug. Since reports are fingerprinted by message, one bug
 became an issue per title, and a report could name a User or a List. The
 reported key now keeps only its steps: strings of letters, optionally joined by
-hyphens. `movies/27205/markWatched` is reported as `movies/markWatched`.
+hyphens. `movies/27205/markWatched` is reported as `movies/markWatched`. A note
+or Review ID can happen to have no digits, so 20 lowercase letters in a row are
+never a step.
 
 A List slug can look like a step, so a mutation key wraps it in an object
 (`["lists", { slug }, "addItem"]`), which is left out. Do the same for any other
