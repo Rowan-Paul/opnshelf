@@ -11,7 +11,7 @@ export interface ColorPalette {
 	[key: string]: string;
 }
 
-/** Covers connecting and the whole body: saving a title waits for this download. */
+/** Covers connecting and the whole body: later posters wait for this download. */
 const POSTER_TIMEOUT_MS = 5_000;
 
 @Injectable()

@@ -140,6 +140,7 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 				saved: reusable
 					? {
 							activity: saved.activity,
+							nextPage: saved.nextPage,
 							watches: records(c.remoteSnapshot).filter(
 								(record) => record.kind === "watch",
 							),
@@ -148,6 +149,10 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 				onRead: (history) => {
 					read = history;
 				},
+				onReuse: (nextPage) => {
+					this.reusedHistory.add(c);
+					c.remoteFeed = { ...saved, nextPage } as Prisma.JsonObject;
+				},
 			},
 		);
 		if (read !== undefined) {
@@ -155,7 +160,7 @@ export class TraktSyncService extends OAuthIntegrationSyncService<
 			// later run may rely on either read.
 			await this.saveHistory(c, unsettled(saved), leaseId);
 			c.remoteFeed = (read ?? {}) as Prisma.JsonObject;
-		} else if (reusable) this.reusedHistory.add(c);
+		}
 		return remote;
 	}
 	protected needsFreshRead(

@@ -57,8 +57,13 @@ export const PRIVACY_ALPHA_SCOPES = [
 	"space:xyz.opnshelf.lists?collection=xyz.opnshelf.list&collection=xyz.opnshelf.list.item&manage=create",
 ] as const;
 
+/** The actions a Space scope grants when it names none. */
+const SPACE_DEFAULT_ACTIONS = ["create", "delete", "read", "update"];
+
 /** Equivalent query ordering is allowed; additional authority/action constraints
- * are not silently treated as a complete grant. Unsupported forms fail closed. */
+ * are not silently treated as a complete grant. Unsupported forms fail closed.
+ * A PDS may write out the default actions, as Tranquil does. That is the same
+ * grant, but only when all of them are there. */
 export function includesWatchSpaceGrant(
 	scope: string | string[] | undefined,
 	requiredScope = WATCH_SPACE_SCOPE,
@@ -75,6 +80,11 @@ export function includesWatchSpaceGrant(
 				return undefined;
 			params.delete("authority");
 		}
+		const actions = params.getAll("action").sort();
+		if (actions.length) {
+			if (actions.join() !== SPACE_DEFAULT_ACTIONS.join()) return undefined;
+			params.delete("action");
+		}
 		return JSON.stringify(
 			[...params.entries()].sort(
 				([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv),
@@ -82,6 +92,8 @@ export function includesWatchSpaceGrant(
 		);
 	};
 	const required = normalize(requiredScope);
+	// An unsupported required scope matches nothing, also not another one.
+	if (required === undefined) return false;
 	return scopeValues(scope).some((value) => normalize(value) === required);
 }
 

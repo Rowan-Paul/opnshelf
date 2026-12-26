@@ -1,10 +1,14 @@
 # Backfill catalogue colors
 
-Shelf list reads use stored palettes and never download posters. Movie and show
-upserts extract and persist a palette when the stored one is missing, malformed or
-made from another poster. Its `poster` key names the poster it was made from.
-Palettes stored before that key existed are extracted again on the next upsert,
-once per title. Otherwise upserts leave the stored palette alone.
+No request waits for a poster. Saving or opening a movie or show queues the title
+when its stored palette is missing, malformed or made from another poster. `PosterColorsService` then downloads the posters one at a time
+and stores the palettes, normally within a second. The palette's `poster` key names
+the poster it was made from; palettes stored before that key existed are extracted
+again once.
+
+The queue is in memory. A title that was waiting during a restart, or whose
+download failed, keeps its earlier colors or none until it is saved or opened again.
+While the image server hangs, every waiting title takes five seconds.
 
 Older records that are never hydrated again need a one-time backfill before
 rolling out the persisted-only Shelf read path.

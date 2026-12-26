@@ -112,8 +112,8 @@ unchanged. The evidence differs per record type:
   Trakt maintainer [answered with `episodes.watched_at`](https://github.com/trakt/trakt-api/discussions/411).
   The contract has no request that edits a play; dates change by removing and adding
   one, and a rewatch is an added play. Because no page states the removal rule for
-  movies or for edits made on Trakt's own site, the refresh also compares the total
-  and the newest page.
+  movies or for edits made on Trakt's own site, the refresh also compares the total,
+  the newest page and a rotating part of the older pages.
 - **Ratings, Lists, watchlist, Favorites, Notes, Library Items, Reviews: always read.**
   Trakt confirms that watchlist and Favorites additions and removals move their
   dates ([#1038](https://github.com/trakt/trakt-api/issues/1038)), but not note or
@@ -130,9 +130,16 @@ at least daily and after anything that leaves the saved state in doubt; the
 [runbook](../runbooks/trakt-sync.md#unchanged-watch-history-december-26) lists the
 cases.
 
+Each refresh compares a twentieth of the older pages, so all of them are compared
+about every six hours. One differing page makes the same refresh read everything.
+Besides the newest page, that is 30 requests per refresh for 60,000 Watches, about
+33 seconds, and one for 101 to 2,100 Watches. Comparing every page
+each time would bring back the eleven-minute read.
+
 The proof is stored in the existing provider-owned `remoteFeed` column. A change
 that Trakt does not report, on a Watch outside the newest page and without changing
-the total, can take up to a day to arrive instead of fifteen minutes.
+the total, can take about six hours to arrive instead of fifteen minutes, and never
+more than a day.
 
 ## A run with nothing to do is not repeated (2026-12-26)
 
@@ -159,9 +166,9 @@ any privacy change or account deletion.
   than fifteen minutes old. The run after a skip follows two minutes later, so an
   idle connection has a complete run about every seventeen minutes at most, plus
   any time it waits for other connections. That bounds the effect of a hash
-  collision (about 1 in 2^64 per change) and of transaction ID reuse. How soon Sync
-  finds an edit that Trakt does not report depends on the reuse of its history,
-  not on skipped runs.
+  collision (about 1 in 2^64 per change) and of transaction ID reuse. Skipped
+  runs do not delay finding an edit that Trakt does not report: refreshes come as
+  often as before, and only a refresh moves on to the next older history pages.
 - Only connections that sync nothing but Watches and Ratings qualify. Lists, the
   watchlist, Favorites, Notes, Library Items and Reviews are read from the User's
   repository, which the signature does not cover. An item in Needs attention, an
