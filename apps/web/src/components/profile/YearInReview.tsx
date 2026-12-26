@@ -121,7 +121,7 @@ export function YearInReview({
 			</h1>
 			<Opening year={review.year} covers={yearInReviewCovers(review)} />
 
-			<div className="container-app pt-8 pb-16 sm:pt-12 sm:pb-24">
+			<div className="wrap-anywhere container-app pt-8 pb-16 sm:pt-12 sm:pb-24">
 				<p className="max-w-[22ch] text-balance font-bold font-display text-4xl leading-[1.08] sm:max-w-[26ch] sm:text-6xl">
 					{isEmpty
 						? `No dated Watches in ${review.year}.`
@@ -565,7 +565,7 @@ function Everyone({
 					{people(everyone.watchers)} watched {yearInReviewSummary(everyone)}.
 				</p>
 				{share && (
-					<p className="mt-5 text-xl sm:text-2xl">
+					<p className="wrap-anywhere mt-5 text-xl sm:text-2xl">
 						1 in every {share.toLocaleString("en-US")} of those Watches was{" "}
 						{name}'s.
 					</p>
@@ -623,7 +623,7 @@ function EveryoneTitles({
 							{title.title}
 						</p>
 					</Link>
-					<p className="mt-1 px-1.5 text-sm sm:px-3">
+					<p className="wrap-anywhere mt-1 px-1.5 text-sm sm:px-3">
 						{people(title.watchers)}
 						{own.has(`${title.mediaType}:${title.mediaId}`) && `, ${name} too`}
 					</p>
