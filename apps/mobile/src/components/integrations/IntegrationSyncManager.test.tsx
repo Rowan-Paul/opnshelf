@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
 	issues: false,
 	uncertain: false,
 	candidate: false,
+	unmatched: false,
 	syncState: "idle",
 }));
 vi.mock("@opnshelf/api", async (original) => ({
@@ -71,6 +72,7 @@ vi.mock("@tanstack/react-query", () => ({
 												issue: "Possible duplicate",
 												remote: {
 													title: "Fixture",
+													mediaId: mocks.unmatched ? null : "1",
 													mediaType: "episode",
 													season: 2,
 													episode: 3,
@@ -165,6 +167,7 @@ const requestPermission = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("@/components/settings/permission-request", () => ({
 	usePermissionRequest: () => requestPermission,
 }));
+vi.mock("@/components/MatchPicker", () => ({ MatchPicker: "matchpicker" }));
 vi.mock("@/components/integrations/IntegrationMark", () => ({
 	IntegrationMark: "icon",
 }));
@@ -174,6 +177,7 @@ beforeEach(() => {
 	mocks.disconnected = false;
 	mocks.uncertain = false;
 	mocks.candidate = false;
+	mocks.unmatched = false;
 	mocks.issues = false;
 	mocks.syncState = "idle";
 });
@@ -514,6 +518,38 @@ it("shows candidate details above a short link action", () => {
 	expect(mocks.mutate).toHaveBeenCalledWith({
 		action: "link",
 		candidateKey: "existing",
+	});
+});
+
+it("names the provider's title and the chosen title before confirming a match", () => {
+	mocks.candidate = true;
+	mocks.unmatched = true;
+	mocks.issues = true;
+	mount(true, true);
+	press("Find the matching title");
+	const picker = renderer.root.find(
+		(node) => (node.type as unknown) === "matchpicker",
+	);
+	act(() =>
+		picker.props.onPick({
+			tmdbId: "121",
+			mediaType: "show",
+			title: "Chosen fixture",
+			year: 2002,
+		}),
+	);
+	const sheet = renderer.root
+		.findAllByType(Modal)
+		.find((node) => node.props.visible);
+	const text = sheet
+		?.findAll((node) => (node.type as unknown) === "text")
+		.map((node) => node.props.children);
+	expect(text).toContain("Fixture · S2E3");
+	expect(text).toContain("Chosen fixture (2002)");
+	press("Confirm choice");
+	expect(mocks.mutate).toHaveBeenCalledWith({
+		action: "match",
+		mediaId: "121",
 	});
 });
 

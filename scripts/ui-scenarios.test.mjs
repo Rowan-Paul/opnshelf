@@ -195,6 +195,15 @@ test("notification fixtures persist the mobile sync preference without changing 
 		const saved = await (await fetch(url)).json();
 		assert.equal(saved.pushSyncErrors, false);
 		assert.equal(saved.emailVerified, true);
+
+		const post = (path, body) => fetch(url.replace("/settings", path), {
+			method: "POST", headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+		await post("/email/request", { email: "new@example.com" });
+		assert.equal((await post("/email/confirm", { code: "000000" })).status, 400);
+		await post("/email/confirm", { code: "123456" });
+		assert.equal((await (await fetch(url)).json()).email, "new@example.com");
 	} finally { await new Promise(resolve => server.close(resolve)); }
 });
 

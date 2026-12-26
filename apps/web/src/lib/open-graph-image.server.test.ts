@@ -1,4 +1,3 @@
-// @vitest-environment node
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openGraphImageResponse } from "./open-graph-image.server";

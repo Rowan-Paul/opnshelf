@@ -1,4 +1,9 @@
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import {
+	act,
+	create,
+	type ReactTestInstance,
+	type ReactTestRenderer,
+} from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationPreferences } from "./NotificationPreferences";
 
@@ -10,7 +15,6 @@ const mocks = vi.hoisted(() => ({
 		pushDeviceCount: 0,
 	},
 	mutateAsync: vi.fn(),
-	pending: false,
 	isDevice: false,
 	granted: false,
 	registered: false,
@@ -18,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	invalidateQueries: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@opnshelf/api", () => ({
+	getErrorMessage: (error: { message: string }) => error.message,
 	integrationNames: () => "Trakt, Popfeed, and Bingers",
 	notificationsControllerSettingsOptions: () => ({
 		queryKey: ["notifications"],
@@ -29,10 +34,7 @@ vi.mock("@opnshelf/api", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: mocks.settings, isLoading: false, isError: false }),
-	useMutation: () => ({
-		mutateAsync: mocks.mutateAsync,
-		isPending: mocks.pending,
-	}),
+	useMutation: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
 	useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
 }));
 beforeEach(() => {
@@ -43,7 +45,6 @@ beforeEach(() => {
 		pushDeviceCount: 0,
 	};
 	mocks.isDevice = false;
-	mocks.pending = false;
 	mocks.granted = false;
 	mocks.registered = false;
 	mocks.listeners.clear();
@@ -86,7 +87,6 @@ vi.mock("react-native", async () => {
 		AppState: { addEventListener: () => ({ remove: vi.fn() }) },
 	};
 });
-vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 vi.mock("@/components/ui/text", async () => {
 	const { createElement } = await import("react");
 	return {
@@ -107,6 +107,28 @@ vi.mock("@/components/ui/text-field", async () => {
 			createElement("input", props),
 	};
 });
+vi.mock("@/components/ui/keyboard-sheet-modal", async () => {
+	const { createElement } = await import("react");
+	return {
+		KeyboardSheetModal: (props: Record<string, unknown>) =>
+			props.visible
+				? createElement("sheet", props, props.children as never)
+				: null,
+	};
+});
+vi.mock("react-native-keyboard-controller", async () => {
+	const { createElement } = await import("react");
+	return {
+		KeyboardAvoidingView: (props: Record<string, unknown>) =>
+			createElement("view", props, props.children as never),
+	};
+});
+vi.mock("react-native-safe-area-context", () => ({
+	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock("lucide-react-native", () => ({ X: () => null }));
+vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
+vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
 vi.mock("@/components/ui/states", () => ({ ErrorState: () => null }));
 function render() {
 	let renderer!: ReactTestRenderer;
@@ -115,10 +137,18 @@ function render() {
 	});
 	return renderer;
 }
+/** The Email card stays mounted, but hidden, while the Mobile tab is open. */
+function isHidden(node: ReactTestInstance): boolean {
+	return (
+		/(^| )hidden( |$)/.test(node.props.className ?? "") ||
+		(node.parent !== null && isHidden(node.parent))
+	);
+}
 function buttons(renderer: ReactTestRenderer, label: string) {
 	return renderer.root.findAll(
 		(node) =>
 			node.type === "button" &&
+			!isHidden(node) &&
 			(node.props.accessibilityLabel ?? node.props.label) === label,
 	);
 }
@@ -173,59 +203,83 @@ describe("channel tabs", () => {
 		});
 	});
 
-	it("keeps an unfinished email change when switching tabs, and can cancel it", () => {
+	it("keeps a sent code pending when switching tabs", async () => {
 		const renderer = render();
 		act(() => tab(renderer, "Email").props.onPress());
 		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
-		const field = () => renderer.root.findAllByType("input");
-		act(() => field()[0].props.onChangeText(""));
-		// Clearing the address must not close the field.
-		expect(field()).toHaveLength(1);
-		act(() => field()[0].props.onChangeText("new@example.com"));
-		act(() => tab(renderer, "Mobile").props.onPress());
-		act(() => tab(renderer, "Email").props.onPress());
-		expect(field()[0].props.value).toBe("new@example.com");
-		act(() => buttons(renderer, "Cancel")[0].props.onPress());
-		expect(field()).toHaveLength(0);
-	});
-
-	it("locks the address form while the code is being sent", () => {
-		const renderer = render();
-		act(() => tab(renderer, "Email").props.onPress());
-		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
-		mocks.pending = true;
-		act(() => renderer.update(<NotificationPreferences />));
-		expect(renderer.root.findAllByType("input")[0].props.editable).toBe(false);
-		expect(buttons(renderer, "Cancel")[0].props.disabled).toBe(true);
-	});
-
-	it("closes the address form after the code is confirmed", async () => {
-		const renderer = render();
-		act(() => tab(renderer, "Email").props.onPress());
-		act(() => buttons(renderer, "Use a different email")[0].props.onPress());
+		act(() =>
+			renderer.root
+				.findAllByType("input")[0]
+				.props.onChangeText("new@example.com"),
+		);
 		await act(async () =>
 			buttons(renderer, "Send confirmation code")[0].props.onPress(),
 		);
-		act(() =>
-			renderer.root.findAllByType("input")[0].props.onChangeText("123456"),
-		);
-		await act(async () =>
-			buttons(renderer, "Confirm email")[0].props.onPress(),
-		);
-		expect(renderer.root.findAllByType("input")).toHaveLength(0);
-		expect(buttons(renderer, "Send test email")).toHaveLength(1);
+		act(() => tab(renderer, "Mobile").props.onPress());
+		act(() => tab(renderer, "Email").props.onPress());
+		expect(buttons(renderer, "Enter confirmation code")).toHaveLength(1);
 	});
 
 	it("asks for an address and disables choices until email is confirmed", () => {
 		mocks.settings.emailVerified = false;
 		const renderer = render();
 		act(() => tab(renderer, "Email").props.onPress());
-		expect(renderer.root.findAllByType("input")).toHaveLength(1);
-		expect(buttons(renderer, "Cancel")).toHaveLength(0);
+		expect(buttons(renderer, "Add email address")).toHaveLength(1);
+		expect(buttons(renderer, "Send test email")).toHaveLength(0);
 		for (const toggle of renderer.root.findAll(
 			(node) => String(node.type) === "switch",
 		))
 			expect(toggle.props.disabled).toBe(true);
+	});
+});
+
+describe("confirming an email address", () => {
+	const field = (renderer: ReactTestRenderer) =>
+		renderer.root.findAll((node) => node.type === "input")[0];
+	const press = (renderer: ReactTestRenderer, label: string) =>
+		act(async () => buttons(renderer, label)[0].props.onPress());
+	const sheets = (renderer: ReactTestRenderer) =>
+		renderer.root.findAll((node) => String(node.type) === "sheet");
+
+	const renderEmailTab = () => {
+		const renderer = render();
+		act(() => tab(renderer, "Email").props.onPress());
+		return renderer;
+	};
+
+	it("runs in a sheet that reopens on the code step", async () => {
+		mocks.mutateAsync.mockResolvedValue(undefined);
+		const renderer = renderEmailTab();
+		expect(field(renderer)).toBeUndefined();
+		await press(renderer, "Use a different email");
+		act(() => field(renderer).props.onChangeText(" new@example.com "));
+		await press(renderer, "Send confirmation code");
+		expect(mocks.mutateAsync).toHaveBeenCalledWith({
+			body: { email: "new@example.com" },
+		});
+
+		act(() => sheets(renderer)[0].props.onRequestClose());
+		expect(sheets(renderer)).toHaveLength(0);
+		await press(renderer, "Enter confirmation code");
+		act(() => field(renderer).props.onChangeText("123456"));
+		await press(renderer, "Confirm email");
+		expect(mocks.mutateAsync).toHaveBeenLastCalledWith({
+			body: { code: "123456" },
+		});
+		expect(sheets(renderer)).toHaveLength(0);
+	});
+
+	it("stays on the code step when the code is rejected", async () => {
+		mocks.mutateAsync.mockResolvedValueOnce(undefined);
+		const renderer = renderEmailTab();
+		await press(renderer, "Use a different email");
+		act(() => field(renderer).props.onChangeText("new@example.com"));
+		await press(renderer, "Send confirmation code");
+		mocks.mutateAsync.mockRejectedValueOnce({ message: "Invalid code" });
+		act(() => field(renderer).props.onChangeText("000000"));
+		await press(renderer, "Confirm email");
+		expect(sheets(renderer)).toHaveLength(1);
+		expect(buttons(renderer, "Confirm email")).toHaveLength(1);
 	});
 });
 

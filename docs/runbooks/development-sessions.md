@@ -128,6 +128,9 @@ Season already watched. Open `/shows/1399/local-fixture-show/seasons/1` and log
 Episode 2 or mark the remaining Season watched to check completion confetti.
 Reset the scenario before repeating; rewatches must not replay the celebration.
 
+Every scenario accepts the notification email flow in `/settings/notifications`
+without sending mail: code `000000` is rejected, any other six digits confirm.
+
 ## Authenticated Lighthouse
 
 `pnpm test:lighthouse` builds the production Web App, starts Nitro on loopback

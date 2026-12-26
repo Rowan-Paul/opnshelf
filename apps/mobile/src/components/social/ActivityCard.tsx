@@ -1,7 +1,4 @@
-import {
-	type FollowedActivityItemDto,
-	formatRelativeTime,
-} from "@opnshelf/api";
+import type { FollowedActivityItemDto } from "@opnshelf/api";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Clock, User } from "lucide-react-native";
@@ -12,7 +9,7 @@ import { PosterImage } from "@/components/media/PosterImage";
 import { SpoilerShield } from "@/components/reviews/SpoilerShield";
 import {
 	activityMediaHref,
-	formatActivityDate,
+	formatActivityTime,
 } from "@/components/social/ActivityRow";
 import { MediaActionBar } from "@/components/social/MediaActionBar";
 import { Text } from "@/components/ui/text";
@@ -135,10 +132,8 @@ export function ActivityCard({
 							<View className="mt-0.5 flex-row items-center gap-1.5">
 								<Clock color={colors.mutedForeground} size={12} />
 								<Text className="text-muted-foreground text-xs">
-									{bundled
-										? `Latest · ${formatRelativeTime(activity.activityAt)} · `
-										: ""}
-									{formatActivityDate(
+									{bundled ? "Latest · " : ""}
+									{formatActivityTime(
 										activity.activityAt,
 										userTimezone,
 										userTimeFormat,
@@ -245,7 +240,7 @@ export function ActivityCard({
 									{episode.episodeName ? ` · ${episode.episodeName}` : ""}
 								</Text>
 								<Text className="text-muted-foreground text-xs">
-									{formatActivityDate(
+									{formatActivityTime(
 										episode.activityAt,
 										userTimezone,
 										userTimeFormat,

@@ -4,7 +4,7 @@
   "scripts": [
     {
       "name": "Install dependencies",
-      "command": "pnpm install --frozen-lockfile && pnpm prisma:generate",
+      "command": "pnpm install --frozen-lockfile",
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false

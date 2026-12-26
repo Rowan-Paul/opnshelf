@@ -1,7 +1,5 @@
 import {
 	integrationNames,
-	notificationsControllerConfirmEmailMutation,
-	notificationsControllerRequestEmailMutation,
 	notificationsControllerSettingsOptions,
 	notificationsControllerTestNotificationMutation,
 	notificationsControllerUpdateSettingsMutation,
@@ -12,10 +10,10 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Pressable, Switch, View } from "react-native";
+import { NotificationEmailSheet } from "@/components/settings/NotificationEmailSheet";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import {
@@ -145,12 +143,8 @@ function PreferenceRow({
 /** Settings → Notifications: one tab per delivery channel. */
 export function NotificationPreferences() {
 	const [channel, setChannel] = useState<Channel>("push");
-	const [editingEmail, setEditingEmail] = useState(false);
 	const toast = useToast();
 	const queryClient = useQueryClient();
-	const [emailInput, setEmailInput] = useState("");
-	const [code, setCode] = useState("");
-	const [awaitingCode, setAwaitingCode] = useState(false);
 	const [pushGranted, setPushGranted] = useState(false);
 	const pushRegistered = useSyncExternalStore(
 		subscribeToPushRegistration,
@@ -193,14 +187,6 @@ export function NotificationPreferences() {
 	const update = useMutation({
 		mutationKey: ["notifications", "settings", "update"],
 		...notificationsControllerUpdateSettingsMutation(),
-	});
-	const requestEmail = useMutation({
-		mutationKey: ["notifications", "email", "request"],
-		...notificationsControllerRequestEmailMutation(),
-	});
-	const confirmEmail = useMutation({
-		mutationKey: ["notifications", "email", "confirm"],
-		...notificationsControllerConfirmEmailMutation(),
 	});
 
 	useEffect(() => {
@@ -276,33 +262,6 @@ export function NotificationPreferences() {
 		}
 	};
 
-	const sendCode = async () => {
-		try {
-			await requestEmail.mutateAsync({ body: { email: emailInput.trim() } });
-			setAwaitingCode(true);
-			toast.success("Confirmation code sent");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not send the code",
-			);
-		}
-	};
-
-	const verifyCode = async () => {
-		try {
-			await confirmEmail.mutateAsync({ body: { code: code.trim() } });
-			setAwaitingCode(false);
-			setCode("");
-			setEditingEmail(false);
-			await refresh();
-			toast.success("Email confirmed");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Could not confirm email",
-			);
-		}
-	};
-
 	if (isLoading) {
 		return (
 			<View className="gap-4">
@@ -375,8 +334,10 @@ export function NotificationPreferences() {
 		</View>
 	);
 
+	// Hidden rather than unmounted on the Mobile tab: the sheet inside holds a
+	// sent code that is still waiting to be entered.
 	const emailStatus = (
-		<View className={cn(CARD, "gap-3")}>
+		<View className={cn(CARD, "gap-3", channel !== "email" && "hidden")}>
 			<View className="gap-0.5">
 				<Text className="font-medium text-foreground text-sm">
 					{emailConfirmed ? settings.email : "Email address"}
@@ -387,78 +348,8 @@ export function NotificationPreferences() {
 						: "Confirm an email address to receive email notifications."}
 				</Text>
 			</View>
-			{awaitingCode ? (
-				<>
-					<TextField
-						label="Six-digit code"
-						value={code}
-						onChangeText={setCode}
-						keyboardType="number-pad"
-						maxLength={6}
-					/>
-					<Button
-						label="Confirm email"
-						size="sm"
-						loading={confirmEmail.isPending}
-						loadingLabel="Confirming email…"
-						disabled={code.length !== 6}
-						onPress={() => void verifyCode()}
-					/>
-					<View className="flex-row flex-wrap gap-2">
-						<Button
-							label="Resend code"
-							size="sm"
-							variant="secondary"
-							loading={requestEmail.isPending}
-							loadingLabel="Resending code…"
-							onPress={() => void sendCode()}
-						/>
-						<Button
-							label="Change email address"
-							size="sm"
-							variant="secondary"
-							disabled={requestEmail.isPending || confirmEmail.isPending}
-							onPress={() => {
-								setCode("");
-								setAwaitingCode(false);
-							}}
-						/>
-					</View>
-				</>
-			) : !emailConfirmed || editingEmail ? (
-				<>
-					<TextField
-						label="Email address"
-						value={emailInput}
-						onChangeText={setEmailInput}
-						// The code goes to this address, so it stays put while sending.
-						editable={!requestEmail.isPending}
-						keyboardType="email-address"
-						autoCapitalize="none"
-						autoComplete="email"
-					/>
-					<View className="flex-row flex-wrap gap-2">
-						<Button
-							label="Send confirmation code"
-							size="sm"
-							loading={requestEmail.isPending}
-							loadingLabel="Sending code…"
-							disabled={!emailInput.trim()}
-							onPress={() => void sendCode()}
-						/>
-						{emailConfirmed && (
-							<Button
-								label="Cancel"
-								size="sm"
-								variant="ghost"
-								disabled={requestEmail.isPending}
-								onPress={() => setEditingEmail(false)}
-							/>
-						)}
-					</View>
-				</>
-			) : (
-				<View className="flex-row flex-wrap gap-2">
+			<View className="flex-row flex-wrap gap-2">
+				{emailConfirmed && (
 					<Button
 						label="Send test"
 						accessibilityLabel="Send test email"
@@ -467,25 +358,19 @@ export function NotificationPreferences() {
 						disabled={testNotification.isPending}
 						onPress={() => void sendTest("email")}
 					/>
-					<Button
-						label="Change"
-						accessibilityLabel="Use a different email"
-						size="sm"
-						variant="secondary"
-						onPress={() => {
-							setEmailInput(settings.email ?? "");
-							setEditingEmail(true);
-						}}
-					/>
-				</View>
-			)}
+				)}
+				<NotificationEmailSheet
+					verifiedEmail={(settings.emailVerified && settings.email) || null}
+				/>
+			</View>
 		</View>
 	);
 
 	return (
 		<View className="gap-4">
 			<ChannelTabs active={channel} onChange={setChannel} />
-			{channel === "push" ? mobileStatus : emailStatus}
+			{channel === "push" && mobileStatus}
+			{emailStatus}
 			<View className="rounded-xl border border-border bg-card px-4 py-1">
 				{CATEGORIES.map((category, index) => {
 					const key = category[channel];
