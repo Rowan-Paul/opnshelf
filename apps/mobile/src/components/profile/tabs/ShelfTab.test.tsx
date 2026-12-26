@@ -113,6 +113,7 @@ const reply = (body: unknown) =>
 	});
 
 beforeEach(async () => {
+	vi.stubEnv("TZ", "UTC");
 	pages = [
 		[movie(1), movie(2)],
 		[movie(3), movie(4)],
@@ -223,9 +224,8 @@ it("removes the Watch on the card after the Shelf moved, and spins that card onl
 });
 
 it("rewrites every date when the device's timezone changes", async () => {
-	const before = card("Movie 1").item.timestamp;
+	expect(card("Movie 1").item.timestamp).toMatch(/\b4\b/);
 	vi.stubEnv("TZ", "Pacific/Kiritimati");
 	await type("m");
-	expect(card("Movie 1").item.timestamp).not.toBe(before);
-	expect(card("Movie 1").item.timestamp).toContain("5");
+	expect(card("Movie 1").item.timestamp).toMatch(/\b5\b/);
 });
