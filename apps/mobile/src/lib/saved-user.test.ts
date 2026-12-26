@@ -93,6 +93,32 @@ describe("saved user", () => {
 		expect(await loadSavedUser(token)).toBeNull();
 	});
 
+	it("starts without the user when the read hangs, and ignores a late answer", async () => {
+		await saveConfirmedUser(token, user);
+		const raw = store.get(SAVED_USER_KEY) ?? "";
+		await forgetSavedUser();
+		vi.useFakeTimers();
+		try {
+			let answer!: (raw: string) => void;
+			vi.mocked(SecureStore.getItemAsync).mockReturnValue(
+				new Promise((resolve) => {
+					answer = resolve;
+				}),
+			);
+			const loaded = vi.fn();
+			void loadSavedUser(token).then(loaded);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(loaded.mock.calls).toEqual([[null]]);
+			answer(raw);
+			await vi.advanceTimersByTimeAsync(1);
+		} finally {
+			vi.useRealTimers();
+		}
+		// Taking the late answer for what is stored would skip this write.
+		await saveConfirmedUser(token, user);
+		expect(store.get(SAVED_USER_KEY)).toBe(raw);
+	});
+
 	it.each([
 		{ needsOnboarding: true },
 		{ needsEmailVerification: true },

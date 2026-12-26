@@ -11,6 +11,8 @@ import * as SecureStore from "expo-secure-store";
  * one that outlives a sign-out or an account switch is ignored.
  */
 export const SAVED_USER_KEY = "opnshelf_signed_in_user";
+/** The head start is optional, so a launch waits no longer than this for it. */
+const READ_TIMEOUT_MS = 1_000;
 
 type SavedUser = Pick<UserDto, "did" | "handle" | "displayName" | "avatar">;
 
@@ -64,14 +66,22 @@ function change(next: string | null): Promise<void> {
 
 /**
  * The user saved for this session, or `null` when the entry is missing,
- * malformed, unreadable or from another session.
+ * malformed, unreadable, slow to read or from another session.
  */
 export async function loadSavedUser(token: string): Promise<UserDto | null> {
 	let raw: string | null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		raw = await SecureStore.getItemAsync(SAVED_USER_KEY);
+		raw = await Promise.race([
+			SecureStore.getItemAsync(SAVED_USER_KEY),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS);
+			}),
+		]);
 	} catch {
 		return null;
+	} finally {
+		clearTimeout(timer);
 	}
 	const saved = raw ? parse(raw) : null;
 	if (saved?.session !== sessionMark(token)) return null;
