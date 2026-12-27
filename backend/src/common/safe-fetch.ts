@@ -211,7 +211,9 @@ export function createPublicHostFetch(
 	const dispatcher = new Agent({
 		connect: { lookup: createGuardedLookup(lookup) },
 	}).compose((dispatch) => (options, handler) => {
-		assertPublicUrl(new URL(options.path, options.origin).href, {});
+		// Only the origin decides where this connects. Joining the path onto it
+		// would let a path starting with "//" name a different host.
+		assertPublicUrl(String(options.origin), {});
 		return dispatch(options, handler);
 	});
 	return (input, init) =>

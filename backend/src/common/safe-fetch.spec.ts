@@ -329,6 +329,8 @@ describe("createPublicHostFetch", () => {
 		"https://localhost/",
 		"https://backend.railway.internal/",
 		"http://example.com/",
+		// Resolved against its origin, this path would name another host.
+		"https://127.0.0.1//example.com/",
 	])("refuses %s", async (url) => {
 		const lookup = vi.fn();
 		expect(
