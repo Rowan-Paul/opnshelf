@@ -135,6 +135,7 @@ export function ActivityFeed({
 							key={group.id}
 							activity={group.items[0]}
 							episodes={group.items}
+							review={group.review}
 							userTimezone={timezone}
 							userTimeFormat={userTimeFormat}
 						/>

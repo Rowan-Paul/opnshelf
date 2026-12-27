@@ -1,6 +1,7 @@
-import type {
-	FollowedActivityItemDto,
-	WatchingCheckInDto,
+import {
+	type FollowedActivityItemDto,
+	groupActivities,
+	type WatchingCheckInDto,
 } from "@opnshelf/api";
 import { epochMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
@@ -29,8 +30,10 @@ export function FriendsActivitySection({
 }: FriendsActivitySectionProps) {
 	const now = useNow();
 	const cutoff = now - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-	const recentItems = items.filter(
-		(item) => epochMs(item.activityAt) >= cutoff,
+	const recentGroups = groupActivities(
+		items.filter((item) => epochMs(item.activityAt) >= cutoff),
+		userTimezone,
+		now,
 	);
 
 	return (
@@ -60,12 +63,14 @@ export function FriendsActivitySection({
 						))}
 					</div>
 				</div>
-			) : recentItems.length > 0 ? (
+			) : recentGroups.length > 0 ? (
 				<div className="card divide-y divide-(--border)">
-					{recentItems.map((item: FollowedActivityItemDto) => (
+					{recentGroups.map((group) => (
 						<MiniActivityCard
-							key={item.id}
-							activity={item}
+							key={group.id}
+							activity={group.items[0]}
+							episodes={group.items}
+							review={group.review}
 							now={now}
 							userTimezone={userTimezone}
 							userTimeFormat={userTimeFormat}

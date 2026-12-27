@@ -1,4 +1,4 @@
-import type { FollowedActivityItemDto } from "@opnshelf/api";
+import { type FollowedActivityItemDto, latestActivityAt } from "@opnshelf/api";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Clock, User } from "lucide-react-native";
@@ -28,11 +28,14 @@ import { useThemeColors } from "@/theme/colors";
 export function ActivityCard({
 	activity,
 	episodes = [],
+	review = activity.type === "review" ? activity : undefined,
 	userTimezone,
 	userTimeFormat,
 }: {
 	activity: FollowedActivityItemDto;
 	episodes?: FollowedActivityItemDto[];
+	/** The Review merged with this Watch. */
+	review?: FollowedActivityItemDto;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 }) {
@@ -56,16 +59,17 @@ export function ActivityCard({
 	const mediaHref = activityMediaHref(
 		bundled
 			? { ...activity, seasonNumber: undefined, episodeNumber: undefined }
-			: activity,
+			: (review ?? activity),
 	);
 
+	const watched = review ? "watched and reviewed" : "watched";
 	const verb = isReview
 		? "reviewed"
 		: activity.type === "movie"
-			? "watched"
+			? watched
 			: bundled
 				? `watched ${episodes.length} episodes of`
-				: "watched episode";
+				: `${watched} episode`;
 	const mediaTitle =
 		activity.type === "episode" ? activity.showTitle : activity.title;
 
@@ -86,8 +90,8 @@ export function ActivityCard({
 
 	const excerpt = bundled
 		? activity.overview
-		: isReview
-			? activity.reviewContent
+		: review
+			? review.reviewContent
 			: activity.type === "episode"
 				? activity.episodeOverview
 				: activity.overview;
@@ -134,7 +138,7 @@ export function ActivityCard({
 								<Text className="text-muted-foreground text-xs">
 									{bundled ? "Latest · " : ""}
 									{formatActivityTime(
-										activity.activityAt,
+										latestActivityAt(activity, review),
 										userTimezone,
 										userTimeFormat,
 									)}
@@ -181,8 +185,8 @@ export function ActivityCard({
 							) : null}
 
 							{/* Review rating */}
-							{isReview && activity.rating ? (
-								<StarRating rating={activity.rating} size={14} />
+							{review?.rating ? (
+								<StarRating rating={review.rating} size={14} />
 							) : null}
 
 							{/* Excerpt: review content or synopsis. Review excerpts carry the
@@ -190,7 +194,7 @@ export function ActivityCard({
 						never have `reviewSpoiler` set and pass straight through. */}
 							{excerpt ? (
 								<SpoilerShield
-									spoiler={!!activity.reviewSpoiler}
+									spoiler={!!review?.reviewSpoiler}
 									authorDid={activity.actor.did}
 								>
 									<Text
@@ -202,7 +206,7 @@ export function ActivityCard({
 								</SpoilerShield>
 							) : null}
 
-							{/* Inline actions for watch items (reviews stay read-only, as on web) */}
+							{/* Inline actions for watch items (a Review on its own stays read-only, as on web) */}
 							{!bundled && !isReview ? (
 								isMovieish ? (
 									<MediaActionBar

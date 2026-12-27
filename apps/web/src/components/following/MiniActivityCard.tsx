@@ -1,5 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
-import { activityDayLabel, slugifyName } from "@opnshelf/api";
+import { activityDayLabel, latestActivityAt, slugifyName } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
@@ -8,6 +8,9 @@ import { UserAvatar } from "./UserAvatar";
 
 interface MiniActivityCardProps {
 	activity: FollowedActivityItemDto;
+	episodes?: FollowedActivityItemDto[];
+	/** The Review merged with this Watch. */
+	review?: FollowedActivityItemDto;
 	now: number;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
@@ -20,11 +23,15 @@ interface MiniActivityCardProps {
  */
 export function MiniActivityCard({
 	activity,
+	episodes = [],
+	review = activity.type === "review" ? activity : undefined,
 	now,
 	userTimezone,
 	userTimeFormat,
 }: MiniActivityCardProps) {
-	const count = activity.episodeWatches?.length ?? 1;
+	const count = episodes.length || 1;
+	const watched = review ? "watched and reviewed" : "watched";
+	const activityAt = latestActivityAt(activity, review);
 	const posterSrc = activity.posterPath
 		? `https://image.tmdb.org/t/p/w185${activity.posterPath}`
 		: activity.backdropPath
@@ -45,7 +52,7 @@ export function MiniActivityCard({
 					showName: slugifyName(activity.showTitle || ""),
 				},
 			};
-	const hash = activity.reviewId ? `review-${activity.reviewId}` : undefined;
+	const hash = review?.reviewId ? `review-${review.reviewId}` : undefined;
 
 	return (
 		// Whole row is clickable through the stretched title link (an ::after
@@ -92,12 +99,12 @@ export function MiniActivityCard({
 						<span className="text-(--foreground-muted)">
 							{" "}
 							{activity.type === "movie"
-								? "watched"
+								? watched
 								: activity.type === "review"
 									? "reviewed"
 									: count > 1
 										? `watched ${count} episodes of`
-										: "watched episode"}{" "}
+										: `${watched} episode`}{" "}
 						</span>
 						<Link
 							{...mediaLink}
@@ -121,6 +128,7 @@ export function MiniActivityCard({
 								seasonNumber: String(activity.seasonNumber || 0),
 								episodeNumber: String(activity.episodeNumber || 0),
 							}}
+							hash={hash}
 							className="relative z-10 mt-1 block font-semibold text-(--foreground) text-sm hover:text-(--accent-text)"
 						>
 							{activity.seasonNumber != null && activity.episodeNumber != null
@@ -133,21 +141,18 @@ export function MiniActivityCard({
 					)}
 
 				{/* Review rating */}
-				{activity.type === "review" && activity.rating && (
+				{review?.rating && (
 					<div className="mt-1">
-						<StarRating value={activity.rating} readOnly size="sm" />
+						<StarRating value={review.rating} readOnly size="sm" />
 					</div>
 				)}
 
 				{/* Timestamp */}
 				<div className="mt-1 flex items-center gap-1.5 text-(--foreground-muted) text-xs">
 					<Clock className="size-3" />
-					{
-						activityDayLabel(userTimezone, now, "short")(activity.activityAt)
-							.label
-					}
+					{activityDayLabel(userTimezone, now, "short")(activityAt).label}
 					{", "}
-					{formatInstant(activity.activityAt, "en-US", {
+					{formatInstant(activityAt, "en-US", {
 						hour: "numeric",
 						minute: "2-digit",
 						timeZone: userTimezone,

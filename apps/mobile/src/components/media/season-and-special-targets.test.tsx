@@ -134,7 +134,7 @@ vi.mock("@/lib/use-watch-status", () => ({
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("@/components/detail/StarRating", () => ({ StarRating: () => null }));
 vi.mock("@/components/reviews/SpoilerShield", () => ({
-	SpoilerShield: () => null,
+	SpoilerShield: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/lib/use-tw-style", () => ({ useTwStyle: () => ({}) }));
 vi.mock("@/lib/use-watching-check-in", () => ({
@@ -276,6 +276,37 @@ it("treats a special in the feed as an episode", () => {
 
 	render(<ActivityRow activity={special} now={0} />);
 	expect(text(view.root)).toContain("S0E5 - Behind the scenes");
+});
+
+it("shows a Watch merged with its Review as one card that keeps its actions", () => {
+	const watch = {
+		id: "a",
+		type: "episode",
+		actor: { did: "alex", handle: "alex.test" },
+		showId: "7",
+		showTitle: "Severance",
+		seasonNumber: 1,
+		episodeNumber: 5,
+		episodeName: "The Grim Barbarity",
+		episodeOverview: "The synopsis",
+		activityAt: "2026-12-21T21:40:00.000Z",
+	} as FollowedActivityItemDto;
+	const review = {
+		...watch,
+		id: "b",
+		type: "review",
+		reviewContent: "Still holds up",
+	} as FollowedActivityItemDto;
+	render(<ActivityCard activity={watch} review={review} />);
+	expect(text(view.root)).toContain("watched and reviewed episode");
+	expect(text(view.root)).toContain("Still holds up");
+	expect(text(view.root)).not.toContain("The synopsis");
+	press("Add to shelf");
+	expect(mocks.markEpisodeWatched).toHaveBeenCalledExactlyOnceWith(1, 5);
+	act(() => view.unmount());
+
+	render(<ActivityRow activity={watch} review={review} now={0} />);
+	expect(text(view.root)).toContain("watched and reviewed episode");
 });
 
 // An older API, or a cached answer, leaves out the 0 of a special.

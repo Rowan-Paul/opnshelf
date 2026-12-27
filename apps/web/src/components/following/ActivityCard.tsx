@@ -1,5 +1,5 @@
 import type { FollowedActivityItemDto } from "@opnshelf/api";
-import { slugifyName } from "@opnshelf/api";
+import { latestActivityAt, slugifyName } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { Clock, Film } from "lucide-react";
@@ -12,6 +12,8 @@ import { UserAvatar } from "./UserAvatar";
 interface ActivityCardProps {
 	activity: FollowedActivityItemDto;
 	episodes?: FollowedActivityItemDto[];
+	/** The Review merged with this Watch. */
+	review?: FollowedActivityItemDto;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 }
@@ -19,12 +21,15 @@ interface ActivityCardProps {
 export function ActivityCard({
 	activity,
 	episodes = [],
+	review = activity.type === "review" ? activity : undefined,
 	userTimezone,
 	userTimeFormat,
 }: ActivityCardProps) {
 	const [expanded, setExpanded] = useState(false);
 	const bundled = episodes.length > 1;
 	const isReview = activity.type === "review";
+	const watched = review ? "watched and reviewed" : "watched";
+	const reviewHash = review?.reviewId ? `review-${review.reviewId}` : undefined;
 	// The feed's day heading carries the date, so cards show only the time.
 	const formatTime = (value: string) =>
 		formatInstant(value, "en-US", {
@@ -42,7 +47,7 @@ export function ActivityCard({
 	// Reviews show their own text instead (below).
 	const overview = bundled
 		? activity.overview
-		: isReview
+		: review
 			? undefined
 			: activity.type === "episode"
 				? activity.episodeOverview
@@ -77,19 +82,17 @@ export function ActivityCard({
 						</Link>
 						<span className="text-(--foreground-muted)">
 							{activity.type === "movie"
-								? "watched"
+								? watched
 								: isReview
 									? "reviewed"
 									: bundled
 										? `watched ${episodes.length} episodes of`
-										: "watched episode"}
+										: `${watched} episode`}
 						</span>
 						{activity.movieId ? (
 							<Link
 								to="/movies/$movieId/$movieName"
-								hash={
-									activity.reviewId ? `review-${activity.reviewId}` : undefined
-								}
+								hash={reviewHash}
 								params={{
 									movieId: String(activity.movieId),
 									movieName: slugifyName(activity.title || ""),
@@ -101,9 +104,7 @@ export function ActivityCard({
 						) : (
 							<Link
 								to="/shows/$showId/$showName"
-								hash={
-									activity.reviewId ? `review-${activity.reviewId}` : undefined
-								}
+								hash={reviewHash}
 								params={{
 									showId: String(activity.showId),
 									showName: slugifyName(activity.showTitle || ""),
@@ -117,7 +118,7 @@ export function ActivityCard({
 					<div className="mt-0.5 flex items-center gap-1.5 text-(--foreground-muted) text-xs">
 						<Clock className="size-3" />
 						{bundled ? "Latest · " : ""}
-						{formatTime(activity.activityAt)}
+						{formatTime(latestActivityAt(activity, review))}
 					</div>
 				</div>
 				<span className="shrink-0 rounded-full bg-(--background-subtle) px-2 py-0.5 font-medium text-(--foreground-muted) text-xs">
@@ -167,6 +168,7 @@ export function ActivityCard({
 									seasonNumber: String(activity.seasonNumber || 0),
 									episodeNumber: String(activity.episodeNumber || 0),
 								}}
+								hash={reviewHash}
 								className="relative z-10 font-semibold text-(--foreground) text-sm hover:text-(--accent-text)"
 							>
 								{activity.seasonNumber != null && activity.episodeNumber != null
@@ -180,17 +182,17 @@ export function ActivityCard({
 
 					{/* Review rating and content. A Review can exist without a
 					    Rating, so the text must not depend on one. */}
-					{isReview && activity.rating ? (
-						<StarRating value={activity.rating} readOnly size="md" showValue />
+					{review?.rating ? (
+						<StarRating value={review.rating} readOnly size="md" showValue />
 					) : null}
-					{isReview && activity.reviewContent ? (
+					{review?.reviewContent ? (
 						<div className="relative z-10">
 							<SpoilerShield
-								spoiler={!!activity.reviewSpoiler}
+								spoiler={!!review.reviewSpoiler}
 								authorDid={activity.actor.did}
 							>
 								<p className="line-clamp-3 text-(--foreground-muted) text-sm">
-									{activity.reviewContent}
+									{review.reviewContent}
 								</p>
 							</SpoilerShield>
 						</div>
@@ -202,7 +204,7 @@ export function ActivityCard({
 						</p>
 					) : null}
 
-					{/* Actions for watch items (Reviews stay read-only) */}
+					{/* Actions for watch items (a Review on its own stays read-only) */}
 					{!bundled && !isReview && (
 						<div className="relative z-10 flex flex-wrap items-center gap-2 pt-1">
 							{activity.type === "movie" ? (
