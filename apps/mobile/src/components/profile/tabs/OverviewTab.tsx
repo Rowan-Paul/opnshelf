@@ -5,7 +5,8 @@ import {
 } from "@opnshelf/api";
 import { type Href, Link } from "expo-router";
 import { CalendarDays, ChevronRight, Lock } from "lucide-react-native";
-import { Pressable, ScrollView, View } from "react-native";
+import type { Ref } from "react";
+import { Pressable, ScrollView, View, type ViewInstance } from "react-native";
 import { AchievementShelf } from "@/components/achievements/AchievementShelf";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
@@ -117,6 +118,7 @@ export function OverviewTab({
 	isOwner,
 	openAchievement,
 	onCloseAchievement,
+	achievementsRef,
 	onNavigate,
 }: {
 	profile: PublicUserProfileDto | undefined;
@@ -126,6 +128,7 @@ export function OverviewTab({
 	/** Tier key from a shared link. */
 	openAchievement?: string;
 	onCloseAchievement: () => void;
+	achievementsRef?: Ref<ViewInstance>;
 	onNavigate: (tab: ProfileTab, shelfType?: "movie" | "episode") => void;
 }) {
 	const _colors = useThemeColors();
@@ -165,6 +168,7 @@ export function OverviewTab({
 	// A Private Shelf still shows the ones for Reviews and Ratings.
 	const achievementShelf = profile && (
 		<AchievementShelf
+			ref={achievementsRef}
 			handle={profile.handle}
 			did={profile.did}
 			isOwner={isOwner}
