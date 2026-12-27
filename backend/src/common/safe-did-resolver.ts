@@ -1,4 +1,5 @@
 import {
+	type DidCache,
 	DidResolver,
 	DidWebResolver,
 	PoorlyFormattedDidError,
@@ -41,9 +42,16 @@ class SafeDidWebResolver extends DidWebResolver {
 /** Resolves a DID chosen by a user without reaching private hosts. */
 export function createSafeDidResolver(
 	plcUrl: string | undefined,
-	fetch: SafeFetch = safeFetch,
+	{
+		didCache,
+		fetch = safeFetch,
+	}: { didCache?: DidCache; fetch?: SafeFetch } = {},
 ): DidResolver {
-	const resolver = new DidResolver({ plcUrl, timeout: RESOLVE_TIMEOUT_MS });
+	const resolver = new DidResolver({
+		plcUrl,
+		didCache,
+		timeout: RESOLVE_TIMEOUT_MS,
+	});
 	resolver.methods.set("web", new SafeDidWebResolver(fetch));
 	return resolver;
 }

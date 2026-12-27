@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { safeFetch } from "../common/safe-fetch";
 import type {
 	IntegrationRemote,
 	SyncRecordTypes,
@@ -41,6 +42,23 @@ export type PopfeedCredential = {
 	read?: { rev: string; repository: PopfeedRepository };
 };
 
+/**
+ * The PDS host comes from the DID document, which a did:web user fully
+ * controls, so this goes through safeFetch. syncPdsRequest only recognises the
+ * global Response, which is not the class safeFetch returns.
+ */
+async function fetchPds(url: URL): Promise<Response> {
+	const { body, status, statusText, headers } = await safeFetch(url, {
+		headers: { accept: "application/json" },
+		signal: AbortSignal.timeout(15_000),
+	});
+	return new Response(body as ReadableStream | null, {
+		status,
+		statusText,
+		headers: [...headers],
+	});
+}
+
 const PAGE = 100;
 // Stop instead of reading an unbounded repository in one sync run.
 const MAX_PAGES = 200;
@@ -64,10 +82,7 @@ export class PopfeedSyncClient implements IntegrationRemote<PopfeedCredential> {
 		try {
 			response = await syncPdsRequests.run(credential.did, () =>
 				syncPdsRequest(() =>
-					fetch(new URL(`/xrpc/${path}`, credential.pds), {
-						headers: { accept: "application/json" },
-						signal: AbortSignal.timeout(15_000),
-					}),
+					fetchPds(new URL(`/xrpc/${path}`, credential.pds)),
 				),
 			);
 		} catch (error) {

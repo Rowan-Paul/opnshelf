@@ -31,14 +31,8 @@ vi.mock("@atproto/api", async () => {
 	};
 });
 
-vi.mock("@atproto/identity", () => ({
-	IdResolver: vi.fn().mockImplementation(function () {
-		return {
-			did: {
-				resolveAtprotoData: mockResolveAtprotoData,
-			},
-		};
-	}),
+vi.mock("../common/safe-did-resolver", () => ({
+	createSafeDidResolver: () => ({ resolveAtprotoData: mockResolveAtprotoData }),
 }));
 
 // Keep the real safeFetch (URL checks, redirect following) but swap the
@@ -554,6 +548,30 @@ describe("ProfileService", () => {
 				}),
 			}),
 		);
+	});
+
+	it("stores the social profiles found in a public repository", async () => {
+		const did = "did:web:alice.example.com";
+		mockResolveAtprotoData.mockResolvedValue({
+			pds: "https://pds.example.com",
+		});
+		mockUpstreamFetch.mockImplementation(async (url: string | URL) =>
+			Response.json({
+				value: String(url).includes("sh.tangled.actor.profile")
+					? { preferredHandle: "alice.tngl.sh" }
+					: {},
+			}),
+		);
+
+		await service.discoverSocialProfiles(did, "alice.example.com");
+
+		expect(prisma.user.update).toHaveBeenCalledWith({
+			where: { did },
+			data: {
+				blueskyProfileUrl: "https://bsky.app/profile/alice.example.com",
+				tangledProfileUrl: "https://tangled.org/alice.tngl.sh",
+			},
+		});
 	});
 
 	describe("streamAvatar", () => {

@@ -1,13 +1,28 @@
+import { Response as UndiciResponse } from "undici";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { syncPdsRequests } from "../integrations/sync-pds";
 
+// The real URL guards, with the transport swapped out.
+const transport = vi.hoisted(() => vi.fn());
+vi.mock("../common/safe-fetch", async () => {
+	const actual = await vi.importActual<typeof import("../common/safe-fetch")>(
+		"../common/safe-fetch",
+	);
+	return {
+		...actual,
+		safeFetch: actual.createSafeFetch({ fetch: transport }),
+	};
+});
+
 beforeEach(() => {
+	transport.mockReset();
 	vi.spyOn(syncPdsRequests, "run").mockImplementation(async (_did, request) =>
 		request(),
 	);
 });
 import {
 	IntegrationError,
+	IntegrationUnavailable,
 	SyncSnapshotChanged,
 } from "../integrations/integration-error";
 import {
@@ -16,14 +31,14 @@ import {
 } from "./popfeed-sync.client";
 
 afterEach(() => {
-	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
 /** A fake PDS whose commit revision the test controls. */
 function pds(revisions: string[]) {
 	let commits = 0;
-	const fetch = vi.fn(async (url: URL) => {
+	const fetch = vi.fn(async (href: string) => {
+		const url = new URL(href);
 		if (url.pathname.endsWith("com.atproto.sync.getLatestCommit")) {
 			const rev = revisions[Math.min(commits, revisions.length - 1)];
 			commits++;
@@ -31,10 +46,10 @@ function pds(revisions: string[]) {
 		}
 		return Response.json({ records: [] });
 	});
-	vi.stubGlobal("fetch", fetch);
+	transport.mockImplementation(fetch);
 	const listings = () =>
 		fetch.mock.calls.filter(([url]) =>
-			url.pathname.endsWith("com.atproto.repo.listRecords"),
+			new URL(url).pathname.endsWith("com.atproto.repo.listRecords"),
 		).length;
 	return { listings };
 }
@@ -97,7 +112,8 @@ it("never hands a writer a read the repository changed under", async () => {
 it("yields between pages without caching a partial repository or reading more collections", async () => {
 	const stop = new Error("yield requested");
 	let requested = false;
-	const fetch = vi.fn(async (url: URL) => {
+	const fetch = vi.fn(async (href: string) => {
+		const url = new URL(href);
 		if (url.pathname.endsWith("com.atproto.sync.getLatestCommit"))
 			return Response.json({ cid: "cid-a", rev: "a" });
 		requested = true;
@@ -111,7 +127,7 @@ it("yields between pages without caching a partial repository or reading more co
 			cursor: "more",
 		});
 	});
-	vi.stubGlobal("fetch", fetch);
+	transport.mockImplementation(fetch);
 	const c = credential();
 	const client = new PopfeedSyncClient();
 	await expect(
@@ -122,11 +138,41 @@ it("yields between pages without caching a partial repository or reading more co
 	expect(fetch).toHaveBeenCalledTimes(2);
 	expect(c.read).toBeUndefined();
 	requested = false;
-	fetch.mockImplementation(async (url: URL) =>
-		url.pathname.endsWith("com.atproto.sync.getLatestCommit")
+	fetch.mockImplementation(async (href: string) =>
+		new URL(href).pathname.endsWith("com.atproto.sync.getLatestCommit")
 			? Response.json({ cid: "cid-a", rev: "a" })
 			: Response.json({ records: [] }),
 	);
 	await client.snapshot(c);
 	expect(c.read?.rev).toBe("a");
+});
+
+it.each([
+	"http://169.254.169.254",
+	"https://10.0.0.5",
+	"https://backend.railway.internal",
+	"https://localhost:2583",
+])("never requests a repository at %s", async (host) => {
+	const unguarded = vi
+		.spyOn(globalThis, "fetch")
+		.mockRejectedValue(new Error());
+	const client = new PopfeedSyncClient();
+	await expect(
+		client.repository({ ...credential(), pds: host }),
+	).rejects.toBeInstanceOf(IntegrationUnavailable);
+	expect(transport).not.toHaveBeenCalled();
+	expect(unguarded).not.toHaveBeenCalled();
+});
+
+it("keeps the retry delay of a rate limited repository", async () => {
+	// undici's own Response, as the real transport returns it.
+	transport.mockResolvedValue(
+		new UndiciResponse("slow down", {
+			status: 429,
+			headers: { "retry-after": "1234" },
+		}),
+	);
+	await expect(
+		new PopfeedSyncClient().repository(credential()),
+	).rejects.toMatchObject({ status: 429, retrySeconds: 1234 });
 });
