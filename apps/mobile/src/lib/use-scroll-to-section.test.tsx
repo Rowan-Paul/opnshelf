@@ -19,10 +19,13 @@ function setup(enabled: boolean) {
 		measureLayout: (_: unknown, done: (x: number, y: number) => void) =>
 			done(0, y),
 	} as never;
-	hook.stickyHeight.current = 48;
 	return {
 		hook,
 		scrollTo,
+		layoutSticky: () =>
+			hook.onStickyHeaderLayout({
+				nativeEvent: { layout: { height: 48 } },
+			} as never),
 		moveSection: (next: number) => {
 			y = next;
 		},
@@ -30,27 +33,43 @@ function setup(enabled: boolean) {
 }
 
 it("puts the section below the sticky header and follows late content", () => {
-	const { hook, scrollTo, moveSection } = setup(true);
+	const { hook, scrollTo, layoutSticky, moveSection } = setup(true);
+	// React Native reports the content size before the header inside it.
 	hook.onContentSizeChange();
-	expect(scrollTo).toHaveBeenLastCalledWith({ y: 340, animated: true });
+	layoutSticky();
+	expect(scrollTo).not.toHaveBeenCalled();
+	vi.advanceTimersByTime(100);
+	expect(scrollTo.mock.calls).toEqual([[{ y: 340, animated: true }]]);
 	moveSection(500);
 	hook.onContentSizeChange();
+	vi.advanceTimersByTime(100);
 	expect(scrollTo).toHaveBeenLastCalledWith({ y: 440, animated: true });
 	vi.advanceTimersByTime(3000);
 	hook.onContentSizeChange();
+	vi.advanceTimersByTime(100);
 	expect(scrollTo).toHaveBeenCalledTimes(2);
 });
 
-it("leaves the position alone once the reader drags", () => {
+it("never scrolls before the sticky header is measured", () => {
 	const { hook, scrollTo } = setup(true);
 	hook.onContentSizeChange();
+	vi.advanceTimersByTime(100);
+	expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("leaves the position alone once the reader drags", () => {
+	const { hook, scrollTo, layoutSticky } = setup(true);
+	layoutSticky();
 	hook.onScrollBeginDrag();
 	hook.onContentSizeChange();
-	expect(scrollTo).toHaveBeenCalledTimes(1);
+	vi.advanceTimersByTime(100);
+	expect(scrollTo).not.toHaveBeenCalled();
 });
 
 it("does nothing without a section to open", () => {
-	const { hook, scrollTo } = setup(false);
+	const { hook, scrollTo, layoutSticky } = setup(false);
+	layoutSticky();
 	hook.onContentSizeChange();
+	vi.advanceTimersByTime(100);
 	expect(scrollTo).not.toHaveBeenCalled();
 });

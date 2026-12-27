@@ -131,9 +131,7 @@ export default function ProfileScreen() {
 
 					<View
 						className="bg-background"
-						onLayout={({ nativeEvent }) => {
-							achievements.stickyHeight.current = nativeEvent.layout.height;
-						}}
+						onLayout={achievements.onStickyHeaderLayout}
 					>
 						<ProfileTabBar active={tab} onChange={setTab} />
 					</View>
