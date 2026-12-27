@@ -188,6 +188,7 @@ export function ActivityCard({
 					{review?.reviewContent ? (
 						<div className="relative z-10">
 							<SpoilerShield
+								key={review.id}
 								spoiler={!!review.reviewSpoiler}
 								authorDid={activity.actor.did}
 							>

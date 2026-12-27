@@ -99,7 +99,7 @@ export function groupActivities(
 
 function mergeReviews(groups: ActivityGroup[]): ActivityGroup[] {
 	const merged: ActivityGroup[] = [];
-	const unpaired = new Map<string, ActivityGroup>();
+	const unpaired = new Map<string, ActivityGroup[]>();
 	for (const group of groups) {
 		const [item] = group.items;
 		const isReview = item.type === "review";
@@ -114,13 +114,14 @@ function mergeReviews(groups: ActivityGroup[]): ActivityGroup[] {
 		}
 		const key = (review: boolean) =>
 			JSON.stringify([review, item.actor.did, group.day, ...media]);
-		const other = unpaired.get(key(!isReview));
+		const other = unpaired.get(key(!isReview))?.pop();
 		if (!other) {
-			unpaired.set(key(isReview), group);
+			const waiting = unpaired.get(key(isReview));
+			if (waiting) waiting.push(group);
+			else unpaired.set(key(isReview), [group]);
 			merged.push(group);
 			continue;
 		}
-		unpaired.delete(key(!isReview));
 		other.review = isReview ? item : other.items[0];
 		if (!isReview) other.items = group.items;
 	}

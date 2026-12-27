@@ -60,7 +60,8 @@ export function FriendsActivity() {
 	const { data: settings } = useQuery(usersControllerGetMySettingsOptions());
 	const { data, isLoading } = useQuery({
 		...socialControllerGetFeedOptions({
-			query: { groupEpisodes: "day", pageSize: PREVIEW_COUNT },
+			// Twice the rows shown, so a Review finds a Watch just past the last one.
+			query: { groupEpisodes: "day", pageSize: PREVIEW_COUNT * 2 },
 		}),
 	});
 

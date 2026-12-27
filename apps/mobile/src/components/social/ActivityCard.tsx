@@ -194,6 +194,7 @@ export function ActivityCard({
 						never have `reviewSpoiler` set and pass straight through. */}
 							{excerpt ? (
 								<SpoilerShield
+									key={review?.id}
 									spoiler={!!review?.reviewSpoiler}
 									authorDid={activity.actor.did}
 								>

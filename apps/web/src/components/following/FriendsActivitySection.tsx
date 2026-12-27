@@ -11,6 +11,7 @@ import { useNow } from "#/hooks/useNow";
 import { MiniActivityCard } from "./MiniActivityCard";
 
 const MAX_AGE_DAYS = 30;
+export const PREVIEW_COUNT = 6;
 
 interface FriendsActivitySectionProps {
 	items: FollowedActivityItemDto[];
@@ -34,7 +35,7 @@ export function FriendsActivitySection({
 		items.filter((item) => epochMs(item.activityAt) >= cutoff),
 		userTimezone,
 		now,
-	);
+	).slice(0, PREVIEW_COUNT);
 
 	return (
 		<section>

@@ -92,7 +92,7 @@ describe("daily Activity Feed bundles", () => {
 			["watch", "after"],
 			["between", undefined],
 		]);
-		// Each Review joins at most one Watch, the nearest unpaired one.
+		// Each Review joins at most one Watch, the nearest one still unpaired.
 		expect(
 			shape(
 				written("second", "06:00"),
@@ -101,9 +101,8 @@ describe("daily Activity Feed bundles", () => {
 				episode("rewatch", at("03:00"), movie),
 			),
 		).toEqual([
-			["second", undefined],
+			["rewatch", "second"],
 			["watch", "first"],
-			["rewatch", undefined],
 		]);
 
 		const other = { actor: { ...actor, did: "sam" } };
