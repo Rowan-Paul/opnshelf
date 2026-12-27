@@ -217,6 +217,7 @@ export default function SocialScreen() {
 									key={row.id}
 									activity={row.items[0]}
 									episodes={row.items}
+									review={row.review}
 									userTimezone={timezone}
 									userTimeFormat={settings?.timeFormat}
 								/>

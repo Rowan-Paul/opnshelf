@@ -14,7 +14,10 @@ import { useEffect } from "react";
 import { Temporal } from "temporal-polyfill";
 import { AtStoreReviewPrompt } from "#/components/atstore/AtStoreReviewPrompt";
 import DashboardMediaCard from "#/components/DashboardMediaCard";
-import { FriendsActivitySection } from "#/components/following/FriendsActivitySection";
+import {
+	FriendsActivitySection,
+	PREVIEW_COUNT,
+} from "#/components/following/FriendsActivitySection";
 import LoadingState from "#/components/LoadingState";
 import { MobileAppPrompt } from "#/components/MobileAppPrompt";
 import { NotificationPrompt } from "#/components/NotificationPrompt";
@@ -140,7 +143,8 @@ export function HomeView() {
 	// Fetch social activity feed
 	const { data: feedData, isLoading: feedLoading } = useQuery({
 		...socialControllerGetFeedOptions({
-			query: { groupEpisodes: "day", pageSize: 6 },
+			// Twice the rows shown, so a Review finds a Watch just past the last one.
+			query: { groupEpisodes: "day", pageSize: PREVIEW_COUNT * 2 },
 		}),
 	});
 

@@ -805,12 +805,15 @@ export function createScenarioServer(
    const watches = Array.from({ length: 8 }, (_, i) => episode(8 - i, i / 100));
    const bundle = { ...watches[0], id: "bundle:alex:today", episodeWatches: watches };
    const yesterday = episode(9, 24);
+   const movie = (id, title, hours) => ({ ...episode(1, hours), type: "movie", id: `movie:${id}`, movieId: id, title, overview: `A movie Watch of ${title}.` });
    const items = url.pathname.endsWith("/following") ? [actor] : [bundle,
     { ...episode(10, 0.2), type: "review", id: "review:fixture", reviewId: "fixture", title: "Severance", rating: 8, reviewContent: "A beautifully paced chapter. This Review stays separate from episode Watches." },
+    { ...movie("2", "Hulk vs. Wolverine", 0.3), type: "review", id: "review:movie", reviewId: "movie", rating: 10, reviewContent: "I felt like watching this again. It still holds up well for me." },
+    movie("2", "Hulk vs. Wolverine", 0.4),
     episode(2, 0.5, "1420"),
     episode(3, 1, "1399", { ...actor, did: "did:plc:fixture-sam", handle: "sam.test", displayName: "Sam" }),
     yesterday,
-    { ...episode(1, 24 * 8), type: "movie", id: "movie:fixture", movieId: "1", title: "Past Lives", overview: "A separate movie Watch from last week." },
+    movie("1", "Past Lives", 24 * 8),
    ];
    const pageSize = Number(url.searchParams.get("pageSize")) || 20;
    const page = Number(url.searchParams.get("page")) || 1;

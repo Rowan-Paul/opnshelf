@@ -4,6 +4,7 @@ export {
 	activityDayLabel,
 	groupActivities,
 	groupActivitiesByDay,
+	latestActivityAt,
 } from "./activity-groups";
 export { formatCatalogueDate } from "./catalogue-date";
 export { formatRuntime } from "./format-runtime";

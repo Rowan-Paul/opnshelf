@@ -1,4 +1,5 @@
 import {
+	groupActivities,
 	socialControllerGetFeedOptions,
 	usersControllerGetMySettingsOptions,
 } from "@opnshelf/api";
@@ -59,7 +60,8 @@ export function FriendsActivity() {
 	const { data: settings } = useQuery(usersControllerGetMySettingsOptions());
 	const { data, isLoading } = useQuery({
 		...socialControllerGetFeedOptions({
-			query: { groupEpisodes: "day", pageSize: PREVIEW_COUNT },
+			// Twice the rows shown, so a Review finds a Watch just past the last one.
+			query: { groupEpisodes: "day", pageSize: PREVIEW_COUNT * 2 },
 		}),
 	});
 
@@ -67,9 +69,11 @@ export function FriendsActivity() {
 
 	const now = useNow();
 	const cutoff = now - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-	const recentItems = (data?.items ?? [])
-		.filter((item) => epochMs(item.activityAt) >= cutoff)
-		.slice(0, PREVIEW_COUNT);
+	const recentGroups = groupActivities(
+		(data?.items ?? []).filter((item) => epochMs(item.activityAt) >= cutoff),
+		settings?.timezone,
+		now,
+	).slice(0, PREVIEW_COUNT);
 
 	return (
 		<View>
@@ -77,7 +81,7 @@ export function FriendsActivity() {
 			<WatchingActivity items={watching} following className="" />
 			{isLoading ? (
 				<FriendsActivitySkeleton />
-			) : recentItems.length === 0 ? (
+			) : recentGroups.length === 0 ? (
 				watching.length > 0 ? null : (
 					<EmptyState
 						variant="card"
@@ -92,14 +96,16 @@ export function FriendsActivity() {
 				)
 			) : (
 				<View className="overflow-hidden rounded-xl border border-border bg-card">
-					{recentItems.map((item, index) => (
+					{recentGroups.map((group, index) => (
 						<ActivityRow
-							key={item.id}
-							activity={item}
+							key={group.id}
+							activity={group.items[0]}
+							episodes={group.items}
+							review={group.review}
 							now={now}
 							userTimezone={settings?.timezone}
 							userTimeFormat={settings?.timeFormat}
-							containerClassName={`flex-row items-start gap-3 p-4 ${index === recentItems.length - 1 ? "" : "border-border border-b"}`}
+							containerClassName={`flex-row items-start gap-3 p-4 ${index === recentGroups.length - 1 ? "" : "border-border border-b"}`}
 						/>
 					))}
 				</View>

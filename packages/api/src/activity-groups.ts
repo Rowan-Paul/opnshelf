@@ -7,6 +7,7 @@ export type ActivityGroup = {
 	day: string;
 	label: string;
 	items: FollowedActivityItemDto[];
+	review?: FollowedActivityItemDto;
 };
 
 export type ActivityDay = {
@@ -52,6 +53,15 @@ export function activityDayLabel(
 	};
 }
 
+export function latestActivityAt(
+	activity: FollowedActivityItemDto,
+	review?: FollowedActivityItemDto,
+): string {
+	return review && review.activityAt > activity.activityAt
+		? review.activityAt
+		: activity.activityAt;
+}
+
 /** Group all loaded pages together so bundles spanning pages merge on append. */
 export function groupActivities(
 	activities: FollowedActivityItemDto[],
@@ -84,7 +94,38 @@ export function groupActivities(
 				items: [activity],
 			});
 	}
-	return [...groups.values()];
+	return mergeReviews([...groups.values()]);
+}
+
+function mergeReviews(groups: ActivityGroup[]): ActivityGroup[] {
+	const merged: ActivityGroup[] = [];
+	const unpaired = new Map<string, ActivityGroup[]>();
+	for (const group of groups) {
+		const [item] = group.items;
+		const isReview = item.type === "review";
+		const media = item.movieId
+			? ["movie", item.movieId]
+			: item.showId && item.seasonNumber != null && item.episodeNumber != null
+				? ["episode", item.showId, item.seasonNumber, item.episodeNumber]
+				: undefined;
+		if (!media || group.items.length > 1) {
+			merged.push(group);
+			continue;
+		}
+		const key = (review: boolean) =>
+			JSON.stringify([review, item.actor.did, group.day, ...media]);
+		const other = unpaired.get(key(!isReview))?.pop();
+		if (!other) {
+			const waiting = unpaired.get(key(isReview));
+			if (waiting) waiting.push(group);
+			else unpaired.set(key(isReview), [group]);
+			merged.push(group);
+			continue;
+		}
+		other.review = isReview ? item : other.items[0];
+		if (!isReview) other.items = group.items;
+	}
+	return merged;
 }
 
 export function groupActivitiesByDay(

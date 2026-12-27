@@ -124,7 +124,7 @@ top-right corner and that resizing across 768 px unmounts an open menu. Add `--c
 `--capture after` for `.ui-checks/<scenario>-<phone|tablet|desktop>-<before|after>.png` at fixed viewport sizes.
 
 The `social-bundles` scenario opens an authenticated Social feed with an eight-episode
-bundle, a separate Review, other Users and shows, and older date sections. Use
+bundle, a separate Review, a movie Watch merged with its Review, other Users and shows, and older date sections. Use
 `/social` to check expand/collapse and episode links, and Home for compact previews.
 
 The `issue-fixes` scenario starts with Onboarding complete, a configured Trakt
