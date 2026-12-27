@@ -35,5 +35,9 @@ describe("ProfileService for a did:web on a private host", () => {
 	it("finds no social profiles without a request", async () => {
 		await service.discoverSocialProfiles(did, "alice.example.com");
 		expect(fetch).not.toHaveBeenCalled();
+		expect(prisma.user.update).toHaveBeenCalledWith({
+			where: { did },
+			data: { blueskyProfileUrl: null, tangledProfileUrl: null },
+		});
 	});
 });
