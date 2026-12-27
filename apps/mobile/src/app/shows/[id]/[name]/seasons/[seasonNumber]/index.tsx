@@ -48,6 +48,7 @@ import {
 } from "@/lib/tmdb";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
+import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { useUpNext } from "@/lib/use-up-next";
 import { webMediaUrl } from "@/lib/web-url";
@@ -63,6 +64,7 @@ export default function SeasonDetailScreen() {
 		seasonNumber: string;
 		reviewId?: string;
 	}>();
+	useSharedReviewLink();
 	const showId = Number(id);
 	const seasonNum = Number(seasonNumber);
 	const listRef = useRef<FlatListInstance>(null);

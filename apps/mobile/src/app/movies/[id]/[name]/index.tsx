@@ -33,6 +33,7 @@ import { ErrorState } from "@/components/ui/states";
 import { backdropUrl, posterUrl, yearFromDate } from "@/lib/tmdb";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
+import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -45,6 +46,7 @@ export default function MovieDetailScreen() {
 		name: string;
 		reviewId?: string;
 	}>();
+	useSharedReviewLink();
 	const scrollRef = useRef<ScrollViewInstance>(null);
 	const collectionRailY = useRef(0);
 

@@ -34,6 +34,7 @@ import { Text } from "@/components/ui/text";
 import { formatLongDate, posterUrl, stillUrl, yearFromDate } from "@/lib/tmdb";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
+import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
@@ -50,6 +51,7 @@ export default function EpisodeDetailScreen() {
 			episodeNumber: string;
 			reviewId?: string;
 		}>();
+	useSharedReviewLink();
 	const seasonNum = Number(seasonNumber);
 	const episodeNum = Number(episodeNumber);
 	const scrollRef = useRef<ScrollViewInstance>(null);
