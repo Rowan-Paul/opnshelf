@@ -7,8 +7,13 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { Pressable, Text as RNText, View } from "react-native";
+import { type Ref, useCallback, useRef, useState } from "react";
+import {
+	Pressable,
+	Text as RNText,
+	View,
+	type ViewInstance,
+} from "react-native";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useWideLayout } from "@/lib/use-wide-layout";
@@ -36,6 +41,7 @@ export function AchievementShelf({
 	isOwner,
 	openTier,
 	onClose,
+	ref,
 }: {
 	handle: string;
 	/** Shared links name the User by DID (ADR 0067). */
@@ -44,6 +50,8 @@ export function AchievementShelf({
 	/** Tier key from a shared link, opened once it is on the shelf. */
 	openTier?: string;
 	onClose?: () => void;
+	/** The section itself, for a screen that scrolls to it. */
+	ref?: Ref<ViewInstance>;
 }) {
 	const columnWidth = useWideLayout() ? "33.33%" : "50%";
 	const { data, isPending, isError, isFetchedAfterMount, refetch } = useQuery(
@@ -76,10 +84,10 @@ export function AchievementShelf({
 
 	if (!data) {
 		if (isPending)
-			return <AchievementShelfSkeleton columnWidth={columnWidth} />;
+			return <AchievementShelfSkeleton ref={ref} columnWidth={columnWidth} />;
 		if (!isError || !isOwner) return null;
 		return (
-			<View>
+			<View ref={ref}>
 				<Text className="mb-3 text-display-3 text-foreground">
 					Achievements
 				</Text>
@@ -98,7 +106,7 @@ export function AchievementShelf({
 	);
 
 	return (
-		<View>
+		<View ref={ref}>
 			<View className="mb-4 flex-row flex-wrap items-baseline justify-between gap-x-3">
 				<Text
 					accessibilityRole="header"
@@ -269,11 +277,13 @@ function Spine({
 
 function AchievementShelfSkeleton({
 	columnWidth,
+	ref,
 }: {
+	ref?: Ref<ViewInstance>;
 	columnWidth: "33.33%" | "50%";
 }) {
 	return (
-		<View accessibilityLabel="Loading achievements">
+		<View ref={ref} accessibilityLabel="Loading achievements">
 			<View className="mb-4 h-7 w-40 rounded bg-background-subtle" />
 			<View className="flex-row flex-wrap gap-y-6">
 				{["a", "b", "c", "d", "e", "f"].map((key) => (

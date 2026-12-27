@@ -113,7 +113,7 @@ function UnlockMessage({
 							router.push(
 								(single
 									? achievementPath(handle, single.key)
-									: `/profile/${handle}`) as Href,
+									: `/profile/${handle}#achievements`) as Href,
 							);
 						}}
 					>

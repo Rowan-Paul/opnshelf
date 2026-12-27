@@ -115,6 +115,17 @@ it("shows batches one after another and lets each time out", async () => {
 	expect(view.toJSON()).toBeNull();
 });
 
+it("opens the Achievements section for several unlocks or earlier history", async () => {
+	await announce(unlock("critic"), unlock("byline"));
+	await act(async () => message().props.onPress());
+	await announce(unlock("pilot", { unlockedAt: null }));
+	await act(async () => message().props.onPress());
+	expect(mocks.push.mock.calls).toEqual([
+		["/profile/rowan.test#achievements"],
+		["/profile/rowan.test#achievements"],
+	]);
+});
+
 it("waits for an open sheet to close and does not share a private unlock", async () => {
 	await act(async () => view.update(tree("sheet")));
 	await announce(unlock("pilot", { public: false }));

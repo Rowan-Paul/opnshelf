@@ -1,6 +1,7 @@
 import {
 	createContext,
 	type ReactNode,
+	type Ref,
 	useCallback,
 	useContext,
 	useEffect,
@@ -12,6 +13,7 @@ import {
 	type NativeScrollEvent,
 	type NativeSyntheticEvent,
 	ScrollView,
+	type ScrollViewInstance,
 	type ScrollViewProps,
 } from "react-native";
 
@@ -49,6 +51,7 @@ export function EndReachedScrollView({
 	children,
 	...props
 }: ScrollViewProps & {
+	ref?: Ref<ScrollViewInstance>;
 	/** Distance from the bottom, in viewport heights, that counts as the end. */
 	threshold?: number;
 	/** Called on each approach to the end, alongside `useEndReached` subscribers. */
