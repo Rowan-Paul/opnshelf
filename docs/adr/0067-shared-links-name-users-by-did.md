@@ -22,6 +22,10 @@ The Web App redirects a DID link to the same page under the current handle, so
 the address bar, page text and navigation keep the name people recognise. The
 Mobile App opens the page as is; it has no address bar.
 
+A shared Review link is the media page plus `?review=`. The Web App opens the
+Review in a dialog over that page. The Mobile App opens it as its own screen on
+top, so Back returns to the title.
+
 Links inside the clients keep using handles. The Year in Review image also
 prints the handle, because people read and type it.
 
