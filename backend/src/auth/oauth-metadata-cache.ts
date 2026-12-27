@@ -55,6 +55,12 @@ export class OAuthMetadataCache {
 	private readonly skipsCache = new AsyncLocalStorage<true>();
 	private requests = 0;
 
+	/** `network` sends every request of the OAuth clients. */
+	constructor(
+		private readonly network: typeof globalThis.fetch = (input, init) =>
+			globalThis.fetch(input, init),
+	) {}
+
 	readonly forSessions = this.store(READ_MAX_AGE_MS);
 	readonly forLogin = this.store(LOGIN_MAX_AGE_MS);
 
@@ -75,17 +81,17 @@ export class OAuthMetadataCache {
 	/** `fetch` for the OAuth clients; only metadata GETs differ. */
 	readonly fetch: typeof globalThis.fetch = async (input, init) => {
 		if (!(input instanceof Request) || init || input.method !== "GET") {
-			return globalThis.fetch(input, init);
+			return this.network(input, init);
 		}
 		const { pathname } = new URL(input.url);
 		const isServer = pathname === AUTHORIZATION_SERVER_PATH;
 		if (!isServer && pathname !== PROTECTED_RESOURCE_PATH) {
-			return globalThis.fetch(input);
+			return this.network(input);
 		}
 		if (input.cache !== "no-cache") {
 			return toResponse(await this.ask(input.url));
 		}
-		if (!isServer) return globalThis.fetch(input);
+		if (!isServer) return this.network(input);
 		const answer = await this.request(input.url, input);
 		// Any shared answer was asked for earlier.
 		this.answers.delete(input.url);
@@ -135,7 +141,7 @@ export class OAuthMetadataCache {
 		...args: Parameters<typeof globalThis.fetch>
 	): Promise<Answer> {
 		const asked = { askedAt: nowMs(), order: ++this.requests };
-		const answer = await readAnswer(await globalThis.fetch(...args));
+		const answer = await readAnswer(await this.network(...args));
 		const isServer = new URL(url).pathname === AUTHORIZATION_SERVER_PATH;
 		const isTemporary = answer.status === 429 || answer.status >= 500;
 		if (!isServer || isTemporary) return answer;

@@ -7,6 +7,7 @@ import {
 	type OAuthClientMetadataInput,
 } from "@atproto/oauth-client-node";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { createPublicHostFetch } from "../common/safe-fetch";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
 import { OAuthMetadataCache } from "./oauth-metadata-cache";
@@ -44,12 +45,21 @@ export class OAuthClientFactory implements OnModuleInit {
 	 */
 	private baseClient: NodeOAuthClient | null = null;
 
-	private readonly metadataCache = new OAuthMetadataCache();
+	private readonly metadataCache: OAuthMetadataCache;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
-	) {}
+	) {
+		// Anyone can start a login, and the handle, DID document and server
+		// metadata they name decide which hosts the client asks. A local backend
+		// may use a PDS and PLC directory on localhost.
+		this.metadataCache = new OAuthMetadataCache(
+			this.getOAuthClientConfig().allowHttp
+				? undefined
+				: createPublicHostFetch(),
+		);
+	}
 
 	onModuleInit() {
 		// Fail fast at boot if the OAuth config is broken, and pre-build the
