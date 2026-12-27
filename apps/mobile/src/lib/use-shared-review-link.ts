@@ -1,11 +1,13 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
 
 /** The author and record key in a `/reviews/{author}/{rkey}` path or URL. */
 export function parseReviewPath(
-	reviewUrl: string | undefined,
+	reviewUrl: string | string[] | undefined,
 ): { handle: string; rkey: string } | null {
-	const match = reviewUrl?.match(/(?:^|\/)reviews\/([^/?#]+)\/([^/?#]+)/);
+	// A parameter that is in the URL twice arrives as an array.
+	const url = Array.isArray(reviewUrl) ? reviewUrl[0] : reviewUrl;
+	const match = url?.match(/(?:^|\/)reviews\/([^/?#]+)\/([^/?#]+)/);
 	return match ? { handle: match[1], rkey: match[2] } : null;
 }
 
@@ -16,13 +18,16 @@ export function parseReviewPath(
  */
 export function useSharedReviewLink() {
 	const router = useRouter();
-	const { review } = useLocalSearchParams<{ review?: string }>();
+	const navigation = useNavigation();
+	const { review } = useLocalSearchParams<{ review?: string | string[] }>();
 
 	useEffect(() => {
 		const params = parseReviewPath(review);
 		if (!params) return;
-		// Clear it first, so opening the same link again is a change.
-		router.setParams({ review: undefined });
+		// Clear it first, so opening the same link again is a change. Through this
+		// screen's own navigation: `router.setParams` targets whichever route is
+		// focused, which on a cold start is not yet this one.
+		navigation.setParams({ review: undefined } as never);
 		router.push({ pathname: "/reviews/[handle]/[rkey]", params });
-	}, [review, router]);
+	}, [review, navigation, router]);
 }

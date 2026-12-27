@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseReviewPath, useSharedReviewLink } from "./use-shared-review-link";
 
 const mocks = vi.hoisted(() => ({
-	params: {} as { review?: string },
-	router: { push: vi.fn(), setParams: vi.fn() },
+	params: {} as { review?: string | string[] },
+	router: { push: vi.fn() },
+	navigation: { setParams: vi.fn() },
 }));
 vi.mock("expo-router", () => ({
 	useLocalSearchParams: () => mocks.params,
+	useNavigation: () => mocks.navigation,
 	useRouter: () => mocks.router,
 }));
 
@@ -25,7 +27,7 @@ const REVIEW_ROUTE = {
 beforeEach(() => {
 	mocks.params = {};
 	mocks.router.push.mockReset();
-	mocks.router.setParams.mockReset();
+	mocks.navigation.setParams.mockReset();
 });
 
 describe("useSharedReviewLink", () => {
@@ -36,7 +38,9 @@ describe("useSharedReviewLink", () => {
 			view = create(<Screen />);
 		});
 		expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith(REVIEW_ROUTE);
-		expect(mocks.router.setParams).toHaveBeenCalledWith({ review: undefined });
+		expect(mocks.navigation.setParams).toHaveBeenCalledWith({
+			review: undefined,
+		});
 
 		mocks.params = {};
 		act(() => view.update(<Screen />));
@@ -67,5 +71,11 @@ describe("parseReviewPath", () => {
 		expect(
 			parseReviewPath("https://opnshelf.xyz/reviews/alice.test/abc123"),
 		).toEqual(alice);
+	});
+
+	it("takes the first of a repeated parameter", () => {
+		expect(parseReviewPath([REVIEW, "/reviews/bob.test/x"])).toEqual(
+			REVIEW_ROUTE.params,
+		);
 	});
 });
