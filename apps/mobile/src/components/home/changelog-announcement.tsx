@@ -7,7 +7,7 @@ import { useChangelogs } from "@/lib/use-changelogs";
 import { TOUR_VERSION } from "@/lib/welcome-tour";
 
 // Updated with each Mobile release that has a corresponding Changelog.
-const INSTALLED_CHANGELOG = "achievements-and-your-year-in-review";
+const INSTALLED_CHANGELOG = "trakt-lists-with-missing-items";
 
 /** Opens the installed release's Changelog over Home while it is unread. */
 export function ChangelogAnnouncement() {
