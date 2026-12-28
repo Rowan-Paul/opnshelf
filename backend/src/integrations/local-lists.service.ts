@@ -146,6 +146,7 @@ export class LocalSyncLists {
 			season: 0,
 			episode: 0,
 			visibility,
+			createdAt: list.createdAt,
 			value: encodeList({
 				name:
 					kind === "watchlist"

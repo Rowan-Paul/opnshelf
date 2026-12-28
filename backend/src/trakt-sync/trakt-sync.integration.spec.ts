@@ -305,6 +305,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	async function configureLists(
 		direction: "inbound" | "outbound" | "both",
 		kind: "list" | "watchlist" | "favorites" = "list",
+		historyScope: "all" | "future" = "all",
 	) {
 		await service.configure(userDid, {
 			direction,
@@ -315,10 +316,38 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			favorites: kind === "favorites",
 			listPublicationConsent: true,
 			publicationConsent: false,
-			historyScope: "all",
+			historyScope,
 		});
 		await tick();
 	}
+	it("leaves private Lists older than a future-only connection out of sync until they change", async () => {
+		await configureLists("both", "list", "future");
+		await tick();
+		const privateList = (key: string, title: string, createdAt: string) => ({
+			...curated(key, []),
+			title,
+			value: encodeList({ name: title, description: "", items: [] }),
+			createdAt,
+		});
+		localRecords = [
+			privateList("list:old", "Old", "2020-01-01T00:00:00.000Z"),
+			privateList("list:new", "New", "2999-01-01T00:00:00.000Z"),
+		];
+		await tick();
+		await tick();
+		expect(remoteRecords.map((r) => r.title)).toEqual(["New"]);
+		localRecords[0] = privateList(
+			"list:old",
+			"Old, renamed",
+			"2020-01-01T00:00:00.000Z",
+		);
+		await tick();
+		await tick();
+		expect(remoteRecords.map((r) => r.title).sort()).toEqual([
+			"New",
+			"Old, renamed",
+		]);
+	});
 	it("keeps the Trakt List when its Opnshelf List becomes private", async () => {
 		const rkey = "3m5esn73w2s2j";
 		const uri = `at://${userDid}/xyz.opnshelf.list/${rkey}`;

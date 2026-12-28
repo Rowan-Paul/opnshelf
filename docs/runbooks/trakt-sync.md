@@ -100,7 +100,10 @@ User's List default; new Trakt Lists inherit source visibility. One publication 
 watchlist. When List transfers are newly enabled, that same checkbox includes
 their publication warning. Private Opnshelf Lists are read and written through their own reference
 Space, with the existing account lock and migration hold. Only enabled private
-List types are accessed. Unsupported metadata representations and missing TMDB
+List types are accessed. With future-only history, a private List older than the
+connection stays out of sync until it changes: Sync could not read private Lists before 2026-12-28, so
+such a List is history when it first appears. Private Lists are never sent to Popfeed, whose records
+are public; they wait in Needs attention. Unsupported metadata representations and missing TMDB
 mappings become Needs attention; text is never truncated to fit another service.
 
 Initial one-way transfers merge destination-only memberships, and subsequent
