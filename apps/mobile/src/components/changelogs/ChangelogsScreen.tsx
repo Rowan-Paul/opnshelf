@@ -102,6 +102,13 @@ export function ChangelogsScreen({ slug }: { slug?: string }) {
 							<View className="gap-6">
 								<Availability entry={entry} />
 								<Markdown value={entry.markdown} />
+								<Link href="/changelogs" dismissTo asChild>
+									<Pressable accessibilityRole="link" hitSlop={8}>
+										<Text className="text-accent-text text-sm">
+											All changelogs
+										</Text>
+									</Pressable>
+								</Link>
 							</View>
 						) : (
 							notes.data && (

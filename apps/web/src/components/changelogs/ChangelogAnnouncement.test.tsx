@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
 	} | null,
 	changelogs: {
 		unread: true,
-		readPending: false,
+		readLoaded: true,
 		data: [{ slug: "latest" }] as { slug: string }[] | undefined,
 	},
 	settings: { welcomeTourWebVersion: 1 } as
@@ -38,7 +38,7 @@ beforeEach(() => {
 	state.user = { did: `reader-${account++}`, needsOnboarding: false };
 	state.changelogs = {
 		unread: true,
-		readPending: false,
+		readLoaded: true,
 		data: [{ slug: "latest" }],
 	};
 	state.settings = { welcomeTourWebVersion: 1 };
@@ -58,9 +58,9 @@ it("waits for the feed, read state and settings", () => {
 	state.changelogs.data = undefined;
 	const view = render(<ChangelogAnnouncement />);
 	state.changelogs.data = [{ slug: "latest" }];
-	state.changelogs.readPending = true;
+	state.changelogs.readLoaded = false;
 	view.rerender(<ChangelogAnnouncement />);
-	state.changelogs.readPending = false;
+	state.changelogs.readLoaded = true;
 	state.settings = undefined;
 	view.rerender(<ChangelogAnnouncement />);
 	expect(state.dialog.open).not.toHaveBeenCalled();

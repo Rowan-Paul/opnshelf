@@ -1,3 +1,4 @@
+import { useChangelogAnnouncement } from "@opnshelf/api/changelogs-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -136,5 +137,67 @@ describe("Changelogs read behavior", () => {
 		expect(client.getQueryData(["changelogs-read", "another-reader"])).toEqual({
 			readThrough: "2026-09-01T00:00:00.000Z",
 		});
+	});
+	it("retries the acknowledgement that failed, not a newer Changelog", async () => {
+		mocks.mark.mockRejectedValueOnce(new Error("offline"));
+		const { result } = renderHook(() => useChangelogs({ slug: "new" }), {
+			wrapper,
+		});
+		await waitFor(() => expect(result.current.markError).toBe(true));
+		mocks.fetch.mockResolvedValue([
+			{ slug: "newer", publishedAt: "2026-10-02T12:00:00.000Z" },
+			{ slug: "new", publishedAt: latest },
+		]);
+		await act(async () => void (await result.current.refetch()));
+		act(() => result.current.retryMark());
+		await waitFor(() => expect(mocks.mark).toHaveBeenCalledTimes(2));
+		expect(mocks.mark.mock.calls[1][0]).toEqual({
+			body: { readThrough: latest },
+		});
+	});
+});
+
+describe("Changelog announcement", () => {
+	const announce = (open: (slug: string) => void) =>
+		renderHook(
+			() =>
+				useChangelogAnnouncement({
+					userDid: mocks.user?.did,
+					changelogs: useChangelogs(),
+					tourSeen: true,
+					open,
+				}),
+			{ wrapper },
+		);
+	// Vitest keeps this module for the whole file, like one app load. Its first
+	// feed held "new", so that is the release this load can announce.
+	it("waits out a failed read-state request", async () => {
+		mocks.user = { did: "flaky-reader" };
+		mocks.read.mockRejectedValueOnce(new Error("offline"));
+		const open = vi.fn();
+		announce(open);
+		const key = ["changelogs-read", "flaky-reader"];
+		await waitFor(() =>
+			expect(client.getQueryState(key)?.status).toBe("error"),
+		);
+		expect(open).not.toHaveBeenCalled();
+		await act(() => client.refetchQueries({ queryKey: key }));
+		await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith("new"));
+	});
+	it("skips a Changelog that arrived after the app loaded", async () => {
+		mocks.user = { did: "late-reader" };
+		mocks.fetch.mockResolvedValue([
+			{ slug: "newer", publishedAt: "2026-10-02T12:00:00.000Z" },
+		]);
+		const open = vi.fn();
+		announce(open);
+		const key = ["changelogs-read", "late-reader"];
+		await waitFor(() =>
+			expect(client.getQueryState(key)?.status).toBe("success"),
+		);
+		await waitFor(() =>
+			expect(client.getQueryState(["changelogs"])?.status).toBe("success"),
+		);
+		expect(open).not.toHaveBeenCalled();
 	});
 });

@@ -10,6 +10,13 @@ import { releaseNotesControllerGetReadState } from "./generated/sdk.gen";
 import type { ReleaseNotesReadStateDto } from "./generated/types.gen";
 import type { Changelog } from "./changelogs";
 
+let newestAtLoad: string | null | undefined;
+
+function rememberNewestAtLoad(changelogs: Changelog[]) {
+	if (newestAtLoad === undefined) newestAtLoad = changelogs[0]?.slug ?? null;
+	return newestAtLoad;
+}
+
 export type ChangelogsOptions = {
 	history?: boolean;
 	slug?: string;
@@ -37,6 +44,9 @@ export function useChangelogsState(
 		staleTime: 0,
 		refetchInterval: 60_000,
 	});
+	useEffect(() => {
+		if (feed.data) rememberNewestAtLoad(feed.data);
+	}, [feed.data]);
 	const newest = feed.data?.[0]?.publishedAt;
 	const showsNewest =
 		history || (slug !== undefined && slug === feed.data?.[0]?.slug);
@@ -71,10 +81,10 @@ export function useChangelogsState(
 	return {
 		...feed,
 		unread,
-		readPending: Boolean(userDid) && read.isPending,
+		readLoaded: read.data !== undefined,
 		markError: mark.isError,
 		retryMark: () => {
-			if (newest) mutate({ body: { readThrough: newest } });
+			if (mark.variables) mutate(mark.variables);
 		},
 	};
 }
@@ -91,20 +101,21 @@ export function useChangelogAnnouncement({
 	userDid: string | undefined;
 	changelogs: Pick<
 		ReturnType<typeof useChangelogsState>,
-		"data" | "unread" | "readPending"
+		"data" | "unread" | "readLoaded"
 	>;
 	tourSeen: boolean | undefined;
 	installedSlug?: string;
 	open: (slug: string) => void;
 }) {
-	const { data, unread, readPending } = changelogs;
+	const { data, unread, readLoaded } = changelogs;
 	useEffect(() => {
-		if (!userDid || !data || readPending || tourSeen === undefined) return;
+		if (!userDid || !data || !readLoaded || tourSeen === undefined) return;
 		if (decided.has(userDid)) return;
 		decided.add(userDid);
 		const newest = data[0];
 		if (!newest || !unread || !tourSeen) return;
+		if (newest.slug !== rememberNewestAtLoad(data)) return;
 		if (installedSlug !== undefined && newest.slug !== installedSlug) return;
 		open(newest.slug);
-	}, [userDid, data, unread, readPending, tourSeen, installedSlug, open]);
+	}, [userDid, data, unread, readLoaded, tourSeen, installedSlug, open]);
 }

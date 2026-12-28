@@ -23,7 +23,7 @@ vi.mock("@/lib/auth-context", () => ({
 	useAuth: () => ({ user: { did: state.did, needsOnboarding: false } }),
 }));
 vi.mock("@/lib/use-changelogs", () => ({
-	useChangelogs: () => ({ data: state.data, unread: true, readPending: false }),
+	useChangelogs: () => ({ data: state.data, unread: true, readLoaded: true }),
 }));
 
 function note(slug: string, publishedAt: string): Changelog {
