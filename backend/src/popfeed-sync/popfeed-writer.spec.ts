@@ -279,7 +279,7 @@ describe("Popfeed Lists", () => {
 				.items.map((i: { mediaId: string }) => i.mediaId)
 				.sort(),
 		).toEqual(["2", "3"]);
-		await writer.write(list([], key), true);
+		await writer.write(list([member("2", "show"), member("3")], key), true);
 		expect(values()).toHaveLength(0);
 	});
 	it("leaves Popfeed items it cannot match on the List", async () => {
@@ -345,6 +345,28 @@ describe("Popfeed Lists", () => {
 		await expect(
 			writer.write(watchlist([member("2", "show")])),
 		).rejects.toThrow("movies only");
+	});
+	it("does not delete a List that gained an item after Sync compared it", async () => {
+		const created = vi.fn(async (_record: SyncRecord) => undefined);
+		await writer.write(list([member("1")]), false, null, created);
+		const key = created.mock.calls[0][0].key;
+		await writer.write(list([member("1"), member("2")], key));
+		await expect(writer.write(list([member("1")], key), true)).rejects.toThrow(
+			"changed during transfer",
+		);
+		await writer.write(list([member("1")], key));
+		const book = `at://${did}/${LIST_ITEM}/book`;
+		records.set(book, {
+			creativeWorkType: "book",
+			listType: "default",
+			listUri: key.slice("list:".length),
+			addedAt: "2026-01-01T00:00:00.000Z",
+			identifiers: { isbn13: "9780000000000" },
+		});
+		await expect(writer.write(list([member("1")], key), true)).rejects.toThrow(
+			"changed during transfer",
+		);
+		expect(records.has(book)).toBe(true);
 	});
 	it("does not remove a watchlist item added after Sync compared it", async () => {
 		const watchlist = (items: ReturnType<typeof member>[]) =>

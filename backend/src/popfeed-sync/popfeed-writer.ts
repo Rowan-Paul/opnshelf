@@ -433,18 +433,24 @@ export class PopfeedWriter {
 		remove: boolean,
 		previous: SyncRecord | null | undefined,
 	) {
-		if (previous === undefined) return;
+		// A removal passes the List that Sync compared as the record itself.
+		const compared = remove ? record : previous;
+		if (compared === undefined) return;
 		const current = this.records(repo, record.kind).find(
-			(found) => found.key === (previous?.key ?? record.key),
+			(found) => found.key === (compared?.key ?? record.key),
 		);
 		if (!current) return;
 		const known = new Set(
 			[
-				...(previous ? listValue(previous).items : []),
+				...(compared ? listValue(compared).items : []),
 				...(remove ? [] : listValue(record).items),
 			].map(memberKey),
 		);
-		if (listValue(current).items.some((item) => !known.has(memberKey(item))))
+		if (
+			// Items Opnshelf cannot hold only show as a problem, and would go too.
+			(remove && current.problem) ||
+			listValue(current).items.some((item) => !known.has(memberKey(item)))
+		)
 			throw new SyncSnapshotChanged(
 				"Popfeed changed during transfer. Sync will read a fresh snapshot.",
 				0,

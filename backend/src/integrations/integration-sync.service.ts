@@ -1054,8 +1054,21 @@ export abstract class IntegrationSyncService<Credential>
 			if (e.localKey || e.linked || e.pending) continue;
 			const r = remoteByKey.get(e.remoteKey ?? "");
 			if (!r || r.value === null || r.noCounterpart) continue;
+			// A short comment had no counterpart, so its Review was saved separately.
+			const wasComment = readRecord(e.remoteBase)?.problem && !r.problem;
+			const separate = (l: SyncRecord) =>
+				wasComment && e.kind === "review"
+					? entries.find(
+							(half) =>
+								half.localKey === l.key &&
+								!half.remoteKey &&
+								!half.linked &&
+								!half.pending,
+						)
+					: undefined;
 			const matches = (localByMedia.get(mediaKey(r)) ?? []).filter(
-				(l) => !usedLocal.has(l.key) && equivalent(l, r),
+				(l) =>
+					(!usedLocal.has(l.key) || Boolean(separate(l))) && equivalent(l, r),
 			);
 			if (
 				matches.length !== 1 ||
@@ -1065,19 +1078,33 @@ export abstract class IntegrationSyncService<Credential>
 			)
 				continue;
 			const l = matches[0];
-			await this.prisma.integrationEntry.update({
+			const half = separate(l);
+			const eligible = e.eligible || Boolean(half?.eligible);
+			const ignored = e.ignored || Boolean(half?.ignored);
+			const data = {
+				localKey: l.key,
+				eligible,
+				linked: eligible,
+				ignored,
+				// An ignored item needs an issue to stay in Ignored, where it can be restored.
+				issue: half?.ignored ? half.issue : null,
+			};
+			const update = {
 				select: { id: true },
 				where: { id: e.id },
-				data: {
-					localKey: l.key,
-					localBase: json(l),
-					linked: e.eligible,
-					issue: null,
-				},
-			});
-			e.localKey = l.key;
+				data: { ...data, localBase: json(l) },
+			};
+			if (half)
+				await this.prisma.$transaction(async (tx) => {
+					await tx.integrationEntry.delete({
+						select: { id: true },
+						where: { id: half.id },
+					});
+					await tx.integrationEntry.update(update);
+				});
+			else await this.prisma.integrationEntry.update(update);
+			Object.assign(e, data);
 			usedLocal.add(l.key);
-			e.linked = e.eligible;
 		}
 		for (const e of entries) {
 			this.throwIfYieldRequested(c);

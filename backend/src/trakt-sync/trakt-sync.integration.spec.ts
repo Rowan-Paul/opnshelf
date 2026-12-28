@@ -698,6 +698,25 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
 			expect(await issues()).toEqual([]);
 		});
+		it("copies the description of a short List that returns no items", async () => {
+			const empty = short(1, []);
+			localRecords = [curated("list:local", [])];
+			remoteRecords = [
+				{
+					...empty,
+					value: encodeList({
+						name: "Weekend",
+						description: "For Sunday",
+						items: [],
+					}),
+				},
+			];
+			await configureLists("both");
+			await tick();
+			await tick();
+			expect(await issues()).toEqual([]);
+			expect(String(localRecords[0].value)).toContain("For Sunday");
+		});
 		it("sends an edit to a List imported short without asking", async () => {
 			remoteRecords = [short(1, ["12", "13"])];
 			await configureLists("both");
@@ -1199,6 +1218,34 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await tick();
 		expect(localRecords).toHaveLength(1);
 	});
+	it.each([false, true])(
+		"pairs a former short comment with the same Opnshelf Review (ignored: %s)",
+		async (ignored) => {
+			localRecords = [content("review", "review:mine")];
+			remoteRecords = [comment()];
+			await configureContent("inbound", "review");
+			await tick();
+			if (ignored)
+				await db.integrationEntry.updateMany({
+					where: ownedEntries(userDid, { localKey: "review:mine" }),
+					data: { ignored: true, issue: "Retry this Review." },
+				});
+			remoteRecords = [content("review", "review:22")];
+			await tick();
+			await tick();
+			expect(localRecords).toHaveLength(1);
+			expect(
+				await db.integrationEntry.findMany({ where: ownedEntries(userDid) }),
+			).toMatchObject([
+				{
+					localKey: "review:mine",
+					remoteKey: "review:22",
+					linked: true,
+					ignored,
+				},
+			]);
+		},
+	);
 	it("asks about a synced Review that Trakt turned into a short comment", async () => {
 		remoteRecords = [content("review", "review:22")];
 		await configureContent("inbound", "review");

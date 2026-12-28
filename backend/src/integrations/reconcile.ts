@@ -102,8 +102,11 @@ function fillDirection(local: SyncRecord, remote: SyncRecord) {
 	if (!isListRecord(local)) return null;
 	const byRole = local.kind !== "list";
 	if (
-		(byRole || (remote.missingItems && local.title === remote.title)) &&
-		listItems(remote)?.length &&
+		(byRole
+			? listItems(remote)?.length
+			: listItems(remote) &&
+				remote.missingItems &&
+				local.title === remote.title) &&
 		isBlankList(local, remote)
 	)
 		return "pull";

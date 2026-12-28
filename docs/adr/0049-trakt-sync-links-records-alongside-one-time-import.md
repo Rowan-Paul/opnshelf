@@ -86,7 +86,8 @@ these itself. This narrows the rules above only where stated here.
   never returned. A List deleted or renamed while it needed a choice still asks.
   Removing single items in Opnshelf is an ordinary edit and is sent without asking.
 - **Short comments.** A comment that never synced as a Review is not reported. It is
-  imported if Trakt later counts it as a Review.
+  imported if Trakt later counts it as a Review, or linked when Opnshelf already has
+  the same Review.
 
 ## Favorites extension (2026-10-15)
 
