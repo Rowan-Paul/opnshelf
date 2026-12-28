@@ -1,5 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { captureListChange, captureWatchLogged } from "./product-events";
+import {
+	captureListChange,
+	capturePickForMe,
+	captureWatchLogged,
+} from "./product-events";
 
 const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
 vi.mock("#/integrations/posthog/provider", () => ({ posthog: { capture } }));
@@ -26,5 +30,21 @@ it("reports the undated Watches Onboarding saves, and nothing when none were sav
 		source: "web",
 		date_kind: "undated",
 		items_logged: 3,
+	});
+});
+
+it("reports a Pick for me request without the genre or service names", () => {
+	capturePickForMe(90, {
+		type: "movie",
+		progress: "both",
+		genre: "Horror",
+		services: "8,337",
+	});
+	expect(capture).toHaveBeenCalledWith("pick_for_me_requested", {
+		minutes: 90,
+		media_type: "movie",
+		progress: "both",
+		has_genre: true,
+		service_count: 2,
 	});
 });

@@ -124,6 +124,20 @@ describe("PostHog exception titles", () => {
 		});
 	});
 
+	it("adds the current page to events that do not name one", async () => {
+		const provider = await import("./provider");
+		await provider.posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		provider.setAnalyticsPage("/profile/*");
+		expect(
+			beforeSend({ event: "user_followed", properties: {} }).properties,
+		).toEqual({ platform: "web", page: "/profile/*" });
+		expect(
+			beforeSend({ event: "$pageview", properties: { page: "/search" } })
+				.properties.page,
+		).toBe("/search");
+	});
+
 	it("drops the document title when the tracker did not supply one", async () => {
 		await (await import("./provider")).posthogLoaded;
 		const beforeSend = mocks.init.mock.calls[0][1].before_send;

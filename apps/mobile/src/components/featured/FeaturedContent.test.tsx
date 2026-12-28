@@ -2,6 +2,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { FeaturedContent } from "./FeaturedContent";
 
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("@/lib/posthog", () => ({ posthog: { capture } }));
 const fixture = vi.hoisted(() => ({
 	data: {
 		items: [
@@ -56,4 +58,16 @@ it("hides expired content while the client stays open", () => {
 		vi.advanceTimersByTime(2000);
 	});
 	expect(renderer.toJSON()).toBeNull();
+});
+
+it("reports whether the title or its source link was opened", () => {
+	act(() => {
+		renderer = create(<FeaturedContent isFocused />);
+	});
+	for (const link of renderer.root.findAllByType("Pressable" as never))
+		act(() => link.props.onPress());
+	expect(capture.mock.calls).toEqual([
+		["featured_item_opened", { target: "media", media_type: "season" }],
+		["featured_item_opened", { target: "source", media_type: "season" }],
+	]);
 });

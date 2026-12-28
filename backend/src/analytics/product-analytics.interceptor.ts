@@ -21,7 +21,7 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 				if (!request.user?.did) return;
 				const capture = (
 					event: string,
-					properties: Record<string, string | boolean | string[]> = {},
+					properties: Record<string, string | number | boolean> = {},
 				) => captureProductEvent(this.env, request.user.did, event, properties);
 				const body: Record<string, unknown> = request.body ?? {};
 				switch (operation) {
@@ -43,6 +43,49 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 									? "season"
 									: "show",
 								via: "manual",
+							});
+						break;
+					case "CheckInsController.start":
+						capture("check_in_started", {
+							media_type: body.episodeNumber == null ? "movie" : "episode",
+							replaced: Boolean(body.replaceId),
+						});
+						break;
+					case "CheckInsController.answerBlueskyPrompt":
+						if (result?.saved)
+							capture("check_in_bluesky_prompt_answered", {
+								accepted: body.post === true,
+							});
+						break;
+					case "CheckInsController.postToBluesky":
+						if (result && result.status !== "not_requested")
+							capture("check_in_bluesky_post_finished", {
+								status: result.status,
+							});
+						break;
+					case "LetterboxdTransferController.upload":
+						capture("letterboxd_transfer_uploaded");
+						break;
+					case "LetterboxdTransferController.confirm":
+						capture("letterboxd_transfer_started");
+						break;
+					case "LetterboxdTransferController.retry":
+						capture("letterboxd_transfer_retried");
+						break;
+					case "ListsController.updateListItemNote":
+						capture(
+							typeof body.notes === "string" && body.notes.trim()
+								? "list_item_note_saved"
+								: "list_item_note_removed",
+						);
+						break;
+					case "ListsController.reorderListItems":
+						capture("list_reordered");
+						break;
+					case "UsersController.updateMyProfile":
+						if (typeof body.showAtmochiOnProfile === "boolean")
+							capture("atmochi_visibility_changed", {
+								visible: body.showAtmochiOnProfile,
 							});
 						break;
 					case "NotesController.upsertNote":

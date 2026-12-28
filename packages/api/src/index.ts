@@ -95,6 +95,7 @@ export {
 	type MutationFailureReport,
 } from "./mutation-failure";
 export { onboardingDiscoveryOptions } from "./onboarding-discovery";
+export { analyticsPage } from "./analytics-page";
 export { preparePostHogEvent } from "./posthog-event";
 export {
 	PERMISSION_DISCONNECT_DESCRIPTION,

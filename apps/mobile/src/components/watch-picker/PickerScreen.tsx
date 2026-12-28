@@ -47,6 +47,7 @@ import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { UpNextServiceFilter } from "@/components/up-next/UpNextServiceFilter";
 import { useAuth } from "@/lib/auth-context";
+import { capturePickForMe } from "@/lib/product-events";
 import { usePaneWidth, useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
 
@@ -402,6 +403,7 @@ function Picker({
 					disabled={!valid || query.isFetching || !ready}
 					onPress={() => {
 						Keyboard.dismiss();
+						capturePickForMe(Number(time), filters);
 						router.replace({
 							pathname: "/pick-for-me/result",
 							params: { minutes: time, filters: JSON.stringify(filters) },

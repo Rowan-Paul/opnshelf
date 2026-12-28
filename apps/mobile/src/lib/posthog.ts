@@ -26,6 +26,13 @@ if (!__DEV__ && isProductionApi && !hasApiKey) {
 	);
 }
 
+let currentPage: string | undefined;
+
+/** Every event carries the route it happened on, without its identifiers. */
+export function setAnalyticsPage(page: string) {
+	currentPage = page;
+}
+
 export const posthog =
 	isPostHogEnabled && apiKey
 		? new PostHog(apiKey, {
@@ -33,6 +40,7 @@ export const posthog =
 				before_send: (event) => {
 					if (event?.properties) {
 						event.properties.platform = "mobile";
+						if (currentPage) event.properties.page ??= currentPage;
 						// "Application Opened" carries the full link the app was opened with.
 						delete event.properties.url;
 					}

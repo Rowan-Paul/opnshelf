@@ -98,6 +98,7 @@ vi.mock("expo-router", () => ({
 	Link: host("Link"),
 	Stack: { Screen: host("StackScreen") },
 }));
+vi.mock("@/lib/posthog", () => ({ posthog: { capture: vi.fn() } }));
 vi.mock("expo-secure-store", () => ({
 	getItemAsync: () => Promise.resolve(null),
 	setItemAsync: mocks.save,

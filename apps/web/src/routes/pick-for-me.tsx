@@ -34,6 +34,7 @@ import { UpNextServiceFilter } from "#/components/UpNextServiceFilter";
 import { ssrAuthOptions, ssrCanResolveSession } from "#/lib/api";
 import { useAuth } from "#/lib/auth-context";
 import { currentUserQueryOptions, fetchCurrentUser } from "#/lib/auth-query";
+import { capturePickForMe } from "#/lib/product-events";
 
 export const Route = createFileRoute("/pick-for-me")({
 	validateSearch: (
@@ -296,6 +297,7 @@ export function Picker({
 					onSubmit={async (event) => {
 						event.preventDefault();
 						if (valid) {
+							capturePickForMe(Number(time), filters);
 							setSkipped([]);
 							setSelection(undefined);
 							await navigate({

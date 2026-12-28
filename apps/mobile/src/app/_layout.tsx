@@ -1,10 +1,10 @@
 import "../global.css";
 
 import { useFonts } from "expo-font";
-import { Stack, usePathname } from "expo-router";
+import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { AccountDeletionGate } from "@/components/AccountDeletionGate";
 import { AppHeader } from "@/components/AppHeader";
 import { AchievementUnlocks } from "@/components/achievements/AchievementUnlocks";
@@ -17,32 +17,14 @@ import { WelcomeTour } from "@/components/tour/WelcomeTour";
 import { initializeApiClient } from "@/lib/api";
 import { env } from "@/lib/env";
 import { PickForMeIntentBridge } from "@/lib/pick-for-me-intent-bridge";
-import { noteCurrentPathname, posthog } from "@/lib/posthog";
 import { PushNotificationBridge } from "@/lib/push-notification-bridge";
+import { useScreenTracking } from "@/lib/screen-tracking";
 import { useTheme } from "@/lib/theme-context";
 import { setWidgetApiUrl } from "../../modules/widget-bridge";
 
 SplashScreen.preventAutoHideAsync();
 
 export const unstable_settings = { anchor: "(tabs)" };
-
-/** Manual screen tracking for Expo Router + PostHog. */
-function useScreenTracking() {
-	const pathname = usePathname();
-	const screenSection = pathname.split("/")[1] || "home";
-	const previous = useRef<string | undefined>(undefined);
-
-	useEffect(() => noteCurrentPathname(pathname), [pathname]);
-
-	useEffect(() => {
-		if (previous.current !== screenSection) {
-			posthog?.screen(screenSection, {
-				previous_screen: previous.current ?? null,
-			});
-			previous.current = screenSection;
-		}
-	}, [screenSection]);
-}
 
 export default function RootLayout() {
 	// One family per weight: the font tokens in global.css, Markdown and

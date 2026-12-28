@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { deleteFixtureOwner, fixtureOwner } from "../../test/db-fixtures";
+import { parseEnvironment } from "../config/env.schema";
 import { dbDateFromNow, dbDateOf } from "../common/time";
 import { PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
@@ -17,7 +18,10 @@ describe.skipIf(!url)("Achievements on PostgreSQL", () => {
 	const db = new PrismaClient({
 		adapter: new PrismaPg({ connectionString: url }),
 	});
-	const service = new AchievementsService(db as unknown as PrismaService);
+	const service = new AchievementsService(
+		db as unknown as PrismaService,
+		parseEnvironment({}),
+	);
 	let owner: ReturnType<typeof fixtureOwner>;
 	let nextId = 0;
 	const record = () => {

@@ -1,3 +1,4 @@
+import type { PickerFilters } from "@opnshelf/api";
 import { posthog } from "#/integrations/posthog/provider";
 
 export function captureWatchLogged(
@@ -34,5 +35,15 @@ export function captureListChange(
 		action,
 		media_type: mediaType,
 		list_kind: "custom",
+	});
+}
+
+export function capturePickForMe(minutes: number, filters: PickerFilters) {
+	posthog.capture("pick_for_me_requested", {
+		minutes,
+		media_type: filters.type,
+		progress: filters.progress,
+		has_genre: Boolean(filters.genre),
+		service_count: filters.services?.split(",").length ?? 0,
 	});
 }

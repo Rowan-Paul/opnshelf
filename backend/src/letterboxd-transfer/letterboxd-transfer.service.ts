@@ -267,7 +267,21 @@ export class LetterboxdTransferService
 	}
 
 	async discard(userDid: string) {
-		await this.prisma.letterboxdTransfer.deleteMany({ where: { userDid } });
+		const transfer = await this.prisma.letterboxdTransfer.findFirst({
+			where: { userDid },
+			orderBy: { createdAt: "desc" },
+			select: { status: true },
+		});
+		const { count } = await this.prisma.letterboxdTransfer.deleteMany({
+			where: { userDid },
+		});
+		if (transfer && count)
+			captureProductEvent(
+				this.config,
+				userDid,
+				"letterboxd_transfer_discarded",
+				{ status: transfer.status },
+			);
 	}
 
 	private options(transfer: LetterboxdTransfer): TransferOptions {

@@ -76,3 +76,110 @@ it.each([
 		);
 	},
 );
+
+it.each<[string, string, object, unknown, string | null, object?]>([
+	[
+		"CheckInsController",
+		"start",
+		{ mediaId: "private", seasonNumber: 1, episodeNumber: 2, replaceId: "x" },
+		{},
+		"check_in_started",
+		{ media_type: "episode", replaced: true },
+	],
+	[
+		"CheckInsController",
+		"start",
+		{ mediaId: "private" },
+		{},
+		"check_in_started",
+		{ media_type: "movie", replaced: false },
+	],
+	[
+		"CheckInsController",
+		"answerBlueskyPrompt",
+		{ post: false },
+		{ saved: true },
+		"check_in_bluesky_prompt_answered",
+		{ accepted: false },
+	],
+	["CheckInsController", "answerBlueskyPrompt", {}, { saved: false }, null],
+	[
+		"CheckInsController",
+		"postToBluesky",
+		{},
+		{ status: "posted", url: "https://private" },
+		"check_in_bluesky_post_finished",
+		{ status: "posted" },
+	],
+	[
+		"CheckInsController",
+		"postToBluesky",
+		{},
+		{ status: "not_requested" },
+		null,
+	],
+	[
+		"LetterboxdTransferController",
+		"upload",
+		{},
+		{},
+		"letterboxd_transfer_uploaded",
+	],
+	[
+		"LetterboxdTransferController",
+		"confirm",
+		{},
+		{},
+		"letterboxd_transfer_started",
+	],
+	[
+		"LetterboxdTransferController",
+		"retry",
+		{},
+		{},
+		"letterboxd_transfer_retried",
+	],
+	[
+		"ListsController",
+		"updateListItemNote",
+		{ notes: "private" },
+		undefined,
+		"list_item_note_saved",
+	],
+	[
+		"ListsController",
+		"updateListItemNote",
+		{ notes: " " },
+		undefined,
+		"list_item_note_removed",
+	],
+	[
+		"ListsController",
+		"reorderListItems",
+		{ ids: ["private"] },
+		{},
+		"list_reordered",
+	],
+	[
+		"UsersController",
+		"updateMyProfile",
+		{ showAtmochiOnProfile: true },
+		{},
+		"atmochi_visibility_changed",
+		{ visible: true },
+	],
+	["UsersController", "updateMyProfile", { displayName: "private" }, {}, null],
+])(
+	"reports %s.%s without content or identifiers",
+	async (controller, handler, body, result, event, properties) => {
+		await lastValueFrom(
+			new ProductAnalyticsInterceptor(env).intercept(
+				context(controller, handler, { ...body }),
+				{ handle: () => of(result) },
+			),
+		);
+		expect(vi.mocked(captureProductEvent).mock.calls).toEqual(
+			event ? [[env, "did:plc:fixture", event, properties ?? {}]] : [],
+		);
+	},
+);

@@ -12,6 +12,13 @@ const isProductionOrigin =
 export const isPostHogEnabled =
 	Boolean(import.meta.env.VITE_POSTHOG_KEY) && isProductionOrigin;
 
+let currentPage: string | undefined;
+
+/** Every event carries the route it happened on, without its identifiers. */
+export function setAnalyticsPage(page: string) {
+	currentPage = page;
+}
+
 let client: PostHog | undefined;
 const pending: Array<(client: PostHog) => void> = [];
 
@@ -41,6 +48,7 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 				before_send: (event) => {
 					if (!event) return event;
 					event.properties.platform = "web";
+					if (currentPage) event.properties.page ??= currentPage;
 					if (event.event === "$pageview") {
 						// The SDK adds document.title, which can name a person, a List
 						// or a search. The tracker supplies the only title we keep.

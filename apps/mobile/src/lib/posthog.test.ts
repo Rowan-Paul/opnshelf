@@ -252,3 +252,16 @@ it("strips the link the app was opened with", async () => {
 		}).properties,
 	).toEqual({ from_background: false, platform: "mobile" });
 });
+
+it("adds the current page to events that do not name one", async () => {
+	const { setAnalyticsPage } = await import("./posthog");
+	const beforeSend = mocks.PostHog.mock.calls[0][1].before_send;
+	setAnalyticsPage("/profile/*");
+	expect(
+		beforeSend({ event: "user_followed", properties: {} }).properties,
+	).toEqual({ platform: "mobile", page: "/profile/*" });
+	expect(
+		beforeSend({ event: "$screen", properties: { page: "/search" } }).properties
+			.page,
+	).toBe("/search");
+});
