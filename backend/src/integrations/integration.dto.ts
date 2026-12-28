@@ -171,6 +171,11 @@ export class SyncRecordDto {
 	@ApiPropertyOptional() coordinatesUnknown?: boolean;
 	@ApiProperty({ type: String, description: "Watch date, No date, or Rating" })
 	displayValue: string;
+	@ApiPropertyOptional({
+		description:
+			"On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.",
+	})
+	version?: string;
 }
 export class SyncIssuesQueryDto extends PageQueryDto {
 	@ApiPropertyOptional({ enum: ["attention", "ignored"] })
@@ -244,7 +249,7 @@ export class IntegrationResolveDto {
 	listVersion?: string;
 	@ApiPropertyOptional({
 		description:
-			"With remote, opnshelf or acceptMissing: the issue's opnshelfVersion the User saw. Sync asks again when the item in Opnshelf is no longer that version.",
+			"With remote, opnshelf, acceptMissing or link: the opnshelfVersion the User saw, or the version of the chosen Opnshelf candidate. Sync asks again when the item in Opnshelf is no longer that version.",
 	})
 	@IsOptional()
 	@Matches(/^[0-9a-f]{64}$/)

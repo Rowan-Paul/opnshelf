@@ -1160,21 +1160,37 @@ export abstract class IntegrationSyncService<Credential>
 		const kinds = new Set(
 			page.items.map((entry) => entry.kind as SyncRecord["kind"]),
 		);
-		const local = await this.local.snapshot(
-			userDid,
-			{
-				...(entries.some((e) => e.issue === LOCAL_CHANGED)
-					? {}
-					: { indexed: indexedLists(entries) }),
-				lists: c.lists && kinds.has("list"),
-				watchlist: c.watchlist && kinds.has("watchlist"),
-				favorites: c.favorites && kinds.has("favorites"),
-				notes: c.notes && kinds.has("note"),
-				library: c.library && kinds.has("library"),
-				reviews: c.reviews && kinds.has("review"),
-			},
-			kinds,
+		const readLocal = (indexed: boolean) =>
+			this.local.snapshot(
+				userDid,
+				{
+					...(indexed ? { indexed: indexedLists(entries) } : {}),
+					lists: c.lists && kinds.has("list"),
+					watchlist: c.watchlist && kinds.has("watchlist"),
+					favorites: c.favorites && kinds.has("favorites"),
+					notes: c.notes && kinds.has("note"),
+					library: c.library && kinds.has("library"),
+					reviews: c.reviews && kinds.has("review"),
+				},
+				kinds,
+			);
+		let local = await readLocal(
+			!entries.some((e) => e.issue === LOCAL_CHANGED),
 		);
+		// A first conflict needs both versions to offer a choice. The index can
+		// still lack the Opnshelf one, and then only Retry would be left.
+		const present = new Set(local.map((r) => r.key));
+		if (
+			entries.some(
+				(e) =>
+					(isListRecord(e) || isContentRecord(e)) &&
+					!e.linked &&
+					e.remoteKey &&
+					e.localKey &&
+					!present.has(e.localKey),
+			)
+		)
+			local = await readLocal(false);
 		const remote = records(c.remoteSnapshot);
 		// Most pages need no title mappings. If needed, read only mapping payloads,
 		// rather than materializing every issue and both of its full baselines.
@@ -1299,7 +1315,9 @@ export abstract class IntegrationSyncService<Credential>
 						const owner = (l ? availableRemote : availableLocal).get(v.key);
 						if (!owner || owner === e.id) return [];
 						const item = display(v, this.name);
-						return item ? [item] : [];
+						return item
+							? [{ ...item, ...(l ? {} : { version: shownVersion(v) }) }]
+							: [];
 					}),
 				};
 			}),
@@ -1581,9 +1599,9 @@ export abstract class IntegrationSyncService<Credential>
 									: isContentRecord(l)
 										? "Choose which version to keep."
 										: WATCH_DATE_CONFLICT,
-							// The records were compared as last synced, so that is what must still hold.
+							// Older clients do not say what they showed; use what was compared here.
 							resolution: isContentRecord(l)
-								? `link${UNCHECKED}${shownVersion(l)}`
+								? `link${UNCHECKED}${dto.opnshelfVersion ?? shownVersion(l)}`
 								: null,
 							pending: Prisma.DbNull,
 						},
@@ -2291,10 +2309,11 @@ export abstract class IntegrationSyncService<Credential>
 				);
 			await this.saveSnapshot(c, remote, dbNow());
 		}
-		remote = applyAcceptedGaps(
-			applyMappings(remote, known, (r) => this.mappingKey(r)),
-			known,
+		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
+		const shortLists = new Map(
+			remote.flatMap((r) => (r.unreadable ? [[r.key, r] as const] : [])),
 		);
+		remote = applyAcceptedGaps(remote, known);
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
 		await lease();
 		// The provider returns everything again: a later gap needs a new choice.
@@ -2381,6 +2400,14 @@ export abstract class IntegrationSyncService<Credential>
 			prioritizeRecentTraktWatches(entries, remoteByKey);
 
 		await this.checkChoices(c, entries, localByKey, remoteByKey);
+		// A rejected acceptance no longer covers its gap, and saving this run's
+		// records must not present that List as complete.
+		for (const { remoteKey, acceptedMissingItems } of entries) {
+			const short = shortLists.get(remoteKey ?? "");
+			if (!short || acceptedMissingItems) continue;
+			remote[remote.findIndex((r) => r.key === short.key)] = short;
+			remoteByKey.set(short.key, short);
+		}
 
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
@@ -2721,7 +2748,10 @@ export abstract class IntegrationSyncService<Credential>
 						? TITLE_NOT_FOUND
 						: error instanceof Error &&
 								!(error instanceof Prisma.PrismaClientKnownRequestError)
-							? error.message
+							? // An automatic retry must not bring the outdated version back.
+								entry.issue === LOCAL_CHANGED
+								? LOCAL_CHANGED
+								: error.message
 							: "This item could not sync. Retry when ready.",
 				);
 				// A failed outbound write may have changed the remote without confirmation.
@@ -2881,6 +2911,33 @@ export abstract class IntegrationSyncService<Credential>
 				(seenRemote === BOTH_PRESENT
 					? current !== null && remote !== null
 					: shownRemoteVersion(remote) === seenRemote);
+			if (localUnchanged && action === "link") {
+				// Start from what is there now, not from what synced last: a difference
+				// between the two is a choice, never an edit to send or bring over.
+				const base = readRecord(entry.remoteBase);
+				const found = remoteByKey.get(entry.remoteKey ?? "");
+				const other = found ? withMatch(found, base) : null;
+				const issue = equivalent(current, other)
+					? null
+					: "Choose which version to keep.";
+				await this.prisma.integrationEntry.update({
+					select: { id: true },
+					where: { id: entry.id },
+					data: {
+						resolution: null,
+						issue,
+						localBase: json(current),
+						remoteBase: json(other ?? base),
+					},
+				});
+				Object.assign(entry, {
+					resolution: null,
+					issue,
+					localBase: current,
+					remoteBase: other ?? base,
+				});
+				continue;
+			}
 			if (localUnchanged && remoteUnchanged) {
 				entry.resolution =
 					action === "remote" || action === "opnshelf" ? action : null;
@@ -2888,14 +2945,11 @@ export abstract class IntegrationSyncService<Credential>
 				// An unconfirmed creation stays known until this choice is under way.
 				const forget = replaced && !unconfirmedCreate(entry);
 				if (replaced) entry.pending = null;
-				if (action === "link" || forget)
+				if (forget)
 					await this.prisma.integrationEntry.update({
 						select: { id: true },
 						where: { id: entry.id },
-						data: {
-							...(action === "link" ? { resolution: null } : {}),
-							...(forget ? { pending: Prisma.DbNull } : {}),
-						},
+						data: { pending: Prisma.DbNull },
 					});
 				continue;
 			}

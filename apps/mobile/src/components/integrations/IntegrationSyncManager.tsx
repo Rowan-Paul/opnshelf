@@ -1398,7 +1398,11 @@ function SyncIssue({
 							hint={`${traktRecordTitle(candidate)} · ${displayValue(candidate.displayValue)}`}
 							disabled={busy}
 							onPress={() =>
-								setChoice({ action: "link", candidateKey: candidate.key })
+								setChoice({
+									action: "link",
+									candidateKey: candidate.key,
+									opnshelfVersion: candidate.version ?? item.opnshelfVersion,
+								})
 							}
 						/>
 					</View>

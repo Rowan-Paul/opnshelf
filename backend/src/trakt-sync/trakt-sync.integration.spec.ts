@@ -657,6 +657,12 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect((await service.listIssues(userDid, {})).items).toMatchObject([
 			{ issue: LOCAL_CHANGED, recovery: "verify" },
 		]);
+		// The automatic retry fails too; the outdated version must not come back.
+		await afterRetryWait();
+		await tick();
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ issue: LOCAL_CHANGED, recovery: "verify" },
+		]);
 	});
 	it.each([
 		["disappears", []],
@@ -715,6 +721,102 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect((await service.listIssues(userDid, {})).items[0].issue).toContain(
 				"changed on Trakt",
 			);
+		},
+	);
+	it("offers a choice for a first conflict that the index does not have yet", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ recovery: "choose", opnshelf: { key: "list:local" } },
+		]);
+	});
+	it("still shows a rejected gap after the same run sent something else", async () => {
+		await service.configure(userDid, {
+			direction: "both",
+			watches: false,
+			ratings: false,
+			lists: true,
+			reviews: true,
+			listPublicationConsent: true,
+			contentPublicationConsent: true,
+			publicationConsent: false,
+			historyScope: "all",
+		});
+		localRecords = [curated("list:local", ["12", "13", "14"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["12", "13", "14"]), remoteId: 22 },
+		];
+		await tick();
+		await tick();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		await accept(await issueWithGap());
+		localRecords = [...localRecords, content("review", "review:new")];
+		await tick();
+		expect(remoteRecords.some((r) => r.kind === "review")).toBe(true);
+		expect((await issueWithGap()).removals).toHaveLength(2);
+	});
+	it.each([
+		["the Opnshelf Review was revised", true],
+		["the Trakt Review was edited", false],
+	])(
+		"does not overwrite either Review when linking and %s",
+		async (_when, revised) => {
+			const draft = [
+				content("review", "review:one"),
+				content("review", "review:two"),
+			];
+			const other = "revised ".repeat(200).trim();
+			localRecords = structuredClone(draft);
+			remoteRecords = [{ ...content("review", "review:42"), remoteId: 42 }];
+			await configureContent("both", "review");
+			await tick();
+			const issue = (await service.listIssues(userDid, {})).items.find(
+				(i) => i.remote?.key === "review:42",
+			);
+			const candidate = issue?.candidates.find((c) => c.key === "review:one");
+			if (!issue || !candidate) throw new Error("Missing issue");
+			if (revised) {
+				// Sync has seen the revision; only the index still has the draft.
+				localRecords[0] = content("review", "review:one", other);
+				await db.integrationEntry.updateMany({
+					where: ownedEntries(userDid, { localKey: "review:one" }),
+					data: { localBase: localRecords[0] as never },
+				});
+				await db.integrationEntry.update({
+					where: { id: issue.id },
+					data: {
+						remoteBase: { ...remoteRecords[0], value: localRecords[0].value },
+					},
+				});
+			} else
+				remoteRecords = [
+					{ ...content("review", "review:42", other), remoteId: 42 },
+				];
+			const before = [
+				localRecords[0].value,
+				remoteRecords.find((r) => r.key === "review:42")?.value,
+			];
+			await service.resolveIssue(userDid, issue.id, {
+				action: "link",
+				candidateKey: candidate.key,
+				opnshelfVersion: candidate.version,
+			});
+			await tick();
+			await tick();
+			expect([
+				localRecords.find((r) => r.key === "review:one")?.value,
+				remoteRecords.find((r) => r.key === "review:42")?.value,
+			]).toEqual(before);
+			expect(
+				(await service.listIssues(userDid, {})).items.some(
+					(i) => i.id === issue.id,
+				),
+			).toBe(true);
 		},
 	);
 	it("shows a settled private List from the index as private", async () => {
