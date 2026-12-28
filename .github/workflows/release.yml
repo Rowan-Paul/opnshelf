@@ -31,6 +31,10 @@ name: Release
 # versions match again. For example, after OTA releases through v1.6.2 while
 # the app stays at 1.6.0, use app version 1.6.3 for the next store release.
 # OTA-only releases leave the mobile app version unchanged.
+#
+# To start a new minor or major version without a store build, raise
+# RELEASE_FLOOR below on `develop`: no release gets a lower tag. It needs no
+# reset, because later releases count on from the newest tag.
 # PRs targeting main validate these versions before merge; only pushes publish.
 on:
   push:
@@ -58,6 +62,8 @@ jobs:
 
       - name: Validate release version
         id: version
+        env:
+          RELEASE_FLOOR: "1.8.0"
         run: |
           set -euo pipefail
 
@@ -108,7 +114,7 @@ jobs:
           if [ -n "$newest" ]; then
             bumped=$(echo "$newest" | awk -F. '{print $1"."$2"."$3 + 1}')
           fi
-          tag="v$(printf '%s\n%s\n' "$app_version" "$bumped" | sort -V | tail -1)"
+          tag="v$(printf '%s\n' "$app_version" "$bumped" "$RELEASE_FLOOR" | sort -V | tail -1)"
 
           if [ "$store_release" = true ] && [ "$tag" != "v$app_version" ]; then
             echo "::error::Store release version mismatch: app v$app_version, GitHub $tag. Set apps/mobile/app.config.ts version to ${tag#v} or higher on develop before releasing."
