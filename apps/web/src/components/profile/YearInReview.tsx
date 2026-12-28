@@ -528,10 +528,12 @@ function BarTooltip({
 	children: ReactNode;
 }) {
 	return (
-		<Tooltip>
+		// A label is wider than its bar, so it must not keep the pointer from the next one.
+		<Tooltip disableHoverableContent>
 			<TooltipTrigger asChild>{children}</TooltipTrigger>
 			<TooltipContent
 				sideOffset={4}
+				className="year-bar-tooltip"
 				// Rendered outside the page, so it needs the year's colours again.
 				style={
 					{
