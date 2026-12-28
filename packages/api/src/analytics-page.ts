@@ -34,3 +34,14 @@ export function analyticsPage(
 export function analyticsSection(page: string): string {
 	return page.split("/")[1] || "home";
 }
+
+const MEDIA_PAGES = new Set([
+	"/movies/*/*",
+	"/shows/*/*",
+	"/shows/*/*/seasons/*",
+	"/shows/*/*/seasons/*/episodes/*",
+]);
+
+export function isMediaPage(page: string): boolean {
+	return MEDIA_PAGES.has(page);
+}

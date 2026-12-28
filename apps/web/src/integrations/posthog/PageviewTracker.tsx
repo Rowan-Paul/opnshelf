@@ -1,4 +1,4 @@
-import { analyticsPage, analyticsSection } from "@opnshelf/api";
+import { analyticsPage, analyticsSection, isMediaPage } from "@opnshelf/api";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { posthog, setAnalyticsPage } from "./provider";
@@ -9,17 +9,19 @@ export function PostHogPageviewTracker() {
 		structuralSharing: true,
 		select: (state) => {
 			const match = state.matches.at(-1);
-			const isMediaDetail =
-				match?.routeId === "/movies/$movieId/$movieName/" ||
-				match?.routeId === "/shows/$showId/$showName/";
+			const page = analyticsPage(
+				match?.routeId.split("/") ?? [],
+				match?.params,
+			);
+			const isMediaDetail = isMediaPage(page);
 
 			return {
 				pathname: state.location.pathname,
-				page: analyticsPage(match?.routeId.split("/") ?? [], match?.params),
+				page,
 				isPending: state.status !== "idle",
 				isMediaDetail,
 				title:
-					isMediaDetail && match.status === "success" && match.loaderData
+					isMediaDetail && match?.status === "success" && match.loaderData
 						? match.meta?.find((entry) => entry?.title)?.title
 						: undefined,
 			};

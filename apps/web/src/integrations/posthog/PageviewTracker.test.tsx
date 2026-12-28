@@ -129,3 +129,54 @@ it("captures each profile page once, whoever it belongs to", async () => {
 		},
 	]);
 });
+
+it("captures each Season and Episode with its loaded title", async () => {
+	capture.mockClear();
+	const root = createRootRoute({
+		component: () => (
+			<>
+				<PostHogPageviewTracker />
+				<Outlet />
+			</>
+		),
+	});
+	const season = createRoute({
+		getParentRoute: () => root,
+		path: "/shows/$showId/$showName/seasons/$seasonNumber/",
+		component: Outlet,
+		loader: ({ params }) => `Severance: Season ${params.seasonNumber}`,
+		head: ({ loaderData }) => ({ meta: [{ title: loaderData }] }),
+	});
+	const episode = createRoute({
+		getParentRoute: () => root,
+		path: "/shows/$showId/$showName/seasons/$seasonNumber/episodes/$episodeNumber",
+		component: Outlet,
+		loader: ({ params }) => `Severance: Episode ${params.episodeNumber}`,
+		head: ({ loaderData }) => ({ meta: [{ title: loaderData }] }),
+	});
+	const router = createRouter({
+		routeTree: root.addChildren([season, episode]),
+		history: createMemoryHistory({
+			initialEntries: ["/shows/1/-/seasons/1"],
+		}),
+	});
+	render(<RouterProvider router={router} />);
+	await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+	for (const to of [
+		"/shows/1/-/seasons/2",
+		"/shows/1/-/seasons/2/episodes/1",
+		"/shows/1/-/seasons/2/episodes/2",
+	])
+		await act(() => router.navigate({ to }));
+	expect(
+		capture.mock.calls.map(([, { page, resolved_page_title }]) => [
+			page,
+			resolved_page_title,
+		]),
+	).toEqual([
+		["/shows/*/*/seasons/*", "Severance: Season 1"],
+		["/shows/*/*/seasons/*", "Severance: Season 2"],
+		["/shows/*/*/seasons/*/episodes/*", "Severance: Episode 1"],
+		["/shows/*/*/seasons/*/episodes/*", "Severance: Episode 2"],
+	]);
+});

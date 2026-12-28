@@ -37,7 +37,7 @@ identifiers, such as `/profile/*/achievements` or `/settings/privacy`. Web and M
 write the same name for the same page (`analyticsPage` in `packages/api`). Group by
 `page` to see where a follow, like or card click came from; the older `source` values
 mix client names and places. A `$pageview` or `$screen` is sent for each new
-`page`, and for every Movie and Show opened.
+`page`, and for every Movie, Show, Season and Episode opened.
 Before the December 2026 change it was sent for each section, so counts from before
 and after do not compare.
 
@@ -163,7 +163,7 @@ and on Mobile the link that opened the app. `preparePostHogEvent` in `packages/a
 removes all of them for both clients, including inside `$set` and `$set_once`, and drops
 the SDK's own rate-limit warning, whose text holds the address. Only
 the referring site's domain stays. A Web `$pageview` keeps the origin, its section
-and a title for Movie and Show pages. After an SDK upgrade, check its events for new
+and a title for Movie, Show, Season and Episode pages (Mobile sends no titles). After an SDK upgrade, check its events for new
 address properties: a new name passes the filter until it is added there. Events
 captured before the December 2026 change still hold the old values.
 
