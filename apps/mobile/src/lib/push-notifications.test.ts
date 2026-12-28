@@ -39,14 +39,29 @@ vi.mock("expo-secure-store", () => ({
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 
+import { posthog } from "./posthog";
 import {
 	isCurrentPushRegistered,
+	openPushResponse,
 	removeCurrentPushDevice,
 	requestAndRegisterPush,
 	setPushUser,
 	subscribeToPushRegistration,
 	syncAuthorizedPush,
 } from "./push-notifications";
+
+it.each([
+	["/discover/collections/private-id", "discover"],
+	["/movies/42/-", "movies"],
+	["/private-section", "other"],
+])("reports where %s opened without its path", (path, surface) => {
+	openPushResponse({
+		notification: { request: { content: { data: { path } } } },
+	} as never);
+	expect(posthog?.capture).toHaveBeenLastCalledWith("notification_opened", {
+		surface,
+	});
+});
 
 describe("push registration", () => {
 	beforeEach(() => {

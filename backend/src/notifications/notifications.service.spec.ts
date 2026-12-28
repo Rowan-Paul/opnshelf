@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { BadRequestException } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureProductEvent } from "../analytics/capture";
 import { NotificationsService } from "./notifications.service";
+
+vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
 
 describe("NotificationsService", () => {
 	const settings = {
@@ -165,6 +168,28 @@ describe("NotificationsService", () => {
 		);
 	});
 
+	it("reports only the preferences that changed", async () => {
+		await service.updateSettings(settings.userDid, {
+			pushStats: true,
+			emailStats: true,
+			emailNewSeasons: false,
+		});
+		expect(
+			vi.mocked(captureProductEvent).mock.calls.map((call) => call.slice(1)),
+		).toEqual([
+			[
+				settings.userDid,
+				"notification_preference_changed",
+				{ setting: "pushStats", enabled: true, via: "settings" },
+			],
+			[
+				settings.userDid,
+				"notification_preference_changed",
+				{ setting: "emailNewSeasons", enabled: false, via: "settings" },
+			],
+		]);
+	});
+
 	it("lets push choices made before registration replace the defaults", async () => {
 		const push = {
 			pushNewReleases: false,
@@ -173,7 +198,7 @@ describe("NotificationsService", () => {
 			pushStats: false,
 		};
 		const saved = () =>
-			prisma.notificationSettings.upsert.mock.calls[0][0].update;
+			prisma.notificationSettings.upsert.mock.calls[1][0].update;
 		await service.updateSettings(settings.userDid, push);
 		expect(saved()).toMatchObject({ ...push, pushInitialized: true });
 

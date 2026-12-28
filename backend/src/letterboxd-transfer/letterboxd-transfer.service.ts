@@ -108,6 +108,7 @@ export type TransferIssue = {
 	choice?: "opnshelf" | "letterboxd";
 };
 
+const WRITTEN_WATCH = { kind: "watch", outcome: "transferred" };
 const DEFAULT_OPTIONS: TransferOptions = {
 	watches: true,
 	ratings: true,
@@ -270,10 +271,24 @@ export class LetterboxdTransferService
 	}
 
 	private options(transfer: LetterboxdTransfer): TransferOptions {
-		return {
-			...DEFAULT_OPTIONS,
-			...((transfer.options as Partial<TransferOptions> | null) ?? {}),
+		const { watchesBeforeRun: _, ...chosen } = this.storedOptions(transfer);
+		return { ...DEFAULT_OPTIONS, ...chosen };
+	}
+
+	/** The User's choices, and how many Watches earlier runs already wrote. */
+	private storedOptions(transfer: LetterboxdTransfer) {
+		return (transfer.options ?? {}) as Partial<TransferOptions> & {
+			watchesBeforeRun?: number;
 		};
+	}
+
+	private countItems(
+		transferId: string,
+		where: Prisma.LetterboxdTransferItemWhereInput,
+	) {
+		return this.prisma.letterboxdTransferItem.count({
+			where: { transferId, ...where },
+		});
 	}
 
 	private async existing(userDid: string): Promise<Existing> {
@@ -690,6 +705,7 @@ export class LetterboxdTransferService
 			if (group) group.push(item.id);
 			else groups.set(key, [item.id]);
 		}
+		const watchesBeforeRun = await this.countItems(transfer.id, WRITTEN_WATCH);
 		await this.prisma.$transaction(
 			async (tx) => {
 				// Only the transfer the User looked at, in the state they saw it,
@@ -698,7 +714,7 @@ export class LetterboxdTransferService
 					where: { id: transfer.id, status: transfer.status },
 					data: {
 						status: "transferring",
-						options,
+						options: { ...options, watchesBeforeRun },
 						nextRunAt: dbNow(),
 						lastError: null,
 						completedAt: null,
@@ -904,18 +920,16 @@ export class LetterboxdTransferService
 					data: { status: "completed", completedAt },
 				});
 				if (completed.count) {
-					const watches = await this.prisma.letterboxdTransferItem.count({
-						where: {
-							transferId: transfer.id,
-							kind: "watch",
-							outcome: "transferred",
-						},
-					});
+					const [watches, failed] = await Promise.all([
+						this.countItems(transfer.id, WRITTEN_WATCH),
+						this.countItems(transfer.id, { outcome: "failed" }),
+					]);
+					const before = this.storedOptions(transfer).watchesBeforeRun ?? 0;
 					captureProductEvent(
 						this.config,
 						transfer.userDid,
 						"letterboxd_transfer_completed",
-						{ watches_imported: watches },
+						{ watches_imported: watches - before, failed_count: failed },
 						`letterboxd_transfer_completed:${transfer.id}:${completedAt.getTime()}`,
 						completedAt,
 					);

@@ -21,30 +21,6 @@ function context(
 		}),
 	} as unknown as ExecutionContext;
 }
-it("captures only categorical preferences after success without tokens or content", async () => {
-	const interceptor = new ProductAnalyticsInterceptor(env);
-	await lastValueFrom(
-		interceptor.intercept(
-			context("NotificationsController", "updateSettings", {
-				pushSyncErrors: false,
-				token: "private-token",
-				email: "private@example.test",
-				pushStats: true,
-			}),
-			{ handle: () => of({ secret: "response" }) },
-		),
-	);
-	expect(captureProductEvent).toHaveBeenCalledTimes(2);
-	expect(captureProductEvent).toHaveBeenCalledWith(
-		env,
-		"did:plc:fixture",
-		"notification_preference_changed",
-		{ setting: "pushSyncErrors", enabled: false },
-	);
-	expect(JSON.stringify(vi.mocked(captureProductEvent).mock.calls)).not.toMatch(
-		/private|secret/,
-	);
-});
 it("does not report success when a controller fails", async () => {
 	const stream = new ProductAnalyticsInterceptor(env).intercept(
 		context("NotesController", "upsertNote", { content: "private" }),
@@ -88,7 +64,14 @@ it.each([
 		);
 		expect(vi.mocked(captureProductEvent).mock.calls).toEqual(
 			scope
-				? [[env, "did:plc:fixture", "watch_saved", { watch_scope: scope }]]
+				? [
+						[
+							env,
+							"did:plc:fixture",
+							"watch_saved",
+							{ watch_scope: scope, via: "manual" },
+						],
+					]
 				: [],
 		);
 	},

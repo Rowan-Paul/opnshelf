@@ -29,10 +29,10 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 						capture("release_notes_read");
 						break;
 					case "MoviesController.markWatched":
-						capture("watch_saved", { watch_scope: "movie" });
+						capture("watch_saved", { watch_scope: "movie", via: "manual" });
 						break;
 					case "ShowsController.markWatched":
-						capture("watch_saved", { watch_scope: "episode" });
+						capture("watch_saved", { watch_scope: "episode", via: "manual" });
 						break;
 					case "ShowsController.markSeasonWatched":
 					case "ShowsController.markShowWatched":
@@ -42,6 +42,7 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 								watch_scope: operation.endsWith("SeasonWatched")
 									? "season"
 									: "show",
+								via: "manual",
 							});
 						break;
 					case "NotesController.upsertNote":
@@ -61,26 +62,6 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 					case "NotificationsController.removeDevice":
 						capture("notification_device_removed");
 						break;
-					case "NotificationsController.updateSettings": {
-						const settings = [
-							"pushNewReleases",
-							"pushWatchlistReleases",
-							"pushNewSeasons",
-							"pushStats",
-							"pushSyncErrors",
-							"emailNewReleases",
-							"emailWatchlistReleases",
-							"emailNewSeasons",
-							"emailStats",
-						];
-						for (const setting of settings)
-							if (typeof body[setting] === "boolean")
-								capture("notification_preference_changed", {
-									setting,
-									enabled: body[setting],
-								});
-						break;
-					}
 					case "UsersController.updateMySettings":
 						if (
 							"reviewsPublicationUri" in body ||

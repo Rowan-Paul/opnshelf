@@ -415,6 +415,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 							"watch_saved",
 							{
 								watch_scope: seasonNumber == null ? "movie" : "episode",
+								via: "check_in",
 							},
 							`watch_saved:${userDid}:${rkey}`,
 							finishingAt,

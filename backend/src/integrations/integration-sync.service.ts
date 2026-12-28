@@ -2455,9 +2455,10 @@ export abstract class IntegrationSyncService<Credential>
 		const previousAttention = known.filter(
 			(e) => e.issue && !e.ignored && (e.eligible || e.linked),
 		).length;
+		// A backlog that waits unchanged would report again on every check.
 		if (
 			writes ||
-			remaining ||
+			(c.remaining > 0 && !remaining) ||
 			c.lastError ||
 			needsAttention !== previousAttention
 		)

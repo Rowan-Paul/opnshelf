@@ -25,7 +25,6 @@ import * as Haptics from "expo-haptics";
 import { useDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
-import { posthog } from "@/lib/posthog";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -33,6 +32,7 @@ import {
 import { insertWatchEntry, optimisticWatchDate } from "@/lib/watch-date";
 import { fetchWholeShowWatch } from "@/lib/whole-show-watch-logging";
 import { requestWidgetUpdate } from "../../modules/widget-bridge";
+import { captureWatchLogged } from "./product-events";
 
 // Warn before bulk-logging this many episodes — that volume can exhaust a
 // user's hourly PDS write budget and fail partway (see ADR-0009).
@@ -72,23 +72,6 @@ type UseWatchActionsOptions =
 
 function errorMessage(error: unknown, fallback: string) {
 	return error instanceof Error ? error.message : fallback;
-}
-
-function captureWatchLogged(
-	mediaType: "movie" | "show",
-	watchScope: "movie" | "episode" | "season" | "show",
-	watchedAt?: string | null,
-	itemsLogged?: number,
-) {
-	if (itemsLogged === 0) return;
-	posthog?.capture("watch_logged", {
-		media_type: mediaType,
-		watch_scope: watchScope,
-		source: "mobile",
-		date_kind:
-			watchedAt === null ? "undated" : watchedAt ? "specified" : "current",
-		...(itemsLogged === undefined ? {} : { items_logged: itemsLogged }),
-	});
 }
 
 /**

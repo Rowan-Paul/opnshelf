@@ -15,6 +15,7 @@ import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
 } from "@/lib/watch-completion";
+import { captureWatchLogged } from "./product-events";
 
 /**
  * The current user's "Up Next" queue — tracked shows with their next unwatched
@@ -80,6 +81,7 @@ export function useMarkUpNextEpisode() {
 			void Haptics.notificationAsync(
 				Haptics.NotificationFeedbackType.Success,
 			).catch(() => {});
+			captureWatchLogged("show", "episode");
 			toast.success("Episode added to shelf");
 			invalidateWatchActivityQueries(queryClient);
 		},

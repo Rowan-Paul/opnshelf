@@ -250,7 +250,7 @@ describe("Watching Check-ins", () => {
 		expect(vi.mocked(captureProductEvent).mock.calls[0].slice(1, 4)).toEqual([
 			userDid,
 			"watch_saved",
-			{ watch_scope: "movie" },
+			{ watch_scope: "movie", via: "check_in" },
 		]);
 	});
 

@@ -72,10 +72,10 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
-import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { formatRelativeTime } from "#/lib/date-utils";
 import { useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
+import { captureListChange } from "#/lib/product-events";
 import { cn } from "#/lib/utils";
 import ActionableMediaCard from "../../components/ActionableMediaCard";
 
@@ -295,11 +295,11 @@ export function ProfileListsPage({
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
 			if (!isMutationCurrent(queryClient, variables)) return;
-			posthog.capture("list_item_changed", {
-				action: "removed",
-				media_type: variables.path.mediaType,
-				list_kind: "custom",
-			});
+			captureListChange(
+				variables.path.slug,
+				"removed",
+				variables.path.mediaType,
+			);
 			toast.success("Removed from list");
 			if (selectedListSlug) {
 				queryClient.invalidateQueries({

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 	success: vi.fn(),
 	warning: vi.fn(),
 	error: vi.fn(),
+	capture: vi.fn(),
 }));
 vi.mock("@opnshelf/api", async (original) => ({
 	...(await original<typeof import("@opnshelf/api")>()),
@@ -29,7 +30,7 @@ vi.mock("#/lib/auth-context", () => ({
 	useAuth: () => ({ isAuthenticated: true, user: { did: "did:plc:test" } }),
 }));
 vi.mock("#/integrations/posthog/provider", () => ({
-	posthog: { capture: vi.fn() },
+	posthog: { capture: mocks.capture },
 }));
 vi.mock("sonner", () => ({
 	toast: { success: mocks.success, warning: mocks.warning, error: mocks.error },
@@ -60,6 +61,12 @@ it("checks completion from the Episode action used by Season rows and Up Next", 
 		});
 	});
 	expect(mocks.celebrate).toHaveBeenCalledWith(before, 3);
+	expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("watch_logged", {
+		media_type: "show",
+		watch_scope: "episode",
+		source: "web",
+		date_kind: "current",
+	});
 	expect(mocks.mark).toHaveBeenCalledWith(
 		expect.objectContaining({ throwOnError: true }),
 	);
@@ -75,6 +82,7 @@ it("does not celebrate a failed Episode write", async () => {
 		).rejects.toThrow("offline");
 	});
 	expect(mocks.celebrate).not.toHaveBeenCalled();
+	expect(mocks.capture).not.toHaveBeenCalled();
 });
 it.each([
 	{ count: 2, requested: 2, celebrates: true },
