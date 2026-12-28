@@ -79,6 +79,25 @@ export function shownVersion(record: SyncRecord | null): string {
 		.digest("hex");
 }
 
+/**
+ * Identify the provider's version of an item in the same way. It leaves out the
+ * TMDB match, which Opnshelf adds, and the order of Lists that have none.
+ */
+export function shownRemoteVersion(record: SyncRecord | null): string {
+	return createHash("sha256")
+		.update(
+			JSON.stringify(
+				record && [
+					record.unordered && !record.unreadable
+						? sortedList(record)
+						: record.value,
+					record.visibility,
+				],
+			),
+		)
+		.digest("hex");
+}
+
 /** Read a List as complete when the User accepted exactly the gap it reports. */
 export function acceptMissingItems(
 	record: SyncRecord,

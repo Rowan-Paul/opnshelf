@@ -658,6 +658,65 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			{ issue: LOCAL_CHANGED, recovery: "verify" },
 		]);
 	});
+	it.each([
+		["disappears", []],
+		["changes", ["15"]],
+	])(
+		"asks again when the chosen Trakt List %s before the sync",
+		async (_how, members) => {
+			localRecords = [curated("list:local", ["12"])];
+			remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			const [shown] = (await service.listIssues(userDid, {})).items;
+			await service.resolveIssue(userDid, shown.id, {
+				action: "remote",
+				opnshelfVersion: shown.opnshelfVersion,
+				remoteVersion: shown.remoteVersion,
+			});
+			remoteRecords = members.length
+				? [{ ...curated("list:22", members), remoteId: 22 }]
+				: [];
+			await tick();
+			expect(localRecords.map(memberIds)).toEqual([["12"]]);
+			const [again] = (await service.listIssues(userDid, {})).items;
+			expect(again.issue).toContain("changed on Trakt");
+			if (!members.length) return;
+			// The new choice is about the version that is there now.
+			await service.resolveIssue(userDid, again.id, {
+				action: "remote",
+				opnshelfVersion: again.opnshelfVersion,
+				remoteVersion: again.remoteVersion,
+			});
+			await tick();
+			expect(localRecords.map(memberIds)).toEqual([members]);
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+		},
+	);
+	it.each([
+		["one Rating", false],
+		["all Ratings", true],
+	])(
+		"keeps the Opnshelf Rating when %s chosen from Trakt is gone",
+		async (_which, allRatings) => {
+			localRecords = [{ ...watch("rating:one"), kind: "rating", value: 7 }];
+			remoteRecords = [{ ...watch("rating:remote"), kind: "rating", value: 9 }];
+			await configure();
+			await tick();
+			// An older client sends no versions.
+			const [shown] = (await service.listIssues(userDid, {})).items;
+			await service.resolveIssue(userDid, shown.id, {
+				action: "remote",
+				allRatings,
+			});
+			remoteRecords = [];
+			await tick();
+			expect(localRecords).toMatchObject([{ value: 7 }]);
+			expect((await service.listIssues(userDid, {})).items[0].issue).toContain(
+				"changed on Trakt",
+			);
+		},
+	);
 	it("shows a settled private List from the index as private", async () => {
 		await db.list.create({
 			data: {
