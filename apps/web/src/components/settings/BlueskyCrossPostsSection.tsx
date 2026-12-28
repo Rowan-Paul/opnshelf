@@ -13,8 +13,11 @@ export function BlueskyCrossPostsSection() {
 
 	return (
 		<section className="border-(--border) border-b p-5 sm:p-7">
-			<h2 className="font-semibold text-lg">Bluesky Cross-posts</h2>
-			<p className="mt-1 mb-4 text-(--foreground-muted) text-sm">
+			<div className="mb-1 flex items-center gap-2">
+				<img src="/bluesky.svg" alt="" className="size-5" />
+				<h2 className="font-semibold text-lg">Bluesky Cross-posts</h2>
+			</div>
+			<p className="mb-4 text-(--foreground-muted) text-sm">
 				Connect once, then choose which Reviews should also appear on Bluesky,
 				and whether your check-ins do.
 			</p>
