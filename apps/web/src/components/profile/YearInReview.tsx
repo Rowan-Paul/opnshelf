@@ -580,9 +580,7 @@ function MonthBars({
 				{months.map(({ month, watches, share, label }) => {
 					// The gap is padding, so the pointer never falls between two bars.
 					const bar = (
-						<span
-							className={`flex-1 text-center text-xs ${isLarge ? "px-0.5" : "px-px"}`}
-						>
+						<span className={`flex-1 ${isLarge ? "px-0.5" : "px-px"}`}>
 							<span
 								className={`flex items-end ${isLarge ? "h-10" : "h-6 sm:h-10"}`}
 							>
@@ -591,7 +589,6 @@ function MonthBars({
 									style={{ height: share ? `${20 + share * 80}%` : 3 }}
 								/>
 							</span>
-							{isLarge && month[0]}
 						</span>
 					);
 					if (!watches) return <Fragment key={month}>{bar}</Fragment>;

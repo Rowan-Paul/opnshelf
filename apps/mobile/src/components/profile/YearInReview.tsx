@@ -824,17 +824,14 @@ function MonthBars({
 			className={`flex-row items-end pb-2 ${isLarge ? "gap-1" : "gap-px"}`}
 		>
 			{months.map(({ month, share }) => (
-				<View key={month} className="flex-1">
-					<View
-						style={{
-							height: share ? height * (0.2 + share * 0.8) : 3,
-							backgroundColor: share ? ink : plank,
-						}}
-					/>
-					{isLarge ? (
-						<Ink className="text-center text-xs">{month[0]}</Ink>
-					) : null}
-				</View>
+				<View
+					key={month}
+					className="flex-1"
+					style={{
+						height: share ? height * (0.2 + share * 0.8) : 3,
+						backgroundColor: share ? ink : plank,
+					}}
+				/>
 			))}
 		</View>
 	);
