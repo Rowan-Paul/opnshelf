@@ -51,6 +51,7 @@ export function AchievementDisc({
 	tierIndex,
 	unlocked = true,
 	small = false,
+	still = false,
 }: {
 	achievement: string;
 	achievementName: string;
@@ -59,12 +60,15 @@ export function AchievementDisc({
 	unlocked?: boolean;
 	/** Unlock message size: the disc loads into the case, which has no text. */
 	small?: boolean;
+	/** Leaves the disc half out of its case, without motion. */
+	still?: boolean;
 }) {
 	return (
 		<div
 			className={cn(
 				"achievement-set",
 				small && "achievement-set-small",
+				still && "achievement-set-still",
 				!unlocked && "achievement-set-empty",
 			)}
 			style={achievementColors(achievement)}

@@ -1,6 +1,6 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Lock } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
 import {
@@ -21,7 +21,6 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { useAuth } from "@/lib/auth-context";
 import { EndReachedScrollView } from "@/lib/use-end-reached";
 import { usePublicProfile } from "@/lib/use-public-profile";
-import { useScrollToSection } from "@/lib/use-scroll-to-section";
 
 /**
  * Public profile screen for any handle (own or another user's). Renders a
@@ -55,26 +54,16 @@ export default function ProfileScreen() {
 		handle,
 		tab: tabParam,
 		type: typeParam,
-		achievement,
-		"#": hash,
 	} = useLocalSearchParams<{
 		handle: string;
 		tab?: string;
 		type?: string;
-		/** Tier key of a shared Achievement, opened on the Overview. */
-		achievement?: string;
-		/** `#achievements` scrolls to that section, as on the Web App. */
-		"#"?: string;
 	}>();
 	const { user, isAuthenticated } = useAuth();
 
 	const { data: profile, isLoading, isError } = usePublicProfile(handle ?? "");
 
 	const [tab, setTab] = useState<ProfileTab>(() => toProfileTab(tabParam));
-	useEffect(() => {
-		if (achievement) setTab("overview");
-	}, [achievement]);
-	const achievements = useScrollToSection(hash === "achievements");
 	const [shelfFilter, setShelfFilter] = useState<"all" | "movie" | "episode">(
 		() =>
 			typeParam === "movie" || typeParam === "episode" ? typeParam : "all",
@@ -114,9 +103,6 @@ export default function ProfileScreen() {
 				/>
 			) : (
 				<EndReachedScrollView
-					ref={achievements.scrollRef}
-					onContentSizeChange={achievements.onContentSizeChange}
-					onScrollBeginDrag={achievements.onScrollBeginDrag}
 					stickyHeaderIndices={[1]}
 					keyboardShouldPersistTaps={tab === "library" ? "handled" : undefined}
 					showsVerticalScrollIndicator={false}
@@ -129,10 +115,7 @@ export default function ProfileScreen() {
 						onPressConnections={goToConnections}
 					/>
 
-					<View
-						className="bg-background"
-						onLayout={achievements.onStickyHeaderLayout}
-					>
+					<View className="bg-background">
 						<ProfileTabBar active={tab} onChange={setTab} />
 					</View>
 
@@ -153,11 +136,6 @@ export default function ProfileScreen() {
 							profile={profile}
 							userDid={userDid}
 							isOwner={isOwner}
-							achievementsRef={achievements.sectionRef}
-							openAchievement={achievement}
-							onCloseAchievement={() =>
-								router.setParams({ achievement: undefined })
-							}
 							onNavigate={navigate}
 						/>
 					) : tab === "shelf" ? (

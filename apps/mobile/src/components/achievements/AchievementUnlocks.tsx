@@ -2,6 +2,7 @@ import {
 	type AchievementUnlockDto,
 	achievementNews,
 	achievementPath,
+	achievementsPath,
 	requestAchievementCheck,
 	useAchievementCheck,
 } from "@opnshelf/api";
@@ -113,7 +114,7 @@ function UnlockMessage({
 							router.push(
 								(single
 									? achievementPath(handle, single.key)
-									: `/profile/${handle}#achievements`) as Href,
+									: achievementsPath(handle)) as Href,
 							);
 						}}
 					>

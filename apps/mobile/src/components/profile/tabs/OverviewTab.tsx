@@ -5,9 +5,8 @@ import {
 } from "@opnshelf/api";
 import { type Href, Link } from "expo-router";
 import { CalendarDays, ChevronRight, Lock } from "lucide-react-native";
-import type { Ref } from "react";
-import { Pressable, ScrollView, View, type ViewInstance } from "react-native";
-import { AchievementShelf } from "@/components/achievements/AchievementShelf";
+import { Pressable, ScrollView, View } from "react-native";
+import { RecentAchievements } from "@/components/achievements/RecentAchievements";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
 import { ProfileContentCard } from "@/components/profile/ProfileContentCard";
@@ -116,19 +115,12 @@ export function OverviewTab({
 	canReadWatches,
 	userDid,
 	isOwner,
-	openAchievement,
-	onCloseAchievement,
-	achievementsRef,
 	onNavigate,
 }: {
 	profile: PublicUserProfileDto | undefined;
 	canReadWatches: boolean;
 	userDid: string;
 	isOwner: boolean;
-	/** Tier key from a shared link. */
-	openAchievement?: string;
-	onCloseAchievement: () => void;
-	achievementsRef?: Ref<ViewInstance>;
 	onNavigate: (tab: ProfileTab, shelfType?: "movie" | "episode") => void;
 }) {
 	const _colors = useThemeColors();
@@ -166,15 +158,8 @@ export function OverviewTab({
 	const reviewItems = reviews.data?.items ?? [];
 
 	// A Private Shelf still shows the ones for Reviews and Ratings.
-	const achievementShelf = profile && (
-		<AchievementShelf
-			ref={achievementsRef}
-			handle={profile.handle}
-			did={profile.did}
-			isOwner={isOwner}
-			openTier={openAchievement}
-			onClose={onCloseAchievement}
-		/>
+	const achievements = profile && (
+		<RecentAchievements handle={profile.handle} isOwner={isOwner} />
 	);
 
 	return (
@@ -191,7 +176,7 @@ export function OverviewTab({
 					/>
 					{profile ? <YearInReviewLink handle={profile.handle} /> : null}
 
-					{achievementShelf}
+					{achievements}
 
 					<View>
 						<SectionHeader
@@ -224,7 +209,7 @@ export function OverviewTab({
 						icon={Lock}
 						message="Watches are private."
 					/>
-					{achievementShelf}
+					{achievements}
 				</>
 			)}
 			<ListPreview

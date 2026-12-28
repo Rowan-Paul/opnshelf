@@ -153,10 +153,11 @@ requests to another server. Unknown routes fail with an explicit 404. Data is
 in memory. Ctrl-C stops only the runner's child processes. After stopping Metro,
 reconnect a retained device to its usual server before handing it back.
 
-The `achievements` scenario shows `/profile/synthetic.test` as the owner's shelf,
-`/profile/alex.test` as a visitor's, and `/profile/private.test` with a Private Shelf.
+The `achievements` scenario shows `/profile/synthetic.test/achievements` as the owner's
+shelf, `/profile/alex.test/achievements` as a visitor's, and `/profile/private.test/achievements`
+with a Private Shelf. The profiles themselves show the newest unlocks.
 Checks announce one unlock, then two, then history from before the feature; each
-reload runs one. `/profile/alex.test?achievement=projectionist` is a shared link.
+reload runs one. `/profile/alex.test/achievements?achievement=projectionist` is a shared link.
 
 The `atmochi` scenario gives the synthetic account an Atmochi that is off: turn it on under
 `/settings/profile` (Mobile: Edit profile), then open `/profile/synthetic.test`. `/profile/picture.test`

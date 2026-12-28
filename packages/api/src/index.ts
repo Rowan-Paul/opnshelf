@@ -164,6 +164,9 @@ export {
 	achievementPath,
 	achievementProgress,
 	achievementShelf,
+	achievementsPath,
+	currentAchievements,
 	findAchievementCase,
+	recentAchievements,
 } from "./achievements";
 export { requestAchievementCheck, useAchievementCheck } from "./achievement-check";

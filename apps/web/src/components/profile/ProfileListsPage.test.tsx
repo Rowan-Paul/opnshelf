@@ -349,7 +349,7 @@ it.each([
 		/>,
 	);
 	fireEvent.click(screen.getByRole("button", { name: "Share" }));
-	await screen.findByRole("button", { name: "Link copied" });
+	await screen.findByRole("button", { name: "Copied" });
 	expect(writeText).toHaveBeenCalledExactlyOnceWith(
 		`${window.location.origin}/profile/did:plc:alice/lists/renamed`,
 	);

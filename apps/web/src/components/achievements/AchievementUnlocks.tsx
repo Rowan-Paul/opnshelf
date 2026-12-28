@@ -65,10 +65,9 @@ export function UnlockMessage({
 		<div className="flex w-(--width) max-w-full items-start gap-1 rounded-xl border border-(--border-strong) bg-(--background-elevated) p-3 text-(--foreground) shadow-lg">
 			<div className="min-w-0 flex-1">
 				<Link
-					to="/profile/$handle"
+					to="/profile/$handle/achievements"
 					params={{ handle }}
 					search={single ? { achievement: single.key } : {}}
-					hash={single ? undefined : "achievements"}
 					onClick={onDismiss}
 					className="focus-ring flex items-center gap-3 rounded-md"
 				>

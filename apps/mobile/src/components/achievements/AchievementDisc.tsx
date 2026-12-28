@@ -67,6 +67,7 @@ export function AchievementDisc({
 	tierIndex,
 	unlocked = true,
 	small = false,
+	still = false,
 }: {
 	achievement: string;
 	achievementName: string;
@@ -74,6 +75,8 @@ export function AchievementDisc({
 	tierIndex: number;
 	unlocked?: boolean;
 	small?: boolean;
+	/** With `small`: leaves the disc half out of its case, without motion. */
+	still?: boolean;
 }) {
 	const { scheme } = useTheme();
 	const colors = useThemeColors();
@@ -86,11 +89,12 @@ export function AchievementDisc({
 
 	const progress = useSharedValue(0);
 	useEffect(() => {
+		if (still) return;
 		progress.value = withTiming(1, {
 			duration: small ? 1300 : 900,
 			easing: Easing.out(Easing.cubic),
 		});
-	}, [progress, small]);
+	}, [progress, small, still]);
 	const caseStyle = useAnimatedStyle(() => ({
 		transform: [
 			{ perspective: 900 },

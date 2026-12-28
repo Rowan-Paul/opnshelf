@@ -2,6 +2,7 @@ import {
 	type AchievementDto,
 	type AchievementUnlockDto,
 	achievementShelf,
+	recentAchievements,
 	requestAchievementCheck,
 	useAchievementCheck,
 } from "@opnshelf/api";
@@ -60,6 +61,28 @@ describe("achievement shelf", () => {
 		]);
 		expect(shelf.tracks[0].caption).toBe("1 of 2");
 	});
+});
+
+it("lists the newest unlocks first, then undated ones from the highest tier", () => {
+	const dated = (key: string, unlockedAt: string) => ({
+		...tier(key, 10, true),
+		unlockedAt,
+	});
+	const recent = recentAchievements([
+		{
+			...track(),
+			tiers: [tier("a", 1, true), tier("b", 2, true), tier("c", 3, false)],
+		},
+		{
+			...track(),
+			tiers: [
+				tier("d", 1, true),
+				dated("e", "2026-12-26T12:00:00.000Z"),
+				dated("f", "2026-12-27T12:00:00.000Z"),
+			],
+		},
+	]);
+	expect(recent.map((item) => item.tier.key)).toEqual(["f", "e", "b", "a"]);
 });
 
 describe("useAchievementCheck", () => {

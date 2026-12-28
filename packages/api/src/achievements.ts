@@ -184,8 +184,19 @@ export type AchievementShelfTrack = {
 	caption: string;
 };
 
+const hasOwnerProgress = (items: AchievementDto[]) =>
+	items.some((item) => item.value !== undefined);
+
+export function currentAchievements(query: {
+	data: { items: AchievementDto[] } | undefined;
+	isError: boolean;
+}): AchievementDto[] | undefined {
+	const items = query.data?.items;
+	return items && query.isError && !hasOwnerProgress(items) ? undefined : items;
+}
+
 export function achievementShelf(items: AchievementDto[]) {
-	const isOwner = items.some((item) => item.value !== undefined);
+	const isOwner = hasOwnerProgress(items);
 	const tracks = items.flatMap((achievement): AchievementShelfTrack[] => {
 		const all = achievement.tiers.map((tier, index) => ({
 			achievement,
@@ -215,6 +226,22 @@ export function achievementShelf(items: AchievementDto[]) {
 		unlocked: sum((item) => item.tiers.filter((t) => t.unlocked).length),
 		total: sum((item) => item.tiers.length),
 	};
+}
+
+const RECENT_COUNT = 4;
+
+export function recentAchievements(items: AchievementDto[]): AchievementCase[] {
+	return items
+		.flatMap((achievement) =>
+			achievement.tiers.map((tier, index) => ({ achievement, tier, index })),
+		)
+		.filter(({ tier }) => tier.unlocked)
+		.sort(
+			(a, b) =>
+				(b.tier.unlockedAt ?? "").localeCompare(a.tier.unlockedAt ?? "") ||
+				b.index - a.index,
+		)
+		.slice(0, RECENT_COUNT);
 }
 
 export function achievementProgress(
@@ -249,5 +276,8 @@ export function achievementNews(unlocks: AchievementUnlockDto[]) {
 	};
 }
 
+export const achievementsPath = (handleOrDid: string) =>
+	`/profile/${userSegment(handleOrDid)}/achievements`;
+
 export const achievementPath = (handleOrDid: string, tierKey: string) =>
-	`/profile/${userSegment(handleOrDid)}?achievement=${encodeURIComponent(tierKey)}`;
+	`${achievementsPath(handleOrDid)}?achievement=${encodeURIComponent(tierKey)}`;

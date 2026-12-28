@@ -141,7 +141,7 @@ The current number of consecutive calendar days with at least one dated movie or
 The largest number of consecutive calendar days with at least one dated Watch, in the Watcher's timezone, ignoring future dates. Unlike **Watch Streak** it does not reset after a missed day. It is the count behind the Watch Streak **Achievement**.
 
 **Achievement**:
-A named milestone track on a User's profile with ordered **Achievement Tiers**: Movies, Episodes, Seasons, Watch Streak, Reviews and Ratings. Movies and Episodes count different titles, so rewatches add nothing. Watch-based Achievements follow the visibility of the Shelf; the ones for Reviews and Ratings are always public. Shown as a shelf of disc cases, one per tier.
+A named milestone track on a User's profile with ordered **Achievement Tiers**: Movies, Episodes, Seasons, Watch Streak, Reviews and Ratings. Movies and Episodes count different titles, so rewatches add nothing. Watch-based Achievements follow the visibility of the Shelf; the ones for Reviews and Ratings are always public. Shown on their own page as a shelf of disc cases, one per tier; the profile shows the newest unlocks.
 _Avoid_: Badge, trophy, award, medal
 
 **Achievement Tier**:

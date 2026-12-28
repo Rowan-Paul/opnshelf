@@ -17,7 +17,11 @@ vi.mock("expo-router", () => ({
 		m.focus = effect;
 	},
 }));
-vi.mock("@/components/ui/states", () => ({ ErrorState: "error" }));
+vi.mock("lucide-react-native", () => ({ Disc: "disc" }));
+vi.mock("@/components/ui/states", () => ({
+	EmptyState: "empty",
+	ErrorState: "error",
+}));
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/lib/use-wide-layout", () => ({ useWideLayout: () => false }));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
@@ -68,7 +72,6 @@ function openLink() {
 				<AchievementShelf
 					handle="alex.test"
 					did="did:plc:alex"
-					isOwner={false}
 					openTier="regular"
 				/>
 			</QueryClientProvider>,
@@ -111,6 +114,18 @@ it("keeps a cached link closed until its visibility is known again", async () =>
 	finish({ items: [] });
 	await wait(100);
 	expect(tree.root.findAllByType("sheet" as never)).toHaveLength(0);
+	act(() => tree.unmount());
+});
+
+it("drops a cached link when its visibility cannot be checked", async () => {
+	m.load = async () => {
+		throw new Error("down");
+	};
+	const { tree, selected, wait } = openLink();
+	m.focus?.();
+	await wait(20_000);
+	expect(selected()).toBeUndefined();
+	expect(tree.root.findAllByType("error" as never)).toHaveLength(1);
 	act(() => tree.unmount());
 });
 
