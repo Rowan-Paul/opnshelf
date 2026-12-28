@@ -1,7 +1,7 @@
 import type { UserDto } from "@opnshelf/api";
 import type { ComponentProps } from "react";
+import { UnreadDot } from "./changelogs/UnreadDot";
 import { UserAvatar } from "./following/UserAvatar";
-import { UnreadDot } from "./release-notes/UnreadDot";
 
 interface UserMenuButtonProps extends ComponentProps<"button"> {
 	user: UserDto;
@@ -21,7 +21,7 @@ export function UserMenuButton({
 		<button
 			type="button"
 			className="relative hidden h-9 w-9 items-center justify-center rounded-full border border-(--border) bg-(--background-elevated) transition-colors hover:border-(--border-strong) md:flex"
-			aria-label={unread ? "User menu, unread release notes" : "User menu"}
+			aria-label={unread ? "User menu, unread changelogs" : "User menu"}
 			{...props}
 		>
 			{unread && (

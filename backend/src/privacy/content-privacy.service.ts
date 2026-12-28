@@ -1,3 +1,5 @@
+import { captureProductEvent } from "../analytics/capture";
+import { BackendEnv } from "../config/env.schema";
 import {
 	ConflictException,
 	ForbiddenException,
@@ -17,6 +19,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
+import { nextContentSync } from "./next-sync";
 import { requireWatchSession } from "./watch-operation";
 import {
 	ContentPrivacyCoordinator,
@@ -44,7 +47,7 @@ import {
 	moveContentBatch,
 } from "./content-privacy-batch";
 import { ContentPrivacyThrottle } from "./content-privacy-throttle";
-import { dbDateFromNow, dbNow } from "../common/time";
+import { dbNow } from "../common/time";
 
 function categoryOf(state: Pick<PrivacyScope, "category">): ContentCategory {
 	if (
@@ -88,6 +91,7 @@ export class ContentPrivacyService {
 		private readonly locks: WatchAccountLock,
 		private readonly projection: ContentPrivacyProjection,
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
+		private readonly config: BackendEnv,
 	) {
 		this.hints = new ContentPrivacyHints(prisma);
 		this.throttle = new ContentPrivacyThrottle(prisma);
@@ -468,6 +472,12 @@ export class ContentPrivacyService {
 							},
 						});
 					});
+					captureProductEvent(
+						this.config,
+						state.userDid,
+						"data_visibility_change_completed",
+						{ category: state.category, visibility: target },
+					);
 					this.hints.finish(generation);
 					if (
 						!(await this.prisma.privacyScope.count({
@@ -497,6 +507,7 @@ export class ContentPrivacyService {
 					else if (isRateLimited(error)) {
 						this.hints.finish(generation);
 						await this.stopRefused(state.userDid);
+						this.reportFailure(state, "rate_limited");
 					} else if (!busy(error)) {
 						// The User may never retry, so do not keep the hints in memory.
 						this.hints.finish(generation);
@@ -510,6 +521,10 @@ export class ContentPrivacyService {
 										: "This privacy change stopped. Retry to continue; recovery copies were retained.",
 							},
 						});
+						this.reportFailure(
+							state,
+							error instanceof WatchMigrationConflict ? "conflict" : "error",
+						);
 					}
 					throw error;
 				}
@@ -519,6 +534,17 @@ export class ContentPrivacyService {
 				scope: "content",
 				operationName: "content-privacy.service.runMigration",
 			},
+		);
+	}
+	private reportFailure(
+		state: Pick<PrivacyScope, "userDid" | "category">,
+		reason: "rate_limited" | "conflict" | "error",
+	) {
+		captureProductEvent(
+			this.config,
+			state.userDid,
+			"data_visibility_change_failed",
+			{ category: state.category, reason },
 		);
 	}
 	private copied(scopeId: string, migrationId: string) {
@@ -621,28 +647,7 @@ export class ContentPrivacyService {
 					);
 			}
 		}
-		const state = await this.prisma.privacyScope.findFirst({
-			where: {
-				managed: true,
-				targetVisibility: null,
-				AND: [
-					{ OR: [{ status: null }, { status: { not: "deleted" } }] },
-					{
-						OR: [
-							{ visibility: "public" },
-							{ user: { watchPrivacyEnabled: true } },
-						],
-					},
-					{
-						OR: [
-							{ syncAttemptedAt: null },
-							{ syncAttemptedAt: { lt: dbDateFromNow(-60000) } },
-						],
-					},
-				],
-			},
-			orderBy: { syncAttemptedAt: { sort: "asc", nulls: "first" } },
-		});
+		const state = await nextContentSync(this.prisma);
 		if (!state) return;
 		try {
 			await this.sync(state.id);

@@ -47,17 +47,28 @@ export class BackgroundJobWorkerService
 		this.isProcessing = true;
 		try {
 			// Recover jobs wedged in "running" by a crash before a terminal state.
-			await this.userDeletionService.reapStaleRunningJobs();
-			await this.userDeletionService.processNextDeletionJob();
-			await this.watchPrivacy.tick();
-			await this.contentPrivacy.tick();
-			await this.retiredSettings.tick();
-		} catch (error) {
-			this.logger.error(
-				`Background job worker tick failed: ${error instanceof Error ? error.message : String(error)}`,
+			await this.step("reap deletion jobs", () =>
+				this.userDeletionService.reapStaleRunningJobs(),
 			);
+			await this.step("account deletion", () =>
+				this.userDeletionService.processNextDeletionJob(),
+			);
+			await this.step("Watch privacy", () => this.watchPrivacy.tick());
+			await this.step("content privacy", () => this.contentPrivacy.tick());
+			await this.step("retired Settings", () => this.retiredSettings.tick());
 		} finally {
 			this.isProcessing = false;
+		}
+	}
+
+	/** The steps are independent, so a failing one must not skip the rest. */
+	private async step(name: string, run: () => Promise<void>): Promise<void> {
+		try {
+			await run();
+		} catch (error) {
+			this.logger.error(
+				`Background job worker tick failed (${name}): ${error instanceof Error ? error.message : String(error)}`,
+			);
 		}
 	}
 }

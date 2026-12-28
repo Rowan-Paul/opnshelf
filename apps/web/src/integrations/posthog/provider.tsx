@@ -12,6 +12,13 @@ const isProductionOrigin =
 export const isPostHogEnabled =
 	Boolean(import.meta.env.VITE_POSTHOG_KEY) && isProductionOrigin;
 
+let currentPage: string | undefined;
+
+/** Every event carries the route it happened on, without its identifiers. */
+export function setAnalyticsPage(page: string) {
+	currentPage = page;
+}
+
 let client: PostHog | undefined;
 const pending: Array<(client: PostHog) => void> = [];
 
@@ -33,6 +40,9 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 				api_host: "/ingest",
 				person_profiles: "identified_only",
 				autocapture: false,
+				// Both can be switched on from PostHog, and record page addresses.
+				capture_heatmaps: false,
+				capture_dead_clicks: false,
 				disable_session_recording: true,
 				capture_pageview: false,
 				capture_pageleave: true,
@@ -41,18 +51,16 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 				before_send: (event) => {
 					if (!event) return event;
 					event.properties.platform = "web";
-					// The root route supplies only the origin and route section for
-					// pageviews. Other events can inherit sensitive browser URLs.
-					if (event.event !== "$pageview") {
-						delete event.properties.$current_url;
-						delete event.properties.$pathname;
-					} else if (typeof event.properties.resolved_page_title === "string") {
-						// The SDK reads document.title at capture time, which can be
-						// a different page when queued calls are replayed.
-						event.properties.title = event.properties.resolved_page_title;
-						delete event.properties.resolved_page_title;
+					if (currentPage) event.properties.page ??= currentPage;
+					if (event.event === "$pageview") {
+						// The SDK adds document.title, which can name a person, a List
+						// or a search. The tracker supplies the only title we keep.
+						const { resolved_page_title, title: _, ...rest } = event.properties;
+						event.properties =
+							typeof resolved_page_title === "string"
+								? { ...rest, title: resolved_page_title }
+								: rest;
 					}
-					delete event.properties.$referrer;
 					return preparePostHogEvent(event);
 				},
 			});

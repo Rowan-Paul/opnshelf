@@ -18,6 +18,7 @@ import { IntegrationMark } from "@/components/integrations/IntegrationMark";
 import { SyncSettings } from "@/components/integrations/IntegrationSyncManager";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { posthog } from "@/lib/posthog";
 import { useThemeColors } from "@/theme/colors";
 
 /**
@@ -52,6 +53,9 @@ export function IntegrationOnboardingRow({
 		// Connecting again takes the sync lease, like every other control.
 		...integrationSyncBusyRetry,
 		onSuccess: async (result) => {
+			posthog?.capture("integration_connection_requested", {
+				provider: integration.id,
+			});
 			if (result.url) {
 				if (!result.returnUrl)
 					throw new Error(

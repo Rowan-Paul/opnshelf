@@ -4,10 +4,10 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AtStoreReviewPrompt } from "@/components/home/atstore-review-prompt";
+import { ChangelogAnnouncement } from "@/components/home/changelog-announcement";
 import { FriendsActivity } from "@/components/home/FriendsActivity";
 import { NotificationPrompt } from "@/components/home/NotificationPrompt";
 import { PromptSlot } from "@/components/home/prompt-slot";
-import { ReleaseNotePrompt } from "@/components/home/release-note-prompt";
 import { ShelfPreviewRow } from "@/components/home/ShelfPreviewRow";
 import { UpcomingReleases } from "@/components/home/UpcomingReleases";
 import { UpNextPreview } from "@/components/home/UpNextPreview";
@@ -80,6 +80,7 @@ export default function HomeScreen() {
 
 	return (
 		<NativeTabScreen>
+			<ChangelogAnnouncement />
 			<ScrollView
 				// Handed to the Welcome Tour so it can scroll its own target into
 				// view: the Up Next and Shelf steps point below the fold.
@@ -109,7 +110,6 @@ export default function HomeScreen() {
 
 					{/* Same order and one-at-a-time rule as the Web App's Home. */}
 					<PromptSlot>
-						<ReleaseNotePrompt />
 						<NotificationPrompt />
 						<AtStoreReviewPrompt />
 					</PromptSlot>

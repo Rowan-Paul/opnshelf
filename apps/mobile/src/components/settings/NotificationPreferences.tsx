@@ -143,6 +143,8 @@ function PreferenceRow({
 /** Settings → Notifications: one tab per delivery channel. */
 export function NotificationPreferences() {
 	const [channel, setChannel] = useState<Channel>("push");
+	const [emailSheetOpen, setEmailSheetOpen] = useState(false);
+	const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
 	const toast = useToast();
 	const queryClient = useQueryClient();
 	const [pushGranted, setPushGranted] = useState(false);
@@ -334,10 +336,8 @@ export function NotificationPreferences() {
 		</View>
 	);
 
-	// Hidden rather than unmounted on the Mobile tab: the sheet inside holds a
-	// sent code that is still waiting to be entered.
 	const emailStatus = (
-		<View className={cn(CARD, "gap-3", channel !== "email" && "hidden")}>
+		<View className={cn(CARD, "gap-3")}>
 			<View className="gap-0.5">
 				<Text className="font-medium text-foreground text-sm">
 					{emailConfirmed ? settings.email : "Email address"}
@@ -359,8 +359,17 @@ export function NotificationPreferences() {
 						onPress={() => void sendTest("email")}
 					/>
 				)}
-				<NotificationEmailSheet
-					verifiedEmail={(settings.emailVerified && settings.email) || null}
+				<Button
+					label={
+						codeSentTo
+							? "Enter confirmation code"
+							: emailConfirmed
+								? "Use a different email"
+								: "Add email address"
+					}
+					size="sm"
+					variant="secondary"
+					onPress={() => setEmailSheetOpen(true)}
 				/>
 			</View>
 		</View>
@@ -369,8 +378,17 @@ export function NotificationPreferences() {
 	return (
 		<View className="gap-4">
 			<ChannelTabs active={channel} onChange={setChannel} />
-			{channel === "push" && mobileStatus}
-			{emailStatus}
+			{/* Unmounted, not hidden with a class: Android still draws a hidden
+			    view while its screen is being removed, over the visible cards. */}
+			{channel === "push" ? mobileStatus : emailStatus}
+			{/* Outside the Email card, so a sent code survives a tab switch. */}
+			<NotificationEmailSheet
+				open={emailSheetOpen}
+				onClose={() => setEmailSheetOpen(false)}
+				sentTo={codeSentTo}
+				onSentToChange={setCodeSentTo}
+				verifiedEmail={(settings.emailVerified && settings.email) || null}
+			/>
 			<View className="rounded-xl border border-border bg-card px-4 py-1">
 				{CATEGORIES.map((category, index) => {
 					const key = category[channel];

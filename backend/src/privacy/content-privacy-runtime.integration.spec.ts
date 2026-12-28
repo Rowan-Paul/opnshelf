@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client";
@@ -115,6 +116,7 @@ describe.skipIf(!url)("content Privacy Alpha on PostgreSQL", () => {
 			locks,
 			projection,
 			{ restore: vi.fn().mockResolvedValue(pds.session) },
+			parseEnvironment({}),
 		);
 		const seedItem = (rkey: string, listRkey: string) =>
 			pds.seed("xyz.opnshelf.list.item", rkey, {
@@ -193,6 +195,7 @@ describe.skipIf(!url)("content Privacy Alpha on PostgreSQL", () => {
 				locks,
 				projection,
 				{ restore: vi.fn().mockResolvedValue(pds.session) },
+				parseEnvironment({}),
 			);
 			const values: Array<[string, string, Record<string, unknown>]> =
 				category === "library"

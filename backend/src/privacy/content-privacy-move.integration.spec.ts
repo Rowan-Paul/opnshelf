@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client";
@@ -7,6 +8,7 @@ import type { ShowsService } from "../shows/shows.service";
 import { LibraryService } from "../library/library.service";
 import { NotesService } from "../notes/notes.service";
 import { ListsService } from "../lists/lists.service";
+import { ownSessions } from "../../test/own-sessions";
 import { privacyPdsFixture } from "../../test/privacy-pds";
 import { dbDateFromNow } from "../common/time";
 import { privacyRepositoryConfig } from "./privacy-category";
@@ -61,6 +63,7 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 		// oldest move of any account. Show it only the accounts of this file.
 		prisma = db.$extends({
 			query: {
+				$queryRaw: ({ args, query }) => query(ownSessions(args, dids)),
 				privacyScope: {
 					findFirst: ({ args, query }) =>
 						query({
@@ -216,6 +219,7 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 					},
 				})) as never,
 			},
+			parseEnvironment({}),
 		);
 	}
 

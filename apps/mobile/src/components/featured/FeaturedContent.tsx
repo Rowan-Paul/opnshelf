@@ -21,6 +21,7 @@ import {
 	View,
 } from "react-native";
 import { mediaHref } from "@/lib/media-href";
+import { posthog } from "@/lib/posthog";
 import { posterUrl } from "@/lib/tmdb";
 import { useThemeColors } from "@/theme/colors";
 
@@ -82,6 +83,12 @@ export function FeaturedContent({ isFocused }: { isFocused: boolean }) {
 									<Pressable
 										accessibilityRole="link"
 										accessibilityLabel={featuredTitle(item)}
+										onPress={() =>
+											posthog?.capture("featured_item_opened", {
+												target: "media",
+												media_type: item.mediaType,
+											})
+										}
 										className="flex-1 flex-row gap-4 p-4"
 									>
 										<FeaturedPoster item={item} />
@@ -99,6 +106,10 @@ export function FeaturedContent({ isFocused }: { isFocused: boolean }) {
 									<Pressable
 										accessibilityRole="link"
 										onPress={() => {
+											posthog?.capture("featured_item_opened", {
+												target: "source",
+												media_type: item.mediaType,
+											});
 											if (item.sourceUrl)
 												void WebBrowser.openBrowserAsync(item.sourceUrl).catch(
 													() =>

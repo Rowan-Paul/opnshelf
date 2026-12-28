@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 	candidate: false,
 	unmatched: false,
 	syncState: "idle",
+	missing: false,
 }));
 vi.mock("@opnshelf/api", async (original) => ({
 	...(await original<typeof import("@opnshelf/api")>()),
@@ -102,6 +103,13 @@ vi.mock("@tanstack/react-query", () => ({
 														title: "Fixture",
 														displayValue: "Review",
 													},
+													...(mocks.missing && {
+														kind: "list",
+														recovery: "retry",
+														missingItems: 1,
+														listVersion: "reviewed",
+														removals: ["Heat"],
+													}),
 													candidates: [],
 												},
 											]
@@ -177,6 +185,7 @@ beforeEach(() => {
 	mocks.active = false;
 	mocks.disconnected = false;
 	mocks.uncertain = false;
+	mocks.missing = false;
 	mocks.candidate = false;
 	mocks.unmatched = false;
 	mocks.issues = false;
@@ -675,4 +684,20 @@ it("offers only incoming Bingers sync and explains subscription and history limi
 	expect(JSON.stringify(renderer.toJSON())).toContain(
 		"Rewatches and episodes stay in Needs attention",
 	);
+});
+
+it("syncs an incomplete List after naming what it removes", () => {
+	mocks.uncertain = true;
+	mocks.missing = true;
+	mount(true, true);
+	press("Sync without the missing item");
+	expect(mocks.mutate).not.toHaveBeenCalled();
+	const output = JSON.stringify(renderer.toJSON());
+	expect(output).toContain("Trakt counts one more item");
+	expect(output).toContain("Heat");
+	press("Confirm choice");
+	expect(mocks.mutate).toHaveBeenCalledWith({
+		action: "acceptMissing",
+		listVersion: "reviewed",
+	});
 });

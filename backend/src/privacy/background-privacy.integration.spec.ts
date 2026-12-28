@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client";
@@ -80,6 +81,7 @@ describe.skipIf(!url)("background privacy contention", () => {
 					reconcile: vi.fn(),
 				} as unknown as ContentPrivacyProjection,
 				{ restore },
+				parseEnvironment({}),
 			);
 			const state = await db.privacyScope.create({
 				data: {
@@ -161,6 +163,7 @@ describe.skipIf(!url)("background privacy contention", () => {
 				{ restore: vi.fn() },
 				{} as MoviesService,
 				{} as ShowsService,
+				parseEnvironment({}),
 			);
 			const background = privacy.sync(did, pds.session);
 			// Attach rejection before the concurrent write is exercised.
@@ -269,6 +272,7 @@ describe.skipIf(!url)("background privacy contention", () => {
 						db.show.create({ data: { showId: id, title: "Remote Show" } }),
 					),
 				} as unknown as ShowsService,
+				parseEnvironment({}),
 			);
 			const background = privacy.sync(did, pds.session).then(
 				() => null,
@@ -343,6 +347,7 @@ describe.skipIf(!url)("background privacy contention", () => {
 			{ restore: vi.fn() },
 			{} as MoviesService,
 			{} as ShowsService,
+			parseEnvironment({}),
 		);
 		const result = privacy.sync(did, pds.session).then(
 			() => null,
@@ -389,6 +394,7 @@ describe.skipIf(!url)("background privacy contention", () => {
 			{ restore: vi.fn() },
 			{} as MoviesService,
 			{} as ShowsService,
+			parseEnvironment({}),
 		);
 		await privacy.sync(did, pds.session);
 		expect(

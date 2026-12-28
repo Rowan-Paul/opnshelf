@@ -4,8 +4,14 @@ import {
 	ForbiddenException,
 	Inject,
 	Injectable,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import {
+	captureProductEvent,
+	isProductAnalyticsEnabled,
+} from "../analytics/capture";
+import { BackendEnv } from "../config/env.schema";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import type { AuthService } from "../auth/auth.service";
 import { includesWatchSpaceGrant } from "../auth/oauth-scopes";
@@ -21,6 +27,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
+import { nextWatchSync } from "./next-sync";
 import { requireWatchSession } from "./watch-operation";
 import { PrismaWatchMigrationJournal } from "./watch-migration-journal";
 import {
@@ -30,18 +37,27 @@ import {
 	moveWatchToPublic,
 	type WatchVisibility,
 } from "./watch-record-migration";
-import { dbDateFromNow, dbDateOf, dbNow } from "../common/time";
+import { dbDateOf, dbNow } from "../common/time";
 
 type Snapshot = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"];
 
+function busy(error: unknown) {
+	return (
+		error instanceof ConflictException ||
+		error instanceof ServiceUnavailableException
+	);
+}
+
 @Injectable()
 export class WatchPrivacyService {
+	private readonly logger = new Logger(WatchPrivacyService.name);
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly coordinator: WatchPrivacyCoordinator,
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
 		private readonly movies: MoviesService,
 		private readonly shows: ShowsService,
+		private readonly config: BackendEnv,
 	) {}
 
 	async status(did: string, session: unknown) {
@@ -266,10 +282,44 @@ export class WatchPrivacyService {
 			where: { job: { status: { in: ["queued", "running"] } } },
 			orderBy: { job: { updatedAt: "asc" } },
 		});
-		if (migration) await this.runMigration(migration);
+		if (migration) {
+			try {
+				await this.runMigration(migration);
+			} catch (error) {
+				// The job keeps the outcome. Another account's sync still gets its turn.
+				this.warnUnlessBusy("Watch privacy change stopped", error);
+			}
+		}
 		await this.syncNext();
 	}
 	async runMigration(migration: { userDid: string; jobId: string }) {
+		try {
+			await this.migrate(migration);
+		} catch (error) {
+			if (isProductAnalyticsEnabled(this.config)) {
+				const job = await this.prisma.backgroundJob
+					.findUnique({
+						where: { id: migration.jobId },
+						select: { status: true },
+					})
+					.catch(() => null);
+				// A busy account leaves the job waiting, which is no failure.
+				if (job?.status === "failed")
+					captureProductEvent(
+						this.config,
+						migration.userDid,
+						"data_visibility_change_failed",
+						{
+							category: "watches",
+							reason:
+								error instanceof WatchMigrationConflict ? "conflict" : "error",
+						},
+					);
+			}
+			throw error;
+		}
+	}
+	private async migrate(migration: { userDid: string; jobId: string }) {
 		const did = migration.userDid;
 		let ready = false;
 		await this.coordinator.batch(
@@ -353,12 +403,14 @@ export class WatchPrivacyService {
 		);
 		if (ready) {
 			let verifiedRecords: Snapshot = [];
+			let visibility: WatchVisibility | null = null;
 			try {
 				await this.coordinator.finish(
 					did,
 					migration.jobId,
 					async (tx) => this.reconcile(tx, did, verifiedRecords),
 					async (target, signal) => {
+						visibility = target;
 						const pds = new WatchMigrationPds(
 							did,
 							requireWatchSession(await this.auth.restore(did)),
@@ -405,13 +457,14 @@ export class WatchPrivacyService {
 						verifiedRecords = records;
 					},
 				);
+				captureProductEvent(
+					this.config,
+					did,
+					"data_visibility_change_completed",
+					{ category: "watches", visibility },
+				);
 			} catch (error) {
-				if (
-					!(
-						error instanceof ConflictException ||
-						error instanceof ServiceUnavailableException
-					)
-				)
+				if (!busy(error))
 					await this.prisma.backgroundJob.updateMany({
 						where: { id: migration.jobId, status: "queued" },
 						data: {
@@ -426,24 +479,14 @@ export class WatchPrivacyService {
 			}
 		}
 	}
+	private warnUnlessBusy(what: string, error: unknown) {
+		if (!busy(error))
+			this.logger.warn(
+				`${what}: ${error instanceof Error ? error.message : String(error)}`,
+			);
+	}
 	private async syncNext() {
-		const owner = await this.prisma.user.findFirst({
-			where: {
-				watchPrivacyManaged: true,
-				AND: [
-					{
-						OR: [{ watchVisibility: "public" }, { watchPrivacyEnabled: true }],
-					},
-				],
-				watchPrivacyMigration: { is: null },
-				OR: [
-					{ watchSyncAttemptedAt: null },
-					{ watchSyncAttemptedAt: { lt: dbDateFromNow(-60_000) } },
-				],
-			},
-			orderBy: { watchSyncAttemptedAt: { sort: "asc", nulls: "first" } },
-			select: { did: true },
-		});
+		const owner = await nextWatchSync(this.prisma);
 		if (!owner) return;
 		try {
 			await this.sync(owner.did, await this.auth.restore(owner.did));
@@ -452,8 +495,7 @@ export class WatchPrivacyService {
 				where: { did: owner.did },
 				data: {
 					watchSyncAttemptedAt: dbNow(),
-					...(error instanceof ConflictException ||
-					error instanceof ServiceUnavailableException
+					...(busy(error)
 						? {}
 						: {
 								watchSyncError:
@@ -461,13 +503,8 @@ export class WatchPrivacyService {
 							}),
 				},
 			});
-			if (
-				!(
-					error instanceof ConflictException ||
-					error instanceof ServiceUnavailableException
-				)
-			)
-				throw error;
+			// The account keeps the outcome. Throwing would skip the other jobs.
+			this.warnUnlessBusy("Watch sync paused", error);
 		}
 	}
 	private async snapshot(

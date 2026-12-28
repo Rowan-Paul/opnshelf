@@ -158,6 +158,10 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 				update: data,
 				include: selectOwner,
 			});
+			captureProductEvent(this.config, userDid, "check_in_started", {
+				media_type: episodeNumber == null ? "movie" : "episode",
+				replaced: Boolean(existing),
+			});
 			return { ...project(row), blueskyPosting };
 		});
 	}
@@ -292,7 +296,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 	async cancel(userDid: string, rkey: string) {
 		await this.coordinator.write(userDid, async (_, signal) => {
 			signal.throwIfAborted();
-			await this.prisma.watchingCheckIn.deleteMany({
+			const cancelled = await this.prisma.watchingCheckIn.deleteMany({
 				where: {
 					userDid,
 					rkey,
@@ -300,6 +304,8 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 					OR: [{ endsAt: null }, { endsAt: { gt: dbNow() } }],
 				},
 			});
+			if (cancelled.count)
+				captureProductEvent(this.config, userDid, "check_in_cancelled");
 		});
 		return this.own(userDid);
 	}
@@ -415,6 +421,7 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 							"watch_saved",
 							{
 								watch_scope: seasonNumber == null ? "movie" : "episode",
+								via: "check_in",
 							},
 							`watch_saved:${userDid}:${rkey}`,
 							finishingAt,

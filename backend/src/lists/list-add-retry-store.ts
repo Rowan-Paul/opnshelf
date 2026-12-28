@@ -28,6 +28,9 @@ export type ListAddRetryOffer = {
 };
 
 /** Calls that change List intent run within the existing content account lock. */
+/** How a queued add ended; `settle` answers null while it waits to try again. */
+export type ListAddRetryOutcome = "saved" | "cancelled" | "unconfirmed";
+
 @Injectable()
 export class ListAddRetryStore {
 	constructor(private readonly prisma: PrismaService) {}
@@ -121,7 +124,10 @@ export class ListAddRetryStore {
 			data: { status: "queued" },
 		});
 		return result.count === 1
-			? { notBefore: job.nextRunAt.toISOString() }
+			? {
+					notBefore: job.nextRunAt.toISOString(),
+					alreadyQueued: job.status === "queued",
+				}
 			: null;
 	}
 
@@ -238,7 +244,7 @@ export class ListAddRetryStore {
 			| { kind: "cancelled" }
 			| { kind: "failed"; error: unknown },
 		now = dbNow(),
-	) {
+	): Promise<ListAddRetryOutcome | null> {
 		const where = {
 			id: job.id,
 			userDid: job.userDid,
@@ -247,7 +253,7 @@ export class ListAddRetryStore {
 		};
 		if (result.kind === "saved" || result.kind === "cancelled") {
 			await this.prisma.backgroundJob.deleteMany({ where });
-			return;
+			return result.kind;
 		}
 		const attempts = data.attempts + 1;
 		const nextRunAt = safeListRetryAt(
@@ -271,5 +277,6 @@ export class ListAddRetryStore {
 						lastError: "retry_not_safe",
 					},
 		});
+		return nextRunAt ? null : "unconfirmed";
 	}
 }

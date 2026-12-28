@@ -88,10 +88,88 @@ describe("Trakt Lists transport", () => {
 			key: "list:22",
 			unreadable: true,
 			problem: expect.stringContaining("incomplete"),
+			missingItems: 1,
 		});
 		expect(result[1]).toMatchObject({ key: "list:23", problem: undefined });
 		expect(result[2]).toMatchObject({ kind: "watchlist", problem: undefined });
 	});
+	it("keeps the returned items of a List that is one item short", async () => {
+		const request = vi.fn(async (path: string, _token?: string) =>
+			path === "/users/me/lists"
+				? response([{ ...metadata, item_count: 2 }])
+				: response([movie], 2),
+		);
+		const [result] = await snapshotLists({ request }, "fixture", {
+			lists: true,
+		});
+		expect(result).toMatchObject({
+			unreadable: true,
+			missingItems: 1,
+			problem: expect.stringContaining("(1 of 2 items)"),
+			value: record.value,
+		});
+	});
+	it("does not offer to accept a gap in a List with an unmatched title", async () => {
+		const request = vi.fn(async (path: string, _token?: string) =>
+			path === "/users/me/lists"
+				? response([{ ...metadata, item_count: 2 }])
+				: response([{ ...movie, movie: { ids: { trakt: 9 } } }], 2),
+		);
+		const [result] = await snapshotLists({ request }, "fixture", {
+			lists: true,
+		});
+		expect(result.missingItems).toBeUndefined();
+		expect(result).toMatchObject({
+			unreadable: true,
+			value: null,
+			problem: expect.stringContaining("without a TMDB match"),
+		});
+	});
+	it.each([
+		[1, true],
+		[undefined, false],
+		[2, false],
+	])(
+		"writes to a List one item short after accepting %s",
+		async (accepted, ok) => {
+			let name = "Before";
+			const request = vi.fn(
+				async (
+					path: string,
+					_token?: string,
+					body?: unknown,
+					method?: string,
+				) => {
+					if (method === "PUT") {
+						name = (body as { name: string }).name;
+						return response(null);
+					}
+					if (path === "/users/me/lists")
+						return response([{ ...metadata, name, item_count: 2 }]);
+					if (path === "/users/me/lists/22")
+						return response({ ...metadata, name, item_count: 2 });
+					if (path.includes("?page=")) return response([movie], 2);
+					throw new Error(`Unexpected request: ${path}`);
+				},
+			);
+			const write = writeList(
+				{ request },
+				"fixture",
+				{ ...record, remoteId: 22 },
+				false,
+				{
+					...record,
+					key: "list:22",
+					remoteId: 22,
+					missingItems: accepted,
+					value: encodeList({ ...listValue(record), name: "Before" }),
+				},
+			);
+			if (ok) await write;
+			else await expect(write).rejects.toThrow("incomplete List");
+			expect(name).toBe(ok ? "Weekend" : "Before");
+		},
+	);
 	it("rejects a List that changes while reading", async () => {
 		let reads = 0;
 		const request = vi.fn(async (path: string, _token?: string) =>
@@ -147,7 +225,7 @@ describe("Trakt Lists transport", () => {
 		expect(result[0]).toMatchObject({
 			key: "watchlist:trakt",
 			unreadable: true,
-			value: null,
+			missingItems: 1,
 		});
 		expect(result[1]).toMatchObject({ kind: "favorites", problem: undefined });
 	});

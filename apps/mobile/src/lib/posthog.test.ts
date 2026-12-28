@@ -238,3 +238,30 @@ it("tags product events and strips inherited URL fields", async () => {
 		properties: { provider: "popfeed", platform: "mobile" },
 	});
 });
+
+it("strips the link the app was opened with", async () => {
+	await import("./posthog");
+	const beforeSend = mocks.PostHog.mock.calls[0][1].before_send;
+	expect(
+		beforeSend({
+			event: "Application Opened",
+			properties: {
+				from_background: false,
+				url: "opnshelf://auth/complete?code=private",
+			},
+		}).properties,
+	).toEqual({ from_background: false, platform: "mobile" });
+});
+
+it("adds the current page to events that do not name one", async () => {
+	const { setAnalyticsPage } = await import("./posthog");
+	const beforeSend = mocks.PostHog.mock.calls[0][1].before_send;
+	setAnalyticsPage("/profile/*");
+	expect(
+		beforeSend({ event: "user_followed", properties: {} }).properties,
+	).toEqual({ platform: "mobile", page: "/profile/*" });
+	expect(
+		beforeSend({ event: "$screen", properties: { page: "/search" } }).properties
+			.page,
+	).toBe("/search");
+});

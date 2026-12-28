@@ -34,6 +34,7 @@ import {
 	onboardingCardLayout,
 	toOnboardingMediaItem,
 } from "@/lib/onboarding-media";
+import { captureWatchLogged } from "@/lib/product-events";
 import { posterUrl } from "@/lib/tmdb";
 import { useThemeColors } from "@/theme/colors";
 
@@ -103,6 +104,7 @@ export function WatchedMediaSwipe({
 					await movieMutation.mutateAsync({
 						body: { movieId: String(current.id), watchedAt: null },
 					});
+					captureWatchLogged("movie", "movie", null);
 				} else {
 					const result = await showMutation.mutateAsync({
 						body: { showId: String(current.id), watchedAt: null },
@@ -110,6 +112,7 @@ export function WatchedMediaSwipe({
 					if (result.count === 0) {
 						throw new Error("No episodes were added. Try again later.");
 					}
+					captureWatchLogged("show", "show", null, result.count);
 					if (result.count < result.requested) {
 						toast.error(
 							`Added ${result.count} of ${result.requested} episodes. Try the rest later.`,

@@ -104,7 +104,7 @@ export function MiniActivityCard({
 									? "reviewed"
 									: count > 1
 										? `watched ${count} episodes of`
-										: `${watched} episode`}{" "}
+										: `${watched} an episode of`}{" "}
 						</span>
 						<Link
 							{...mediaLink}

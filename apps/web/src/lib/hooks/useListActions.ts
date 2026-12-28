@@ -18,8 +18,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
+import { captureListChange } from "#/lib/product-events";
 import {
 	type ListItemRef,
 	listMembershipsKey,
@@ -32,26 +32,6 @@ interface UseListActionsOptions {
 	seasonNumber?: number;
 	episodeNumber?: number;
 	observePendingAdds?: boolean;
-}
-
-function captureListChange(
-	slug: string,
-	action: "added" | "removed",
-	mediaType: string,
-) {
-	if (slug === "watchlist") {
-		posthog.capture("watchlist_changed", { action, media_type: mediaType });
-		return;
-	}
-	if (slug === "favorites") {
-		posthog.capture("favorite_changed", { action, media_type: mediaType });
-		return;
-	}
-	posthog.capture("list_item_changed", {
-		action,
-		media_type: mediaType,
-		list_kind: "custom",
-	});
 }
 
 export function useListActions({

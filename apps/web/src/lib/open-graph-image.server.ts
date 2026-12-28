@@ -574,15 +574,15 @@ export async function openGraphImageResponse(request: Request) {
 	let status = 200;
 	try {
 		if (release) {
-			const { publishedReleaseNotes } = await import("./release-notes.server");
-			const entry = publishedReleaseNotes().find(
+			const { publishedChangelogs } = await import("./changelogs.server");
+			const entry = publishedChangelogs().find(
 				(entry) => entry.slug === release,
 			);
 			if (!entry) throw new Response(null, { status: 404 });
 			card = {
 				title: entry.title,
 				subtitle: entry.summary,
-				footer: "Release Notes",
+				footer: "Changelogs",
 			};
 		} else if (handle && reviewKey) {
 			const review = await publicJson<CanonicalReviewResponseDto>(

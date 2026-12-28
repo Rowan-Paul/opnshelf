@@ -14,9 +14,9 @@ import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
 import { AchievementUnlocks } from "#/components/achievements/AchievementUnlocks";
 import { BlueskyCheckInPrompt } from "#/components/BlueskyCheckInPrompt";
+import { ChangelogsProvider } from "#/components/changelogs/ChangelogsDialog";
 import { KeyboardShortcutsProvider } from "#/components/KeyboardShortcuts";
 import { MobileAppBanner } from "#/components/MobileAppBanner";
-import { ReleaseNotesProvider } from "#/components/release-notes/ReleaseNotesDialog";
 import { WelcomeTour } from "#/components/tour/WelcomeTour";
 import { Toaster } from "#/components/ui/sonner";
 import { WatchingDock } from "#/components/WatchingCheckIn";
@@ -158,7 +158,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<AuthProvider>
 					<SearchDialogProvider>
 						<KeyboardShortcutsProvider enabled={!isEmbed}>
-							<ReleaseNotesProvider>
+							<ChangelogsProvider>
 								{isEmbed ? (
 									children
 								) : (
@@ -180,7 +180,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 								{!isEmbed && <BlueskyCheckInPrompt />}
 								{!isEmbed && <AchievementUnlocks />}
 								<Toaster />
-							</ReleaseNotesProvider>
+							</ChangelogsProvider>
 						</KeyboardShortcutsProvider>
 					</SearchDialogProvider>
 				</AuthProvider>

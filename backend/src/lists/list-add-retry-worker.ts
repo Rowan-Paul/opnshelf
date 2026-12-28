@@ -3,7 +3,10 @@ import {
 	type ListAddRetryData,
 	listAddRetryData,
 } from "./list-add-retry-policy";
-import type { ListAddRetryStore } from "./list-add-retry-store";
+import type {
+	ListAddRetryOutcome,
+	ListAddRetryStore,
+} from "./list-add-retry-store";
 
 type RetryCoordinator = <T>(
 	job: BackgroundJob,
@@ -27,6 +30,7 @@ export async function processDueListAdd(
 	queue: Queue,
 	coordinate: RetryCoordinator,
 	attempt: Attempt,
+	finished?: (did: string, outcome: ListAddRetryOutcome) => void,
 ) {
 	const job = await queue.due();
 	if (!job) return;
@@ -40,6 +44,7 @@ export async function processDueListAdd(
 		if (!data) return;
 		if (!allowed) {
 			await queue.settle(job, data, { kind: "cancelled" });
+			finished?.(job.userDid, "cancelled");
 			return;
 		}
 		let outcome:
@@ -50,6 +55,7 @@ export async function processDueListAdd(
 		} catch (error) {
 			outcome = { kind: "failed", error };
 		}
-		await queue.settle(job, data, outcome);
+		const settled = await queue.settle(job, data, outcome);
+		if (settled) finished?.(job.userDid, settled);
 	});
 }

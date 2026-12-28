@@ -7,7 +7,7 @@ Opnshelf is a personal media tracker: people log what they watch, rate and revie
 - Name the action on the control: "Add to shelf" becomes "Remove from shelf" once it is done. Never "OK" or "Submit".
 - Errors say what failed and what to do next in two short sentences: "Couldn't update the Watch date. Please try again." No apology, no exclamation mark.
 - Empty states are one plain sentence: "No notes yet."
-- Capitalise product nouns when they name the concept: Shelf, Watch, Rating, Review, List, Up Next, Release Notes. A Rating is the 1 to 10 score; a Review is the long-form text. Do not use one word for the other.
+- Capitalise product nouns when they name the concept: Shelf, Watch, Rating, Review, List, Up Next, Changelogs. A Rating is the 1 to 10 score; a Review is the long-form text. Do not use one word for the other.
 - Say "Streaming Service", not provider, platform or channel. Say "Up Next", not continue watching or queue.
 - No emoji in interface copy. Icons carry that job.
 - Numbers are plain and tabular: "8.1/10", "S2E4", "3 watches logged". Separate meta with a bullet: "2024 • 8.1/10 • 2h 46m".

@@ -17,6 +17,7 @@ import {
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RecentAchievements } from "@/components/achievements/RecentAchievements";
+import { UnreadDot } from "@/components/changelogs/UnreadDot";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
@@ -25,7 +26,6 @@ import {
 	useNativeTabContentPadding,
 } from "@/components/navigation/native-tab-screen";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
-import { UnreadDot } from "@/components/release-notes/UnreadDot";
 import { ProfileWatchingActivity } from "@/components/social/WatchingActivity";
 import {
 	PosterRowSkeleton,
@@ -34,9 +34,9 @@ import {
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
+import { useChangelogs } from "@/lib/use-changelogs";
 import { useProfileShelf, usePublicProfile } from "@/lib/use-public-profile";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
-import { useReleaseNotes } from "@/lib/use-release-notes";
 import { useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
 
@@ -48,7 +48,7 @@ export default function ProfileTab() {
 	const insets = useSafeAreaInsets();
 	const paddingBottom = useNativeTabContentPadding();
 	const { user, isAuthenticated } = useAuth();
-	const { unread } = useReleaseNotes({ enabled: Boolean(user) });
+	const { unread } = useChangelogs({ enabled: Boolean(user) });
 	const handle = user?.handle ?? "";
 	const { data: profile, isPending, refetch } = usePublicProfile(handle);
 	const userDid = profile?.did ?? "";
@@ -76,11 +76,11 @@ export default function ProfileTab() {
 				<View className="flex-row items-center justify-between px-4 pt-3 pb-3">
 					<Text className="text-display-2 text-foreground">Your profile</Text>
 					<View className="flex-row items-center gap-1">
-						<Link href="/whats-new" asChild>
+						<Link href="/changelogs" asChild>
 							<Pressable
 								accessibilityRole="link"
 								accessibilityLabel={
-									unread ? "What’s new, unread release notes" : "What’s new"
+									unread ? "Changelogs, unread" : "Changelogs"
 								}
 								className="size-11 items-center justify-center"
 							>

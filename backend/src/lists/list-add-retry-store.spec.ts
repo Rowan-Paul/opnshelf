@@ -87,6 +87,7 @@ it("requires the current account-scoped offer token and leaves the cooldown unch
 	expect(table.updateMany).not.toHaveBeenCalled();
 	expect(await store.accept(did, target, token, now)).toEqual({
 		notBefore: nextRunAt.toISOString(),
+		alreadyQueued: false,
 	});
 	expect(table.updateMany).toHaveBeenCalledWith({
 		where: expect.objectContaining({

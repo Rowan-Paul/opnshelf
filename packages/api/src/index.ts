@@ -95,6 +95,7 @@ export {
 	type MutationFailureReport,
 } from "./mutation-failure";
 export { onboardingDiscoveryOptions } from "./onboarding-discovery";
+export { analyticsPage, analyticsSection, isMediaPage } from "./analytics-page";
 export { preparePostHogEvent } from "./posthog-event";
 export {
 	PERMISSION_DISCONNECT_DESCRIPTION,
@@ -113,7 +114,7 @@ export {
 	usePrivacyProgress,
 } from "./privacy";
 export { formatRelativeTime } from "./relative-time";
-export * from "./release-notes";
+export * from "./changelogs";
 export {
 	getYouTubeEmbedUrl,
 	getYouTubeThumbnailUrl,

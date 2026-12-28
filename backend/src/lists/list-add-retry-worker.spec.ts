@@ -94,3 +94,24 @@ it("hands a dropped connection to the state machine without a second write", asy
 		error,
 	});
 });
+
+it("reports how a queued add ended, not an attempt that will run again", async () => {
+	const queue = fixture();
+	const finished = vi.fn();
+	const run = (allowed: boolean) =>
+		processDueListAdd(
+			queue,
+			async (_job, _data, work) => work(allowed),
+			async () => "saved",
+			finished,
+		);
+	queue.settle.mockResolvedValueOnce(null).mockResolvedValueOnce("saved");
+	await run(true);
+	expect(finished).not.toHaveBeenCalled();
+	await run(true);
+	await run(false);
+	expect(finished.mock.calls).toEqual([
+		["did:plc:owner", "saved"],
+		["did:plc:owner", "cancelled"],
+	]);
+});

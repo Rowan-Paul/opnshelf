@@ -1,10 +1,10 @@
 import "../global.css";
 
 import { useFonts } from "expo-font";
-import { Stack, usePathname } from "expo-router";
+import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { AccountDeletionGate } from "@/components/AccountDeletionGate";
 import { AppHeader } from "@/components/AppHeader";
 import { AchievementUnlocks } from "@/components/achievements/AchievementUnlocks";
@@ -17,32 +17,15 @@ import { WelcomeTour } from "@/components/tour/WelcomeTour";
 import { initializeApiClient } from "@/lib/api";
 import { env } from "@/lib/env";
 import { PickForMeIntentBridge } from "@/lib/pick-for-me-intent-bridge";
-import { noteCurrentPathname, posthog } from "@/lib/posthog";
 import { PushNotificationBridge } from "@/lib/push-notification-bridge";
+import { useScreenTracking } from "@/lib/screen-tracking";
+import { settingsPaneScreen } from "@/lib/settings-pane-screen";
 import { useTheme } from "@/lib/theme-context";
 import { setWidgetApiUrl } from "../../modules/widget-bridge";
 
 SplashScreen.preventAutoHideAsync();
 
 export const unstable_settings = { anchor: "(tabs)" };
-
-/** Manual screen tracking for Expo Router + PostHog. */
-function useScreenTracking() {
-	const pathname = usePathname();
-	const screenSection = pathname.split("/")[1] || "home";
-	const previous = useRef<string | undefined>(undefined);
-
-	useEffect(() => noteCurrentPathname(pathname), [pathname]);
-
-	useEffect(() => {
-		if (previous.current !== screenSection) {
-			posthog?.screen(screenSection, {
-				previous_screen: previous.current ?? null,
-			});
-			previous.current = screenSection;
-		}
-	}, [screenSection]);
-}
 
 export default function RootLayout() {
 	// One family per weight: the font tokens in global.css, Markdown and
@@ -110,34 +93,16 @@ export default function RootLayout() {
 					<Stack.Screen name="signup" />
 					<Stack.Screen name="verify-email" />
 					<Stack.Screen name="onboarding" />
-					<Stack.Screen name="whats-new" options={{ presentation: "modal" }} />
+					<Stack.Screen name="changelogs" options={{ presentation: "modal" }} />
 					<Stack.Screen name="settings" options={{ headerShown: true }} />
-					<Stack.Screen
-						name="settings/privacy"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/preferences"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/notifications"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/connections"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/integrations"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/account"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen name="settings/help" options={{ headerShown: true }} />
-					<Stack.Screen name="edit-profile" options={{ headerShown: true }} />
+					<Stack.Screen name="settings/privacy" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/preferences" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/notifications" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/connections" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/integrations" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/account" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/help" {...settingsPaneScreen} />
+					<Stack.Screen name="edit-profile" {...settingsPaneScreen} />
 					<Stack.Screen name="calendar" options={{ headerShown: true }} />
 					<Stack.Screen
 						name="pick-for-me/index"

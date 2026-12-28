@@ -2,8 +2,13 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProfileAtmochi } from "./Atmochi";
 
-const mocks = vi.hoisted(() => ({ useQuery: vi.fn(), openURL: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	useQuery: vi.fn(),
+	openURL: vi.fn(),
+	capture: vi.fn(),
+}));
 
+vi.mock("@/lib/posthog", () => ({ posthog: { capture: mocks.capture } }));
 vi.mock("react-native", () => ({
 	Linking: { openURL: mocks.openURL },
 	Pressable: "pressable",
@@ -51,6 +56,7 @@ it("shows the standing frame and opens the pet's room", () => {
 	expect(link.props.accessibilityLabel).toBe("Mochi, Atmochi");
 	act(() => link.props.onPress());
 	expect(mocks.openURL).toHaveBeenCalledWith(pet.url);
+	expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("atmochi_opened");
 });
 
 it("shows a paw for a pet without a picture", () => {

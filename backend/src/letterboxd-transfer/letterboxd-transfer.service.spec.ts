@@ -1,6 +1,7 @@
 import { openAccountWriteGate } from "../../test/watch-privacy";
 import { Logger } from "@nestjs/common";
 import { expect, it, vi } from "vitest";
+import { captureProductEvent } from "../analytics/capture";
 import { requestContext } from "../common/request-id";
 import type { BackendEnv } from "../config/env.schema";
 import type { ListsService } from "../lists/lists.service";
@@ -13,6 +14,7 @@ import type { RatingsService } from "../ratings/ratings.service";
 import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import { LetterboxdTransferService } from "./letterboxd-transfer.service";
 
+vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
 const repo = vi.hoisted(() => ({ getRecord: vi.fn(), putRecord: vi.fn() }));
 vi.mock("../privacy/watch-operation", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../privacy/watch-operation")>()),
@@ -35,9 +37,12 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 	const updateItem = vi.fn().mockResolvedValue({ count: 1 });
 	const prisma = {
 		letterboxdTransfer: {
-			findFirst: vi
-				.fn()
-				.mockResolvedValue({ id: "transfer", userDid, status: "transferring" }),
+			findFirst: vi.fn().mockResolvedValue({
+				id: "transfer",
+				userDid,
+				status: "transferring",
+				options: { watchesBeforeRun: 4 },
+			}),
 			updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 		},
 		letterboxdTransferItem: {
@@ -51,6 +56,8 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 				})
 				.mockResolvedValue(null),
 			updateMany: updateItem,
+			// 5 transferred Watches in total, then 2 failed rows.
+			count: vi.fn().mockResolvedValueOnce(5).mockResolvedValueOnce(2),
 		},
 		trackedMovie: { findUnique },
 		user: { findUniqueOrThrow: vi.fn().mockResolvedValue({ timezone: "UTC" }) },
@@ -108,6 +115,11 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 		data: { outcome: "transferred", reason: null },
 	});
 	expect(movies.indexTrackedMovie).toHaveBeenCalledOnce();
+	expect(vi.mocked(captureProductEvent).mock.calls[0].slice(1, 4)).toEqual([
+		userDid,
+		"letterboxd_transfer_completed",
+		{ watches_imported: 1, failed_count: 2 },
+	]);
 });
 
 it.each([

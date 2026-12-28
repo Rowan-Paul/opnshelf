@@ -11,6 +11,8 @@ import { Image } from "expo-image";
 import { Check, ExternalLink, User, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { BlueskyMark } from "@/components/marks/BlueskyMark";
+import { TangledMark } from "@/components/marks/TangledMark";
 import { ProfileAtmochi } from "@/components/profile/Atmochi";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
@@ -95,13 +97,15 @@ export function ProfileHeader({
 	const socialLinks = [
 		{
 			name: "Bluesky",
+			Mark: BlueskyMark,
 			url: profile.showBlueskyOnProfile ? profile.blueskyProfileUrl : null,
 		},
 		{
 			name: "Tangled",
+			Mark: TangledMark,
 			url: profile.showTangledOnProfile ? profile.tangledProfileUrl : null,
 		},
-	].flatMap(({ name, url }) => (url ? [{ name, url }] : []));
+	].flatMap(({ name, Mark, url }) => (url ? [{ name, Mark, url }] : []));
 
 	const handleToggle = () => {
 		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -162,6 +166,7 @@ export function ProfileHeader({
 							className="flex-row items-center gap-1.5 rounded-md bg-background-subtle px-2 py-1"
 							hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
 						>
+							<link.Mark size={14} />
 							<Text className="text-muted-foreground text-xs">{link.name}</Text>
 							<ExternalLink color={colors.mutedForeground} size={12} />
 						</Pressable>

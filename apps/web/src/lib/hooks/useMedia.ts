@@ -23,6 +23,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "#/lib/auth-context";
 import { movieDetailsQueryOptions } from "#/lib/movie-loader-diagnostics";
+import { captureWatchLogged } from "#/lib/product-events";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -185,6 +186,7 @@ export function useMarkEpisodeWatched() {
 				context?.completionBefore,
 				variables.body.seasonNumber,
 			);
+			captureWatchLogged("show", "episode");
 			toast.success("Episode added to shelf");
 			invalidateWatchActivityQueries(queryClient);
 		},

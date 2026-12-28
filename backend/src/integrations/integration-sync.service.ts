@@ -60,6 +60,7 @@ import {
 	listValue,
 	memberKey,
 	validateList,
+	type ListMember,
 	type ListValue,
 } from "./list-value";
 import { type ConnectionState, IdleRuns, REMOTE_READ_MS } from "./idle-runs";
@@ -67,11 +68,13 @@ import type { LocalSyncRecords } from "./local-records.service";
 import { INTEGRATION_PROVIDERS, type IntegrationProviderId } from "./providers";
 import { prioritizeRecentTraktWatches } from "./recent-trakt-watches";
 import {
+	acceptMissingItems,
 	candidates,
 	decide,
 	equivalent,
 	fingerprint,
 	isListRecord,
+	listVersion,
 	mediaKey,
 	readRecord,
 	type Direction,
@@ -104,12 +107,15 @@ export type IntegrationResolve = {
 		| "retry"
 		| "link"
 		| "match"
-		| "separate";
+		| "separate"
+		| "acceptMissing";
 	candidateKey?: string;
 	mediaId?: string;
 	allRatings?: boolean;
 	applyToAll?: boolean;
 	confirmedRemoteMissing?: boolean;
+	/** The List the User reviewed, so a changed List is not accepted unseen. */
+	listVersion?: string;
 };
 
 const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
@@ -302,6 +308,80 @@ const applyMappings = (
 				: replacements.get(replacementKey(key, r.mediaId)),
 		);
 	});
+};
+// Treat each List whose reported gap the User accepted as completely read.
+const applyAcceptedGaps = (
+	remote: SyncRecord[],
+	entries: Pick<
+		IntegrationEntry,
+		"remoteKey" | "acceptedMissingItems" | "acceptedListVersion"
+	>[],
+) => {
+	const accepted = new Map(
+		entries.flatMap((e) =>
+			e.remoteKey && e.acceptedMissingItems ? [[e.remoteKey, e] as const] : [],
+		),
+	);
+	if (!accepted.size) return remote;
+	return remote.map((r) => {
+		const entry = accepted.get(r.key);
+		// The User reviewed the removals of one version. Until it synced, another
+		// version with the same gap could remove other titles.
+		if (
+			!entry ||
+			(entry.acceptedListVersion &&
+				entry.acceptedListVersion !== listVersion(r))
+		)
+			return r;
+		return acceptMissingItems(r, entry.acceptedMissingItems);
+	});
+};
+/** The Opnshelf List members that the next pull removes once the gap is accepted. */
+const removedByAccepting = (
+	entry: IntegrationEntry,
+	l: SyncRecord | null,
+	r: SyncRecord,
+	direction: Direction,
+) => {
+	const remote = acceptMissingItems(r, r.missingItems);
+	const base = {
+		linked: entry.linked,
+		eligible: entry.eligible,
+		localBase: readRecord(entry.localBase),
+		remoteBase: readRecord(entry.remoteBase),
+	};
+	if (!l) return [];
+	if (entry.pending) {
+		// An interrupted pull resumes as planned if its source is still the same.
+		const intent = entry.pending as {
+			direction?: string;
+			desired?: unknown;
+			source?: unknown;
+		};
+		const desired = readRecord(intent.desired);
+		const source =
+			intent.source === undefined ? desired : readRecord(intent.source);
+		if (
+			intent.direction !== "pull" ||
+			direction === "outbound" ||
+			!desired ||
+			fingerprint(source) !== fingerprint(remote)
+		)
+			return [];
+		const planned = new Set(listValue(desired).items.map(memberKey));
+		return listValue(l).items.filter((item) => !planned.has(memberKey(item)));
+	}
+	if (!entry.linked || decide(base, l, remote, direction) !== "pull") return [];
+	const kept = new Set(listValue(remote).items.map(memberKey));
+	// One-way sync only removes what it synchronized before.
+	const synced =
+		direction !== "both" && base.remoteBase?.value
+			? new Set(listValue(base.remoteBase).items.map(memberKey))
+			: null;
+	return listValue(l).items.filter(
+		(item) =>
+			!kept.has(memberKey(item)) && (!synced || synced.has(memberKey(item))),
+	);
 };
 // Compare only the same media; scanning every link for every Watch
 // blocks the API event loop for large remote histories.
@@ -1079,10 +1159,10 @@ export abstract class IntegrationSyncService<Credential>
 				})
 			: entries;
 		const mapped = new Map(
-			applyMappings(remote, mappings, (r) => this.mappingKey(r)).map((r) => [
-				r.key,
-				r,
-			]),
+			applyAcceptedGaps(
+				applyMappings(remote, mappings, (r) => this.mappingKey(r)),
+				entries,
+			).map((r) => [r.key, r]),
 		);
 		const localByKey = new Map(local.map((r) => [r.key, r]));
 		const localCandidateKeys = new Set<string>();
@@ -1115,8 +1195,15 @@ export abstract class IntegrationSyncService<Credential>
 			}
 			for (const match of matches)
 				(l ? remoteCandidateKeys : localCandidateKeys).add(match.key);
-			return { e, l, r, matches };
+			const removed =
+				r?.unreadable && r.missingItems
+					? removedByAccepting(e, l, r, c.direction as Direction)
+					: [];
+			return { e, l, r, matches, removed };
 		});
+		const titleOf = await this.memberTitles(
+			pageItems.flatMap(({ removed }) => removed),
+		);
 		// A snapshot match is not necessarily available: another entry may already
 		// own it. Offer only single-sided entries that resolve(link) can consume.
 		const peers =
@@ -1142,7 +1229,7 @@ export abstract class IntegrationSyncService<Credential>
 		}
 		return {
 			...page,
-			items: pageItems.map(({ e, l, r, matches }) => {
+			items: pageItems.map(({ e, l, r, matches, removed }) => {
 				const uncertain = unconfirmedCreate(e);
 				return {
 					recovery:
@@ -1162,6 +1249,13 @@ export abstract class IntegrationSyncService<Credential>
 					kind: e.kind,
 					issue: e.issue ?? "",
 					ignored: e.ignored,
+					...(r?.unreadable && r.missingItems
+						? {
+								missingItems: r.missingItems,
+								listVersion: listVersion(r),
+								removals: removed.map(titleOf),
+							}
+						: {}),
 					opnshelf: display(l, this.name),
 					// Clients offer title matching when the provider's record has no
 					// TMDB ID. An ID TMDB rejected is just as unusable.
@@ -1177,6 +1271,48 @@ export abstract class IntegrationSyncService<Credential>
 					}),
 				};
 			}),
+		};
+	}
+	/** Name List members for a User, from the titles Opnshelf already stores. */
+	private async memberTitles(items: ListMember[]) {
+		const ids = (movies: boolean) =>
+			items.flatMap((i) =>
+				i.mediaId && (i.mediaType === "movie") === movies ? [i.mediaId] : [],
+			);
+		const [movieIds, showIds] = [ids(true), ids(false)];
+		const [movies, shows] = await Promise.all([
+			movieIds.length
+				? this.prisma.movie.findMany({
+						where: { movieId: { in: movieIds } },
+						select: { movieId: true, title: true, releaseYear: true },
+					})
+				: [],
+			showIds.length
+				? this.prisma.show.findMany({
+						where: { showId: { in: showIds } },
+						select: { showId: true, title: true, firstAirYear: true },
+					})
+				: [],
+		]);
+		// The year tells apart titles that share a name.
+		const named = (title: string, year: number | null) =>
+			year ? `${title} (${year})` : title;
+		const movieTitles = new Map(
+			movies.map((m) => [m.movieId, named(m.title, m.releaseYear)]),
+		);
+		const showTitles = new Map(
+			shows.map((s) => [s.showId, named(s.title, s.firstAirYear)]),
+		);
+		return (item: ListMember) => {
+			const title =
+				(item.mediaType === "movie" ? movieTitles : showTitles).get(
+					item.mediaId ?? "",
+				) ?? `${item.mediaType === "movie" ? "Movie" : "Show"} ${item.mediaId}`;
+			return item.mediaType === "season"
+				? `${title} · Season ${item.season}`
+				: item.mediaType === "episode"
+					? `${title} · S${item.season} E${item.episode}`
+					: title;
 		};
 	}
 	async resolveIssue(userDid: string, id: string, dto: IntegrationResolve) {
@@ -1236,7 +1372,7 @@ export abstract class IntegrationSyncService<Credential>
 				);
 			if (
 				["opnshelf", "remote"].includes(dto.action) &&
-				records(c.remoteSnapshot).some(
+				applyAcceptedGaps(records(c.remoteSnapshot), [entry]).some(
 					(r) => r.key === entry.remoteKey && r.unreadable,
 				)
 			)
@@ -1303,7 +1439,9 @@ export abstract class IntegrationSyncService<Credential>
 				throw new BadRequestException(
 					"Choose a List version, retry, or ignore this List.",
 				);
-			if (dto.action === "match") {
+			if (dto.action === "acceptMissing") {
+				await this.acceptMissing(c, entry, dto.listVersion);
+			} else if (dto.action === "match") {
 				const r = readRecord(entry.remoteBase);
 				if (!r || !dto.mediaId)
 					throw new BadRequestException("Choose a TMDB title.");
@@ -1452,7 +1590,7 @@ export abstract class IntegrationSyncService<Credential>
 								: {
 										issue: null,
 										...(dto.action === "remote" || dto.action === "opnshelf"
-											? { pending: Prisma.DbNull }
+											? { pending: Prisma.DbNull, acceptedListVersion: null }
 											: {}),
 										ignored: false,
 										eligible: true,
@@ -1471,6 +1609,92 @@ export abstract class IntegrationSyncService<Credential>
 			});
 		});
 		return this.status(userDid);
+	}
+	/** Let one List sync without the items its provider counts but never returns. */
+	private async acceptMissing(
+		c: IntegrationConnection,
+		entry: IntegrationEntry,
+		reviewed: string | undefined,
+	) {
+		const remote = records(c.remoteSnapshot);
+		const r = remote.find((v) => v.key === entry.remoteKey);
+		if (!r?.unreadable || !r.missingItems || listVersion(r) !== reviewed)
+			throw new BadRequestException(
+				`This List changed on ${this.name}. Retry before syncing it without the missing items.`,
+			);
+		// A List that was unreadable when first seen could not be paired then. Pair
+		// it now, or this sync would add a second copy of the same List.
+		const unpaired =
+			entry.localKey || entry.linked || entry.pending
+				? []
+				: await this.prisma.integrationEntry.findMany({
+						where: {
+							connectionId: c.id,
+							kind: entry.kind,
+							remoteKey: null,
+							linked: false,
+							ignored: false,
+							pending: { equals: Prisma.DbNull },
+						},
+					});
+		const peers = unpaired.filter((peer) => {
+			const l = readRecord(peer.localBase);
+			return l && candidates(r, [l]).length > 0;
+		});
+		const [peer] = peers;
+		const peerRecord = readRecord(peer?.localBase);
+		const paired = peerRecord
+			? new Set(
+					(
+						await this.prisma.integrationEntry.findMany({
+							where: {
+								connectionId: c.id,
+								kind: entry.kind,
+								localKey: { not: null },
+								remoteKey: { not: null },
+							},
+							select: { remoteKey: true },
+						})
+					).map((e) => e.remoteKey),
+				)
+			: null;
+		// The Opnshelf List must match only this one, as in ordinary pairing.
+		if (
+			peers.length > 1 ||
+			(peerRecord &&
+				candidates(
+					peerRecord,
+					remote.filter((v) => v.kind === entry.kind && !paired?.has(v.key)),
+				).length > 1)
+		)
+			throw new BadRequestException(
+				"List pairing is ambiguous. Rename the Lists to distinguish them, then retry.",
+			);
+		await this.prisma.$transaction(async (tx) => {
+			if (peer)
+				await tx.integrationEntry.delete({
+					select: { id: true },
+					where: { id: peer.id },
+				});
+			await tx.integrationEntry.update({
+				select: { id: true },
+				where: { id: entry.id },
+				data: {
+					acceptedMissingItems: r.missingItems,
+					acceptedListVersion: reviewed,
+					issue: null,
+					resolution: null,
+					ignored: false,
+					eligible: true,
+					...(peer
+						? {
+								localKey: peer.localKey,
+								localBase: json(peerRecord),
+							}
+						: {}),
+				},
+			});
+		});
 	}
 	async matches(userDid: string, id: string, query: string) {
 		const c = await this.requireConnection(userDid);
@@ -1996,9 +2220,28 @@ export abstract class IntegrationSyncService<Credential>
 				);
 			await this.saveSnapshot(c, remote, dbNow());
 		}
-		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
+		remote = applyAcceptedGaps(
+			applyMappings(remote, known, (r) => this.mappingKey(r)),
+			known,
+		);
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
 		await lease();
+		// The provider returns everything again: a later gap needs a new choice.
+		// Ignored items count too, so restoring one cannot revive an old choice.
+		const complete = known.filter((e) => {
+			const r = remoteByKey.get(e.remoteKey ?? "");
+			return e.acceptedMissingItems && r && !r.unreadable && !r.missingItems;
+		});
+		if (complete.length) {
+			await this.prisma.integrationEntry.updateMany({
+				where: { id: { in: complete.map((e) => e.id) } },
+				data: { acceptedMissingItems: null, acceptedListVersion: null },
+			});
+			for (const e of complete) {
+				e.acceptedMissingItems = null;
+				e.acceptedListVersion = null;
+			}
+		}
 		await this.discover(
 			c,
 			local,
@@ -2227,6 +2470,13 @@ export abstract class IntegrationSyncService<Credential>
 				continue;
 			}
 			if (decision === "none") {
+				// Nothing to transfer, so the reviewed version is in sync already.
+				if (entry.acceptedListVersion)
+					await this.prisma.integrationEntry.update({
+						select: { id: true },
+						where: { id: entry.id },
+						data: { acceptedListVersion: null },
+					});
 				if (
 					entry.eligible &&
 					l &&
@@ -2271,13 +2521,16 @@ export abstract class IntegrationSyncService<Credential>
 						remoteId: r?.remoteId ?? sourceTarget.remoteId,
 					};
 					if (!target) throw new Error("Missing transfer target.");
-					const current = applyMappings(
-						await this.remote.readForRecord(token, {
-							...target,
-							remoteId: r?.remoteId ?? target.remoteId,
-						}),
+					const current = applyAcceptedGaps(
+						applyMappings(
+							await this.remote.readForRecord(token, {
+								...target,
+								remoteId: r?.remoteId ?? target.remoteId,
+							}),
+							entries,
+							(r) => this.mappingKey(r),
+						),
 						entries,
-						(r) => this.mappingKey(r),
 					);
 					if (
 						!sameLocalSnapshot(
@@ -2455,9 +2708,10 @@ export abstract class IntegrationSyncService<Credential>
 		const previousAttention = known.filter(
 			(e) => e.issue && !e.ignored && (e.eligible || e.linked),
 		).length;
+		// A backlog that waits unchanged would report again on every check.
 		if (
 			writes ||
-			remaining ||
+			(c.remaining > 0 && !remaining) ||
 			c.lastError ||
 			needsAttention !== previousAttention
 		)
@@ -2519,6 +2773,7 @@ export abstract class IntegrationSyncService<Credential>
 				issue: null,
 				resolution: null,
 				pending: Prisma.DbNull,
+				acceptedListVersion: null,
 			},
 		});
 	}
@@ -2749,10 +3004,14 @@ export abstract class IntegrationSyncService<Credential>
 				createdRecord?.remoteId ??
 				sourceTarget.remoteId,
 		};
-		const confirmation = applyMappings(
-			await this.remote.readForRecord(token, target),
-			[entry],
-			(r) => this.mappingKey(r),
+		const confirmation = applyAcceptedGaps(
+			applyMappings(
+				await this.remote.readForRecord(token, target),
+				[entry],
+				(r) => this.mappingKey(r),
+			),
+			// This write changed the List itself; only its gap must stay the same.
+			[{ ...entry, acceptedListVersion: null }],
 		);
 		// A scoped read must never replace the full snapshot or advance its freshness.
 		const refreshed = [
