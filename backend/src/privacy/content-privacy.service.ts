@@ -17,7 +17,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
-import { connectedAccounts } from "./connected-accounts";
+import { nextContentSync } from "./next-sync";
 import { requireWatchSession } from "./watch-operation";
 import {
 	ContentPrivacyCoordinator,
@@ -45,7 +45,7 @@ import {
 	moveContentBatch,
 } from "./content-privacy-batch";
 import { ContentPrivacyThrottle } from "./content-privacy-throttle";
-import { dbDateFromNow, dbNow } from "../common/time";
+import { dbNow } from "../common/time";
 
 function categoryOf(state: Pick<PrivacyScope, "category">): ContentCategory {
 	if (
@@ -622,34 +622,7 @@ export class ContentPrivacyService {
 					);
 			}
 		}
-		const due = await this.prisma.privacyScope.findMany({
-			where: {
-				managed: true,
-				targetVisibility: null,
-				AND: [
-					{ OR: [{ status: null }, { status: { not: "deleted" } }] },
-					{
-						OR: [
-							{ visibility: "public" },
-							{ user: { watchPrivacyEnabled: true } },
-						],
-					},
-					{
-						OR: [
-							{ syncAttemptedAt: null },
-							{ syncAttemptedAt: { lt: dbDateFromNow(-60000) } },
-						],
-					},
-				],
-			},
-			orderBy: { syncAttemptedAt: { sort: "asc", nulls: "first" } },
-			select: { id: true, userDid: true },
-		});
-		const connected = await connectedAccounts(
-			this.prisma,
-			due.map(({ userDid }) => userDid),
-		);
-		const state = due.find(({ userDid }) => connected.has(userDid));
+		const state = await nextContentSync(this.prisma);
 		if (!state) return;
 		try {
 			await this.sync(state.id);

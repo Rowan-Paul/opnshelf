@@ -23,9 +23,10 @@ is separate from attempt time and errors.
 
 Polling update (2026-12-28): waiting for reconnection means that the worker does
 not try the account. It polls Watches, Library, Notes and Lists only for accounts
-with a live OAuth session, and starts again at the first tick after the owner
-signs in. It used to try a signed-out account every minute, and that failure
-ended the worker's tick for every other account.
+with a live OAuth session. Signing in makes the account eligible again; it then
+takes its turn, at the usual interval of at least 60 seconds. It used to try a
+signed-out account every minute, and that failure ended the worker's tick for
+every other account.
 
 Locking update for #736 (2026-11-11): interactive writes, background work,
 migration and account deletion retain a PostgreSQL session advisory barrier

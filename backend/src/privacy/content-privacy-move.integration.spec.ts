@@ -7,6 +7,7 @@ import type { ShowsService } from "../shows/shows.service";
 import { LibraryService } from "../library/library.service";
 import { NotesService } from "../notes/notes.service";
 import { ListsService } from "../lists/lists.service";
+import { ownSessions } from "../../test/own-sessions";
 import { privacyPdsFixture } from "../../test/privacy-pds";
 import { dbDateFromNow } from "../common/time";
 import { privacyRepositoryConfig } from "./privacy-category";
@@ -61,13 +62,9 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 		// oldest move of any account. Show it only the accounts of this file.
 		prisma = db.$extends({
 			query: {
+				$queryRaw: ({ args, query }) => query(ownSessions(args, dids)),
 				privacyScope: {
 					findFirst: ({ args, query }) =>
-						query({
-							...args,
-							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },
-						}),
-					findMany: ({ args, query }) =>
 						query({
 							...args,
 							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },

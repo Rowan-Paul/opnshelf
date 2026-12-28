@@ -22,7 +22,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
-import { connectedAccounts } from "./connected-accounts";
+import { nextWatchSync } from "./next-sync";
 import { requireWatchSession } from "./watch-operation";
 import { PrismaWatchMigrationJournal } from "./watch-migration-journal";
 import {
@@ -32,7 +32,7 @@ import {
 	moveWatchToPublic,
 	type WatchVisibility,
 } from "./watch-record-migration";
-import { dbDateFromNow, dbDateOf, dbNow } from "../common/time";
+import { dbDateOf, dbNow } from "../common/time";
 
 type Snapshot = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"];
 
@@ -445,28 +445,7 @@ export class WatchPrivacyService {
 			);
 	}
 	private async syncNext() {
-		const due = await this.prisma.user.findMany({
-			where: {
-				watchPrivacyManaged: true,
-				AND: [
-					{
-						OR: [{ watchVisibility: "public" }, { watchPrivacyEnabled: true }],
-					},
-				],
-				watchPrivacyMigration: { is: null },
-				OR: [
-					{ watchSyncAttemptedAt: null },
-					{ watchSyncAttemptedAt: { lt: dbDateFromNow(-60_000) } },
-				],
-			},
-			orderBy: { watchSyncAttemptedAt: { sort: "asc", nulls: "first" } },
-			select: { did: true },
-		});
-		const connected = await connectedAccounts(
-			this.prisma,
-			due.map(({ did }) => did),
-		);
-		const owner = due.find(({ did }) => connected.has(did));
+		const owner = await nextWatchSync(this.prisma);
 		if (!owner) return;
 		try {
 			await this.sync(owner.did, await this.auth.restore(owner.did));

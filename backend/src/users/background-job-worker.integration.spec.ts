@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
+import { ownSessions } from "../../test/own-sessions";
 import { privacyPdsFixture } from "../../test/privacy-pds";
 import { dbDateFromNow } from "../common/time";
 import { PrismaClient } from "../generated/client";
@@ -39,30 +40,25 @@ describe.skipIf(!url)("background worker with a disconnected account", () => {
 		});
 		// The worker takes the oldest due row of any account, and other suites use
 		// this database at the same time. Show it only the accounts of this file.
-		const own =
-			(key: "did" | "userDid") =>
-			({
-				args,
-				query,
-			}: {
-				args: { where?: object };
-				query: (args: object) => Promise<unknown>;
-			}) =>
-				query({
-					...args,
-					where: { AND: [args.where ?? {}, { [key]: { in: dids } }] },
-				});
-		const scoped = (key: "did" | "userDid") => ({
-			findFirst: own(key),
-			findMany: own(key),
-		});
 		prisma = db.$extends({
 			query: {
-				user: scoped("did"),
-				privacyScope: scoped("userDid"),
-				watchPrivacyMigration: { findFirst: own("userDid") },
+				$queryRaw: ({ args, query }) => query(ownSessions(args, dids)),
+				watchPrivacyMigration: {
+					findFirst: ({ args, query }) =>
+						query({
+							...args,
+							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },
+						}),
+				},
+				privacyScope: {
+					findFirst: ({ args, query }) =>
+						query({
+							...args,
+							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },
+						}),
+				},
 			},
-		} as never) as unknown as PrismaService;
+		}) as unknown as PrismaService;
 		pool = new Pool({
 			connectionString: url,
 			max: 2,
@@ -230,6 +226,30 @@ describe.skipIf(!url)("background worker with a disconnected account", () => {
 		expect(watches.error).toContain("Authorize Private data access");
 		expect(notes.error).toContain("Reauthorize Private data access");
 		expect(watches.at?.getTime()).toBeGreaterThan(refused.attempted.getTime());
+	});
+
+	it("tries a session that the PDS refuses once, then waits for a new one", async () => {
+		const refused = await account(20);
+		await signIn(refused.did);
+		// The OAuth client deletes a refused session from the store.
+		restore.mockImplementationOnce(async (did) => {
+			await db.authSession.deleteMany({ where: { userDid: did } });
+			return undefined;
+		});
+		const due = { watchSyncAttemptedAt: refused.attempted };
+
+		await worker()();
+		await db.user.update({ where: { did: refused.did }, data: due });
+		await worker()();
+		expect(restore).toHaveBeenCalledTimes(1);
+
+		await signIn(refused.did);
+		await authorize(refused.did);
+		await worker()();
+		expect(await refused.state()).toMatchObject({
+			watches: { error: null },
+			notes: { error: null },
+		});
 	});
 
 	it("stops a privacy change without authorization and still syncs another account", async () => {
