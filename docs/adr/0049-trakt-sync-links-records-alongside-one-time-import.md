@@ -72,16 +72,18 @@ these itself. This narrows the rules above only where stated here.
 
 - **An empty watchlist or Favorites.** When one side has never synced and is empty,
   a two-way sync copies the filled side instead of asking. Nothing the User entered
-  can be lost. Future-only sync still asks, because copying would import the history
+  can be lost: Sync reads the empty side again right before it fills it. Future-only sync still asks, because copying would import the history
   it excludes. Custom Lists still ask: a shared name does not prove they are one List.
 - **Pairing by role.** The watchlist and Favorites always pair with their counterpart,
   also when Trakt's version cannot be read or represented. One problem is then
-  reported once.
+  reported once. If either half was ignored, the pair stays ignored.
 - **A List gap without removals.** A short List that Opnshelf lacks, or has only as an
   empty List, is imported as returned. It then keeps syncing while the gap stays the
   same and everything synced before is still returned. Any removal, and any other
   gap, still needs the User's acceptance: a temporary bad read looks the same, but
-  can only delete memberships through a removal.
+  can only delete memberships through a removal. That includes items only Opnshelf
+  has, and deleting the List in Opnshelf, which would also delete the items Trakt
+  never returned. A List deleted or renamed while it needed a choice still asks.
 - **Short comments.** A comment that never synced as a Review is not reported. It is
   imported if Trakt later counts it as a Review.
 

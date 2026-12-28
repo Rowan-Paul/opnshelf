@@ -102,7 +102,7 @@ function fillDirection(local: SyncRecord, remote: SyncRecord) {
 	if (!isListRecord(local)) return null;
 	const byRole = local.kind !== "list";
 	if (
-		(byRole || remote.missingItems) &&
+		(byRole || (remote.missingItems && local.title === remote.title)) &&
 		listItems(remote)?.length &&
 		isBlankList(local, remote)
 	)
@@ -121,10 +121,19 @@ function fillDirection(local: SyncRecord, remote: SyncRecord) {
 /**
  * Whether reading a short List as complete continues what already synced with the
  * same gap, without removing anything. Only removals need the User's acceptance.
+ * Leave out `local` only where nothing is transferred on the answer alone.
  */
 export function keepsSyncedGap(
-	entry: { linked: boolean; remoteBase: unknown; pending: unknown },
+	entry: {
+		linked: boolean;
+		eligible: boolean;
+		localBase: unknown;
+		remoteBase: unknown;
+		pending: unknown;
+	},
 	record: SyncRecord,
+	direction: Direction,
+	local?: SyncRecord | null,
 ): boolean {
 	if (!record.missingItems) return false;
 	const readable = acceptMissingItems(record, record.missingItems);
@@ -141,8 +150,27 @@ export function keepsSyncedGap(
 	const base = entry.linked ? readRecord(entry.remoteBase) : null;
 	if (!base || base.missingItems !== record.missingItems) return false;
 	const returned = new Set(listItems(readable)?.map(memberKey));
-	return Boolean(
-		listItems(base)?.every((item) => returned.has(memberKey(item))),
+	const allReturned = (list: SyncRecord) =>
+		Boolean(listItems(list)?.every((item) => returned.has(memberKey(item))));
+	if (!allReturned(base)) return false;
+	if (local === undefined) return true;
+	// Deleting the remote List would also delete the items it never returned.
+	if (!local) return direction === "inbound";
+	// A two-way pull replaces the List, including items only Opnshelf has.
+	return (
+		direction !== "both" ||
+		decide(
+			{
+				linked: entry.linked,
+				eligible: entry.eligible,
+				localBase: readRecord(entry.localBase),
+				remoteBase: base,
+			},
+			local,
+			readable,
+			direction,
+		) !== "pull" ||
+		allReturned(local)
 	);
 }
 

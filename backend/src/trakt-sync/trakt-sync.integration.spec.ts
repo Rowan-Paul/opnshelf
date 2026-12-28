@@ -745,6 +745,149 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(localRecords[0].key).toBe("list:local");
 			expect(await issues()).toEqual([]);
 		});
+		it("does not fill a Trakt watchlist that got items since it was read", async () => {
+			localRecords = [curated("watchlist:local", ["12"], "watchlist")];
+			const trakt = (members: string[]) => ({
+				...curated("watchlist:trakt", members, "watchlist"),
+				remoteId: 1,
+			});
+			remoteRecords = [trakt(["13"])];
+			remoteApi.snapshot.mockImplementation(async () => [trakt([])]);
+			await configureLists("both", "watchlist");
+			await tick();
+			remoteApi.snapshot.mockImplementation(async () =>
+				structuredClone(remoteRecords),
+			);
+			await tick();
+			expect(memberIds(remoteRecords[0])).toEqual(["13"]);
+			expect(memberIds(localRecords[0])).toEqual(["12"]);
+			expect(await issues()).toHaveLength(1);
+		});
+		it.each(["local", "remote"] as const)(
+			"keeps a watchlist ignored when its %s half was ignored, and restores it",
+			async (side) => {
+				localRecords = [curated("watchlist:local", ["12"], "watchlist")];
+				remoteRecords = [
+					{ ...curated("watchlist:trakt", ["13"], "watchlist"), remoteId: 1 },
+				];
+				await configureLists("both", "watchlist");
+				const [entry] = await entries();
+				await db.integrationEntry.update({
+					where: { id: entry.id },
+					data: {
+						localKey: null,
+						localBase: Prisma.DbNull,
+						linked: false,
+						issue: "Unsupported",
+						ignored: side === "remote",
+					},
+				});
+				await db.integrationEntry.create({
+					data: {
+						connectionId: entry.connectionId,
+						kind: "watchlist",
+						localKey: "watchlist:local",
+						localBase: localRecords[0] as never,
+						eligible: true,
+						issue: "Unsupported",
+						ignored: side === "local",
+					},
+				});
+				await tick();
+				await tick();
+				expect(memberIds(remoteRecords[0])).toEqual(["13"]);
+				expect(memberIds(localRecords[0])).toEqual(["12"]);
+				const ignored = await service.listIssues(userDid, { view: "ignored" });
+				expect(ignored.items).toHaveLength(1);
+				await service.resolveIssue(userDid, ignored.items[0].id, {
+					action: "undo",
+				});
+				await tick();
+				expect(await issues()).toHaveLength(1);
+			},
+		);
+		it("asks before deleting a Trakt List that was imported short", async () => {
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("both");
+			await tick();
+			expect(localRecords).toHaveLength(1);
+			localRecords = [];
+			await tick();
+			await tick();
+			expect(remoteRecords).toHaveLength(1);
+			expect((await issueWithGap()).remote).toBeDefined();
+		});
+		it("asks before a short List removes items that only Opnshelf has", async () => {
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("inbound");
+			await tick();
+			localRecords = [
+				{ ...localRecords[0], value: curated("list:22", ["12", "13"]).value },
+			];
+			await tick();
+			remoteRecords = [short(1, ["12", "14"])];
+			await tick();
+			await configureLists("both");
+			await tick();
+			remoteRecords = [short(1, ["12", "14", "15"])];
+			await tick();
+			expect(memberIds(localRecords[0])).toContain("13");
+		});
+		it("pairs a held short List with an empty List created later", async () => {
+			localRecords = [curated("list:local", [])];
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("inbound");
+			const [entry] = await entries();
+			await db.integrationEntry.update({
+				where: { id: entry.id },
+				data: {
+					localKey: null,
+					localBase: Prisma.DbNull,
+					remoteBase: remoteRecords[0] as never,
+					linked: false,
+					pending: Prisma.DbNull,
+					issue: "Trakt returned an incomplete List (1 of 2 items).",
+				},
+			});
+			localRecords = [curated("list:local", [])];
+			await tick();
+			await tick();
+			expect(localRecords.map((l) => [l.key, memberIds(l)])).toEqual([
+				["list:local", ["12"]],
+			]);
+			expect(await issues()).toEqual([]);
+		});
+		it("does not bring back a List deleted while it needed a choice", async () => {
+			localRecords = [curated("list:local", ["13"])];
+			remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			localRecords = [];
+			await tick();
+			await tick();
+			expect(localRecords).toEqual([]);
+			expect(remoteRecords).toHaveLength(1);
+			expect(await issues()).toHaveLength(1);
+		});
+		it("does not overwrite an empty List renamed while it needed a choice", async () => {
+			localRecords = [curated("list:local", [])];
+			remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			expect(await issues()).toHaveLength(1);
+			localRecords = [
+				{
+					...curated("list:local", []),
+					title: "Holiday",
+					value: encodeList({ name: "Holiday", description: "", items: [] }),
+				},
+			];
+			remoteRecords = [short(1, ["12"])];
+			await tick();
+			await tick();
+			expect(listValue(localRecords[0]).name).toBe("Holiday");
+			expect(await issues()).toHaveLength(1);
+		});
 		it("holds a short List when the Opnshelf one has other items", async () => {
 			localRecords = [curated("list:local", ["13"])];
 			remoteRecords = [short(1, ["12"])];
