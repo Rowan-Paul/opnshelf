@@ -2775,6 +2775,10 @@ export type SyncRecordDto = {
      * Watch date, No date, or Rating
      */
     displayValue: string;
+    /**
+     * On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.
+     */
+    version?: string;
 };
 
 export type IntegrationIssueDto = {
@@ -2796,6 +2800,10 @@ export type IntegrationIssueDto = {
      * Titles that acceptMissing would remove from the Opnshelf List.
      */
     removals?: Array<string>;
+    /**
+     * Identifies the shown Opnshelf version. Send it back with a choice.
+     */
+    opnshelfVersion?: string;
     opnshelf?: SyncRecordDto;
     remote?: SyncRecordDto;
     candidates: Array<SyncRecordDto>;
@@ -2849,6 +2857,10 @@ export type IntegrationResolveDto = {
      * With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since.
      */
     listVersion?: string;
+    /**
+     * With remote, opnshelf, acceptMissing or link: the opnshelfVersion the User saw, or the version of the chosen Opnshelf candidate. Sync asks again when the item in Opnshelf is no longer that version.
+     */
+    opnshelfVersion?: string;
 };
 
 export type IntegrationMatchCandidateDto = {

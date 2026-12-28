@@ -142,9 +142,15 @@ vi.mock("@tanstack/react-query", () => ({
 					},
 				},
 	useMutation: () => ({ mutate: mocks.mutate, isPending: false }),
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useMutationState: () => [],
+	useQueryClient: () => ({
+		invalidateQueries: vi.fn(),
+		cancelQueries: vi.fn(),
+	}),
 }));
 vi.mock("react-native", () => ({
+	AccessibilityInfo: { announceForAccessibility: vi.fn() },
+	Platform: { OS: "ios" },
 	View: "view",
 	Text: "text",
 	Pressable: "pressable",
@@ -431,7 +437,10 @@ it("opens ignored items in a sheet and restores without replacing attention", ()
 		),
 	).toHaveLength(1);
 	press("Restore item");
-	expect(mocks.mutate).toHaveBeenCalledWith({ action: "undo" });
+	expect(mocks.mutate).toHaveBeenCalledWith({
+		id: "one",
+		body: { action: "undo" },
+	});
 	press("Done");
 	expect(
 		renderer.root.findAllByType(Modal).filter((node) => node.props.visible),
@@ -481,8 +490,11 @@ it.each([
 	expect(confirm()?.props.disabled).toBe(false);
 	press("Confirm choice");
 	expect(mocks.mutate).toHaveBeenCalledWith({
-		action: label.startsWith("Send") ? "opnshelf" : "remote",
-		confirmedRemoteMissing: true,
+		id: "one",
+		body: {
+			action: label.startsWith("Send") ? "opnshelf" : "remote",
+			confirmedRemoteMissing: true,
+		},
 	});
 });
 
@@ -564,8 +576,11 @@ it("shows candidate details above a short link action", () => {
 	expect(mocks.mutate).not.toHaveBeenCalled();
 	press("Confirm choice");
 	expect(mocks.mutate).toHaveBeenCalledWith({
-		action: "link",
-		candidateKey: "existing",
+		id: "one",
+		body: {
+			action: "link",
+			candidateKey: "existing",
+		},
 	});
 });
 
@@ -596,8 +611,11 @@ it("names the provider's title and the chosen title before confirming a match", 
 	expect(text).toContain("Chosen fixture (2002)");
 	press("Confirm choice");
 	expect(mocks.mutate).toHaveBeenCalledWith({
-		action: "match",
-		mediaId: "121",
+		id: "one",
+		body: {
+			action: "match",
+			mediaId: "121",
+		},
 	});
 });
 
@@ -697,7 +715,10 @@ it("syncs an incomplete List after naming what it removes", () => {
 	expect(output).toContain("Heat");
 	press("Confirm choice");
 	expect(mocks.mutate).toHaveBeenCalledWith({
-		action: "acceptMissing",
-		listVersion: "reviewed",
+		id: "one",
+		body: {
+			action: "acceptMissing",
+			listVersion: "reviewed",
+		},
 	});
 });

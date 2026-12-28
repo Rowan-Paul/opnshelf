@@ -685,6 +685,53 @@ export function isIntegrationSyncBusy(error: unknown): boolean {
 	);
 }
 
+export type IntegrationChoice = { id: string; body: IntegrationResolveDto };
+
+export function integrationChoiceState(
+	choices: {
+		status: string;
+		variables?: IntegrationChoice;
+		data?: number;
+		error?: unknown;
+		failureReason?: unknown;
+	}[],
+	item: IntegrationIssueDto,
+	refreshedAt: number,
+): { progress: string | null; error: unknown } {
+	const own = choices.filter(({ variables }) => variables?.id === item.id);
+	const relevant = choices.filter(({ variables }) => {
+		if (!variables) return false;
+		const { id, body } = variables;
+		return (
+			id === item.id ||
+			(!item.ignored &&
+				((body.allRatings &&
+					item.kind === "rating" &&
+					item.issue ===
+						"Both services have different Ratings. Choose which to use.") ||
+					(body.applyToAll &&
+						(body.action === "ignore" ||
+							canApplyWatchDateChoiceToAll(item, body.action)))))
+		);
+	});
+	const pending = relevant.filter(({ status }) => status === "pending").at(-1);
+	if (pending)
+		return {
+			progress: isIntegrationSyncBusy(pending.failureReason)
+				? "Waiting for the current sync to finish…"
+				: "Saving…",
+			error: null,
+		};
+	if (
+		relevant.some(
+			({ status, data }) => status === "success" && refreshedAt < (data ?? 0),
+		)
+	)
+		return { progress: "Saved. Refreshing items…", error: null };
+	const last = own.at(-1);
+	return { progress: null, error: last?.status === "error" ? last.error : null };
+}
+
 /** Retries a request the sync lease rejected (SYNC_BUSY) with thirty two-second
  * waits. The lease is claimed before any work, so a busy response changed nothing.
  * Other failures retain the normal mutation error flow. */

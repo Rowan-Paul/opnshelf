@@ -33,7 +33,7 @@ import {
 	mediaKey,
 	type SyncRecord,
 } from "./reconcile";
-import { dbDateOf, nowIso } from "../common/time";
+import { dbDateOf, instantOf, nowIso, toIso } from "../common/time";
 
 const collections = {
 	note: "xyz.opnshelf.note",
@@ -190,6 +190,93 @@ export class LocalSyncContent {
 				),
 			);
 		}
+		return this.described(result);
+	}
+	/**
+	 * The same records from the Postgres index, for display only. It can trail the
+	 * repository, so a sync decision or removal must use snapshot() instead.
+	 */
+	async indexed(did: string, options: ContentOptions): Promise<SyncRecord[]> {
+		const where = { userDid: did };
+		const [notes, library, reviews, scopes] = await Promise.all([
+			options.notes ? this.prisma.note.findMany({ where }) : [],
+			options.library ? this.prisma.libraryItem.findMany({ where }) : [],
+			options.reviews ? this.prisma.review.findMany({ where }) : [],
+			this.prisma.privacyScope.findMany({
+				where: {
+					...where,
+					category: { in: ["notes", "library"] },
+					visibility: "private",
+				},
+				select: { category: true },
+			}),
+		]);
+		const visibility = (category: "notes" | "library") =>
+			scopes.some((scope) => scope.category === category)
+				? ("private" as const)
+				: ("public" as const);
+		const media = (row: {
+			mediaType: Exclude<SyncRecord["mediaType"], "list">;
+			mediaId: string;
+			seasonNumber: number;
+			episodeNumber: number;
+			createdAt: Date;
+		}) => ({
+			mediaType: row.mediaType,
+			mediaId: row.mediaId,
+			seasonNumber: row.seasonNumber || undefined,
+			episodeNumber: row.episodeNumber || undefined,
+			createdAt: toIso(instantOf(row.createdAt)),
+		});
+		const stored = (
+			row: { rkey: string; uri: string; cid: string | null },
+			value: Record<string, unknown>,
+		): Stored => ({
+			rkey: row.rkey,
+			uri: row.uri,
+			cid: row.cid ?? "",
+			value,
+		});
+		return this.described([
+			...notes.map((row) =>
+				localContentRecord(
+					"note",
+					stored(
+						row,
+						noteSchema.build({ ...media(row), content: row.content }),
+					),
+					visibility("notes"),
+				),
+			),
+			...library.map((row) =>
+				localContentRecord(
+					"library",
+					stored(
+						row,
+						librarySchema.build({ ...media(row), format: row.format }),
+					),
+					visibility("library"),
+				),
+			),
+			...reviews.map((row) =>
+				localContentRecord(
+					"review",
+					stored(
+						row,
+						reviewSchema.build({
+							...media(row),
+							title: row.title,
+							content: row.markdown,
+							spoiler: row.spoiler,
+						}),
+					),
+					"public",
+				),
+			),
+		]);
+	}
+	/** Add media titles, and mark Library Items the provider cannot represent. */
+	private async described(result: SyncRecord[]): Promise<SyncRecord[]> {
 		const titled = result.filter((r) => r.kind !== "review");
 		const movieIds = [
 			...new Set(

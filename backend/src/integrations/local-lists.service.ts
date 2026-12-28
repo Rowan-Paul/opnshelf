@@ -26,7 +26,7 @@ import {
 } from "./list-value";
 import { equivalent, fingerprint, type SyncRecord } from "./reconcile";
 import { syncPdsSession } from "./sync-pds";
-import { nowIso } from "../common/time";
+import { instantOf, nowIso, toIso } from "../common/time";
 
 type Stored = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"][number];
 const LIST = "xyz.opnshelf.list";
@@ -258,6 +258,77 @@ export class LocalSyncLists {
 			}
 		}
 		return result;
+	}
+	/**
+	 * The same Lists from the Postgres index, for display only. It can trail the
+	 * repository, so a sync decision or removal must use snapshot() instead.
+	 */
+	async indexed(
+		did: string,
+		options: { lists?: boolean; watchlist?: boolean; favorites?: boolean },
+		rkeys: string[],
+	): Promise<SyncRecord[]> {
+		const [lists, scopes] = await Promise.all([
+			this.prisma.list.findMany({
+				where: { userDid: did, rkey: { in: rkeys } },
+				include: { items: true },
+			}),
+			this.prisma.privacyScope.findMany({
+				where: {
+					userDid: did,
+					category: "lists",
+					visibility: "private",
+					// A settled scope has no status, and SQL's <> never matches NULL.
+					OR: [{ status: null }, { status: { not: "deleted" } }],
+				},
+				select: { listRkey: true },
+			}),
+		]);
+		const privateKeys = new Set(scopes.map((scope) => scope.listRkey));
+		const records = await Promise.all(
+			lists.map((list) =>
+				this.record(
+					did,
+					{
+						collection: LIST,
+						rkey: list.rkey,
+						uri: list.uri,
+						cid: list.cid ?? "",
+						value: listSchema.build({
+							name: list.name,
+							description: list.description ?? undefined,
+							slug: list.slug,
+							isDefault: list.isDefault,
+							createdAt: toIso(instantOf(list.createdAt)),
+						}),
+					},
+					list.items.map((item) => ({
+						collection: ITEM,
+						rkey: item.rkey,
+						uri: item.uri,
+						cid: item.cid ?? "",
+						value: itemSchema.build({
+							listRkey: list.rkey,
+							mediaType: item.mediaType,
+							mediaId: item.mediaId,
+							seasonNumber: item.seasonNumber || undefined,
+							episodeNumber: item.episodeNumber || undefined,
+							notes: item.notes ?? undefined,
+							createdAt: toIso(instantOf(item.createdAt)),
+						}),
+					})),
+					privateKeys.has(list.rkey) ? "private" : "public",
+					new Map(list.items.map((item) => [item.rkey, item.position])),
+				),
+			),
+		);
+		return records.filter((record) =>
+			record.kind === "watchlist"
+				? options.watchlist
+				: record.kind === "favorites"
+					? options.favorites
+					: options.lists,
+		);
 	}
 	async confirmDeleted(did: string, previous: SyncRecord) {
 		if (

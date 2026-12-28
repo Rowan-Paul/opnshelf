@@ -1,5 +1,9 @@
 import { isSyncBusy } from "../integrations/integration-error";
-import { TITLE_NOT_FOUND } from "../integrations/integration-sync.service";
+import {
+	LOCAL_CHANGED,
+	TITLE_NOT_FOUND,
+} from "../integrations/integration-sync.service";
+import { LocalSyncLists } from "../integrations/local-lists.service";
 import { Logger } from "@nestjs/common";
 import { encodeContent, isContentRecord } from "../integrations/content-value";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
@@ -253,6 +257,9 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		localRecords = [];
 		remoteRecords = [];
 		vi.clearAllMocks();
+		localApi.snapshot.mockImplementation(async () =>
+			structuredClone(localRecords),
+		);
 		await connect();
 	});
 	afterAll(async () => {
@@ -390,10 +397,15 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	});
 	const memberIds = (list: SyncRecord) =>
 		listValue(list).items.map((i) => i.mediaId);
-	const accept = (issue: { id: string; listVersion?: string }) =>
+	const accept = (issue: {
+		id: string;
+		listVersion?: string;
+		opnshelfVersion?: string;
+	}) =>
 		service.resolveIssue(userDid, issue.id, {
 			action: "acceptMissing",
 			listVersion: issue.listVersion,
+			opnshelfVersion: issue.opnshelfVersion,
 		});
 	const issueWithGap = async () => {
 		const issue = (await service.listIssues(userDid, {})).items.find(
@@ -456,6 +468,326 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await accept(issue);
 		await tick();
 		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+	});
+	/** Needs attention reads `shown`; Sync itself reads what is really there. */
+	const showFromIndex = (shown: SyncRecord[]) =>
+		localApi.snapshot.mockImplementation(async (_did, options) =>
+			structuredClone(
+				(options as { indexed?: unknown } | undefined)?.indexed
+					? shown
+					: localRecords,
+			),
+		);
+	it("asks again when a choice was made on an outdated List", async () => {
+		localRecords = [curated("list:local", ["12", "13"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([curated("list:local", ["12"])]);
+		const shownTo = async () =>
+			(await service.listIssues(userDid, {})).items[0].opnshelf?.displayValue;
+		const [{ id, opnshelfVersion }] = (await service.listIssues(userDid, {}))
+			.items;
+		expect(await shownTo()).not.toContain("movie 13");
+		await service.resolveIssue(userDid, id, {
+			action: "remote",
+			opnshelfVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
+			LOCAL_CHANGED,
+		);
+		expect(await shownTo()).toContain("movie 13");
+		// This choice is about the real List, so an index that stays behind is fine.
+		const [reviewed] = (await service.listIssues(userDid, {})).items;
+		await service.resolveIssue(userDid, id, {
+			action: "remote",
+			opnshelfVersion: reviewed.opnshelfVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it.each([
+		["the index stays behind", true, true],
+		["the index catches up before the sync", true, false],
+		["an older client sends no version", false, true],
+	])(
+		"does not delete the Trakt List when the kept Opnshelf List is already gone and %s",
+		async (_when, versioned, behind) => {
+			localRecords = [curated("list:local", ["12"])];
+			remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			showFromIndex(localRecords);
+			localRecords = [];
+			const [shown] = (await service.listIssues(userDid, {})).items;
+			// The second time is another screen that still shows the old List.
+			for (let screen = 0; screen < 2; screen++) {
+				await service.resolveIssue(userDid, shown.id, {
+					action: "opnshelf",
+					opnshelfVersion: versioned ? shown.opnshelfVersion : undefined,
+				});
+				if (!behind) showFromIndex([]);
+				await tick();
+				expect(remoteRecords).toHaveLength(1);
+				expect((await service.listIssues(userDid, {})).items[0]).toMatchObject({
+					issue: LOCAL_CHANGED,
+					opnshelf: undefined,
+				});
+			}
+		},
+	);
+	it("does not resume an interrupted pull that removes more than was shown", async () => {
+		await linkThree();
+		const source = { ...curated("list:22", ["12"]), remoteId: 22 };
+		await db.integrationEntry.updateMany({
+			where: { connection: { userDid }, remoteKey: "list:22" },
+			data: {
+				pending: {
+					direction: "pull",
+					desired: source,
+					previous: localRecords[0],
+					source,
+				} as unknown as Prisma.InputJsonValue,
+			},
+		});
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const outdated = await issueWithGap();
+		expect(outdated.removals).toEqual([expect.stringContaining("13")]);
+		await accept(outdated);
+		await tick();
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		expect((await issueWithGap()).removals).toHaveLength(2);
+	});
+	it("names every removal before accepting a gap on an outdated List", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const outdated = await issueWithGap();
+		expect(outdated.removals).toEqual([]);
+		await accept(outdated);
+		await tick();
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		const real = await issueWithGap();
+		expect(real.removals).toHaveLength(2);
+		await accept(real);
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("keeps checking an accepted gap when another screen retries it", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const outdated = await issueWithGap();
+		await accept(outdated);
+		await service.resolveIssue(userDid, outdated.id, { action: "retry" });
+		await tick();
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		expect((await issueWithGap()).removals).toHaveLength(2);
+	});
+	it("checks a choice again when the run stopped before applying it", async () => {
+		const other = (key: string, members: string[]) => ({
+			...curated(key, members),
+			title: "Other",
+			value: encodeList({
+				...listValue(curated(key, members)),
+				name: "Other",
+			}),
+		});
+		localRecords = [curated("list:local", ["12"]), other("list:two", ["12"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["14"]), remoteId: 22 },
+			{ ...other("list:23", ["14"]), remoteId: 23 },
+		];
+		await configureLists("both");
+		await tick();
+		const shown = (await service.listIssues(userDid, {})).items;
+		expect(shown).toHaveLength(2);
+		// Sending one List ends the batch, so the other choice waits.
+		for (const [index, issue] of shown.entries())
+			await service.resolveIssue(userDid, issue.id, {
+				action: index ? "remote" : "opnshelf",
+				opnshelfVersion: issue.opnshelfVersion,
+			});
+		const waiting = shown[1].opnshelf?.key;
+		await tick();
+		localRecords = localRecords.map((r) =>
+			r.key === waiting
+				? {
+						...r,
+						value: encodeList({
+							...listValue(r),
+							items: listValue(curated("list:any", ["12", "13"])).items,
+						}),
+					}
+				: r,
+		);
+		await tick();
+		const kept = localRecords.find((r) => r.key === waiting);
+		expect(kept && memberIds(kept)).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ id: shown[1].id, issue: LOCAL_CHANGED },
+		]);
+	});
+	it("still knows an unconfirmed creation after a choice on an outdated version", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		await configureLists("outbound");
+		remoteApi.write.mockRejectedValueOnce(new Error("Acknowledgement lost"));
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.recovery).toBe("verify");
+		localRecords = [curated("list:local", ["12", "13"])];
+		await service.resolveIssue(userDid, shown.id, {
+			action: "remote",
+			confirmedRemoteMissing: true,
+			opnshelfVersion: shown.opnshelfVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ issue: LOCAL_CHANGED, recovery: "verify" },
+		]);
+		// The automatic retry fails too; the outdated version must not come back.
+		await afterRetryWait();
+		await tick();
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ issue: LOCAL_CHANGED, recovery: "verify" },
+		]);
+	});
+	it("offers a choice for a first conflict that the index does not have yet", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ recovery: "choose", opnshelf: { key: "list:local" } },
+		]);
+	});
+	it("still shows a rejected gap after the same run sent something else", async () => {
+		await service.configure(userDid, {
+			direction: "both",
+			watches: false,
+			ratings: false,
+			lists: true,
+			reviews: true,
+			listPublicationConsent: true,
+			contentPublicationConsent: true,
+			publicationConsent: false,
+			historyScope: "all",
+		});
+		localRecords = [curated("list:local", ["12", "13", "14"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["12", "13", "14"]), remoteId: 22 },
+		];
+		await tick();
+		await tick();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		await accept(await issueWithGap());
+		localRecords = [...localRecords, content("review", "review:new")];
+		await tick();
+		expect(remoteRecords.some((r) => r.kind === "review")).toBe(true);
+		expect((await issueWithGap()).removals).toHaveLength(2);
+	});
+	it.each([
+		["the Opnshelf Review was revised", true],
+		["the Trakt Review was edited", false],
+	])(
+		"does not overwrite either Review when linking and %s",
+		async (_when, revised) => {
+			const draft = [
+				content("review", "review:one"),
+				content("review", "review:two"),
+			];
+			const other = "revised ".repeat(200).trim();
+			localRecords = structuredClone(draft);
+			remoteRecords = [{ ...content("review", "review:42"), remoteId: 42 }];
+			await configureContent("both", "review");
+			await tick();
+			const issue = (await service.listIssues(userDid, {})).items.find(
+				(i) => i.remote?.key === "review:42",
+			);
+			const candidate = issue?.candidates.find((c) => c.key === "review:one");
+			if (!issue || !candidate) throw new Error("Missing issue");
+			if (revised) {
+				// Sync has seen the revision; only the index still has the draft.
+				localRecords[0] = content("review", "review:one", other);
+				await db.integrationEntry.updateMany({
+					where: ownedEntries(userDid, { localKey: "review:one" }),
+					data: { localBase: localRecords[0] as never },
+				});
+				await db.integrationEntry.update({
+					where: { id: issue.id },
+					data: {
+						remoteBase: { ...remoteRecords[0], value: localRecords[0].value },
+					},
+				});
+			} else
+				remoteRecords = [
+					{ ...content("review", "review:42", other), remoteId: 42 },
+				];
+			const before = [
+				localRecords[0].value,
+				remoteRecords.find((r) => r.key === "review:42")?.value,
+			];
+			await service.resolveIssue(userDid, issue.id, {
+				action: "link",
+				candidateKey: candidate.key,
+				opnshelfVersion: candidate.version,
+			});
+			await tick();
+			await tick();
+			expect([
+				localRecords.find((r) => r.key === "review:one")?.value,
+				remoteRecords.find((r) => r.key === "review:42")?.value,
+			]).toEqual(before);
+			expect(
+				(await service.listIssues(userDid, {})).items.some(
+					(i) => i.id === issue.id,
+				),
+			).toBe(true);
+		},
+	);
+	it("shows a settled private List from the index as private", async () => {
+		await db.list.create({
+			data: {
+				userDid,
+				rkey: "fixture-private",
+				uri: `at://${userDid}/xyz.opnshelf.list/fixture-private`,
+				name: "Quiet",
+				slug: "quiet",
+			},
+		});
+		await db.privacyScope.create({
+			data: {
+				userDid,
+				key: "lists:fixture-private",
+				category: "lists",
+				listRkey: "fixture-private",
+				visibility: "private",
+			},
+		});
+		const lists = new LocalSyncLists(
+			db as unknown as PrismaService,
+			{} as never,
+			{} as never,
+			{} as never,
+		);
+		expect(
+			await lists.indexed(userDid, { lists: true }, ["fixture-private"]),
+		).toMatchObject([{ title: "Quiet", visibility: "private" }]);
 	});
 	it("ends an acceptance on a complete read while the List is ignored", async () => {
 		await linkThree();
@@ -686,6 +1018,60 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		});
 		await tick();
 	}
+	it.each([
+		["is still there", "same"],
+		["was already deleted", "deleted"],
+		["was edited", "edited"],
+		["got another title", "renamed"],
+	])(
+		"keeps the Trakt Review when the linked Opnshelf Review %s",
+		async (_when, now) => {
+			localRecords = [
+				content("review", "review:one"),
+				content("review", "review:two"),
+			];
+			remoteRecords = [
+				{ ...content("review", "review:42"), remoteId: 42 },
+			] as SyncRecord[];
+			await configureContent("both", "review");
+			await tick();
+			const issue = (await service.listIssues(userDid, {})).items.find(
+				(i) => i.remote?.key === "review:42",
+			);
+			expect(issue?.candidates.map((c) => c.key)).toContain("review:one");
+			if (!issue) throw new Error("Missing issue");
+			const edited = content(
+				"review",
+				"review:one",
+				"edited ".repeat(200).trim(),
+			);
+			localRecords = localRecords.flatMap((r) =>
+				r.key !== "review:one" || now === "same"
+					? [r]
+					: now === "deleted"
+						? []
+						: [now === "edited" ? edited : { ...r, title: "My own title" }],
+			);
+			await service.resolveIssue(userDid, issue.id, {
+				action: "link",
+				candidateKey: "review:one",
+			});
+			await tick();
+			await tick();
+			expect(remoteRecords.find((r) => r.key === "review:42")?.value).toBe(
+				content("review", "review:42").value,
+			);
+			expect(
+				await db.integrationEntry.findUniqueOrThrow({
+					where: { id: issue.id },
+				}),
+			).toMatchObject(
+				now !== "same"
+					? { linked: false, localKey: null, issue: LOCAL_CHANGED }
+					: { linked: true, localKey: "review:one", issue: null },
+			);
+		},
+	);
 	it.each(["note", "library", "review"] as const)(
 		"imports %s with a durable local identity and propagates linked deletions",
 		async (kind) => {
