@@ -1298,7 +1298,11 @@ function SyncIssue({
 							disabled={busy}
 							aria-busy={busy}
 							onClick={() =>
-								setChoice({ action: "link", candidateKey: candidate.key })
+								setChoice({
+									action: "link",
+									candidateKey: candidate.key,
+									opnshelfVersion: candidate.version ?? item.opnshelfVersion,
+								})
 							}
 						>
 							Link this {item.kind === "watch" ? "Watch" : "record"}
