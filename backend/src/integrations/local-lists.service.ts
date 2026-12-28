@@ -278,7 +278,8 @@ export class LocalSyncLists {
 					userDid: did,
 					category: "lists",
 					visibility: "private",
-					status: { not: "deleted" },
+					// A settled scope has no status, and SQL's <> never matches NULL.
+					OR: [{ status: null }, { status: { not: "deleted" } }],
 				},
 				select: { listRkey: true },
 			}),

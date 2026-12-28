@@ -1,5 +1,9 @@
 import { isSyncBusy } from "../integrations/integration-error";
-import { TITLE_NOT_FOUND } from "../integrations/integration-sync.service";
+import {
+	LOCAL_CHANGED,
+	TITLE_NOT_FOUND,
+} from "../integrations/integration-sync.service";
+import { LocalSyncLists } from "../integrations/local-lists.service";
 import { Logger } from "@nestjs/common";
 import { encodeContent, isContentRecord } from "../integrations/content-value";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
@@ -253,6 +257,9 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		localRecords = [];
 		remoteRecords = [];
 		vi.clearAllMocks();
+		localApi.snapshot.mockImplementation(async () =>
+			structuredClone(localRecords),
+		);
 		await connect();
 	});
 	afterAll(async () => {
@@ -456,6 +463,101 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await accept(issue);
 		await tick();
 		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+	});
+	/** Needs attention reads `shown`; Sync itself reads what is really there. */
+	const showFromIndex = (shown: SyncRecord[]) =>
+		localApi.snapshot.mockImplementation(async (_did, options) =>
+			structuredClone(
+				(options as { indexed?: unknown } | undefined)?.indexed
+					? shown
+					: localRecords,
+			),
+		);
+	it("asks again when a choice was made on an outdated List", async () => {
+		localRecords = [curated("list:local", ["12", "13"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([curated("list:local", ["12"])]);
+		const shownTo = async () =>
+			(await service.listIssues(userDid, {})).items[0].opnshelf?.displayValue;
+		const [{ id }] = (await service.listIssues(userDid, {})).items;
+		expect(await shownTo()).not.toContain("movie 13");
+		await service.resolveIssue(userDid, id, { action: "remote" });
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
+			LOCAL_CHANGED,
+		);
+		expect(await shownTo()).toContain("movie 13");
+		// This choice was about the real List, so an index that stays behind is fine.
+		await service.resolveIssue(userDid, id, { action: "remote" });
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("does not delete the Trakt List when the kept Opnshelf List is already gone", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex(localRecords);
+		localRecords = [];
+		const [{ id }] = (await service.listIssues(userDid, {})).items;
+		await service.resolveIssue(userDid, id, { action: "opnshelf" });
+		await tick();
+		expect(remoteRecords).toHaveLength(1);
+		expect((await service.listIssues(userDid, {})).items[0]).toMatchObject({
+			issue: LOCAL_CHANGED,
+			opnshelf: undefined,
+		});
+	});
+	it("names every removal before accepting a gap on an outdated List", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const outdated = await issueWithGap();
+		expect(outdated.removals).toEqual([]);
+		await accept(outdated);
+		await tick();
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		const real = await issueWithGap();
+		expect(real.removals).toHaveLength(2);
+		await accept(real);
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("shows a settled private List from the index as private", async () => {
+		await db.list.create({
+			data: {
+				userDid,
+				rkey: "fixture-private",
+				uri: `at://${userDid}/xyz.opnshelf.list/fixture-private`,
+				name: "Quiet",
+				slug: "quiet",
+			},
+		});
+		await db.privacyScope.create({
+			data: {
+				userDid,
+				key: "lists:fixture-private",
+				category: "lists",
+				listRkey: "fixture-private",
+				visibility: "private",
+			},
+		});
+		const lists = new LocalSyncLists(
+			db as unknown as PrismaService,
+			{} as never,
+			{} as never,
+			{} as never,
+		);
+		expect(
+			await lists.indexed(userDid, { lists: true }, ["fixture-private"]),
+		).toMatchObject([{ title: "Quiet", visibility: "private" }]);
 	});
 	it("ends an acceptance on a complete read while the List is ignored", async () => {
 		await linkThree();

@@ -6,11 +6,13 @@ import {
 	BULK_RATING_WARNING,
 	BULK_WATCH_DATE_WARNING,
 	canApplyWatchDateChoiceToAll,
+	type IntegrationChoice,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
 	type IntegrationMatchCandidateDto,
 	type IntegrationResolveDto,
 	integrationActionLabel,
+	integrationChoiceState,
 	integrationConnectionCopy,
 	integrationConnectionStatus,
 	integrationDirections,
@@ -36,10 +38,12 @@ import {
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
-import { epochMs, formatInstant } from "@opnshelf/api/time";
+import { epochMs, formatInstant, nowMs } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
+	type MutationState,
 	useMutation,
+	useMutationState,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
@@ -53,9 +57,11 @@ import {
 	ArrowRight,
 	X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
+	AccessibilityInfo,
 	Modal,
+	Platform,
 	Pressable,
 	ScrollView,
 	StatusBar,
@@ -1000,6 +1006,14 @@ export function SyncSettings({
 	);
 }
 
+/** VoiceOver ignores live regions, which announce this on Android. */
+function useAnnouncement(message: string | null) {
+	useEffect(() => {
+		if (message && Platform.OS === "ios")
+			AccessibilityInfo.announceForAccessibility(message);
+	}, [message]);
+}
+
 function SyncIssues({
 	integration,
 	connected,
@@ -1021,8 +1035,32 @@ function SyncIssues({
 			integration.api.issues({ view, page, pageSize: 1 }, signal),
 		placeholderData: keepPreviousData,
 		refetchInterval: 10_000,
+		// Choices move the other items up a page, so a page seen before may now
+		// hold another item. Always load it again instead of showing the old one.
+		gcTime: 0,
 	});
-	const items = result.data?.items ?? [];
+	// Keep the last item and the navigation when another item fails to load.
+	const [last, setLast] = useState({ data: result.data, readAt: 0 });
+	if (
+		result.data &&
+		!result.isPlaceholderData &&
+		result.dataUpdatedAt !== last.readAt
+	)
+		setLast({ data: result.data, readAt: result.dataUpdatedAt });
+	const data = result.data ?? last.data;
+	const failed = result.isError && !result.data;
+	// The server answers with the last page when the requested one is gone.
+	const current = failed ? page : (data?.page ?? page);
+	const stale = failed || result.isPlaceholderData;
+	const position = !data
+		? ""
+		: failed
+			? `Couldn’t load item ${page}`
+			: result.isPlaceholderData
+				? `Loading item ${page} of ${data.total}…`
+				: `Item ${data.page} of ${data.total}`;
+	useAnnouncement(stale ? position : null);
+	const items = data?.items ?? [];
 	return (
 		<View className="gap-4">
 			{view === "attention" && (
@@ -1041,7 +1079,7 @@ function SyncIssues({
 					? "Ignored items aren’t synced. Restore an item to move it back to Needs attention."
 					: "Other records keep syncing while you resolve these items. Ignored items are not counted as synced."}
 			</Text>
-			{!result.data && result.isPending && (
+			{!data && result.isPending && (
 				<View accessibilityLabel="Loading sync items" className={card}>
 					<View className="h-5 w-40 rounded bg-background-subtle" />
 					<View className="h-4 w-full rounded bg-background-subtle" />
@@ -1054,29 +1092,40 @@ function SyncIssues({
 				</View>
 			)}
 			{result.error && (
-				<Text selectable accessibilityRole="alert" className={copy}>
-					{traktError(result.error)}
-				</Text>
+				<>
+					<Text selectable accessibilityRole="alert" className={copy}>
+						{traktError(result.error)}
+					</Text>
+					<Action
+						label="Try again"
+						disabled={result.isFetching}
+						onPress={() => void result.refetch()}
+					/>
+				</>
 			)}
-			{result.data && result.data.total > 0 && (
+			{data && data.total > 0 && (
 				<View className="flex-row items-center justify-between gap-3">
 					<Action
 						label="Previous"
-						disabled={!result.data.hasPreviousPage || result.isPlaceholderData}
-						onPress={() => setPage(result.data.page - 1)}
+						disabled={
+							result.isPlaceholderData ||
+							(failed ? page <= 1 : !data.hasPreviousPage)
+						}
+						onPress={() => setPage(current - 1)}
 					/>
 					<Text
 						accessibilityLiveRegion="polite"
 						className={`${copy} flex-1 text-center`}
 					>
-						{result.isPlaceholderData
-							? `Loading item ${page} of ${result.data.total}…`
-							: `Item ${result.data.page} of ${result.data.total}`}
+						{position}
 					</Text>
 					<Action
 						label="Next"
-						disabled={!result.data.hasNextPage || result.isPlaceholderData}
-						onPress={() => setPage(result.data.page + 1)}
+						disabled={
+							result.isPlaceholderData ||
+							(failed ? page >= data.total : !data.hasNextPage)
+						}
+						onPress={() => setPage(current + 1)}
 					/>
 				</View>
 			)}
@@ -1086,21 +1135,20 @@ function SyncIssues({
 				<View
 					key={item.id}
 					testID="sync-review-item"
-					pointerEvents={result.isPlaceholderData ? "none" : "auto"}
-					accessibilityElementsHidden={result.isPlaceholderData}
-					importantForAccessibility={
-						result.isPlaceholderData ? "no-hide-descendants" : "auto"
-					}
-					className={result.isPlaceholderData ? "opacity-40" : ""}
+					pointerEvents={stale ? "none" : "auto"}
+					accessibilityElementsHidden={stale}
+					importantForAccessibility={stale ? "no-hide-descendants" : "auto"}
+					className={stale ? "opacity-40" : ""}
 				>
 					<SyncIssue
 						integration={integration}
 						item={item}
 						connected={connected}
+						refreshedAt={last.readAt}
 					/>
 				</View>
 			))}
-			{result.data && items.length === 0 && (
+			{data && items.length === 0 && (
 				<Text className={copy}>
 					{view === "ignored"
 						? "No ignored items."
@@ -1149,49 +1197,57 @@ function SyncIssue({
 	integration,
 	item,
 	connected,
+	refreshedAt,
 }: {
 	integration: IntegrationDefinition;
 	item: IntegrationIssueDto;
 	connected: boolean;
+	/** When the shown items were read, in epoch milliseconds. */
+	refreshedAt: number;
 }) {
 	const { name } = integration;
 	const rootKey = integrationKey(integration);
 	const insets = useSafeAreaInsets();
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
-	const [saved, setSaved] = useState(false);
 	const [matching, setMatching] = useState(false);
 	const [chosenTitle, setChosenTitle] =
 		useState<IntegrationMatchCandidateDto | null>(null);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
-		mutationFn: (body: IntegrationResolveDto) =>
-			integration.api.resolve(item.id, body),
+		mutationFn: async ({ id, body }: IntegrationChoice) => {
+			await integration.api.resolve(id, body);
+			return nowMs();
+		},
 		...integrationSyncBusyRetry,
-		onSuccess: async (_data, choice) => {
+		onSuccess: (_savedAt, { body }) => {
 			posthog?.capture("integration_issue_action_completed", {
 				provider: integration.id,
 				platform: "mobile",
-				action: choice.action,
+				action: body.action,
 				record_type: item.kind,
-				all_ratings: choice.allRatings ?? false,
+				all_ratings: body.allRatings ?? false,
 			});
 			setChoice(null);
-			// Stay pending until the refreshed items arrive. Otherwise this item
-			// looks untouched, and the same choice can be sent again.
-			setSaved(true);
-			await client.invalidateQueries({ queryKey: rootKey });
-			setSaved(false);
+			void client.invalidateQueries({ queryKey: rootKey });
 		},
 	});
-	const progress = !mutation.isPending
-		? null
-		: saved
-			? "Saved. Refreshing items…"
-			: isIntegrationSyncBusy(mutation.failureReason)
-				? "Waiting for the current sync to finish…"
-				: "Saving…";
-	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
+	const choices = useMutationState({
+		filters: { mutationKey: [...rootKey, "issues", "resolve"] },
+		select: ({ state }) =>
+			state as MutationState<number, Error, IntegrationChoice>,
+	});
+	// A saved item stays busy until newer items arrive: until then it looks
+	// untouched, and the same choice could be sent again.
+	const { progress, error } = integrationChoiceState(
+		choices,
+		item.id,
+		refreshedAt,
+	);
+	const busy = progress !== null;
+	useAnnouncement(progress);
+	const resolve = (body: IntegrationResolveDto) =>
+		mutation.mutate({ id: item.id, body });
 	return (
 		<View className={card}>
 			<Text selectable className="font-semibold text-foreground text-lg">
@@ -1236,7 +1292,7 @@ function SyncIssue({
 			{item.ignored ? (
 				<Action
 					label="Restore item"
-					disabled={mutation.isPending}
+					disabled={busy}
 					onPress={() => resolve({ action: "undo" })}
 				/>
 			) : (
@@ -1265,7 +1321,7 @@ function SyncIssue({
 													name,
 												)
 									}
-									disabled={mutation.isPending}
+									disabled={busy}
 									onPress={() =>
 										setChoice({
 											action,
@@ -1279,7 +1335,7 @@ function SyncIssue({
 					{connected && item.missingItems ? (
 						<Action
 							label={acceptMissingItemsLabel(item.missingItems)}
-							disabled={mutation.isPending}
+							disabled={busy}
 							onPress={() =>
 								setChoice({
 									action: "acceptMissing",
@@ -1295,18 +1351,18 @@ function SyncIssue({
 									? "Check again"
 									: "Retry"
 							}
-							disabled={mutation.isPending}
+							disabled={busy}
 							onPress={() => resolve({ action: "retry" })}
 						/>
 					)}
 					<Action
 						label="Ignore this item"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onPress={() => resolve({ action: "ignore" })}
 					/>
 					<Action
 						label="Ignore all items"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onPress={() => setChoice({ action: "ignore", applyToAll: true })}
 					/>
 				</View>
@@ -1334,7 +1390,7 @@ function SyncIssue({
 							primary
 							label={`Link this ${item.kind === "watch" ? "Watch" : "record"}`}
 							hint={`${traktRecordTitle(candidate)} · ${displayValue(candidate.displayValue)}`}
-							disabled={mutation.isPending}
+							disabled={busy}
 							onPress={() =>
 								setChoice({ action: "link", candidateKey: candidate.key })
 							}
@@ -1348,7 +1404,7 @@ function SyncIssue({
 							? "These are different Watches"
 							: "These are separate records"
 					}
-					disabled={mutation.isPending}
+					disabled={busy}
 					onPress={() => resolve({ action: "separate" })}
 				/>
 			)}
@@ -1360,7 +1416,7 @@ function SyncIssue({
 				item.remote?.mediaType !== "list" && (
 					<Action
 						label="Find the matching title"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onPress={() => setMatching(true)}
 					/>
 				)}
@@ -1390,7 +1446,7 @@ function SyncIssue({
 							accessibilityLabel="Close confirmation"
 							className="flex-1"
 							onPress={() => setChoice(null)}
-							disabled={mutation.isPending}
+							disabled={busy}
 						/>
 						<View
 							accessibilityViewIsModal
@@ -1502,35 +1558,31 @@ function SyncIssue({
 											}
 										/>
 									)}
-								{mutation.isPending &&
-									isIntegrationSyncBusy(mutation.failureReason) && (
-										<Text accessibilityLiveRegion="polite" className={copy}>
-											Waiting for the current sync to finish…
-										</Text>
-									)}
-								{Boolean(mutation.error) && (
+								{progress?.startsWith("Waiting") && (
+									<Text accessibilityLiveRegion="polite" className={copy}>
+										{progress}
+									</Text>
+								)}
+								{Boolean(error) && (
 									<Text accessibilityRole="alert" className={copy}>
-										{traktError(mutation.error)}
+										{traktError(error)}
 									</Text>
 								)}
 								{/* Closing does not stop a choice that is being saved. */}
 								<Action
-									label={mutation.isPending ? "Close" : "Cancel"}
+									label={busy ? "Close" : "Cancel"}
 									onPress={() => setChoice(null)}
 								/>
 								<Action
 									primary
 									label={
-										mutation.isPending
+										busy
 											? "Saving…"
 											: choice.action === "ignore"
 												? "Ignore all items"
 												: "Confirm choice"
 									}
-									disabled={
-										mutation.isPending ||
-										choice.confirmedRemoteMissing === false
-									}
+									disabled={busy || choice.confirmedRemoteMissing === false}
 									onPress={() => resolve(choice)}
 								/>
 							</ScrollView>
@@ -1538,9 +1590,9 @@ function SyncIssue({
 					</View>
 				</BottomSheetModal>
 			)}
-			{Boolean(mutation.error) && (
+			{Boolean(error) && (
 				<Text selectable accessibilityRole="alert" className={copy}>
-					{traktError(mutation.error)}
+					{traktError(error)}
 				</Text>
 			)}
 		</View>

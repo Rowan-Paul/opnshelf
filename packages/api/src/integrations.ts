@@ -685,6 +685,45 @@ export function isIntegrationSyncBusy(error: unknown): boolean {
 	);
 }
 
+export type IntegrationChoice = { id: string; body: IntegrationResolveDto };
+
+export function integrationChoiceState(
+	choices: {
+		status: string;
+		variables?: IntegrationChoice;
+		data?: number;
+		error?: unknown;
+		failureReason?: unknown;
+	}[],
+	id: string,
+	refreshedAt: number,
+): { progress: string | null; error: unknown } {
+	const choice = choices
+		.filter(
+			({ variables }) =>
+				variables?.id === id ||
+				variables?.body.applyToAll ||
+				variables?.body.allRatings,
+		)
+		.at(-1);
+	if (choice?.status === "pending")
+		return {
+			progress: isIntegrationSyncBusy(choice.failureReason)
+				? "Waiting for the current sync to finish…"
+				: "Saving…",
+			error: null,
+		};
+	if (choice?.status === "success" && refreshedAt < (choice.data ?? 0))
+		return { progress: "Saved. Refreshing items…", error: null };
+	return {
+		progress: null,
+		error:
+			choice?.status === "error" && choice.variables?.id === id
+				? choice.error
+				: null,
+	};
+}
+
 /** Retries a request the sync lease rejected (SYNC_BUSY) with thirty two-second
  * waits. The lease is claimed before any work, so a busy response changed nothing.
  * Other failures retain the normal mutation error flow. */

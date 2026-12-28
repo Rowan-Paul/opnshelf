@@ -172,6 +172,12 @@ class SyncAccountUnavailable extends IntegrationError {}
 
 const SOURCE_CHANGED =
 	"The source changed during an interrupted transfer. Choose which version to keep.";
+// The index trailed the repository when the User chose. Show the repository's
+// version for this issue, so the next choice is about what Sync really changes.
+export const LOCAL_CHANGED =
+	"This item in Opnshelf differs from what was shown here. Check both versions, then choose again.";
+// Marks a choice made while looking at the repository's version.
+const CHECKED = "checked";
 const json = (v: SyncRecord | null) =>
 	v === null ? Prisma.DbNull : (v as unknown as Prisma.InputJsonValue);
 export const records = (v: unknown): SyncRecord[] =>
@@ -383,6 +389,16 @@ const removedByAccepting = (
 			!kept.has(memberKey(item)) && (!synced || synced.has(memberKey(item))),
 	);
 };
+// A local List key is its kind and record key.
+const indexedLists = (
+	entries: Pick<IntegrationEntry, "kind" | "localKey">[],
+) => ({
+	listRkeys: entries.flatMap((e) =>
+		isListRecord(e) && e.localKey
+			? [e.localKey.slice(e.localKey.indexOf(":") + 1)]
+			: [],
+	),
+});
 // Compare only the same media; scanning every link for every Watch
 // blocks the API event loop for large remote histories.
 const groupByMedia = (items: SyncRecord[]) => {
@@ -1136,14 +1152,9 @@ export abstract class IntegrationSyncService<Credential>
 		const local = await this.local.snapshot(
 			userDid,
 			{
-				indexed: {
-					// A local List key is its kind and record key.
-					listRkeys: entries.flatMap((e) =>
-						isListRecord(e) && e.localKey
-							? [e.localKey.slice(e.localKey.indexOf(":") + 1)]
-							: [],
-					),
-				},
+				...(entries.some((e) => e.issue === LOCAL_CHANGED)
+					? {}
+					: { indexed: indexedLists(entries) }),
 				lists: c.lists && kinds.has("list"),
 				watchlist: c.watchlist && kinds.has("watchlist"),
 				favorites: c.favorites && kinds.has("favorites"),
@@ -1604,9 +1615,14 @@ export abstract class IntegrationSyncService<Credential>
 										eligible: true,
 										resolution: bulkWatchDates
 											? `bulk-${dto.action}`
-											: ["remote", "opnshelf", "separate"].includes(dto.action)
-												? dto.action
-												: null,
+											: ["remote", "opnshelf"].includes(dto.action) &&
+													entry.issue === LOCAL_CHANGED
+												? `${CHECKED}-${dto.action}`
+												: ["remote", "opnshelf", "separate"].includes(
+															dto.action,
+														)
+													? dto.action
+													: null,
 									},
 				});
 			}
@@ -1691,7 +1707,7 @@ export abstract class IntegrationSyncService<Credential>
 					acceptedMissingItems: r.missingItems,
 					acceptedListVersion: reviewed,
 					issue: null,
-					resolution: null,
+					resolution: entry.issue === LOCAL_CHANGED ? CHECKED : null,
 					ignored: false,
 					eligible: true,
 					...(peer
@@ -2178,6 +2194,7 @@ export abstract class IntegrationSyncService<Credential>
 					enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
 					(e.resolution === "opnshelf" ||
 						e.resolution === "bulk-opnshelf" ||
+						e.resolution === `${CHECKED}-opnshelf` ||
 						e.pending ||
 						fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
 							fingerprint(readRecord(e.localBase)) ||
@@ -2317,6 +2334,8 @@ export abstract class IntegrationSyncService<Credential>
 		)
 			prioritizeRecentTraktWatches(entries, remoteByKey);
 
+		await this.holdOutdatedChoices(c, entries, localByKey);
+
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
 		);
@@ -2353,6 +2372,8 @@ export abstract class IntegrationSyncService<Credential>
 				}
 				resolution = resolution.slice("bulk-".length);
 			}
+			if (resolution?.startsWith(`${CHECKED}-`))
+				resolution = resolution.slice(CHECKED.length + 1);
 			// Older clients could link excluded Watches and create an initial date
 			// choice. Keep both baselines; linking alone must not rewrite history.
 			if (
@@ -2395,11 +2416,12 @@ export abstract class IntegrationSyncService<Credential>
 			// Never turn a failed read into an empty destination, even with a
 			// pending transfer or an explicit version choice from an older screen.
 			if (r?.unreadable) {
-				await this.issue(
-					entry.id,
-					r.problem ??
-						`${this.name} could not read this List. Retry when ready.`,
-				);
+				if (entry.issue !== LOCAL_CHANGED)
+					await this.issue(
+						entry.id,
+						r.problem ??
+							`${this.name} could not read this List. Retry when ready.`,
+					);
 				continue;
 			}
 			if (stopped) {
@@ -2755,6 +2777,65 @@ export abstract class IntegrationSyncService<Credential>
 				{ provider: this.provider },
 			);
 		return idle;
+	}
+	/**
+	 * Needs attention shows Lists and content from the index. Ask again when the
+	 * repository holds something else, or a choice could remove what it did not show.
+	 */
+	private async holdOutdatedChoices(
+		c: IntegrationConnection,
+		entries: IntegrationEntry[],
+		localByKey: ReadonlyMap<string, SyncRecord>,
+	) {
+		const chosen = entries.filter(
+			(e) =>
+				!e.pending &&
+				(isListRecord(e) || isContentRecord(e)) &&
+				enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
+				(e.resolution === "remote" ||
+					e.resolution === "opnshelf" ||
+					(e.acceptedListVersion && e.resolution !== CHECKED)),
+		);
+		if (!chosen.length) return;
+		const kinds = new Set(chosen.map((e) => e.kind as SyncRecord["kind"]));
+		const shown = new Map(
+			(
+				await this.local.snapshot(
+					c.userDid,
+					{
+						indexed: indexedLists(chosen),
+						lists: kinds.has("list"),
+						watchlist: kinds.has("watchlist"),
+						favorites: kinds.has("favorites"),
+						notes: kinds.has("note"),
+						library: kinds.has("library"),
+						reviews: kinds.has("review"),
+					},
+					kinds,
+				)
+			).map((r) => [r.key, r]),
+		);
+		for (const entry of chosen) {
+			const key = entry.localKey ?? "";
+			if (
+				fingerprint(shown.get(key) ?? null) ===
+				fingerprint(localByKey.get(key) ?? null)
+			)
+				continue;
+			const data = {
+				issue: LOCAL_CHANGED,
+				resolution: null,
+				...(entry.acceptedListVersion
+					? { acceptedMissingItems: null, acceptedListVersion: null }
+					: {}),
+			};
+			await this.prisma.integrationEntry.update({
+				select: { id: true },
+				where: { id: entry.id },
+				data,
+			});
+			Object.assign(entry, data);
+		}
 	}
 	protected issue(id: string, issue: string) {
 		return this.prisma.integrationEntry.update({

@@ -658,6 +658,72 @@ it("says a choice is saved and blocks a second one until items refresh", async (
 	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
 });
 
+it("keeps a saved choice blocked when the refresh fails, until one succeeds", async () => {
+	mocks.issue = true;
+	mount(false, false, true);
+	const ignore = await screen.findByRole("button", {
+		name: "Ignore this item",
+	});
+	mocks.refetch = Promise.reject(new Error("offline"));
+	mocks.refetch.catch(() => {});
+	fireEvent.click(ignore);
+	const again = await screen.findByRole("button", { name: "Try again" });
+	expect(screen.getByText("Saved. Refreshing items…")).toBeTruthy();
+	expect(ignore.hasAttribute("disabled")).toBe(true);
+	mocks.refetch = undefined;
+	fireEvent.click(again);
+	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
+	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
+});
+
+it("keeps an item blocked when the User leaves and returns while it saves", async () => {
+	mocks.issue = true;
+	mocks.issuePages = 2;
+	let finishSave = () => {};
+	mocks.resolve.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finishSave = () => resolve({} as SyncStatusDto);
+			}),
+	);
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Ignore this item" }),
+	);
+	await screen.findByText("Saving…");
+	fireEvent.click(screen.getByRole("button", { name: "Next" }));
+	await screen.findByText("Item 2 of 2");
+	expect(screen.queryByText("Saving…")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+	// A page seen before may hold another item by now, so it loads again too.
+	await screen.findByText("Loading item 1 of 2…");
+	await screen.findByText("Item 1 of 2");
+	expect(screen.getByText("Saving…")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Ignore this item" }));
+	expect(mocks.resolve).toHaveBeenCalledTimes(1);
+	finishSave();
+	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+});
+
+it("keeps the item and the navigation when the next one fails to load", async () => {
+	mocks.issue = true;
+	mocks.issuePages = 2;
+	mocks.nextPage = Promise.reject(new Error("offline"));
+	mocks.nextPage.catch(() => {});
+	mount(false, false, true);
+	fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+	await screen.findByText("Couldn’t load item 2");
+	expect(document.querySelector("[inert]")).not.toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+	await screen.findByText("Item 1 of 2");
+	expect(document.querySelector("[inert]")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Next" }));
+	await screen.findByText("Couldn’t load item 2");
+	mocks.nextPage = undefined;
+	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+	await screen.findByText("Item 2 of 2");
+});
+
 it("keeps showing progress on the item after its sheet is closed", async () => {
 	mocks.issue = true;
 	mocks.candidate = true;
