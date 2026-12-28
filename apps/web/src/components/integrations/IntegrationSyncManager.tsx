@@ -971,11 +971,6 @@ function SyncIssues({
 					</output>
 				)}
 				{result.error && <p role="alert">{traktError(result.error)}</p>}
-				{result.isPlaceholderData && (
-					<output className="text-(--foreground-muted) text-sm">
-						Loading item {page}…
-					</output>
-				)}
 				{result.data && result.data.total > 0 && (
 					<nav
 						aria-label="Sync review items"
@@ -992,7 +987,9 @@ function SyncIssues({
 							Previous
 						</button>
 						<p className="text-(--foreground-muted) text-sm" aria-live="polite">
-							Item {result.data.page} of {result.data.total}
+							{result.isPlaceholderData
+								? `Loading item ${page} of ${result.data.total}…`
+								: `Item ${result.data.page} of ${result.data.total}`}
 						</p>
 						<button
 							type="button"
@@ -1007,7 +1004,11 @@ function SyncIssues({
 				{result.data?.items.map((item) => (
 					<div
 						key={item.id}
-						className="rounded-2xl border border-(--border) bg-(--background-elevated) pt-5"
+						// The previous item stays until the next one arrives. Its actions
+						// must not be used by mistake meanwhile.
+						inert={result.isPlaceholderData}
+						aria-busy={result.isPlaceholderData}
+						className={`rounded-2xl border border-(--border) bg-(--background-elevated) pt-5 transition-opacity ${result.isPlaceholderData ? "opacity-40" : ""}`}
 					>
 						<SyncIssue
 							integration={integration}

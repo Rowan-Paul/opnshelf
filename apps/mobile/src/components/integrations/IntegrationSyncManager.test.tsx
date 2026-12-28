@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
 	unmatched: false,
 	syncState: "idle",
 	missing: false,
+	loadingNext: false,
 }));
 vi.mock("@opnshelf/api", async (original) => ({
 	...(await original<typeof import("@opnshelf/api")>()),
@@ -44,6 +45,7 @@ vi.mock("@tanstack/react-query", () => ({
 	useQuery: ({ queryKey }: { queryKey: string[] }) =>
 		queryKey?.includes("issues")
 			? {
+					isPlaceholderData: mocks.loadingNext,
 					data: {
 						items:
 							queryKey.at(-2) === "ignored"
@@ -186,6 +188,7 @@ beforeEach(() => {
 	mocks.disconnected = false;
 	mocks.uncertain = false;
 	mocks.missing = false;
+	mocks.loadingNext = false;
 	mocks.candidate = false;
 	mocks.unmatched = false;
 	mocks.issues = false;
@@ -699,5 +702,22 @@ it("syncs an incomplete List after naming what it removes", () => {
 	expect(mocks.mutate).toHaveBeenCalledWith({
 		action: "acceptMissing",
 		listVersion: "reviewed",
+	});
+});
+
+it("shows that the next review item is loading and disables the current one", () => {
+	mocks.active = true;
+	mocks.uncertain = true;
+	mount(false, true);
+	const item = () => renderer.root.findByProps({ testID: "sync-review-item" });
+	expect(item().props.pointerEvents).toBe("auto");
+	expect(JSON.stringify(renderer.toJSON())).not.toContain("Loading item");
+	mocks.loadingNext = true;
+	act(() => renderer.unmount());
+	mount(false, true);
+	expect(JSON.stringify(renderer.toJSON())).toContain("Loading item 1 of 1…");
+	expect(item().props).toMatchObject({
+		pointerEvents: "none",
+		accessibilityElementsHidden: true,
 	});
 });

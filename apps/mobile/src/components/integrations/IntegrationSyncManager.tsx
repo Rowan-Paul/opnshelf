@@ -1065,8 +1065,13 @@ function SyncIssues({
 						disabled={!result.data.hasPreviousPage || result.isPlaceholderData}
 						onPress={() => setPage(result.data.page - 1)}
 					/>
-					<Text accessibilityLiveRegion="polite" className={copy}>
-						Item {result.data.page} of {result.data.total}
+					<Text
+						accessibilityLiveRegion="polite"
+						className={`${copy} flex-1 text-center`}
+					>
+						{result.isPlaceholderData
+							? `Loading item ${page} of ${result.data.total}…`
+							: `Item ${result.data.page} of ${result.data.total}`}
 					</Text>
 					<Action
 						label="Next"
@@ -1076,12 +1081,24 @@ function SyncIssues({
 				</View>
 			)}
 			{items.map((item) => (
-				<SyncIssue
+				// The previous item stays until the next one arrives. Its actions must
+				// not be used by mistake meanwhile.
+				<View
 					key={item.id}
-					integration={integration}
-					item={item}
-					connected={connected}
-				/>
+					testID="sync-review-item"
+					pointerEvents={result.isPlaceholderData ? "none" : "auto"}
+					accessibilityElementsHidden={result.isPlaceholderData}
+					importantForAccessibility={
+						result.isPlaceholderData ? "no-hide-descendants" : "auto"
+					}
+					className={result.isPlaceholderData ? "opacity-40" : ""}
+				>
+					<SyncIssue
+						integration={integration}
+						item={item}
+						connected={connected}
+					/>
+				</View>
 			))}
 			{result.data && items.length === 0 && (
 				<Text className={copy}>

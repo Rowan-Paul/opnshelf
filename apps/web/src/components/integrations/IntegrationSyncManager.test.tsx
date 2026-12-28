@@ -634,7 +634,7 @@ it("names the provider's title and the chosen title before confirming a match", 
 	);
 });
 
-it("keeps the current review item visible while the next page loads", async () => {
+it("dims and disables the current review item while the next page loads", async () => {
 	mocks.issue = true;
 	mocks.issuePages = 2;
 	let finishPage = () => {};
@@ -652,13 +652,18 @@ it("keeps the current review item visible while the next page loads", async () =
 			.hasAttribute("disabled"),
 	).toBe(true);
 	fireEvent.click(navigation.getByRole("button", { name: "Next" }));
-	await screen.findByText("Loading item 2…");
+	await screen.findByText("Loading item 2 of 2…");
 	expect(mocks.issueRead).toHaveBeenCalledWith({
 		view: "attention",
 		page: 2,
 		pageSize: 1,
 	});
-	expect(screen.getByText("Item 1 of 2")).toBeTruthy();
+	expect(screen.queryByText("Item 1 of 2")).toBeNull();
+	expect(
+		screen
+			.getByRole("heading", { name: "Fixture · S0E2", hidden: true })
+			.closest("[inert]"),
+	).not.toBeNull();
 	expect(screen.getAllByText("Fixture · S0E2").length).toBeGreaterThan(0);
 	expect(screen.queryByLabelText("Loading sync items")).toBeNull();
 	for (const name of ["Previous", "Next"]) {
@@ -672,7 +677,8 @@ it("keeps the current review item visible while the next page loads", async () =
 		0,
 	);
 	expect(screen.queryByText("Fixture · S0E2")).toBeNull();
-	expect(screen.queryByText("Loading item 2…")).toBeNull();
+	expect(screen.queryByText("Loading item 2 of 2…")).toBeNull();
+	expect(document.querySelector("[inert]")).toBeNull();
 	expect(
 		navigation
 			.getByRole("button", { name: "Previous" })
