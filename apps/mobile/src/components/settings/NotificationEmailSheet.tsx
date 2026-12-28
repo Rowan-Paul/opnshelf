@@ -19,13 +19,22 @@ import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
 /**
- * Button plus bottom sheet for confirming the address email Notifications go
- * to. Closing the sheet keeps a sent code pending, so a viewer who leaves to
- * check their inbox reopens it on the code step.
+ * Bottom sheet for confirming the address email Notifications go to. Closing
+ * the sheet keeps a sent code pending, so a viewer who leaves to check their
+ * inbox reopens it on the code step.
  */
 export function NotificationEmailSheet({
+	open,
+	onClose: close,
+	sentTo,
+	onSentToChange: setSentTo,
 	verifiedEmail,
 }: {
+	open: boolean;
+	onClose: () => void;
+	/** The address a pending code was sent to, or null while there is none. */
+	sentTo: string | null;
+	onSentToChange: (address: string | null) => void;
 	/** The confirmed address, or null while there is none. */
 	verifiedEmail: string | null;
 }) {
@@ -33,10 +42,8 @@ export function NotificationEmailSheet({
 	const insets = useSafeAreaInsets();
 	const toast = useToast();
 	const queryClient = useQueryClient();
-	const [open, setOpen] = useState(false);
 	const [email, setEmail] = useState("");
 	const [code, setCode] = useState("");
-	const [sentTo, setSentTo] = useState<string | null>(null);
 	// KeyboardAvoidingView is third-party, so resolve its layout classes to a
 	// style object (Uniwind className only works on RN-core components).
 	const avoidingStyle = useTwStyle("flex-1 justify-end");
@@ -52,7 +59,6 @@ export function NotificationEmailSheet({
 	const linkClass = pending
 		? "font-semibold text-muted-foreground text-sm"
 		: "font-semibold text-accent-text text-sm";
-	const close = () => setOpen(false);
 
 	const sendCode = async (address: string) => {
 		try {
@@ -82,140 +88,126 @@ export function NotificationEmailSheet({
 	};
 
 	return (
-		<>
-			<Button
-				label={
-					sentTo
-						? "Enter confirmation code"
-						: verifiedEmail
-							? "Use a different email"
-							: "Add email address"
-				}
-				size="sm"
-				variant="secondary"
-				onPress={() => setOpen(true)}
-			/>
-			<KeyboardSheetModal visible={open} onRequestClose={close}>
-				<KeyboardAvoidingView behavior="padding" style={avoidingStyle}>
-					<Pressable
-						className="flex-1"
-						onPress={close}
-						accessibilityLabel="Close"
-					/>
-					<View
-						className="gap-4 rounded-t-2xl border border-border bg-card p-5"
-						style={{ paddingBottom: insets.bottom + 20 }}
-					>
-						<View className="flex-row items-start justify-between gap-3">
-							<View className="flex-1 gap-1.5">
-								<Text
-									accessibilityRole="header"
-									className="font-display-bold text-foreground text-lg"
-								>
-									{sentTo
-										? "Confirm your email"
-										: verifiedEmail
-											? "Use a different email"
-											: "Add email address"}
-								</Text>
-								<Text className="text-muted-foreground text-sm">
-									{sentTo
-										? "Enter the six-digit code we sent you. It expires after 10 minutes."
-										: verifiedEmail
-											? `We’ll send a code to confirm the new address. Until then, emails keep going to ${verifiedEmail}.`
-											: "We’ll send a code to confirm your address."}
-								</Text>
-							</View>
-							<Pressable
-								hitSlop={8}
-								onPress={close}
-								accessibilityRole="button"
-								accessibilityLabel="Close"
+		<KeyboardSheetModal visible={open} onRequestClose={close}>
+			<KeyboardAvoidingView behavior="padding" style={avoidingStyle}>
+				<Pressable
+					className="flex-1"
+					onPress={close}
+					accessibilityLabel="Close"
+				/>
+				<View
+					className="gap-4 rounded-t-2xl border border-border bg-card p-5"
+					style={{ paddingBottom: insets.bottom + 20 }}
+				>
+					<View className="flex-row items-start justify-between gap-3">
+						<View className="flex-1 gap-1.5">
+							<Text
+								accessibilityRole="header"
+								className="font-display-bold text-foreground text-lg"
 							>
-								<X color={colors.mutedForeground} size={22} />
-							</Pressable>
+								{sentTo
+									? "Confirm your email"
+									: verifiedEmail
+										? "Use a different email"
+										: "Add email address"}
+							</Text>
+							<Text className="text-muted-foreground text-sm">
+								{sentTo
+									? "Enter the six-digit code we sent you. It expires after 10 minutes."
+									: verifiedEmail
+										? `We’ll send a code to confirm the new address. Until then, emails keep going to ${verifiedEmail}.`
+										: "We’ll send a code to confirm your address."}
+							</Text>
 						</View>
-						{sentTo ? (
-							<>
-								<View className="flex-row items-center justify-between gap-3">
-									<Text className="shrink font-medium text-foreground text-sm">
-										{sentTo}
-									</Text>
-									<Pressable
-										hitSlop={12}
-										accessibilityRole="button"
-										accessibilityLabel="Change email address"
-										disabled={pending}
-										onPress={() => {
-											setCode("");
-											setSentTo(null);
-										}}
-									>
-										<Text className={linkClass}>Change</Text>
-									</Pressable>
-								</View>
-								<TextField
-									key="code"
-									variant="subtle"
-									label="Six-digit code"
-									accessibilityLabel="Six-digit code"
-									value={code}
-									onChangeText={(value) => setCode(value.replace(/\D/g, ""))}
-									keyboardType="number-pad"
-									autoComplete="one-time-code"
-									textContentType="oneTimeCode"
-									maxLength={6}
-									autoFocus
-								/>
-								<View className="flex-row items-center">
-									<Text className="text-muted-foreground text-sm">
-										Didn’t get it?{" "}
-									</Text>
-									<Pressable
-										hitSlop={12}
-										accessibilityRole="button"
-										disabled={pending}
-										onPress={() => void sendCode(sentTo)}
-									>
-										<Text className={linkClass}>
-											{requestEmail.isPending ? "Sending…" : "Resend code"}
-										</Text>
-									</Pressable>
-								</View>
-								<Button
-									label="Confirm email"
-									loading={confirmEmail.isPending}
-									loadingLabel="Confirming email…"
-									disabled={code.length !== 6 || pending}
-									onPress={() => void verifyCode()}
-								/>
-							</>
-						) : (
-							<>
-								<TextField
-									key="email"
-									variant="subtle"
-									label="Email address"
-									accessibilityLabel="Email address"
-									value={email}
-									onChangeText={setEmail}
-									keyboardType="email-address"
-									autoCapitalize="none"
-									autoCorrect={false}
-									autoComplete="email"
-								/>
-								<Button
-									label="Send confirmation code"
-									loading={requestEmail.isPending}
-									loadingLabel="Sending code…"
-									disabled={!email.trim() || pending}
-									onPress={() => void sendCode(email.trim())}
-								/>
-							</>
-						)}
+						<Pressable
+							hitSlop={8}
+							onPress={close}
+							accessibilityRole="button"
+							accessibilityLabel="Close"
+						>
+							<X color={colors.mutedForeground} size={22} />
+						</Pressable>
 					</View>
-				</KeyboardAvoidingView>
-			</KeyboardSheetModal>
-		</>
+					{sentTo ? (
+						<>
+							<View className="flex-row items-center justify-between gap-3">
+								<Text className="shrink font-medium text-foreground text-sm">
+									{sentTo}
+								</Text>
+								<Pressable
+									hitSlop={12}
+									accessibilityRole="button"
+									accessibilityLabel="Change email address"
+									disabled={pending}
+									onPress={() => {
+										setCode("");
+										setSentTo(null);
+									}}
+								>
+									<Text className={linkClass}>Change</Text>
+								</Pressable>
+							</View>
+							<TextField
+								key="code"
+								variant="subtle"
+								label="Six-digit code"
+								accessibilityLabel="Six-digit code"
+								value={code}
+								onChangeText={(value) => setCode(value.replace(/\D/g, ""))}
+								keyboardType="number-pad"
+								autoComplete="one-time-code"
+								textContentType="oneTimeCode"
+								maxLength={6}
+								autoFocus
+							/>
+							<View className="flex-row items-center">
+								<Text className="text-muted-foreground text-sm">
+									Didn’t get it?{" "}
+								</Text>
+								<Pressable
+									hitSlop={12}
+									accessibilityRole="button"
+									disabled={pending}
+									onPress={() => void sendCode(sentTo)}
+								>
+									<Text className={linkClass}>
+										{requestEmail.isPending ? "Sending…" : "Resend code"}
+									</Text>
+								</Pressable>
+							</View>
+							<Button
+								label="Confirm email"
+								loading={confirmEmail.isPending}
+								loadingLabel="Confirming email…"
+								disabled={code.length !== 6 || pending}
+								onPress={() => void verifyCode()}
+							/>
+						</>
+					) : (
+						<>
+							<TextField
+								key="email"
+								variant="subtle"
+								label="Email address"
+								accessibilityLabel="Email address"
+								value={email}
+								onChangeText={setEmail}
+								keyboardType="email-address"
+								autoCapitalize="none"
+								autoCorrect={false}
+								autoComplete="email"
+							/>
+							<Button
+								label="Send confirmation code"
+								loading={requestEmail.isPending}
+								loadingLabel="Sending code…"
+								disabled={!email.trim() || pending}
+								onPress={() => void sendCode(email.trim())}
+							/>
+						</>
+					)}
+				</View>
+			</KeyboardAvoidingView>
+		</KeyboardSheetModal>
 	);
 }

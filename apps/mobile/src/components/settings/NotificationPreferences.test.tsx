@@ -1,9 +1,4 @@
-import {
-	act,
-	create,
-	type ReactTestInstance,
-	type ReactTestRenderer,
-} from "react-test-renderer";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationPreferences } from "./NotificationPreferences";
 
@@ -137,18 +132,10 @@ function render() {
 	});
 	return renderer;
 }
-/** The Email card stays mounted, but hidden, while the Mobile tab is open. */
-function isHidden(node: ReactTestInstance): boolean {
-	return (
-		/(^| )hidden( |$)/.test(node.props.className ?? "") ||
-		(node.parent !== null && isHidden(node.parent))
-	);
-}
 function buttons(renderer: ReactTestRenderer, label: string) {
 	return renderer.root.findAll(
 		(node) =>
 			node.type === "button" &&
-			!isHidden(node) &&
 			(node.props.accessibilityLabel ?? node.props.label) === label,
 	);
 }
