@@ -9,6 +9,7 @@ import {
 	type ListMember,
 } from "../integrations/list-value";
 import {
+	acceptMissingItems,
 	equivalent,
 	fingerprint,
 	type SyncRecord,
@@ -43,7 +44,8 @@ const rowSchema = z.object({
 	episode: mediaSchema.optional(),
 });
 type Row = z.infer<typeof rowSchema>;
-async function pages(api: Api, token: string, path: string) {
+/** Read every page. `missing` is how many more items Trakt counts than it returned. */
+async function readPages(api: Api, token: string, path: string) {
 	const rows: Row[] = [];
 	let total: number | undefined;
 	let pageCount: number | undefined;
@@ -79,15 +81,32 @@ async function pages(api: Api, token: string, path: string) {
 		if (!items.length)
 			throw new ListReadError("Trakt returned an incomplete List page.");
 	}
-	if (rows.length !== total)
+	if (rows.length > total)
 		throw new ListReadError(
-			`Trakt returned an incomplete List (${rows.length} of ${total} items). No removals were applied.`,
+			"Trakt List changed during pagination. No removals were applied.",
 		);
 	if (new Set(rows.map((r) => r.id)).size !== rows.length)
 		throw new ListReadError(
 			"Trakt returned duplicate List memberships. No removals were applied.",
 		);
-	return rows.sort((a, b) => a.rank - b.rank);
+	return {
+		rows: rows.sort((a, b) => a.rank - b.rank),
+		missing: total - rows.length,
+	};
+}
+const incomplete = (rows: Row[], missing: number) =>
+	`Trakt returned an incomplete List (${rows.length} of ${rows.length + missing} items). No removals were applied.`;
+/** Read a List to write to it, tolerating only the gap the User accepted. */
+async function pages(
+	api: Api,
+	token: string,
+	path: string,
+	acceptedMissing: number,
+) {
+	const { rows, missing } = await readPages(api, token, path);
+	if (missing && missing !== acceptedMissing)
+		throw new ListReadError(incomplete(rows, missing));
+	return rows;
 }
 function member(row: Row): ListMember | null {
 	if (
@@ -166,7 +185,16 @@ async function customLists(api: Api, token: string) {
 		.parse((await api.request("/users/me/lists", token)).data);
 }
 function unreadable(list: SyncRecord, problem: string): SyncRecord {
-	return { ...list, value: null, unreadable: true, problem };
+	const { missingItems: _missingItems, ...known } = list;
+	return { ...known, value: null, unreadable: true, problem };
+}
+/** Hold a List with fewer items than Trakt counts, keeping what it returned. */
+function withMissing(list: SyncRecord, rows: Row[], missing: number) {
+	if (!missing) return list;
+	const problem = incomplete(rows, missing);
+	// Accepting the gap would not make unsupported or unmatched items syncable.
+	if (list.problem) return unreadable(list, `${problem} ${list.problem}`);
+	return { ...list, unreadable: true, problem, missingItems: missing };
 }
 async function readList(list: SyncRecord, read: () => Promise<SyncRecord>) {
 	try {
@@ -208,16 +236,16 @@ export async function snapshotLists(
 			result.push(
 				await readList(record(list, []), async () => {
 					// No type filter: unsupported records must remain visible instead of appearing deleted.
-					const rows = await pages(
+					const { rows, missing } = await readPages(
 						api,
 						token,
 						`/users/me/lists/${list.ids.trakt}/items`,
 					);
-					if (rows.length !== list.item_count)
+					if (rows.length + missing !== list.item_count)
 						throw new ListReadError(
 							"Trakt List changed during the read. No removals were applied.",
 						);
-					return record(list, rows);
+					return withMissing(record(list, rows), rows, missing);
 				}),
 			);
 		}
@@ -253,13 +281,23 @@ export async function snapshotLists(
 			result.push(
 				await readList(
 					record(null, [], settings.user.private ? "private" : "public", kind),
-					async () =>
-						record(
-							null,
-							await pages(api, token, `/sync/${kind}/all/rank/asc`),
-							settings.user.private ? "private" : "public",
-							kind,
-						),
+					async () => {
+						const { rows, missing } = await readPages(
+							api,
+							token,
+							`/sync/${kind}/all/rank/asc`,
+						);
+						return withMissing(
+							record(
+								null,
+								rows,
+								settings.user.private ? "private" : "public",
+								kind,
+							),
+							rows,
+							missing,
+						);
+					},
 				),
 			);
 		}
@@ -357,6 +395,8 @@ export async function writeList(
 		);
 		return;
 	}
+	// The caller only passes a readable `previous`, so its gap was accepted.
+	const acceptedMissing = previous?.missingItems ?? 0;
 	const value = listValue(desired);
 	validateList(value);
 	if (value.items.some((i) => i.notes.length > 500))
@@ -425,6 +465,7 @@ export async function writeList(
 		api,
 		token,
 		`${base}${desired.kind !== "list" ? "/all/rank/asc" : ""}`,
+		acceptedMissing,
 	);
 	if (previous !== undefined && previous !== null) {
 		const metadata =
@@ -532,7 +573,12 @@ export async function writeList(
 	if (notedAdditions.length) {
 		// Favorites needs membership IDs for notes. Read all newly added IDs once.
 		const addedByKey = new Map<string, number>();
-		for (const row of await pages(api, token, `${base}/all/rank/asc`)) {
+		for (const row of await pages(
+			api,
+			token,
+			`${base}/all/rank/asc`,
+			acceptedMissing,
+		)) {
 			const item = member(row);
 			if (item) addedByKey.set(memberKey(item), row.id);
 		}
@@ -568,6 +614,7 @@ export async function writeList(
 		api,
 		token,
 		`${base}${desired.kind !== "list" ? "/all/rank/asc" : ""}`,
+		acceptedMissing,
 	);
 	const currentByKey = new Map<string, number>();
 	for (const row of current) {
@@ -599,7 +646,11 @@ export async function writeList(
 		watchlist: desired.kind === "watchlist",
 		favorites: desired.kind === "favorites",
 	});
-	if (!confirmation.some((r) => equivalent(r, desired)))
+	if (
+		!confirmation.some((r) =>
+			equivalent(acceptMissingItems(r, acceptedMissing), desired),
+		)
+	)
 		throw new Error(
 			"Trakt has not confirmed this List. Choose which version to keep.",
 		);

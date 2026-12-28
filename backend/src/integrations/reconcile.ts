@@ -40,6 +40,10 @@ export type SyncRecord = {
 	problem?: string;
 	// The identity is known, but membership could not be read authoritatively.
 	unreadable?: boolean;
+	// How many more members the provider counts for this List than it returned.
+	// `value` then holds the returned ones, and the List stays unreadable until
+	// the User accepts exactly this gap.
+	missingItems?: number;
 	visibility?: "public" | "private";
 	createdAt?: string;
 };
@@ -57,6 +61,16 @@ export function isListRecord(record: { kind: string }): boolean {
 		record.kind === "watchlist" ||
 		record.kind === "favorites"
 	);
+}
+
+/** Read a List as complete when the User accepted exactly the gap it reports. */
+export function acceptMissingItems(
+	record: SyncRecord,
+	accepted: number | null | undefined,
+): SyncRecord {
+	if (!record.missingItems || record.missingItems !== accepted) return record;
+	const { unreadable: _unreadable, problem: _problem, ...readable } = record;
+	return readable;
 }
 
 export function mediaKey(record: SyncRecord): string {

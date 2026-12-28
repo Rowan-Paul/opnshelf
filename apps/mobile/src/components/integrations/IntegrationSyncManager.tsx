@@ -1,4 +1,6 @@
 import {
+	acceptMissingItemsCopy,
+	acceptMissingItemsLabel,
 	authControllerPermissions,
 	BULK_IGNORE_WARNING,
 	BULK_RATING_WARNING,
@@ -1237,6 +1239,18 @@ function SyncIssue({
 									}
 								/>
 							))}
+					{connected && item.missingItems ? (
+						<Action
+							label={acceptMissingItemsLabel(item.missingItems)}
+							disabled={mutation.isPending}
+							onPress={() =>
+								setChoice({
+									action: "acceptMissing",
+									missingItems: item.missingItems,
+								})
+							}
+						/>
+					) : null}
 					{connected && (
 						<Action
 							label={
@@ -1366,14 +1380,28 @@ function SyncIssue({
 												? item.kind === "watch"
 													? `Use this title for this ${name} media identity and its Watch dates?`
 													: `Use this title for this ${name} item?`
-												: integrationResolutionLabel(
-														choice.action,
-														Boolean(
-															item[choice.action as "remote" | "opnshelf"],
-														),
-														name,
-													)}
+												: choice.missingItems
+													? acceptMissingItemsCopy(choice.missingItems, name)
+													: integrationResolutionLabel(
+															choice.action,
+															Boolean(
+																item[choice.action as "remote" | "opnshelf"],
+															),
+															name,
+														)}
 								</Text>
+								{choice.action === "acceptMissing" && item.removals?.length ? (
+									<View className="gap-1">
+										<Text className={copy}>
+											This removes from the List in Opnshelf:
+										</Text>
+										{item.removals.map((title) => (
+											<Text key={title} selectable className="text-foreground">
+												• {title}
+											</Text>
+										))}
+									</View>
+								) : null}
 								{choice.action === "match" && chosenTitle && (
 									<View className="flex-row gap-3">
 										{[

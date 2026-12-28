@@ -40,6 +40,13 @@ absent. Filtered and extended reads and Trakt's own Web page exposed the same
 inconsistency, not a missing-TMDB item dropped by Opnshelf. The absent item's
 identity and why Trakt omits it cannot be determined from these responses.
 
+A List held only for such a gap offers **Sync without the missing item**. The
+confirmation names the titles the next sync would remove from Opnshelf. The
+accepted number is saved in `IntegrationEntry.acceptedMissingItems`; the List
+syncs while Trakt reports exactly that gap. A different gap is held again, and a
+complete read clears the acceptance. A List that also has unsupported or
+unmatched items does not offer it.
+
 Saving settings queues an initial comparison. The UI reports that comparison is in progress and can be closed. Future changes only begins after that comparison finishes, based on record additions/changes rather than watch dates. Previously linked records remain linked across scope changes, pauses, and reconnection.
 
 A database lease serializes each account's operations, with a two-minute expiry and a thirty-second heartbeat. The worker checks due accounts every five seconds. A run reads nothing when nothing changed since a run that had nothing to do; [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#a-run-with-nothing-to-do-is-not-repeated-2026-12-26) lists when that applies. Each run holds the lease, which pausing, resuming, disconnecting and resolving Needs attention items also need, so an account is not run again for two minutes after a run that changed nothing; while a backlog drains, or right after a transfer, the next batch follows within five seconds. It ordinarily refreshes Trakt at fifteen-minute intervals and reads fresh remote state before potential outbound changes. The refresh keeps the saved Watches while Trakt reports no Watch activity; see [Unchanged Watch history](#unchanged-watch-history-december-26). Complete pagination and unchanged activity markers are required before using a remote snapshot. An incomplete read never proves deletion. Trakt request pacing and rate-limit responses can delay work.

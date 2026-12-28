@@ -2784,6 +2784,14 @@ export type IntegrationIssueDto = {
     kind: string;
     issue: string;
     ignored: boolean;
+    /**
+     * How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.
+     */
+    missingItems?: number;
+    /**
+     * Titles that acceptMissing would remove from the Opnshelf List.
+     */
+    removals?: Array<string>;
     opnshelf?: SyncRecordDto;
     remote?: SyncRecordDto;
     candidates: Array<SyncRecordDto>;
@@ -2821,7 +2829,7 @@ export type IntegrationResolveDto = {
     /**
      * remote keeps the provider's version; opnshelf keeps Opnshelf's.
      */
-    action: 'remote' | 'opnshelf' | 'ignore' | 'undo' | 'retry' | 'link' | 'match' | 'separate';
+    action: 'remote' | 'opnshelf' | 'ignore' | 'undo' | 'retry' | 'link' | 'match' | 'separate' | 'acceptMissing';
     candidateKey?: string;
     /**
      * TMDB movie or show ID
@@ -2833,6 +2841,10 @@ export type IntegrationResolveDto = {
      * The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.
      */
     confirmedRemoteMissing?: boolean;
+    /**
+     * With acceptMissing: the issue's missingItems the User confirmed. Rejected when the List has changed since.
+     */
+    missingItems?: number;
 };
 
 export type IntegrationMatchCandidateDto = {

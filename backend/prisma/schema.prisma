@@ -180,6 +180,8 @@ model IntegrationEntry {
   linked Boolean @default(false)
   eligible Boolean @default(true)
   ignored Boolean @default(false)
+  // How many List items the provider counts but does not return, as the User accepted.
+  acceptedMissingItems Int?
   issue String?
   resolution String?
   pending Json?

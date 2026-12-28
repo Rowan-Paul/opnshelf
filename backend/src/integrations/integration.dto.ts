@@ -2,10 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
 	IsBoolean,
 	IsIn,
+	IsInt,
 	IsOptional,
 	IsString,
 	Matches,
 	MaxLength,
+	Min,
 } from "class-validator";
 import { PageQueryDto, PaginationMetaDto } from "../common/pagination";
 
@@ -192,6 +194,7 @@ export class IntegrationResolveDto {
 			"link",
 			"match",
 			"separate",
+			"acceptMissing",
 		],
 	})
 	@IsIn([
@@ -203,6 +206,7 @@ export class IntegrationResolveDto {
 		"link",
 		"match",
 		"separate",
+		"acceptMissing",
 	])
 	action:
 		| "remote"
@@ -212,7 +216,8 @@ export class IntegrationResolveDto {
 		| "retry"
 		| "link"
 		| "match"
-		| "separate";
+		| "separate"
+		| "acceptMissing";
 	@ApiPropertyOptional()
 	@IsOptional()
 	@IsString()
@@ -231,6 +236,14 @@ export class IntegrationResolveDto {
 	@IsOptional()
 	@IsBoolean()
 	confirmedRemoteMissing?: boolean;
+	@ApiPropertyOptional({
+		description:
+			"With acceptMissing: the issue's missingItems the User confirmed. Rejected when the List has changed since.",
+	})
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	missingItems?: number;
 }
 export class IntegrationIssueDto {
 	@ApiPropertyOptional({ enum: ["verify", "choose", "retry"] })
@@ -241,6 +254,17 @@ export class IntegrationIssueDto {
 	@ApiProperty() kind: string;
 	@ApiProperty() issue: string;
 	@ApiProperty() ignored: boolean;
+	@ApiPropertyOptional({
+		description:
+			"How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.",
+	})
+	missingItems?: number;
+	@ApiPropertyOptional({
+		type: [String],
+		description:
+			"Titles that acceptMissing would remove from the Opnshelf List.",
+	})
+	removals?: string[];
 	@ApiPropertyOptional({ type: SyncRecordDto }) opnshelf?: SyncRecordDto;
 	@ApiPropertyOptional({ type: SyncRecordDto }) remote?: SyncRecordDto;
 	@ApiProperty({ type: [SyncRecordDto] }) candidates: SyncRecordDto[];
