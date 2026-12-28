@@ -167,7 +167,12 @@ export class LocalSyncLists {
 		},
 	): Promise<SyncRecord[]> {
 		const scopes = await this.prisma.privacyScope.findMany({
-			where: { userDid: did, category: "lists", status: { not: "deleted" } },
+			where: {
+				userDid: did,
+				category: "lists",
+				// A settled scope has no status, and SQL's <> never matches NULL.
+				OR: [{ status: null }, { status: { not: "deleted" } }],
+			},
 		});
 		if (scopes.some((s) => s.targetVisibility))
 			throw new Error(
