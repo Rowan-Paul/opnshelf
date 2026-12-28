@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import { PawPrint } from "lucide-react-native";
 import { Linking, Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { posthog } from "@/lib/posthog";
 import { useThemeColors } from "@/theme/colors";
 
 const FRAME = 24;
@@ -66,6 +67,7 @@ export function ProfileAtmochi({ handle }: { handle: string }) {
 			accessibilityRole="link"
 			accessibilityLabel={`${pet.name}, Atmochi`}
 			onPress={() => {
+				posthog?.capture("atmochi_opened");
 				Linking.openURL(pet.url).catch(() => {});
 			}}
 			className="max-w-full flex-row items-center gap-2 self-start"

@@ -22,6 +22,7 @@ import {
 } from "#/components/ui/dialog";
 import { useDebounce } from "#/hooks/useDebounce";
 import { posthog } from "#/integrations/posthog/provider";
+import { captureListChange } from "#/lib/product-events";
 
 interface AddListItemsDialogProps {
 	open: boolean;
@@ -40,26 +41,6 @@ function itemKey(mediaType: string, mediaId: string): string {
 function getYear(result: UnifiedSearchResultDto): string | undefined {
 	const date = result.release_date || result.first_air_date;
 	return date ? date.slice(0, 4) : undefined;
-}
-
-function captureListChange(
-	slug: string,
-	action: "added" | "removed",
-	mediaType: string,
-) {
-	if (slug === "watchlist") {
-		posthog.capture("watchlist_changed", { action, media_type: mediaType });
-		return;
-	}
-	if (slug === "favorites") {
-		posthog.capture("favorite_changed", { action, media_type: mediaType });
-		return;
-	}
-	posthog.capture("list_item_changed", {
-		action,
-		media_type: mediaType,
-		list_kind: "custom",
-	});
 }
 
 export default function AddListItemsDialog({

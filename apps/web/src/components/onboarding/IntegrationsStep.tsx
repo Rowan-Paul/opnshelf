@@ -22,6 +22,7 @@ import { useState } from "react";
 import { IntegrationMark } from "#/components/integrations/IntegrationMark";
 import { SyncSettings } from "#/components/integrations/IntegrationSyncManager";
 import { LetterboxdMark } from "#/components/letterboxd/LetterboxdMark";
+import { posthog } from "#/integrations/posthog/provider";
 import { ONBOARDING_LETTERBOXD } from "#/lib/onboarding-steps";
 
 /**
@@ -139,6 +140,9 @@ function IntegrationRow({
 		// Connecting again takes the sync lease, like every other control.
 		...integrationSyncBusyRetry,
 		onSuccess: async (result) => {
+			posthog.capture("integration_connection_requested", {
+				provider: integration.id,
+			});
 			if (result.url) return window.location.assign(result.url);
 			await refresh();
 			onOpen();

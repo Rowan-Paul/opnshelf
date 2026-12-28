@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import type { AuthService } from "../auth/auth.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { ContentPrivacyCoordinator } from "./content-privacy-coordinator";
@@ -82,6 +83,7 @@ function setup(
 		{} as WatchAccountLock,
 		{} as ContentPrivacyProjection,
 		{} as AuthService,
+		parseEnvironment({}),
 	);
 	return {
 		reads,

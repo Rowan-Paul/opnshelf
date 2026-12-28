@@ -11,6 +11,7 @@ import { hashKey, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Film } from "lucide-react";
 import { useEffect, useState } from "react";
+import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { buildMovieUrl, buildSeasonUrl, buildShowUrl } from "#/lib/url-utils";
 
@@ -25,6 +26,12 @@ export function FeaturedCard({ item }: { item: FeaturedDto }) {
 						: item.mediaType === "season" && item.seasonNumber != null
 							? buildSeasonUrl(item.mediaId, item.title, item.seasonNumber)
 							: buildShowUrl(item.mediaId, item.title)
+				}
+				onClick={() =>
+					posthog.capture("featured_item_opened", {
+						target: "media",
+						media_type: item.mediaType,
+					})
 				}
 				className="group flex flex-1 gap-4 p-4 focus-visible:outline-(--ring) focus-visible:outline-2"
 			>
@@ -57,6 +64,12 @@ export function FeaturedCard({ item }: { item: FeaturedDto }) {
 			{item.sourceUrl && (
 				<a
 					href={item.sourceUrl}
+					onClick={() =>
+						posthog.capture("featured_item_opened", {
+							target: "source",
+							media_type: item.mediaType,
+						})
+					}
 					target="_blank"
 					rel="noopener noreferrer"
 					className="flex items-center justify-between border-(--border) border-t px-4 py-3 font-medium text-sm hover:bg-(--background-subtle)"

@@ -1,12 +1,15 @@
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
+import { captureProductEvent } from "../analytics/capture";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
 import { notificationEmail } from "./notification-content";
 import { emailCategories, unsubscribeUrl } from "./notification-unsubscribe";
 import { NotificationUnsubscribeController } from "./notification-unsubscribe.controller";
 import { mockEnvironment } from "../../test/env";
+
+vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
 
 const config = mockEnvironment({
 	PROVIDER_STATE_SECRET: "test-unsubscribe-signing-secret",
@@ -39,7 +42,15 @@ describe("email unsubscribe", () => {
 			const updateMany = vi.fn().mockResolvedValue({ count: 1 });
 			const findUnique = vi
 				.fn()
-				.mockResolvedValue({ email: "alice@example.com" });
+				.mockResolvedValueOnce({
+					email: "alice@example.com",
+					[`email${category}`]: true,
+				})
+				.mockResolvedValue({
+					email: "alice@example.com",
+					[`email${category}`]: false,
+				});
+			vi.mocked(captureProductEvent).mockClear();
 			const module = await Test.createTestingModule({
 				controllers: [NotificationUnsubscribeController],
 				providers: [
@@ -102,6 +113,16 @@ describe("email unsubscribe", () => {
 					where: { userDid: "did:plc:alice", email: "alice@example.com" },
 					data: { [`email${category}`]: false },
 				});
+				expect(captureProductEvent).toHaveBeenCalledExactlyOnceWith(
+					config,
+					"did:plc:alice",
+					"notification_preference_changed",
+					{
+						setting: `email${category}`,
+						enabled: false,
+						via: "unsubscribe_link",
+					},
+				);
 				updateMany.mockClear();
 				findUnique.mockResolvedValue({ email: "changed@example.com" });
 				await request(app.getHttpServer())

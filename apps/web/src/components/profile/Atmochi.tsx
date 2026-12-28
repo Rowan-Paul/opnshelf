@@ -4,6 +4,7 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { PawPrint } from "lucide-react";
+import { posthog } from "#/integrations/posthog/provider";
 
 const FRAME = 24;
 
@@ -60,6 +61,7 @@ export function ProfileAtmochi({ handle }: { handle: string }) {
 	return (
 		<a
 			href={pet.url}
+			onClick={() => posthog.capture("atmochi_opened")}
 			target="_blank"
 			rel="noopener noreferrer"
 			className="group mt-2 flex w-fit max-w-full items-center gap-2 rounded-md"

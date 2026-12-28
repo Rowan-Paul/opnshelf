@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client";
@@ -218,6 +219,7 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 					},
 				})) as never,
 			},
+			parseEnvironment({}),
 		);
 	}
 

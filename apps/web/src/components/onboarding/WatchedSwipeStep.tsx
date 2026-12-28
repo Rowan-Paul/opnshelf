@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Loader2, RotateCcw, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { captureWatchLogged } from "#/lib/product-events";
 
 const SWIPE_THRESHOLD = 90;
 
@@ -62,7 +63,10 @@ export function WatchedSwipeStep({
 	const movieMutation = useMutation({
 		mutationKey: ["onboarding", "movies", current?.id ?? "", "markWatched"],
 		...moviesControllerMarkWatchedMutation(),
-		onSuccess: finishWatched,
+		onSuccess: () => {
+			captureWatchLogged("movie", "movie", null);
+			finishWatched();
+		},
 		onError: (error) => {
 			setDragX(0);
 			toast.error(
@@ -80,6 +84,7 @@ export function WatchedSwipeStep({
 				toast.error("No episodes were added. You can retry or skip this show.");
 				return;
 			}
+			captureWatchLogged("show", "show", null, result.count);
 			if (result.count < result.requested) {
 				toast.warning(`Added ${result.count} of ${result.requested} episodes.`);
 			}

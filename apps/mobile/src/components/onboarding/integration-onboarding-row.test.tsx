@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 				}) => Promise<void>;
 		  },
 	openAuthSession: vi.fn(),
+	capture: vi.fn(),
 	invalidate: vi.fn(async () => undefined),
 }));
 vi.mock("@tanstack/react-query", () => ({
@@ -28,6 +29,7 @@ vi.mock("@tanstack/react-query", () => ({
 	},
 	useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
 }));
+vi.mock("@/lib/posthog", () => ({ posthog: { capture: mocks.capture } }));
 vi.mock("react-native", () => ({ View: "view" }));
 vi.mock("expo-web-browser", () => ({
 	openAuthSessionAsync: mocks.openAuthSession,
@@ -101,6 +103,10 @@ it("sets Popfeed up in place, then opens its settings", async () => {
 	await act(async () => {
 		await mocks.options?.onSuccess({});
 	});
+	expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(
+		"integration_connection_requested",
+		{ provider: "popfeed" },
+	);
 	expect(mocks.openAuthSession).not.toHaveBeenCalled();
 	expect(onOpen).toHaveBeenCalled();
 });

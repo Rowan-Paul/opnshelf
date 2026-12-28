@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { createHash } from "node:crypto";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -161,6 +162,7 @@ describe.skipIf(!url)("Watch privacy runtime on PostgreSQL", () => {
 			{ restore: vi.fn().mockResolvedValue(pds.session) },
 			{ indexTrackedMovie: vi.fn() } as unknown as MoviesService,
 			{ indexTrackedEpisode: vi.fn() } as unknown as ShowsService,
+			parseEnvironment({}),
 		);
 		pds.seed("xyz.opnshelf.movie", "watch-1", {
 			$type: "xyz.opnshelf.movie",

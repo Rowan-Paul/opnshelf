@@ -13,6 +13,7 @@ import { posthog } from "./posthog";
 const NOTIFICATION_SURFACES = [
 	"movies",
 	"shows",
+	"discover",
 	"notifications",
 	"integrations",
 	"trakt-sync",

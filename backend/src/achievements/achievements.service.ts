@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { captureProductEvent } from "../analytics/capture";
+import { BackendEnv } from "../config/env.schema";
 import { userByHandleOrDid } from "../common/user-identifier";
 import { dbNow } from "../common/time";
 import { Prisma } from "../generated/client";
@@ -29,7 +31,10 @@ const ownerSelect = {
  */
 @Injectable()
 export class AchievementsService {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly config: BackendEnv,
+	) {}
 
 	async getByHandle(
 		handleOrDid: string,
@@ -113,6 +118,20 @@ export class AchievementsService {
 			data: { announcedAt: now },
 		});
 		const unlockedAt = new Map(claimed.map((u) => [u.tier, u.unlockedAt]));
+		for (const achievement of ACHIEVEMENTS)
+			achievement.tiers.forEach((tier, index) => {
+				// No date means it was reached before Achievements existed.
+				const at = unlockedAt.get(tier.key);
+				if (at)
+					captureProductEvent(
+						this.config,
+						did,
+						"achievement_unlocked",
+						{ achievement: achievement.key, tier: index + 1 },
+						`achievement_unlocked:${did}:${tier.key}`,
+						at,
+					);
+			});
 		const watchesPublic = areWatchesPublic(user);
 		return {
 			unlocks: ACHIEVEMENTS.flatMap((achievement) =>

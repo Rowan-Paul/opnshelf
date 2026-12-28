@@ -26,8 +26,8 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
+import { captureWatchLogged } from "#/lib/product-events";
 import {
 	cachedCompletionProgress,
 	celebrateWatchCompletion,
@@ -54,23 +54,6 @@ function toastBulkResult(
 	} else {
 		toast.success(fullSuccess);
 	}
-}
-
-function captureWatchLogged(
-	mediaType: "movie" | "show",
-	watchScope: "movie" | "episode" | "season" | "show",
-	watchedAt?: string | null,
-	itemsLogged?: number,
-) {
-	if (itemsLogged === 0) return;
-	posthog.capture("watch_logged", {
-		media_type: mediaType,
-		watch_scope: watchScope,
-		source: "web",
-		date_kind:
-			watchedAt === null ? "undated" : watchedAt ? "specified" : "current",
-		...(itemsLogged === undefined ? {} : { items_logged: itemsLogged }),
-	});
 }
 
 interface WatchActionsMovieOptions {

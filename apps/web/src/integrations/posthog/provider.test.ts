@@ -31,6 +31,8 @@ describe("PostHog lazy loading", () => {
 		expect(mocks.init).toHaveBeenCalledBefore(mocks.capture);
 		expect(mocks.init.mock.calls[0][1]).toMatchObject({
 			autocapture: false,
+			capture_heatmaps: false,
+			capture_dead_clicks: false,
 			disable_session_recording: true,
 		});
 		expect(mocks.capture).toHaveBeenCalledWith("watch_logged", {
@@ -67,6 +69,99 @@ describe("PostHog exception titles", () => {
 			$pathname: "/movies",
 			title: "Love (2015) | Movies | Opnshelf",
 		});
+	});
+
+	// Field names as posthog-js 1.438 sends them, checked against the real SDK.
+	it("strips the addresses the SDK adds to the session, the person and web vitals", async () => {
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		const secret = "https://opnshelf.xyz/search?q=private";
+		const person = {
+			$initial_current_url: secret,
+			$initial_pathname: "/private",
+			$initial_referrer: secret,
+			$initial_referring_domain: "example.com",
+			$current_url: secret,
+			$pathname: "/private",
+			$referrer: secret,
+		};
+		const event = beforeSend({
+			event: "$web_vitals",
+			properties: {
+				$session_entry_url: secret,
+				$session_entry_pathname: "/private",
+				$session_entry_referrer: secret,
+				$session_entry_referring_domain: "example.com",
+				$prev_pageview_pathname: "/private",
+				$referring_domain: "example.com",
+				$set_once: { ...person },
+				$web_vitals_LCP_value: 12,
+				$web_vitals_LCP_event: {
+					name: "LCP",
+					value: 12,
+					$current_url: secret,
+					navigationURL: secret,
+					attribution: { url: secret, timeToFirstByte: 3 },
+				},
+			},
+			$set: { ...person },
+			$set_once: { ...person },
+		});
+		expect(event).toEqual({
+			event: "$web_vitals",
+			properties: {
+				platform: "web",
+				$session_entry_referring_domain: "example.com",
+				$referring_domain: "example.com",
+				$set_once: { $initial_referring_domain: "example.com" },
+				$web_vitals_LCP_value: 12,
+				$web_vitals_LCP_event: {
+					name: "LCP",
+					value: 12,
+					attribution: { timeToFirstByte: 3 },
+				},
+			},
+			$set: { $initial_referring_domain: "example.com" },
+			$set_once: { $initial_referring_domain: "example.com" },
+		});
+	});
+
+	it("drops the SDK's own rate-limit warning, whose text holds the address", async () => {
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		expect(
+			beforeSend({
+				event: "$$client_ingestion_warning",
+				properties: {
+					$$client_ingestion_warning_message:
+						"triggered on https://opnshelf.xyz/profile/private",
+				},
+			}),
+		).toBeNull();
+	});
+
+	it("adds the current page to events that do not name one", async () => {
+		const provider = await import("./provider");
+		await provider.posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		provider.setAnalyticsPage("/profile/*");
+		expect(
+			beforeSend({ event: "user_followed", properties: {} }).properties,
+		).toEqual({ platform: "web", page: "/profile/*" });
+		expect(
+			beforeSend({ event: "$pageview", properties: { page: "/search" } })
+				.properties.page,
+		).toBe("/search");
+	});
+
+	it("drops the document title when the tracker did not supply one", async () => {
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		const event = beforeSend({
+			event: "$pageview",
+			properties: { $pathname: "/search", title: "private query | Opnshelf" },
+		});
+		expect(event.properties).toEqual({ platform: "web", $pathname: "/search" });
 	});
 
 	it("keeps the rebuilt show link but strips browser URLs from show 404 events", async () => {

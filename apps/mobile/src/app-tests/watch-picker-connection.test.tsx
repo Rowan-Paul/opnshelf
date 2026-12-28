@@ -35,6 +35,7 @@ vi.mock("react-native", () => ({
 	Modal: () => null,
 	Linking: { openURL: vi.fn() },
 }));
+vi.mock("@/lib/posthog", () => ({ posthog: { capture: vi.fn() } }));
 vi.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ minutes: "150" }),
 	useRouter: () => ({ replace: vi.fn() }),

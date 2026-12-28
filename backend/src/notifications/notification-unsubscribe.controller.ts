@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { ApiExcludeController } from "@nestjs/swagger";
+import { captureProductEvent } from "../analytics/capture";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -69,7 +70,14 @@ export class NotificationUnsubscribeController {
 		// Binding to the delivery address prevents an old link affecting a new address.
 		const settings = await this.prisma.notificationSettings.findUnique({
 			where: { userDid: payload.did },
-			select: { email: true },
+			select: {
+				email: true,
+				emailNewReleases: true,
+				emailWatchlistReleases: true,
+				emailNewSeasons: true,
+				emailStats: true,
+				emailOnboarding: true,
+			},
 		});
 		if (
 			!settings?.email ||
@@ -82,15 +90,24 @@ export class NotificationUnsubscribeController {
 				"<p>This link is for an address you no longer use. Use the link in a recent notification email, or manage notifications in Settings.</p>",
 			);
 		}
+		const setting = `email${payload.category}` as const;
 		const result = await this.prisma.notificationSettings.updateMany({
 			where: { userDid: payload.did, email: settings.email },
-			data: { [`email${payload.category}`]: false },
+			data: { [setting]: false },
 		});
 		if (!result.count) {
 			return page(
 				"<p>Your notification address changed. Use the link in a recent notification email, or manage notifications in Settings.</p>",
 			);
 		}
+		// Mail clients and people can open the same link more than once.
+		if (settings[setting])
+			captureProductEvent(
+				this.config,
+				payload.did,
+				"notification_preference_changed",
+				{ setting, enabled: false, via: "unsubscribe_link" },
+			);
 		return page(
 			`<h2>You're unsubscribed</h2><p>You will no longer receive ${emailCategories[payload.category]} emails at the address this email was sent to. Your other email and push preferences stay the same.</p>`,
 		);
