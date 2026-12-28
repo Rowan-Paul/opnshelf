@@ -69,7 +69,7 @@ export function ActivityCard({
 			? watched
 			: bundled
 				? `watched ${episodes.length} episodes of`
-				: `${watched} episode`;
+				: `${watched} an episode of`;
 	const mediaTitle =
 		activity.type === "episode" ? activity.showTitle : activity.title;
 

@@ -298,7 +298,7 @@ it("shows a Watch merged with its Review as one card that keeps its actions", ()
 		reviewContent: "Still holds up",
 	} as FollowedActivityItemDto;
 	render(<ActivityCard activity={watch} review={review} />);
-	expect(text(view.root)).toContain("watched and reviewed episode");
+	expect(text(view.root)).toContain("watched and reviewed an episode of");
 	expect(text(view.root)).toContain("Still holds up");
 	expect(text(view.root)).not.toContain("The synopsis");
 	press("Add to shelf");
@@ -306,7 +306,7 @@ it("shows a Watch merged with its Review as one card that keeps its actions", ()
 	act(() => view.unmount());
 
 	render(<ActivityRow activity={watch} review={review} now={0} />);
-	expect(text(view.root)).toContain("watched and reviewed episode");
+	expect(text(view.root)).toContain("watched and reviewed an episode of");
 });
 
 // An older API, or a cached answer, leaves out the 0 of a special.

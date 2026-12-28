@@ -87,7 +87,7 @@ export function ActivityCard({
 									? "reviewed"
 									: bundled
 										? `watched ${episodes.length} episodes of`
-										: `${watched} episode`}
+										: `${watched} an episode of`}
 						</span>
 						{activity.movieId ? (
 							<Link
