@@ -2804,6 +2804,10 @@ export type IntegrationIssueDto = {
      * Identifies the shown Opnshelf version. Send it back with a choice.
      */
     opnshelfVersion?: string;
+    /**
+     * Identifies the shown provider version. Send it back with a choice.
+     */
+    remoteVersion?: string;
     opnshelf?: SyncRecordDto;
     remote?: SyncRecordDto;
     candidates: Array<SyncRecordDto>;
@@ -2861,6 +2865,10 @@ export type IntegrationResolveDto = {
      * With remote, opnshelf, acceptMissing or link: the opnshelfVersion the User saw, or the version of the chosen Opnshelf candidate. Sync asks again when the item in Opnshelf is no longer that version.
      */
     opnshelfVersion?: string;
+    /**
+     * With remote or opnshelf: the issue's remoteVersion the User saw. Sync asks again when the provider's item is no longer that version.
+     */
+    remoteVersion?: string;
 };
 
 export type IntegrationMatchCandidateDto = {

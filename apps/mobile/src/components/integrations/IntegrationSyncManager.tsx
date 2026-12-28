@@ -1329,6 +1329,7 @@ function SyncIssue({
 										setChoice({
 											action,
 											opnshelfVersion: item.opnshelfVersion,
+											remoteVersion: item.remoteVersion,
 											...(integrationIssueRecovery(item) === "verify"
 												? { confirmedRemoteMissing: false }
 												: {}),

@@ -252,9 +252,15 @@ export class IntegrationResolveDto {
 			"With remote, opnshelf, acceptMissing or link: the opnshelfVersion the User saw, or the version of the chosen Opnshelf candidate. Sync asks again when the item in Opnshelf is no longer that version.",
 	})
 	@IsOptional()
-	@IsString()
-	@MaxLength(64)
+	@Matches(/^[0-9a-f]{64}$/)
 	opnshelfVersion?: string;
+	@ApiPropertyOptional({
+		description:
+			"With remote or opnshelf: the issue's remoteVersion the User saw. Sync asks again when the provider's item is no longer that version.",
+	})
+	@IsOptional()
+	@Matches(/^[0-9a-f]{64}$/)
+	remoteVersion?: string;
 }
 export class IntegrationIssueDto {
 	@ApiPropertyOptional({ enum: ["verify", "choose", "retry"] })
@@ -286,6 +292,11 @@ export class IntegrationIssueDto {
 			"Identifies the shown Opnshelf version. Send it back with a choice.",
 	})
 	opnshelfVersion?: string;
+	@ApiPropertyOptional({
+		description:
+			"Identifies the shown provider version. Send it back with a choice.",
+	})
+	remoteVersion?: string;
 	@ApiPropertyOptional({ type: SyncRecordDto }) opnshelf?: SyncRecordDto;
 	@ApiPropertyOptional({ type: SyncRecordDto }) remote?: SyncRecordDto;
 	@ApiProperty({ type: [SyncRecordDto] }) candidates: SyncRecordDto[];

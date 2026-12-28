@@ -77,6 +77,7 @@ import {
 	listVersion,
 	mediaKey,
 	readRecord,
+	shownRemoteVersion,
 	shownVersion,
 	type Direction,
 	type SyncRecord,
@@ -119,6 +120,8 @@ export type IntegrationResolve = {
 	listVersion?: string;
 	/** The Opnshelf version the User saw, so a choice never applies to another one. */
 	opnshelfVersion?: string;
+	/** The provider's version the User saw, for the same reason. */
+	remoteVersion?: string;
 };
 
 const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
@@ -179,9 +182,13 @@ const SOURCE_CHANGED =
 // version for this issue, so the next choice is about what Sync really changes.
 export const LOCAL_CHANGED =
 	"This item in Opnshelf differs from what was shown here. Check both versions, then choose again.";
-// Separates a choice about a List or content from the version the User saw,
-// until the next run has compared that version with the repository.
+// Separates a choice from the Opnshelf and provider versions the User saw, until
+// the next run has compared them with what is really there.
 const UNCHECKED = "@";
+// Watches and Ratings are shown from the same rows that Sync reads.
+const NOT_COMPARED = "-";
+// One choice for many Ratings: each conflict had a Rating on both sides.
+const BOTH_PRESENT = "both";
 const json = (v: SyncRecord | null) =>
 	v === null ? Prisma.DbNull : (v as unknown as Prisma.InputJsonValue);
 export const records = (v: unknown): SyncRecord[] =>
@@ -1296,6 +1303,7 @@ export abstract class IntegrationSyncService<Credential>
 							}
 						: {}),
 					opnshelfVersion: shownVersion(l),
+					remoteVersion: shownRemoteVersion(r),
 					opnshelf: display(l, this.name),
 					// Clients offer title matching when the provider's record has no
 					// TMDB ID. An ID TMDB rejected is just as unusable.
@@ -1602,6 +1610,18 @@ export abstract class IntegrationSyncService<Credential>
 			} else {
 				const versioned = isListRecord(entry) || isContentRecord(entry);
 				const unchecked = entry.resolution?.includes(UNCHECKED);
+				const seen = [
+					versioned ? (dto.opnshelfVersion ?? "") : NOT_COMPARED,
+					dto.allRatings
+						? BOTH_PRESENT
+						: // Older clients showed what the last read returned.
+							(dto.remoteVersion ??
+							shownRemoteVersion(
+								records(c.remoteSnapshot).find(
+									(r) => r.key === entry.remoteKey,
+								) ?? null,
+							)),
+				].join(UNCHECKED);
 				await this.prisma.integrationEntry.updateMany({
 					where: dto.applyToAll
 						? {
@@ -1659,9 +1679,7 @@ export abstract class IntegrationSyncService<Credential>
 										resolution: bulkWatchDates
 											? `bulk-${dto.action}`
 											: ["remote", "opnshelf"].includes(dto.action)
-												? versioned
-													? `${dto.action}${UNCHECKED}${dto.opnshelfVersion ?? ""}`
-													: dto.action
+												? `${dto.action}${UNCHECKED}${seen}`
 												: // Another screen may retry before this choice was checked.
 													unchecked
 													? entry.resolution
@@ -2837,7 +2855,8 @@ export abstract class IntegrationSyncService<Credential>
 	/**
 	 * Needs attention shows Lists and content from the index, which can trail the
 	 * repository. Apply a choice only if the repository still holds the version
-	 * the User saw; otherwise ask again. The stored choice keeps that version until
+	 * the User saw, and the provider too: choosing its version once it is gone would
+	 * delete the one in Opnshelf. Otherwise ask again. The stored choice keeps that version until
 	 * its transfer is recorded, so a run that stops first checks it again.
 	 */
 	private async checkChoices(
@@ -2847,10 +2866,11 @@ export abstract class IntegrationSyncService<Credential>
 		remoteByKey: ReadonlyMap<string, SyncRecord>,
 	) {
 		const chosen = entries.flatMap((entry) => {
-			const [action, seen] = entry.resolution?.split(UNCHECKED) ?? [];
+			const [action, seen, seenRemote] =
+				entry.resolution?.split(UNCHECKED) ?? [];
 			return seen !== undefined &&
 				enabled(c, { kind: entry.kind as SyncRecord["kind"] })
-				? [{ entry, action, seen }]
+				? [{ entry, action, seen, seenRemote }]
 				: [];
 		});
 		// Older clients do not send a version. Compare with the index instead.
@@ -2876,13 +2896,22 @@ export abstract class IntegrationSyncService<Credential>
 				: []
 			).map((r) => [r.key, r]),
 		);
-		for (const { entry, action, seen } of chosen) {
+		for (const { entry, action, seen, seenRemote } of chosen) {
 			const key = entry.localKey ?? "";
 			const current = localByKey.get(key) ?? null;
-			const unchanged =
+			const remote = remoteByKey.get(entry.remoteKey ?? "") ?? null;
+			const localUnchanged =
+				seen === NOT_COMPARED ||
 				shownVersion(current) ===
-				(seen || shownVersion(indexed.get(key) ?? null));
-			if (unchanged && action === "link") {
+					(seen || shownVersion(indexed.get(key) ?? null));
+			const remoteUnchanged =
+				seenRemote === undefined ||
+				// A failed read has its own issue, and never counts as a version.
+				remote?.unreadable ||
+				(seenRemote === BOTH_PRESENT
+					? current !== null && remote !== null
+					: shownRemoteVersion(remote) === seenRemote);
+			if (localUnchanged && action === "link") {
 				// Start from what is there now, not from what synced last: a difference
 				// between the two is a choice, never an edit to send or bring over.
 				const base = readRecord(entry.remoteBase);
@@ -2909,7 +2938,7 @@ export abstract class IntegrationSyncService<Credential>
 				});
 				continue;
 			}
-			if (unchanged) {
+			if (localUnchanged && remoteUnchanged) {
 				entry.resolution =
 					action === "remote" || action === "opnshelf" ? action : null;
 				const replaced = entry.resolution && entry.pending;
@@ -2930,7 +2959,9 @@ export abstract class IntegrationSyncService<Credential>
 			// an edited one would overwrite it.
 			const unlink = action === "link";
 			const data = {
-				issue: LOCAL_CHANGED,
+				issue: localUnchanged
+					? `This item changed on ${this.name} after it was shown here. Check both versions, then choose again.`
+					: LOCAL_CHANGED,
 				resolution: null,
 				acceptedMissingItems: null,
 				acceptedListVersion: null,
