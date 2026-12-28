@@ -1,4 +1,5 @@
 import { ProductAnalyticsInterceptor } from "./analytics/product-analytics.interceptor";
+import { AccountWriteInterceptor } from "./privacy/account-write-gate";
 import { WatchPrivacyModule } from "./privacy/watch-privacy.module";
 import { FeaturedModule } from "./featured/featured.module";
 import { WatchPickerModule } from "./watch-picker/watch-picker.module";
@@ -33,6 +34,7 @@ import { UsersModule } from "./users/users.module";
 import { PopfeedSyncModule } from "./popfeed-sync/popfeed-sync.module";
 import { BingersSyncModule } from "./bingers-sync/bingers-sync.module";
 import { IntegrationApiModule } from "./integration-api/integration-api.module";
+import { AchievementsModule } from "./achievements/achievements.module";
 import { LetterboxdTransferModule } from "./letterboxd-transfer/letterboxd-transfer.module";
 
 @Module({
@@ -79,9 +81,11 @@ import { LetterboxdTransferModule } from "./letterboxd-transfer/letterboxd-trans
 		FeaturedModule,
 		StreamingServicesModule,
 		WatchPickerModule,
+		AchievementsModule,
 	],
 	providers: [
 		{ provide: APP_INTERCEPTOR, useClass: ProductAnalyticsInterceptor },
+		{ provide: APP_INTERCEPTOR, useClass: AccountWriteInterceptor },
 		// Must run before route handlers so an operator can freeze every unsafe
 		// request before a PDS database/blob cutover. See PdsMaintenanceGuard.
 		{

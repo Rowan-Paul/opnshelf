@@ -2,6 +2,7 @@ import { rebaseAvatarUrl } from "../users/avatar-url";
 import { Agent } from "@atproto/api";
 import { TID } from "@atproto/common";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import {
 	$nsid as REVIEW_COLLECTION,
 	main as reviewSchema,
@@ -17,6 +18,7 @@ import {
 	getPaginationMeta,
 	MAX_PAGE_SIZE,
 } from "../common/pagination";
+import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
 	BlogMirrorService,
@@ -45,6 +47,12 @@ export type { BlueskyCrossPostResult } from "./bluesky-cross-post.service";
 
 const PUBLICATION_LIST_LIMIT = 100;
 
+/** Pass the Reviews the query selects. Prisma counts a relation by grouping its
+ * whole table, here every Review Like, unless the count itself is filtered. */
+function likeCountOf(reviewIds: string[]) {
+	return { likes: { where: { reviewId: { in: reviewIds } } } } as const;
+}
+
 /**
  * Reviews: the xyz.opnshelf.review record in the author's repo (ADR-0013), its
  * local index, and the read paths that enrich it. The optional Blog Mirror,
@@ -67,15 +75,15 @@ export class ReviewsService {
 	}
 
 	/**
-	 * Resolve the canonical public review page (ADR-0013): `/reviews/{handle}/{rkey}`.
+	 * Resolve the canonical public review page (ADR-0013): `/reviews/{handle}/{rkey}`,
+	 * where shared links carry the DID instead of the handle (ADR 0067).
 	 * Reviews are opnshelf-owned records, so the rkey is the stable identifier —
 	 * there is no document `path` any more. Throws NotFoundException for an
-	 * unknown handle or rkey so the controller surfaces a clean 404.
+	 * unknown User or rkey so the controller surfaces a clean 404.
 	 */
-	async getCanonicalReview(handle: string, rkey: string) {
-		const normalizedHandle = handle.trim().replace(/^@/, "").toLowerCase();
+	async getCanonicalReview(handleOrDid: string, rkey: string) {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where: userByHandleOrDid(handleOrDid),
 			select: { did: true, handle: true, displayName: true, avatar: true },
 		});
 		if (!user) {
@@ -114,7 +122,7 @@ export class ReviewsService {
 				displayName: user.displayName,
 				avatar: rebaseAvatarUrl(user.avatar),
 			},
-			canonicalUrl: `${PUBLIC_SITE_ORIGIN}/reviews/${user.handle}/${review.rkey}`,
+			canonicalUrl: `${PUBLIC_SITE_ORIGIN}/reviews/${user.did}/${review.rkey}`,
 			createdAt: review.createdAt,
 			updatedAt: review.updatedAt,
 		};
@@ -157,14 +165,24 @@ export class ReviewsService {
 			clampPageSize(pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
 		);
 
-		const items = await this.prisma.review.findMany({
+		// `id` breaks createdAt ties so offset pages never overlap or skip.
+		const orderBy: Prisma.ReviewOrderByWithRelationInput[] = [
+			{ createdAt: "desc" },
+			{ id: "desc" },
+		];
+		const pageRows = await this.prisma.review.findMany({
 			where,
-			// `id` breaks createdAt ties so offset pages never overlap or skip.
-			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+			orderBy,
 			skip: (pagination.page - 1) * pagination.pageSize,
 			take: pagination.pageSize,
+			select: { id: true },
+		});
+		const pageIds = pageRows.map((review) => review.id);
+		const items = await this.prisma.review.findMany({
+			where: { ...where, id: { in: pageIds } },
+			orderBy,
 			include: {
-				_count: { select: { likes: true } },
+				_count: { select: likeCountOf(pageIds) },
 				likes: requestingUserDid
 					? {
 							where: { userDid: requestingUserDid },
@@ -265,7 +283,7 @@ export class ReviewsService {
 		// (reviews carry no score). DB-level order stays (likeCount desc, createdAt
 		// desc) so page boundaries stay stable; the rating only reorders ties
 		// within a returned page.
-		const include = {
+		const includeFor = (reviewIds: string[]) => ({
 			user: {
 				select: {
 					did: true,
@@ -274,9 +292,7 @@ export class ReviewsService {
 					avatar: true,
 				},
 			},
-			_count: {
-				select: { likes: true },
-			},
+			_count: { select: likeCountOf(reviewIds) },
 			likes: requestingUserDid
 				? {
 						where: { userDid: requestingUserDid },
@@ -284,7 +300,7 @@ export class ReviewsService {
 						take: 1,
 					}
 				: (false as const),
-		};
+		});
 
 		const total = await this.prisma.review.count({ where });
 		const pagination = getPaginationMeta(
@@ -293,26 +309,43 @@ export class ReviewsService {
 			clampPageSize(query.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
 		);
 
-		const items = await this.prisma.review.findMany({
-			where,
-			orderBy: query.authorDid
-				? [{ createdAt: "desc" }, { id: "desc" }]
-				: [
-						{ likes: { _count: "desc" } },
-						{ createdAt: "desc" },
-						{ id: "desc" },
-					],
-			skip: (pagination.page - 1) * pagination.pageSize,
-			take: pagination.pageSize,
-			include,
+		const take = pagination.pageSize;
+		const skip = (pagination.page - 1) * take;
+		// Ordering by a relation count in Prisma groups every Review Like in the
+		// app, so the page is picked in SQL that counts only this media's Reviews.
+		const pageRows = query.authorDid
+			? await this.prisma.review.findMany({
+					where,
+					orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+					skip,
+					take,
+					select: { id: true },
+				})
+			: await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+				SELECT r."id" FROM "Review" r
+				WHERE r."mediaType" = ${mediaType}::"MediaType"
+					AND r."mediaId" = ${mediaId}
+					AND r."seasonNumber" = ${where.seasonNumber}
+					AND r."episodeNumber" = ${where.episodeNumber}
+				ORDER BY
+					(SELECT COUNT(*) FROM "ReviewLike" l WHERE l."reviewId" = r."id") DESC,
+					r."createdAt" DESC,
+					r."id" DESC
+				LIMIT ${take} OFFSET ${skip}`);
+		const pageIds = pageRows.map((review) => review.id);
+		const found = await this.prisma.review.findMany({
+			where: { ...where, id: { in: pageIds } },
+			include: includeFor(pageIds),
 		});
+		const foundById = new Map(found.map((review) => [review.id, review]));
+		const items = pageIds.flatMap((id) => foundById.get(id) ?? []);
 
 		// Deep-link support: guarantee a specifically requested review is present
 		// even when community ordering would push it past this page.
 		if (pinnedReviewId && !items.some((r) => r.id === pinnedReviewId)) {
 			const pinned = await this.prisma.review.findFirst({
 				where: { ...where, id: pinnedReviewId },
-				include,
+				include: includeFor([pinnedReviewId]),
 			});
 			if (pinned) {
 				items.unshift(pinned);
@@ -474,13 +507,7 @@ export class ReviewsService {
 		});
 
 		const mirror = await this.blogMirror.sync(userDid, agent, created);
-		let finalReview = created;
-		if (mirror.blogDocumentUri !== created.blogDocumentUri) {
-			finalReview = await this.prisma.review.update({
-				where: { id: created.id },
-				data: mirror,
-			});
-		}
+		const finalReview = { ...created, ...mirror };
 
 		let blueskyCrossPost: BlueskyCrossPostResult = {
 			status: "not_requested",
@@ -546,7 +573,7 @@ export class ReviewsService {
 			validate: false,
 		});
 
-		const mirror = await this.blogMirror.sync(userDid, agent, {
+		await this.blogMirror.sync(userDid, agent, {
 			...existing,
 			title,
 			markdown,
@@ -562,7 +589,6 @@ export class ReviewsService {
 				markdown,
 				spoiler,
 				mirrorToBlog,
-				...mirror,
 			},
 		});
 	}
@@ -598,34 +624,27 @@ export class ReviewsService {
 	}
 
 	/**
-	 * Mirror all of a user's existing reviews to their currently-configured blog
-	 * (ADR-0013). Called when the author first selects a publication so reviews
-	 * written *before* enabling the blog also appear there — not just new ones.
-	 * Reviews opted out (mirrorToBlog === false) are skipped inside the mirror
-	 * sync. Best-effort: each review syncs independently; the sync swallows its
-	 * own failures, so one bad write never aborts the rest.
+	 * Rewrite the user's managed Blog Mirrors, for example in a newly chosen
+	 * reader format (ADR-0014). Reviews without a mirror are left out: publishing
+	 * those in bulk has to be an explicit action (ADR-0013). Best-effort: each
+	 * review syncs independently; the sync swallows its own failures, so one bad
+	 * write never aborts the rest.
 	 *
 	 * ponytail: inline, one PDS write per mirrored review. Fine for the handful of
 	 * long-form reviews a user typically has; move to a queued job if someone
 	 * turns up with hundreds.
 	 */
-	async backfillBlogMirror(userDid: string, session: ATSession): Promise<void> {
+	async resyncBlogMirrors(userDid: string, session: ATSession): Promise<void> {
 		const agent = new Agent(
 			session as unknown as ConstructorParameters<typeof Agent>[0],
 		);
-		const reviews = await this.prisma.review.findMany({ where: { userDid } });
-		for (const review of reviews) {
-			const mirror = await this.blogMirror.sync(userDid, agent, review);
-			if (
-				mirror.blogDocumentUri !== review.blogDocumentUri ||
-				mirror.blogDocumentCid !== review.blogDocumentCid
-			) {
-				await this.prisma.review.update({
-					where: { id: review.id },
-					data: mirror,
-				});
-			}
-		}
+		const reviews = await this.prisma.review.findMany({
+			where: { userDid, blogDocumentUri: { not: null } },
+		});
+		for (const review of reviews)
+			await this.blogMirror.sync(userDid, agent, review, {
+				existingOnly: true,
+			});
 	}
 
 	async likeReview(userDid: string, session: ATSession, reviewId: string) {

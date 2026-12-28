@@ -52,10 +52,24 @@ export function useProfileSetup() {
 	const invalidateMe = () =>
 		queryClient.invalidateQueries({ queryKey: authControllerMeQueryKey() });
 
+	// The public profile caches the same name and social links by handle, so a
+	// saved change would otherwise not show there until the next refetch.
+	const invalidateProfile = () => {
+		void queryClient.invalidateQueries({
+			predicate: ({ queryKey }) =>
+				[
+					"usersControllerGetPublicProfile",
+					"usersControllerGetProfileAtmochi",
+				].includes((queryKey[0] as { _id?: string } | undefined)?._id ?? ""),
+		});
+		// Returned so a save stays pending until the current user has refetched.
+		return invalidateMe();
+	};
+
 	const updateProfile = useMutation({
 		mutationKey: ["users", "me", "profile", "update"],
 		...usersControllerUpdateMyProfileMutation(),
-		onSuccess: invalidateMe,
+		onSuccess: invalidateProfile,
 		onError: (error) =>
 			toast.error(
 				error instanceof Error ? error.message : "Failed to update profile",
@@ -111,7 +125,7 @@ export function useProfileSetup() {
 		mutationKey: ["users", "me", "profile", "refresh-social-links"],
 		...usersControllerRefreshMySocialLinksMutation(),
 		onSuccess: () => {
-			invalidateMe();
+			invalidateProfile();
 			toast.success("Social links refreshed");
 		},
 		onError: (error) =>

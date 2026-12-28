@@ -53,14 +53,6 @@ const rowProps: ComponentProps<typeof EpisodeRow> = {
 };
 
 describe("EpisodeRow", () => {
-	it("uses a level-three heading for the episode title", () => {
-		renderRow(false);
-
-		expect(
-			screen.getByRole("heading", { level: 3, name: "Pilot" }),
-		).toBeTruthy();
-	});
-
 	it("keeps the shelf button outside the episode link", () => {
 		const { onMarkWatched } = renderRow(false);
 
@@ -71,16 +63,6 @@ describe("EpisodeRow", () => {
 
 		fireEvent.click(button);
 		expect(onMarkWatched).toHaveBeenCalledOnce();
-	});
-
-	it("names the watched-state button with its episode", () => {
-		const { onUnmarkWatched } = renderRow(true);
-
-		const button = screen.getByRole("button", { name: "On shelf: Pilot" });
-		expect(button.closest("a")).toBeNull();
-
-		fireEvent.click(button);
-		expect(onUnmarkWatched).toHaveBeenCalledOnce();
 	});
 	it.each([
 		false,

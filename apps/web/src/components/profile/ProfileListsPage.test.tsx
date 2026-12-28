@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProfileListsPage } from "./ProfileListsPage";
 
@@ -11,13 +18,18 @@ const mocks = vi.hoisted(() => ({
 	uri: undefined as string | undefined,
 	empty: false,
 	notePending: false,
+	refetch: vi.fn(),
+	failReorder: undefined as ((error: unknown) => Promise<void>) | undefined,
 }));
 const { mutate } = mocks;
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({
+		refetch: mocks.refetch,
 		data: {
 			name: "Test list",
+			slug: "renamed",
+			orderVersion: "version-1",
 			uri: mocks.uri,
 			updatedAt: "2026-09-01",
 			total: mocks.empty ? 0 : 4,
@@ -41,10 +53,19 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 					],
 		},
 	}),
-	useMutation: ({ mutationKey }: { mutationKey?: readonly unknown[] }) => ({
-		mutate,
-		isPending: mutationKey?.[1] === "updateItemNote" && mocks.notePending,
-	}),
+	useMutation: ({
+		mutationKey,
+		onError,
+	}: {
+		mutationKey?: readonly unknown[];
+		onError?: (error: unknown) => Promise<void>;
+	}) => {
+		if (mutationKey?.[2] === "reorder") mocks.failReorder = onError;
+		return {
+			mutate,
+			isPending: mutationKey?.[1] === "updateItemNote" && mocks.notePending,
+		};
+	},
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -52,6 +73,8 @@ vi.mock("@tanstack/react-router", () => ({
 		<span>{children}</span>
 	),
 	useNavigate: () => vi.fn(),
+	useElementScrollRestoration: () => undefined,
+	useLocation: () => ({ pathname: "/", href: "/", state: {} }),
 }));
 vi.mock("#/lib/auth-context", () => ({
 	useAuth: () => ({ isAuthenticated: true }),
@@ -64,11 +87,14 @@ vi.mock("../../components/ActionableMediaCard", () => ({
 	default: () => null,
 }));
 vi.mock("#/lib/hooks", () => ({
-	ShowProgressScope: ({ children }: { children: React.ReactNode }) => children,
+	ShowProgressProvider: ({ children }: { children: React.ReactNode }) =>
+		children,
+	useShowProgressBatches: (batches: unknown[]) => batches,
 }));
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 	mutate.mockClear();
 	mocks.uri = undefined;
 	mocks.empty = false;
@@ -210,8 +236,65 @@ it.each([
 	fireEvent.click(screen.getByRole("button", { name: "Done" }));
 	expect(mutate).toHaveBeenCalledWith({
 		path: { slug: "test" },
-		body: { ids },
+		body: { ids, orderVersion: "version-1" },
 	});
+});
+
+it("goes on from the latest order when the server refuses an outdated one", async () => {
+	const error = vi.spyOn(toast, "error").mockReturnValue("");
+	render(
+		<ProfileListsPage
+			userDid="did:test"
+			handle="test"
+			selectedListSlug="test"
+			isOwner
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
+	const fail = (failure: object) =>
+		act(async () => mocks.failReorder?.(failure));
+	const done = () => {
+		fireEvent.click(screen.getByRole("button", { name: "Done" }));
+		return mutate.mock.lastCall?.[0].body;
+	};
+	const changed = { statusCode: 409, code: "LIST_ORDER_CHANGED" };
+
+	mocks.refetch.mockResolvedValueOnce({ data: undefined, isError: true });
+	await fail(changed);
+	expect(error).toHaveBeenLastCalledWith(
+		expect.stringContaining("Please try again"),
+	);
+	expect(done().orderVersion).toBe("version-1");
+
+	mocks.refetch.mockResolvedValueOnce({
+		isError: false,
+		data: {
+			orderVersion: "version-2",
+			items: ["Gamma", "Alpha"].map((title) => ({
+				id: title,
+				mediaType: "movie",
+				media: { title },
+			})),
+		},
+	});
+	await fail(changed);
+	expect(error).toHaveBeenLastCalledWith(
+		expect.stringContaining("Here's the latest"),
+	);
+	expect(done()).toEqual({
+		ids: ["Gamma", "Alpha"],
+		orderVersion: "version-2",
+	});
+
+	mocks.refetch.mockClear();
+	await fail({ statusCode: 413 });
+	expect(error).toHaveBeenLastCalledWith(
+		"This list is too long to save a new order.",
+	);
+	await fail({ statusCode: 409, code: "PRIVACY_CATEGORY_MIGRATING" });
+	expect(error).toHaveBeenLastCalledWith("Failed to save order");
+	expect(mocks.refetch).not.toHaveBeenCalled();
+	expect(done().ids).toEqual(["Gamma", "Alpha"]);
 });
 
 it("keeps the episode scope on reorder cards", () => {
@@ -249,6 +332,48 @@ it.each([
 	expect(
 		screen.queryByText(visibility === "Public" ? "Private" : "Public"),
 	).toBeNull();
+});
+
+it.each([
+	true,
+	false,
+])("shares a Public List by DID, owner=%s", async (isOwner) => {
+	const writeText = vi.fn(async () => {});
+	vi.stubGlobal("navigator", { clipboard: { writeText } });
+	render(
+		<ProfileListsPage
+			userDid="did:plc:alice"
+			handle="alice.test"
+			selectedListSlug="test"
+			isOwner={isOwner}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Share" }));
+	await screen.findByRole("button", { name: "Copied" });
+	expect(writeText).toHaveBeenCalledExactlyOnceWith(
+		`${window.location.origin}/profile/did:plc:alice/lists/renamed`,
+	);
+});
+
+it("offers no Share on a Private List or while reordering", () => {
+	const page = () => (
+		<ProfileListsPage
+			userDid="did:test"
+			handle="test"
+			selectedListSlug="test"
+			isOwner
+		/>
+	);
+	const { rerender } = render(page());
+	fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
+	expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	screen.getByRole("button", { name: "Share" });
+
+	mocks.uri = "at:space/did:test/xyz.opnshelf.lists/favorites";
+	rerender(page());
+	expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+	screen.getByRole("button", { name: "Add items" });
 });
 
 it("gives a visitor search with the shared no-match copy", () => {

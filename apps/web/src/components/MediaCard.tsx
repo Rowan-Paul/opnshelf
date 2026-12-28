@@ -109,7 +109,7 @@ export default function MediaCard({
 	isRemoving = false,
 	isMarkWatchedPending = false,
 	isUnmarkWatchedPending = false,
-	isInAnyList = false,
+	isInAnyList,
 }: MediaCardProps) {
 	const [imageLoaded, setImageLoaded] = useState(false);
 	const [loadFailed, setImageError] = useState(false);
@@ -172,7 +172,6 @@ export default function MediaCard({
 		: undefined;
 	const isPartialShow =
 		episodeProgress !== undefined &&
-		seasonNumber === undefined &&
 		episodeNumber === undefined &&
 		episodeProgress.watched > 0 &&
 		episodeProgress.watched < episodeProgress.total;
@@ -343,8 +342,20 @@ export default function MediaCard({
 												? "bg-(--accent) text-[#3f2e00] hover:brightness-95"
 												: "bg-black/70 text-white backdrop-blur-sm hover:bg-black/85"
 										}`}
-										aria-label={isInAnyList ? "Manage lists" : "Add to list"}
-										title={isInAnyList ? "Manage list" : "Add to list"}
+										aria-label={
+											isInAnyList === undefined
+												? "Lists"
+												: isInAnyList
+													? "Manage lists"
+													: "Add to list"
+										}
+										title={
+											isInAnyList === undefined
+												? "Lists"
+												: isInAnyList
+													? "Manage list"
+													: "Add to list"
+										}
 									>
 										<ListPlus className="size-4 sm:size-3.5" />
 									</button>

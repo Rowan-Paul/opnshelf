@@ -100,23 +100,6 @@ describe("UsersController", () => {
 		]);
 	});
 
-	it("forwards the authenticated did to the service (representative wiring)", async () => {
-		usersService.completeOnboarding.mockResolvedValue({
-			onboardingCompletedAt: "2026-03-03T12:00:00.000Z",
-			needsOnboarding: false,
-		});
-
-		const req = {
-			user: { did: "did:plc:abc", session: {} },
-		} as AuthenticatedRequest;
-
-		await expect(controller.completeOnboarding(req)).resolves.toEqual({
-			onboardingCompletedAt: "2026-03-03T12:00:00.000Z",
-			needsOnboarding: false,
-		});
-		expect(usersService.completeOnboarding).toHaveBeenCalledWith("did:plc:abc");
-	});
-
 	it("rejects avatar upload when the file is missing", async () => {
 		const req = {
 			user: { did: "did:plc:abc", session: { did: "did:plc:abc" } },

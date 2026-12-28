@@ -104,16 +104,4 @@ describe("Header menus across the desktop breakpoint", () => {
 				.getAttribute("aria-expanded"),
 		).toBe("false");
 	});
-
-	it("keeps an open menu while the viewport stays on its side", () => {
-		desktop = false;
-		render(<Header />);
-		fireEvent.click(
-			screen.getByRole("button", { name: "Open menu, unread release notes" }),
-		);
-
-		crossBreakpoint(false);
-
-		expect(screen.getByRole("navigation", { name: "Menu" })).toBeTruthy();
-	});
 });

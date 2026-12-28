@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import type { PrismaService } from "../prisma/prisma.service";
 import { CirclesService } from "./circles.service";
 import { FollowsService } from "./follows.service";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import { SocialUsersService } from "./social-users.service";
 
 const mockPutRecord = vi.fn();
@@ -376,7 +377,7 @@ describe("FollowsService", () => {
 });
 
 function buildFollowsService(prisma: PrismaService) {
-	const users = new SocialUsersService(prisma);
+	const users = new SocialUsersService(prisma, new BlueskyFollowsService());
 	return new FollowsService(prisma, users, new CirclesService(prisma, users));
 }
 

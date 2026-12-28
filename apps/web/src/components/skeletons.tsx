@@ -132,18 +132,12 @@ export function CalendarSkeleton() {
 			{/* Desktop: Calendar Grid + Sidebar */}
 			<div className="hidden gap-8 lg:grid lg:grid-cols-3">
 				<div className="lg:col-span-2">
-					<div
-						data-testid="calendar-skeleton-weekdays"
-						className="mb-2 grid grid-cols-7 gap-1"
-					>
+					<div className="mb-2 grid grid-cols-7 gap-1">
 						{IDX(7).map((i) => (
 							<div key={i} className={`h-5 ${PULSE}`} />
 						))}
 					</div>
-					<div
-						data-testid="calendar-skeleton-days"
-						className="grid grid-cols-7 gap-1"
-					>
+					<div className="grid grid-cols-7 gap-1">
 						{IDX(35).map((i) => (
 							<div key={i} className={`h-24 rounded-lg ${PULSE}`} />
 						))}

@@ -252,6 +252,10 @@ export type MovieWatchCountDto = {
 
 export type WatchHistoryItemDto = {
     id: string;
+    /**
+     * Record key of the Watch. A Watch logged by a check-in has the check-in's key.
+     */
+    rkey: string;
     watchedDate?: string;
 };
 
@@ -279,6 +283,16 @@ export type ActorSuggestionDto = {
      * URL of the actor's avatar, if set
      */
     avatar: string | null;
+};
+
+export type AccountDeletionJobDto = {
+    id: string;
+    status: 'queued' | 'running' | 'completed' | 'failed';
+    totalRecords: number;
+    deletedRecords: number;
+    currentStep?: string;
+    lastError?: string;
+    createdAt: string;
 };
 
 export type UserDto = {
@@ -330,6 +344,14 @@ export type UserDto = {
      * Whether Tangled link is shown on public profile
      */
     showTangledOnProfile: boolean;
+    /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
+    /**
+     * Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.
+     */
+    accountDeletion?: AccountDeletionJobDto | null;
 };
 
 export type BlueskyProfileStatusDto = {
@@ -917,6 +939,10 @@ export type ShowProgressBatchResponseDto = {
 
 export type EpisodeHistoryItemDto = {
     id: string;
+    /**
+     * Record key of the Watch. A Watch logged by a check-in has the check-in's key.
+     */
+    rkey: string;
     watchedDate?: string;
     seasonNumber: number;
     episodeNumber: number;
@@ -1035,6 +1061,10 @@ export type PublicUserProfileDto = {
      */
     showTangledOnProfile: boolean;
     /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
+    /**
      * Public follower count
      */
     followersCount: number;
@@ -1066,6 +1096,28 @@ export type PublicUserProfileDto = {
      * Total number of reviews the user has written
      */
     reviewsCount: number;
+};
+
+export type AtmochiDto = {
+    /**
+     * The pet's name
+     */
+    name: string;
+    /**
+     * The owner's page on atmochi.pet
+     */
+    url: string;
+    /**
+     * The pet as a PNG data URI, or null when it has no usable sprite sheet yet. Always 72×96: 3 columns of walk frames by 4 rows (down, left, right, up) of 24×24 frames. Column 1 stands still.
+     */
+    spriteSheet: string | null;
+};
+
+export type ProfileAtmochiDto = {
+    /**
+     * Null when the user has no Atmochi or does not show it
+     */
+    atmochi: AtmochiDto | null;
 };
 
 export type SocialUserCardDto = {
@@ -1133,6 +1185,10 @@ export type UserSettingsDto = {
     blogIntegrationEnabled: boolean;
     blueskyCrossPostEnabled: boolean;
     /**
+     * Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet
+     */
+    blueskyCheckInPosts: boolean | null;
+    /**
      * Welcome Tour version the Web App has finished; 0 means it has never run
      */
     welcomeTourWebVersion: number;
@@ -1164,6 +1220,10 @@ export type UpdateUserSettingsDto = {
      */
     alwaysShowSpoilers?: boolean;
     /**
+     * Post new check-ins to Bluesky while Cross-posts are connected
+     */
+    blueskyCheckInPosts?: boolean;
+    /**
      * AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.
      */
     reviewsPublicationUri?: string | null;
@@ -1194,6 +1254,10 @@ export type UpdateUserProfileDto = {
      * Whether to show Tangled profile link on public profile
      */
     showTangledOnProfile?: boolean;
+    /**
+     * Whether to show the user's Atmochi on public profile
+     */
+    showAtmochiOnProfile?: boolean;
 };
 
 export type UserProfileDto = {
@@ -1221,6 +1285,10 @@ export type UserProfileDto = {
      * Whether Tangled link is shown on public profile
      */
     showTangledOnProfile: boolean;
+    /**
+     * Whether the user's Atmochi is shown on public profile
+     */
+    showAtmochiOnProfile: boolean;
 };
 
 export type DeleteUserAccountDto = {
@@ -1228,16 +1296,6 @@ export type DeleteUserAccountDto = {
      * Whether to delete the user's Opnshelf data from their PDS, including watch history, follows, lists, and list items. If false, the data remains on their PDS.
      */
     deletePDSData: boolean;
-};
-
-export type AccountDeletionJobDto = {
-    id: string;
-    status: 'queued' | 'running' | 'completed' | 'failed';
-    totalRecords: number;
-    deletedRecords: number;
-    currentStep?: string;
-    lastError?: string;
-    createdAt: string;
 };
 
 export type CompleteOnboardingResponseDto = {
@@ -1491,6 +1549,10 @@ export type ListWithItemsDto = {
     updatedAt: string;
     items: Array<MediaInListDto>;
     /**
+     * Opaque version of the items and their order. Only present when the response holds the whole List in `position` order; send it back when reordering.
+     */
+    orderVersion?: string;
+    /**
      * Total count of items
      */
     total: number;
@@ -1633,6 +1695,10 @@ export type ReorderListItemsDto = {
      * Full ordered list of list-item ids. Must contain every item in the list exactly once; items are reassigned position 0..n-1 in this order.
      */
     ids: Array<string>;
+    /**
+     * `orderVersion` of the List response this order was based on. When the List has changed since, the request fails with 409 and code LIST_ORDER_CHANGED, and nothing is saved. Without it the order is saved unchecked, as older clients do.
+     */
+    orderVersion?: string;
 };
 
 export type UpdateListItemNoteDto = {
@@ -1996,7 +2062,7 @@ export type MediaReviewItemDto = {
     spoiler: boolean;
     description?: string;
     /**
-     * Relative URL of the canonical public review page, e.g. /reviews/{handle}/{rkey}
+     * Relative URL of the canonical public review page, e.g. /reviews/{did}/{rkey}
      */
     reviewUrl?: string;
     /**
@@ -2388,6 +2454,182 @@ export type ShelfSyncStatusDto = {
      * When the last watch record was ingested, ISO 8601
      */
     lastIngestAt?: string;
+};
+
+export type YearInReviewTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+};
+
+export type YearInReviewMonthDto = {
+    month: number;
+    watches: number;
+    /**
+     * Distinct titles, including those left out
+     */
+    titleCount: number;
+    /**
+     * The month's most-watched titles in the order they were first watched; watchCount covers the month
+     */
+    titles: Array<YearInReviewTitleDto>;
+};
+
+export type YearInReviewTopTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Movie Watches, or episode Watches for a show, in the year
+     */
+    watchCount: number;
+    /**
+     * The User's own Rating (1-10); always null for a show
+     */
+    rating: number | null;
+    /**
+     * Day of the year's first Watch of it, like the other days
+     */
+    firstDate: string;
+    /**
+     * Day of the year's last Watch of it
+     */
+    lastDate: string;
+    /**
+     * Watches per month, January first; always 12 entries
+     */
+    monthWatches: Array<number>;
+};
+
+export type YearInReviewHighlightDto = {
+    title: string;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    posterPath: string | null;
+    /**
+     * Calendar day in the User's own timezone, which stays private
+     */
+    date: string;
+};
+
+export type YearInReviewDto = {
+    year: number;
+    /**
+     * Years with at least one dated Watch, newest first
+     */
+    years: Array<number>;
+    movieWatches: number;
+    episodeWatches: number;
+    /**
+     * Watches in the UTC calendar year, the one Year on Opnshelf counts
+     */
+    utcYearWatches: number;
+    /**
+     * Distinct shows with an episode Watch
+     */
+    showCount: number;
+    /**
+     * Days with at least one Watch
+     */
+    activeDays: number;
+    /**
+     * Longest run of consecutive days in the year
+     */
+    longestStreak: number;
+    /**
+     * First day of that run; the earliest run on a tie
+     */
+    longestStreakStart: string | null;
+    /**
+     * Day with the most Watches; the earliest one on a tie
+     */
+    busiestDay: ShelfActivityBucketDto | null;
+    /**
+     * Months with at least one Watch, earliest first
+     */
+    months: Array<YearInReviewMonthDto>;
+    /**
+     * Watches per weekday, Monday first; always 7 entries
+     */
+    weekdayWatches: Array<number>;
+    /**
+     * Up to five shows with the most episode Watches
+     */
+    topShows: Array<YearInReviewTopTitleDto>;
+    /**
+     * Up to five movies, by the User's Rating and then by Watches
+     */
+    topMovies: Array<YearInReviewTopTitleDto>;
+    firstWatch: YearInReviewHighlightDto | null;
+    lastWatch: YearInReviewHighlightDto | null;
+};
+
+export type YearInReviewHoursDto = {
+    /**
+     * Watches per hour of the day in the User's timezone, midnight first; always 24 entries
+     */
+    hourWatches: Array<number>;
+    /**
+     * Watches left out because only their day is known
+     */
+    untimedWatches: number;
+};
+
+export type YearOnOpnshelfTitleDto = {
+    mediaId: string;
+    mediaType: 'movie' | 'show';
+    title: string;
+    posterPath: string | null;
+    /**
+     * Path of the title's page in both clients
+     */
+    path: string;
+    /**
+     * Users who watched it in the year
+     */
+    watchers: number;
+};
+
+export type YearOnOpnshelfDto = {
+    year: number;
+    /**
+     * Users with a public Watch in the year
+     */
+    watchers: number;
+    movieWatches: number;
+    episodeWatches: number;
+    /**
+     * Distinct movies and shows
+     */
+    titleCount: number;
+    /**
+     * Up to three shows that at least two Users watched
+     */
+    topShows: Array<YearOnOpnshelfTitleDto>;
+    /**
+     * Up to three movies that at least two Users watched
+     */
+    topMovies: Array<YearOnOpnshelfTitleDto>;
 };
 
 export type AtStoreReviewPromptDto = {
@@ -2845,6 +3087,79 @@ export type RemovePushDeviceDto = {
     token: string;
 };
 
+export type UnifiedSearchResultDto = {
+    id: number;
+    media_type: 'movie' | 'tv';
+    title?: string;
+    name?: string;
+    poster_path?: string;
+    backdrop_path?: string;
+    release_date?: string;
+    first_air_date?: string;
+    overview?: string;
+    popularity: number;
+    vote_average: number;
+    vote_count: number;
+    original_language?: string;
+    genre_ids?: Array<string>;
+    original_title?: string;
+    original_name?: string;
+    adult?: boolean;
+    video?: boolean;
+};
+
+export type PopularOnYourServicesRowDto = {
+    items: Array<UnifiedSearchResultDto>;
+    serviceId: number;
+    serviceName: string;
+};
+
+export type PopularOnYourServicesResponseDto = {
+    rows: Array<PopularOnYourServicesRowDto>;
+};
+
+export type DiscoverSectionResponseDto = {
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedRowDto = {
+    seedId: number;
+    seedMediaType: 'movie' | 'tv';
+    seedTitle: string;
+    items: Array<UnifiedSearchResultDto>;
+};
+
+export type BecauseYouWatchedResponseDto = {
+    rows: Array<BecauseYouWatchedRowDto>;
+};
+
+export type StreamingServiceDto = {
+    /**
+     * TMDB watch-provider id
+     */
+    id: number;
+    /**
+     * Display name, e.g. Netflix
+     */
+    name: string;
+    /**
+     * Absolute URL of the service logo, or null when TMDB has none
+     */
+    logoUrl: string | null;
+    /**
+     * TMDB display priority within the requested country; lower is more prominent
+     */
+    displayPriority: number;
+};
+
+export type StreamingServicesResponseDto = {
+    /**
+     * ISO 3166-1 alpha-2 country the list is for
+     */
+    country: string;
+    services: Array<StreamingServiceDto>;
+};
+
 export type WatchingCheckInDto = {
     rkey: string;
     userDid: string;
@@ -2869,25 +3184,35 @@ export type StartCheckInDto = {
     replaceId?: string;
 };
 
-export type UnifiedSearchResultDto = {
-    id: number;
-    media_type: 'movie' | 'tv';
-    title?: string;
-    name?: string;
-    poster_path?: string;
-    backdrop_path?: string;
-    release_date?: string;
-    first_air_date?: string;
-    overview?: string;
-    popularity: number;
-    vote_average: number;
-    vote_count: number;
-    original_language?: string;
-    genre_ids?: Array<string>;
-    original_title?: string;
-    original_name?: string;
-    adult?: boolean;
-    video?: boolean;
+export type StartedCheckInDto = {
+    rkey: string;
+    userDid: string;
+    handle: string;
+    mediaId: string;
+    title: string;
+    seasonNumber: number | null;
+    episodeNumber: number | null;
+    startedAt: string;
+    endsAt: string | null;
+    finishing: boolean;
+    /**
+     * What to do about Bluesky for this check-in: post it, ask the user for their preference first, or nothing. Connect means ask, and connect Cross-posts after a yes. Unavailable means the Shelf is not Public, or Cross-posts cannot or should not be offered.
+     */
+    blueskyPosting: 'unavailable' | 'ask' | 'connect' | 'always' | 'never';
+};
+
+export type AnswerBlueskyPromptDto = {
+    /**
+     * Post this and later check-ins to Bluesky
+     */
+    post: boolean;
+};
+
+export type BlueskyPromptResultDto = {
+    /**
+     * False when the check-in is gone or another choice was already made
+     */
+    saved: boolean;
 };
 
 export type UnifiedSearchResponseDto = {
@@ -3114,58 +3439,6 @@ export type FeedbackResponseDto = {
     createdAt: string;
 };
 
-export type PopularOnYourServicesRowDto = {
-    items: Array<UnifiedSearchResultDto>;
-    serviceId: number;
-    serviceName: string;
-};
-
-export type PopularOnYourServicesResponseDto = {
-    rows: Array<PopularOnYourServicesRowDto>;
-};
-
-export type DiscoverSectionResponseDto = {
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedRowDto = {
-    seedId: number;
-    seedMediaType: 'movie' | 'tv';
-    seedTitle: string;
-    items: Array<UnifiedSearchResultDto>;
-};
-
-export type BecauseYouWatchedResponseDto = {
-    rows: Array<BecauseYouWatchedRowDto>;
-};
-
-export type StreamingServiceDto = {
-    /**
-     * TMDB watch-provider id
-     */
-    id: number;
-    /**
-     * Display name, e.g. Netflix
-     */
-    name: string;
-    /**
-     * Absolute URL of the service logo, or null when TMDB has none
-     */
-    logoUrl: string | null;
-    /**
-     * TMDB display priority within the requested country; lower is more prominent
-     */
-    displayPriority: number;
-};
-
-export type StreamingServicesResponseDto = {
-    /**
-     * ISO 3166-1 alpha-2 country the list is for
-     */
-    country: string;
-    services: Array<StreamingServiceDto>;
-};
-
 export type FeaturedDto = {
     id: string;
     mediaType: 'movie' | 'show' | 'season';
@@ -3254,6 +3527,83 @@ export type WatchPickerItemDto = {
 export type WatchPickerResponseDto = {
     items: Array<WatchPickerItemDto>;
     genres: Array<string>;
+};
+
+export type AchievementTierDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+};
+
+export type AchievementDto = {
+    /**
+     * Stable key: movies, episodes, seasons, streak, reviews or ratings. Clients must accept keys they do not know.
+     */
+    key: string;
+    name: string;
+    description: string;
+    /**
+     * Current progress. Only present for the owner.
+     */
+    value?: number;
+    /**
+     * Whether other people can see this Achievement
+     */
+    public: boolean;
+    tiers: Array<AchievementTierDto>;
+};
+
+export type AchievementsDto = {
+    /**
+     * Achievements the viewer may see; hidden ones are left out
+     */
+    items: Array<AchievementDto>;
+};
+
+export type AchievementUnlockDto = {
+    /**
+     * Stable key, also used in shared links
+     */
+    key: string;
+    name: string;
+    threshold: number;
+    requirement: string;
+    summary: string;
+    unlocked: boolean;
+    /**
+     * When Opnshelf noticed the unlock. Null while locked, and for history that existed before Achievements.
+     */
+    unlockedAt: string | null;
+    /**
+     * Key of the Achievement
+     */
+    achievement: string;
+    achievementName: string;
+    /**
+     * Place of the tier within its Achievement, from 1
+     */
+    position: number;
+    /**
+     * Whether other people can open this unlock
+     */
+    public: boolean;
+};
+
+export type AchievementCheckDto = {
+    /**
+     * Unlocks to announce now. Each unlock is returned once per account.
+     */
+    unlocks: Array<AchievementUnlockDto>;
 };
 
 export type MoviesControllerSearchMoviesData = {
@@ -4554,6 +4904,32 @@ export type UsersControllerGetPublicProfileResponses = {
 
 export type UsersControllerGetPublicProfileResponse = UsersControllerGetPublicProfileResponses[keyof UsersControllerGetPublicProfileResponses];
 
+export type UsersControllerGetProfileAtmochiData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/atmochi';
+};
+
+export type UsersControllerGetProfileAtmochiErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * The user's PDS did not answer
+     */
+    502: unknown;
+};
+
+export type UsersControllerGetProfileAtmochiResponses = {
+    200: ProfileAtmochiDto;
+};
+
+export type UsersControllerGetProfileAtmochiResponse = UsersControllerGetProfileAtmochiResponses[keyof UsersControllerGetProfileAtmochiResponses];
+
 export type UsersControllerGetPublicFollowersData = {
     body?: never;
     path: {
@@ -5499,6 +5875,10 @@ export type ListsControllerReorderListItemsErrors = {
      * List not found
      */
     404: unknown;
+    /**
+     * The List changed since `orderVersion`; nothing was saved
+     */
+    409: unknown;
 };
 
 export type ListsControllerReorderListItemsResponses = {
@@ -6604,6 +6984,86 @@ export type ShelfControllerGetSyncStatusResponses = {
 
 export type ShelfControllerGetSyncStatusResponse = ShelfControllerGetSyncStatusResponses[keyof ShelfControllerGetSyncStatusResponses];
 
+export type YearInReviewControllerGetYearInReviewData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}';
+};
+
+export type YearInReviewControllerGetYearInReviewErrors = {
+    /**
+     * These Watches are private
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewResponses = {
+    200: YearInReviewDto;
+};
+
+export type YearInReviewControllerGetYearInReviewResponse = YearInReviewControllerGetYearInReviewResponses[keyof YearInReviewControllerGetYearInReviewResponses];
+
+export type YearInReviewControllerGetYearInReviewHoursData = {
+    body?: never;
+    path: {
+        userDid: string;
+        year: number;
+    };
+    query?: never;
+    url: '/users/{userDid}/year-in-review/{year}/hours';
+};
+
+export type YearInReviewControllerGetYearInReviewHoursErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not your own year
+     */
+    403: unknown;
+    /**
+     * Unknown User or future year
+     */
+    404: unknown;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponses = {
+    200: YearInReviewHoursDto;
+};
+
+export type YearInReviewControllerGetYearInReviewHoursResponse = YearInReviewControllerGetYearInReviewHoursResponses[keyof YearInReviewControllerGetYearInReviewHoursResponses];
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfData = {
+    body?: never;
+    path: {
+        year: number;
+    };
+    query?: never;
+    url: '/year-on-opnshelf/{year}';
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfErrors = {
+    /**
+     * Future year
+     */
+    404: unknown;
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfResponses = {
+    200: YearOnOpnshelfDto;
+};
+
+export type YearOnOpnshelfControllerGetYearOnOpnshelfResponse = YearOnOpnshelfControllerGetYearOnOpnshelfResponses[keyof YearOnOpnshelfControllerGetYearOnOpnshelfResponses];
+
 export type AtStoreReviewsControllerGetPromptData = {
     body?: never;
     path?: never;
@@ -7012,6 +7472,89 @@ export type NotificationsControllerRegisterDeviceResponses = {
 
 export type NotificationsControllerRegisterDeviceResponse = NotificationsControllerRegisterDeviceResponses[keyof NotificationsControllerRegisterDeviceResponses];
 
+export type DiscoverControllerPopularOnYourServicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/popular-on-your-services';
+};
+
+export type DiscoverControllerPopularOnYourServicesResponses = {
+    200: PopularOnYourServicesResponseDto;
+};
+
+export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
+
+export type DiscoverControllerTrendingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/trending';
+};
+
+export type DiscoverControllerTrendingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
+
+export type DiscoverControllerOnboardingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/onboarding';
+};
+
+export type DiscoverControllerOnboardingResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
+
+export type DiscoverControllerFromFollowsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/from-follows';
+};
+
+export type DiscoverControllerFromFollowsResponses = {
+    200: DiscoverSectionResponseDto;
+};
+
+export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
+
+export type DiscoverControllerBecauseYouWatchedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/discover/because-you-watched';
+};
+
+export type DiscoverControllerBecauseYouWatchedResponses = {
+    200: BecauseYouWatchedResponseDto;
+};
+
+export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
+
+export type StreamingServicesControllerListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
+         */
+        country?: string;
+    };
+    url: '/streaming-services';
+};
+
+export type StreamingServicesControllerListResponses = {
+    200: StreamingServicesResponseDto;
+};
+
+export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
+
 export type CheckInsControllerOwnData = {
     body?: never;
     path?: never;
@@ -7033,7 +7576,7 @@ export type CheckInsControllerStartData = {
 };
 
 export type CheckInsControllerStartResponses = {
-    201: WatchingCheckInDto;
+    201: StartedCheckInDto;
 };
 
 export type CheckInsControllerStartResponse = CheckInsControllerStartResponses[keyof CheckInsControllerStartResponses];
@@ -7082,6 +7625,36 @@ export type CheckInsControllerFinishResponses = {
 };
 
 export type CheckInsControllerFinishResponse = CheckInsControllerFinishResponses[keyof CheckInsControllerFinishResponses];
+
+export type CheckInsControllerAnswerBlueskyPromptData = {
+    body: AnswerBlueskyPromptDto;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-prompt';
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponses = {
+    201: BlueskyPromptResultDto;
+};
+
+export type CheckInsControllerAnswerBlueskyPromptResponse = CheckInsControllerAnswerBlueskyPromptResponses[keyof CheckInsControllerAnswerBlueskyPromptResponses];
+
+export type CheckInsControllerPostToBlueskyData = {
+    body?: never;
+    path: {
+        rkey: string;
+    };
+    query?: never;
+    url: '/check-ins/{rkey}/bluesky-post';
+};
+
+export type CheckInsControllerPostToBlueskyResponses = {
+    201: BlueskyCrossPostResultDto;
+};
+
+export type CheckInsControllerPostToBlueskyResponse = CheckInsControllerPostToBlueskyResponses[keyof CheckInsControllerPostToBlueskyResponses];
 
 export type CheckInsControllerCancelData = {
     body?: never;
@@ -7264,89 +7837,6 @@ export type FeedbackControllerCreateFeedbackResponses = {
 
 export type FeedbackControllerCreateFeedbackResponse = FeedbackControllerCreateFeedbackResponses[keyof FeedbackControllerCreateFeedbackResponses];
 
-export type DiscoverControllerPopularOnYourServicesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/popular-on-your-services';
-};
-
-export type DiscoverControllerPopularOnYourServicesResponses = {
-    200: PopularOnYourServicesResponseDto;
-};
-
-export type DiscoverControllerPopularOnYourServicesResponse = DiscoverControllerPopularOnYourServicesResponses[keyof DiscoverControllerPopularOnYourServicesResponses];
-
-export type DiscoverControllerTrendingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/trending';
-};
-
-export type DiscoverControllerTrendingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerTrendingResponse = DiscoverControllerTrendingResponses[keyof DiscoverControllerTrendingResponses];
-
-export type DiscoverControllerOnboardingData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/onboarding';
-};
-
-export type DiscoverControllerOnboardingResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerOnboardingResponse = DiscoverControllerOnboardingResponses[keyof DiscoverControllerOnboardingResponses];
-
-export type DiscoverControllerFromFollowsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/from-follows';
-};
-
-export type DiscoverControllerFromFollowsResponses = {
-    200: DiscoverSectionResponseDto;
-};
-
-export type DiscoverControllerFromFollowsResponse = DiscoverControllerFromFollowsResponses[keyof DiscoverControllerFromFollowsResponses];
-
-export type DiscoverControllerBecauseYouWatchedData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/discover/because-you-watched';
-};
-
-export type DiscoverControllerBecauseYouWatchedResponses = {
-    200: BecauseYouWatchedResponseDto;
-};
-
-export type DiscoverControllerBecauseYouWatchedResponse = DiscoverControllerBecauseYouWatchedResponses[keyof DiscoverControllerBecauseYouWatchedResponses];
-
-export type StreamingServicesControllerListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * ISO 3166-1 alpha-2 country code (e.g. US, NL); defaults to US
-         */
-        country?: string;
-    };
-    url: '/streaming-services';
-};
-
-export type StreamingServicesControllerListResponses = {
-    200: StreamingServicesResponseDto;
-};
-
-export type StreamingServicesControllerListResponse = StreamingServicesControllerListResponses[keyof StreamingServicesControllerListResponses];
-
 export type FeaturedControllerSelectionData = {
     body?: never;
     path?: never;
@@ -7473,3 +7963,38 @@ export type WatchPickerControllerGetResponses = {
 };
 
 export type WatchPickerControllerGetResponse = WatchPickerControllerGetResponses[keyof WatchPickerControllerGetResponses];
+
+export type AchievementsControllerGetAchievementsData = {
+    body?: never;
+    path: {
+        handle: string;
+    };
+    query?: never;
+    url: '/users/{handle}/achievements';
+};
+
+export type AchievementsControllerGetAchievementsErrors = {
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type AchievementsControllerGetAchievementsResponses = {
+    200: AchievementsDto;
+};
+
+export type AchievementsControllerGetAchievementsResponse = AchievementsControllerGetAchievementsResponses[keyof AchievementsControllerGetAchievementsResponses];
+
+export type AchievementsControllerCheckAchievementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/users/me/achievements/check';
+};
+
+export type AchievementsControllerCheckAchievementsResponses = {
+    200: AchievementCheckDto;
+};
+
+export type AchievementsControllerCheckAchievementsResponse = AchievementsControllerCheckAchievementsResponses[keyof AchievementsControllerCheckAchievementsResponses];

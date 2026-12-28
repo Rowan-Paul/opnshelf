@@ -33,6 +33,7 @@ import {
 } from "@/lib/tmdb";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
+import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { useUpNext } from "@/lib/use-up-next";
 import { webMediaUrl } from "@/lib/web-url";
@@ -47,6 +48,7 @@ export default function ShowDetailScreen() {
 		name: string;
 		reviewId?: string;
 	}>();
+	useSharedReviewLink();
 	const showId = Number(id);
 	const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -140,6 +142,7 @@ export default function ShowDetailScreen() {
 								tracking={{
 									mediaType: "show",
 									showId: id,
+									title: data.name,
 									episodeCount: data.number_of_episodes,
 									progress,
 									continueTo,

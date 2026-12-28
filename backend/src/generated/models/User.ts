@@ -62,6 +62,7 @@ export type UserMinAggregateOutputType = {
   welcomeTourWebVersion: number | null
   welcomeTourMobileVersion: number | null
   releaseNotesReadAt: Date | null
+  achievementsStartedAt: Date | null
   emailVerifiedAt: Date | null
   backfillStartedAt: Date | null
   lastIngestAt: Date | null
@@ -70,6 +71,7 @@ export type UserMinAggregateOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean | null
   showTangledOnProfile: boolean | null
+  showAtmochiOnProfile: boolean | null
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -84,6 +86,7 @@ export type UserMinAggregateOutputType = {
   privateSettingsHasCopy: boolean | null
   blogIntegrationEnabled: boolean | null
   blueskyCrossPostEnabled: boolean | null
+  blueskyCheckInPosts: boolean | null
   popfeedWriteEnabled: boolean | null
   reviewsMirrorFormat: $Enums.BlogMirrorFormat | null
   createdAt: Date | null
@@ -112,6 +115,7 @@ export type UserMaxAggregateOutputType = {
   welcomeTourWebVersion: number | null
   welcomeTourMobileVersion: number | null
   releaseNotesReadAt: Date | null
+  achievementsStartedAt: Date | null
   emailVerifiedAt: Date | null
   backfillStartedAt: Date | null
   lastIngestAt: Date | null
@@ -120,6 +124,7 @@ export type UserMaxAggregateOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean | null
   showTangledOnProfile: boolean | null
+  showAtmochiOnProfile: boolean | null
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -134,6 +139,7 @@ export type UserMaxAggregateOutputType = {
   privateSettingsHasCopy: boolean | null
   blogIntegrationEnabled: boolean | null
   blueskyCrossPostEnabled: boolean | null
+  blueskyCheckInPosts: boolean | null
   popfeedWriteEnabled: boolean | null
   reviewsMirrorFormat: $Enums.BlogMirrorFormat | null
   createdAt: Date | null
@@ -163,6 +169,7 @@ export type UserCountAggregateOutputType = {
   welcomeTourWebVersion: number
   welcomeTourMobileVersion: number
   releaseNotesReadAt: number
+  achievementsStartedAt: number
   emailVerifiedAt: number
   backfillStartedAt: number
   lastIngestAt: number
@@ -171,6 +178,7 @@ export type UserCountAggregateOutputType = {
   tangledProfileUrl: number
   showBlueskyOnProfile: number
   showTangledOnProfile: number
+  showAtmochiOnProfile: number
   reviewsPublicationUri: number
   reviewsPublicationName: number
   watchSyncAttemptedAt: number
@@ -185,6 +193,7 @@ export type UserCountAggregateOutputType = {
   privateSettingsHasCopy: number
   blogIntegrationEnabled: number
   blueskyCrossPostEnabled: number
+  blueskyCheckInPosts: number
   popfeedWriteEnabled: number
   reviewsMirrorFormat: number
   createdAt: number
@@ -229,6 +238,7 @@ export type UserMinAggregateInputType = {
   welcomeTourWebVersion?: true
   welcomeTourMobileVersion?: true
   releaseNotesReadAt?: true
+  achievementsStartedAt?: true
   emailVerifiedAt?: true
   backfillStartedAt?: true
   lastIngestAt?: true
@@ -237,6 +247,7 @@ export type UserMinAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -251,6 +262,7 @@ export type UserMinAggregateInputType = {
   privateSettingsHasCopy?: true
   blogIntegrationEnabled?: true
   blueskyCrossPostEnabled?: true
+  blueskyCheckInPosts?: true
   popfeedWriteEnabled?: true
   reviewsMirrorFormat?: true
   createdAt?: true
@@ -279,6 +291,7 @@ export type UserMaxAggregateInputType = {
   welcomeTourWebVersion?: true
   welcomeTourMobileVersion?: true
   releaseNotesReadAt?: true
+  achievementsStartedAt?: true
   emailVerifiedAt?: true
   backfillStartedAt?: true
   lastIngestAt?: true
@@ -287,6 +300,7 @@ export type UserMaxAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -301,6 +315,7 @@ export type UserMaxAggregateInputType = {
   privateSettingsHasCopy?: true
   blogIntegrationEnabled?: true
   blueskyCrossPostEnabled?: true
+  blueskyCheckInPosts?: true
   popfeedWriteEnabled?: true
   reviewsMirrorFormat?: true
   createdAt?: true
@@ -330,6 +345,7 @@ export type UserCountAggregateInputType = {
   welcomeTourWebVersion?: true
   welcomeTourMobileVersion?: true
   releaseNotesReadAt?: true
+  achievementsStartedAt?: true
   emailVerifiedAt?: true
   backfillStartedAt?: true
   lastIngestAt?: true
@@ -338,6 +354,7 @@ export type UserCountAggregateInputType = {
   tangledProfileUrl?: true
   showBlueskyOnProfile?: true
   showTangledOnProfile?: true
+  showAtmochiOnProfile?: true
   reviewsPublicationUri?: true
   reviewsPublicationName?: true
   watchSyncAttemptedAt?: true
@@ -352,6 +369,7 @@ export type UserCountAggregateInputType = {
   privateSettingsHasCopy?: true
   blogIntegrationEnabled?: true
   blueskyCrossPostEnabled?: true
+  blueskyCheckInPosts?: true
   popfeedWriteEnabled?: true
   reviewsMirrorFormat?: true
   createdAt?: true
@@ -468,6 +486,7 @@ export type UserGroupByOutputType = {
   welcomeTourWebVersion: number
   welcomeTourMobileVersion: number
   releaseNotesReadAt: Date | null
+  achievementsStartedAt: Date | null
   emailVerifiedAt: Date | null
   backfillStartedAt: Date | null
   lastIngestAt: Date | null
@@ -476,6 +495,7 @@ export type UserGroupByOutputType = {
   tangledProfileUrl: string | null
   showBlueskyOnProfile: boolean
   showTangledOnProfile: boolean
+  showAtmochiOnProfile: boolean
   reviewsPublicationUri: string | null
   reviewsPublicationName: string | null
   watchSyncAttemptedAt: Date | null
@@ -490,6 +510,7 @@ export type UserGroupByOutputType = {
   privateSettingsHasCopy: boolean
   blogIntegrationEnabled: boolean
   blueskyCrossPostEnabled: boolean
+  blueskyCheckInPosts: boolean | null
   popfeedWriteEnabled: boolean
   reviewsMirrorFormat: $Enums.BlogMirrorFormat
   createdAt: Date
@@ -542,6 +563,7 @@ export type UserWhereInput = {
   welcomeTourWebVersion?: Prisma.IntFilter<"User"> | number
   welcomeTourMobileVersion?: Prisma.IntFilter<"User"> | number
   releaseNotesReadAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  achievementsStartedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   emailVerifiedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   backfillStartedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   lastIngestAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -550,6 +572,7 @@ export type UserWhereInput = {
   tangledProfileUrl?: Prisma.StringNullableFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -564,6 +587,7 @@ export type UserWhereInput = {
   privateSettingsHasCopy?: Prisma.BoolFilter<"User"> | boolean
   blogIntegrationEnabled?: Prisma.BoolFilter<"User"> | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFilter<"User"> | boolean
+  blueskyCheckInPosts?: Prisma.BoolNullableFilter<"User"> | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFilter<"User"> | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFilter<"User"> | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
@@ -590,6 +614,7 @@ export type UserWhereInput = {
   notificationCollections?: Prisma.NotificationCollectionListRelationFilter
   integrationConnections?: Prisma.IntegrationConnectionListRelationFilter
   letterboxdTransfers?: Prisma.LetterboxdTransferListRelationFilter
+  achievementUnlocks?: Prisma.AchievementUnlockListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -615,6 +640,7 @@ export type UserOrderByWithRelationInput = {
   welcomeTourWebVersion?: Prisma.SortOrder
   welcomeTourMobileVersion?: Prisma.SortOrder
   releaseNotesReadAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  achievementsStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   emailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   backfillStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   lastIngestAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -623,6 +649,7 @@ export type UserOrderByWithRelationInput = {
   tangledProfileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrderInput | Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrderInput | Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -637,6 +664,7 @@ export type UserOrderByWithRelationInput = {
   privateSettingsHasCopy?: Prisma.SortOrder
   blogIntegrationEnabled?: Prisma.SortOrder
   blueskyCrossPostEnabled?: Prisma.SortOrder
+  blueskyCheckInPosts?: Prisma.SortOrderInput | Prisma.SortOrder
   popfeedWriteEnabled?: Prisma.SortOrder
   reviewsMirrorFormat?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -663,6 +691,7 @@ export type UserOrderByWithRelationInput = {
   notificationCollections?: Prisma.NotificationCollectionOrderByRelationAggregateInput
   integrationConnections?: Prisma.IntegrationConnectionOrderByRelationAggregateInput
   letterboxdTransfers?: Prisma.LetterboxdTransferOrderByRelationAggregateInput
+  achievementUnlocks?: Prisma.AchievementUnlockOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -691,6 +720,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   welcomeTourWebVersion?: Prisma.IntFilter<"User"> | number
   welcomeTourMobileVersion?: Prisma.IntFilter<"User"> | number
   releaseNotesReadAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
+  achievementsStartedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   emailVerifiedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   backfillStartedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
   lastIngestAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -699,6 +729,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   tangledProfileUrl?: Prisma.StringNullableFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableFilter<"User"> | Date | string | null
@@ -713,6 +744,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   privateSettingsHasCopy?: Prisma.BoolFilter<"User"> | boolean
   blogIntegrationEnabled?: Prisma.BoolFilter<"User"> | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFilter<"User"> | boolean
+  blueskyCheckInPosts?: Prisma.BoolNullableFilter<"User"> | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFilter<"User"> | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFilter<"User"> | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFilter<"User"> | Date | string
@@ -739,6 +771,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   notificationCollections?: Prisma.NotificationCollectionListRelationFilter
   integrationConnections?: Prisma.IntegrationConnectionListRelationFilter
   letterboxdTransfers?: Prisma.LetterboxdTransferListRelationFilter
+  achievementUnlocks?: Prisma.AchievementUnlockListRelationFilter
 }, "did" | "handle">
 
 export type UserOrderByWithAggregationInput = {
@@ -764,6 +797,7 @@ export type UserOrderByWithAggregationInput = {
   welcomeTourWebVersion?: Prisma.SortOrder
   welcomeTourMobileVersion?: Prisma.SortOrder
   releaseNotesReadAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  achievementsStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   emailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   backfillStartedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   lastIngestAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -772,6 +806,7 @@ export type UserOrderByWithAggregationInput = {
   tangledProfileUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrderInput | Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrderInput | Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -786,6 +821,7 @@ export type UserOrderByWithAggregationInput = {
   privateSettingsHasCopy?: Prisma.SortOrder
   blogIntegrationEnabled?: Prisma.SortOrder
   blueskyCrossPostEnabled?: Prisma.SortOrder
+  blueskyCheckInPosts?: Prisma.SortOrderInput | Prisma.SortOrder
   popfeedWriteEnabled?: Prisma.SortOrder
   reviewsMirrorFormat?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -823,6 +859,7 @@ export type UserScalarWhereWithAggregatesInput = {
   welcomeTourWebVersion?: Prisma.IntWithAggregatesFilter<"User"> | number
   welcomeTourMobileVersion?: Prisma.IntWithAggregatesFilter<"User"> | number
   releaseNotesReadAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
+  achievementsStartedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
   emailVerifiedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
   backfillStartedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
   lastIngestAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
@@ -831,6 +868,7 @@ export type UserScalarWhereWithAggregatesInput = {
   tangledProfileUrl?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   showBlueskyOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   showTangledOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
+  showAtmochiOnProfile?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   reviewsPublicationUri?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   reviewsPublicationName?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   watchSyncAttemptedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"User"> | Date | string | null
@@ -845,6 +883,7 @@ export type UserScalarWhereWithAggregatesInput = {
   privateSettingsHasCopy?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   blogIntegrationEnabled?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   blueskyCrossPostEnabled?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
+  blueskyCheckInPosts?: Prisma.BoolNullableWithAggregatesFilter<"User"> | boolean | null
   popfeedWriteEnabled?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatWithAggregatesFilter<"User"> | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"User"> | Date | string
@@ -874,6 +913,7 @@ export type UserCreateInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -882,6 +922,7 @@ export type UserCreateInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -896,6 +937,7 @@ export type UserCreateInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -922,6 +964,7 @@ export type UserCreateInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -947,6 +990,7 @@ export type UserUncheckedCreateInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -955,6 +999,7 @@ export type UserUncheckedCreateInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -969,6 +1014,7 @@ export type UserUncheckedCreateInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -995,6 +1041,7 @@ export type UserUncheckedCreateInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -1020,6 +1067,7 @@ export type UserUpdateInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1028,6 +1076,7 @@ export type UserUpdateInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1042,6 +1091,7 @@ export type UserUpdateInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1068,6 +1118,7 @@ export type UserUpdateInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -1093,6 +1144,7 @@ export type UserUncheckedUpdateInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1101,6 +1153,7 @@ export type UserUncheckedUpdateInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1115,6 +1168,7 @@ export type UserUncheckedUpdateInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1141,6 +1195,7 @@ export type UserUncheckedUpdateInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -1166,6 +1221,7 @@ export type UserCreateManyInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -1174,6 +1230,7 @@ export type UserCreateManyInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -1188,6 +1245,7 @@ export type UserCreateManyInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -1217,6 +1275,7 @@ export type UserUpdateManyMutationInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1225,6 +1284,7 @@ export type UserUpdateManyMutationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1239,6 +1299,7 @@ export type UserUpdateManyMutationInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1268,6 +1329,7 @@ export type UserUncheckedUpdateManyInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1276,6 +1338,7 @@ export type UserUncheckedUpdateManyInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1290,6 +1353,7 @@ export type UserUncheckedUpdateManyInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1327,6 +1391,7 @@ export type UserCountOrderByAggregateInput = {
   welcomeTourWebVersion?: Prisma.SortOrder
   welcomeTourMobileVersion?: Prisma.SortOrder
   releaseNotesReadAt?: Prisma.SortOrder
+  achievementsStartedAt?: Prisma.SortOrder
   emailVerifiedAt?: Prisma.SortOrder
   backfillStartedAt?: Prisma.SortOrder
   lastIngestAt?: Prisma.SortOrder
@@ -1335,6 +1400,7 @@ export type UserCountOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1349,6 +1415,7 @@ export type UserCountOrderByAggregateInput = {
   privateSettingsHasCopy?: Prisma.SortOrder
   blogIntegrationEnabled?: Prisma.SortOrder
   blueskyCrossPostEnabled?: Prisma.SortOrder
+  blueskyCheckInPosts?: Prisma.SortOrder
   popfeedWriteEnabled?: Prisma.SortOrder
   reviewsMirrorFormat?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -1384,6 +1451,7 @@ export type UserMaxOrderByAggregateInput = {
   welcomeTourWebVersion?: Prisma.SortOrder
   welcomeTourMobileVersion?: Prisma.SortOrder
   releaseNotesReadAt?: Prisma.SortOrder
+  achievementsStartedAt?: Prisma.SortOrder
   emailVerifiedAt?: Prisma.SortOrder
   backfillStartedAt?: Prisma.SortOrder
   lastIngestAt?: Prisma.SortOrder
@@ -1392,6 +1460,7 @@ export type UserMaxOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1406,6 +1475,7 @@ export type UserMaxOrderByAggregateInput = {
   privateSettingsHasCopy?: Prisma.SortOrder
   blogIntegrationEnabled?: Prisma.SortOrder
   blueskyCrossPostEnabled?: Prisma.SortOrder
+  blueskyCheckInPosts?: Prisma.SortOrder
   popfeedWriteEnabled?: Prisma.SortOrder
   reviewsMirrorFormat?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -1434,6 +1504,7 @@ export type UserMinOrderByAggregateInput = {
   welcomeTourWebVersion?: Prisma.SortOrder
   welcomeTourMobileVersion?: Prisma.SortOrder
   releaseNotesReadAt?: Prisma.SortOrder
+  achievementsStartedAt?: Prisma.SortOrder
   emailVerifiedAt?: Prisma.SortOrder
   backfillStartedAt?: Prisma.SortOrder
   lastIngestAt?: Prisma.SortOrder
@@ -1442,6 +1513,7 @@ export type UserMinOrderByAggregateInput = {
   tangledProfileUrl?: Prisma.SortOrder
   showBlueskyOnProfile?: Prisma.SortOrder
   showTangledOnProfile?: Prisma.SortOrder
+  showAtmochiOnProfile?: Prisma.SortOrder
   reviewsPublicationUri?: Prisma.SortOrder
   reviewsPublicationName?: Prisma.SortOrder
   watchSyncAttemptedAt?: Prisma.SortOrder
@@ -1456,6 +1528,7 @@ export type UserMinOrderByAggregateInput = {
   privateSettingsHasCopy?: Prisma.SortOrder
   blogIntegrationEnabled?: Prisma.SortOrder
   blueskyCrossPostEnabled?: Prisma.SortOrder
+  blueskyCheckInPosts?: Prisma.SortOrder
   popfeedWriteEnabled?: Prisma.SortOrder
   reviewsMirrorFormat?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -1518,6 +1591,10 @@ export type BigIntFieldUpdateOperationsInput = {
   decrement?: bigint | number
   multiply?: bigint | number
   divide?: bigint | number
+}
+
+export type NullableBoolFieldUpdateOperationsInput = {
+  set?: boolean | null
 }
 
 export type EnumBlogMirrorFormatFieldUpdateOperationsInput = {
@@ -1838,6 +1915,20 @@ export type UserUpdateOneRequiredWithoutLetterboxdTransfersNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutLetterboxdTransfersInput, Prisma.UserUpdateWithoutLetterboxdTransfersInput>, Prisma.UserUncheckedUpdateWithoutLetterboxdTransfersInput>
 }
 
+export type UserCreateNestedOneWithoutAchievementUnlocksInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutAchievementUnlocksInput, Prisma.UserUncheckedCreateWithoutAchievementUnlocksInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutAchievementUnlocksInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutAchievementUnlocksNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutAchievementUnlocksInput, Prisma.UserUncheckedCreateWithoutAchievementUnlocksInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutAchievementUnlocksInput
+  upsert?: Prisma.UserUpsertWithoutAchievementUnlocksInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutAchievementUnlocksInput, Prisma.UserUpdateWithoutAchievementUnlocksInput>, Prisma.UserUncheckedUpdateWithoutAchievementUnlocksInput>
+}
+
 export type UserCreateWithoutIntegrationConnectionsInput = {
   did: string
   handle: string
@@ -1861,6 +1952,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -1869,6 +1961,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -1883,6 +1976,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -1908,6 +2002,7 @@ export type UserCreateWithoutIntegrationConnectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
@@ -1933,6 +2028,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -1941,6 +2037,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -1955,6 +2052,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -1980,6 +2078,7 @@ export type UserUncheckedCreateWithoutIntegrationConnectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutIntegrationConnectionsInput = {
@@ -2021,6 +2120,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2029,6 +2129,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2043,6 +2144,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2068,6 +2170,7 @@ export type UserUpdateWithoutIntegrationConnectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
@@ -2093,6 +2196,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2101,6 +2205,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2115,6 +2220,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2140,6 +2246,7 @@ export type UserUncheckedUpdateWithoutIntegrationConnectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationSettingsInput = {
@@ -2165,6 +2272,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2173,6 +2281,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2187,6 +2296,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2212,6 +2322,7 @@ export type UserCreateWithoutNotificationSettingsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationSettingsInput = {
@@ -2237,6 +2348,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2245,6 +2357,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2259,6 +2372,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2284,6 +2398,7 @@ export type UserUncheckedCreateWithoutNotificationSettingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationSettingsInput = {
@@ -2325,6 +2440,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2333,6 +2449,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2347,6 +2464,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2372,6 +2490,7 @@ export type UserUpdateWithoutNotificationSettingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
@@ -2397,6 +2516,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2405,6 +2525,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2419,6 +2540,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2444,6 +2566,7 @@ export type UserUncheckedUpdateWithoutNotificationSettingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPushDevicesInput = {
@@ -2469,6 +2592,7 @@ export type UserCreateWithoutPushDevicesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2477,6 +2601,7 @@ export type UserCreateWithoutPushDevicesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2491,6 +2616,7 @@ export type UserCreateWithoutPushDevicesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2516,6 +2642,7 @@ export type UserCreateWithoutPushDevicesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPushDevicesInput = {
@@ -2541,6 +2668,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2549,6 +2677,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2563,6 +2692,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2588,6 +2718,7 @@ export type UserUncheckedCreateWithoutPushDevicesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPushDevicesInput = {
@@ -2629,6 +2760,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2637,6 +2769,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2651,6 +2784,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2676,6 +2810,7 @@ export type UserUpdateWithoutPushDevicesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPushDevicesInput = {
@@ -2701,6 +2836,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2709,6 +2845,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2723,6 +2860,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2748,6 +2886,7 @@ export type UserUncheckedUpdateWithoutPushDevicesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationCollectionsInput = {
@@ -2773,6 +2912,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2781,6 +2921,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2795,6 +2936,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2820,6 +2962,7 @@ export type UserCreateWithoutNotificationCollectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
@@ -2845,6 +2988,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -2853,6 +2997,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -2867,6 +3012,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -2892,6 +3038,7 @@ export type UserUncheckedCreateWithoutNotificationCollectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationCollectionsInput = {
@@ -2933,6 +3080,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2941,6 +3089,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2955,6 +3104,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2980,6 +3130,7 @@ export type UserUpdateWithoutNotificationCollectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
@@ -3005,6 +3156,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3013,6 +3165,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3027,6 +3180,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3052,6 +3206,7 @@ export type UserUncheckedUpdateWithoutNotificationCollectionsInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotificationDeliveriesInput = {
@@ -3077,6 +3232,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3085,6 +3241,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3099,6 +3256,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3124,6 +3282,7 @@ export type UserCreateWithoutNotificationDeliveriesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
@@ -3149,6 +3308,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3157,6 +3317,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3171,6 +3332,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3196,6 +3358,7 @@ export type UserUncheckedCreateWithoutNotificationDeliveriesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotificationDeliveriesInput = {
@@ -3237,6 +3400,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3245,6 +3409,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3259,6 +3424,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3284,6 +3450,7 @@ export type UserUpdateWithoutNotificationDeliveriesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
@@ -3309,6 +3476,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3317,6 +3485,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3331,6 +3500,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3356,6 +3526,7 @@ export type UserUncheckedUpdateWithoutNotificationDeliveriesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFollowingInput = {
@@ -3381,6 +3552,7 @@ export type UserCreateWithoutFollowingInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3389,6 +3561,7 @@ export type UserCreateWithoutFollowingInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3403,6 +3576,7 @@ export type UserCreateWithoutFollowingInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3428,6 +3602,7 @@ export type UserCreateWithoutFollowingInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFollowingInput = {
@@ -3453,6 +3628,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3461,6 +3637,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3475,6 +3652,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3500,6 +3678,7 @@ export type UserUncheckedCreateWithoutFollowingInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFollowingInput = {
@@ -3530,6 +3709,7 @@ export type UserCreateWithoutFollowersInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3538,6 +3718,7 @@ export type UserCreateWithoutFollowersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3552,6 +3733,7 @@ export type UserCreateWithoutFollowersInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3577,6 +3759,7 @@ export type UserCreateWithoutFollowersInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFollowersInput = {
@@ -3602,6 +3785,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3610,6 +3794,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -3624,6 +3809,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -3649,6 +3835,7 @@ export type UserUncheckedCreateWithoutFollowersInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFollowersInput = {
@@ -3690,6 +3877,7 @@ export type UserUpdateWithoutFollowingInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3698,6 +3886,7 @@ export type UserUpdateWithoutFollowingInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3712,6 +3901,7 @@ export type UserUpdateWithoutFollowingInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3737,6 +3927,7 @@ export type UserUpdateWithoutFollowingInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFollowingInput = {
@@ -3762,6 +3953,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3770,6 +3962,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3784,6 +3977,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3809,6 +4003,7 @@ export type UserUncheckedUpdateWithoutFollowingInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserUpsertWithoutFollowersInput = {
@@ -3845,6 +4040,7 @@ export type UserUpdateWithoutFollowersInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3853,6 +4049,7 @@ export type UserUpdateWithoutFollowersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3867,6 +4064,7 @@ export type UserUpdateWithoutFollowersInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3892,6 +4090,7 @@ export type UserUpdateWithoutFollowersInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFollowersInput = {
@@ -3917,6 +4116,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3925,6 +4125,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3939,6 +4140,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3964,6 +4166,7 @@ export type UserUncheckedUpdateWithoutFollowersInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutCirclesInput = {
@@ -3989,6 +4192,7 @@ export type UserCreateWithoutCirclesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -3997,6 +4201,7 @@ export type UserCreateWithoutCirclesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4011,6 +4216,7 @@ export type UserCreateWithoutCirclesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4036,6 +4242,7 @@ export type UserCreateWithoutCirclesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutCirclesInput = {
@@ -4061,6 +4268,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4069,6 +4277,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4083,6 +4292,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4108,6 +4318,7 @@ export type UserUncheckedCreateWithoutCirclesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutCirclesInput = {
@@ -4149,6 +4360,7 @@ export type UserUpdateWithoutCirclesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4157,6 +4369,7 @@ export type UserUpdateWithoutCirclesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4171,6 +4384,7 @@ export type UserUpdateWithoutCirclesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4196,6 +4410,7 @@ export type UserUpdateWithoutCirclesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCirclesInput = {
@@ -4221,6 +4436,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4229,6 +4445,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4243,6 +4460,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4268,6 +4486,7 @@ export type UserUncheckedUpdateWithoutCirclesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutTrackedMoviesInput = {
@@ -4293,6 +4512,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4301,6 +4521,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4315,6 +4536,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4340,6 +4562,7 @@ export type UserCreateWithoutTrackedMoviesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTrackedMoviesInput = {
@@ -4365,6 +4588,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4373,6 +4597,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4387,6 +4612,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4412,6 +4638,7 @@ export type UserUncheckedCreateWithoutTrackedMoviesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTrackedMoviesInput = {
@@ -4453,6 +4680,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4461,6 +4689,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4475,6 +4704,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4500,6 +4730,7 @@ export type UserUpdateWithoutTrackedMoviesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
@@ -4525,6 +4756,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4533,6 +4765,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4547,6 +4780,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4572,6 +4806,7 @@ export type UserUncheckedUpdateWithoutTrackedMoviesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutTrackedEpisodesInput = {
@@ -4597,6 +4832,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4605,6 +4841,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4619,6 +4856,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4644,6 +4882,7 @@ export type UserCreateWithoutTrackedEpisodesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
@@ -4669,6 +4908,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4677,6 +4917,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4691,6 +4932,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4716,6 +4958,7 @@ export type UserUncheckedCreateWithoutTrackedEpisodesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTrackedEpisodesInput = {
@@ -4757,6 +5000,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4765,6 +5009,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4779,6 +5024,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4804,6 +5050,7 @@ export type UserUpdateWithoutTrackedEpisodesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
@@ -4829,6 +5076,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4837,6 +5085,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4851,6 +5100,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -4876,6 +5126,7 @@ export type UserUncheckedUpdateWithoutTrackedEpisodesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutListsInput = {
@@ -4901,6 +5152,7 @@ export type UserCreateWithoutListsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4909,6 +5161,7 @@ export type UserCreateWithoutListsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4923,6 +5176,7 @@ export type UserCreateWithoutListsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -4948,6 +5202,7 @@ export type UserCreateWithoutListsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutListsInput = {
@@ -4973,6 +5228,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -4981,6 +5237,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -4995,6 +5252,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5020,6 +5278,7 @@ export type UserUncheckedCreateWithoutListsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutListsInput = {
@@ -5061,6 +5320,7 @@ export type UserUpdateWithoutListsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5069,6 +5329,7 @@ export type UserUpdateWithoutListsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5083,6 +5344,7 @@ export type UserUpdateWithoutListsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5108,6 +5370,7 @@ export type UserUpdateWithoutListsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutListsInput = {
@@ -5133,6 +5396,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5141,6 +5405,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5155,6 +5420,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5180,6 +5446,7 @@ export type UserUncheckedUpdateWithoutListsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutLibraryItemsInput = {
@@ -5205,6 +5472,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5213,6 +5481,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5227,6 +5496,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5252,6 +5522,7 @@ export type UserCreateWithoutLibraryItemsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutLibraryItemsInput = {
@@ -5277,6 +5548,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5285,6 +5557,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5299,6 +5572,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5324,6 +5598,7 @@ export type UserUncheckedCreateWithoutLibraryItemsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutLibraryItemsInput = {
@@ -5365,6 +5640,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5373,6 +5649,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5387,6 +5664,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5412,6 +5690,7 @@ export type UserUpdateWithoutLibraryItemsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLibraryItemsInput = {
@@ -5437,6 +5716,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5445,6 +5725,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5459,6 +5740,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5484,6 +5766,7 @@ export type UserUncheckedUpdateWithoutLibraryItemsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutNotesInput = {
@@ -5509,6 +5792,7 @@ export type UserCreateWithoutNotesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5517,6 +5801,7 @@ export type UserCreateWithoutNotesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5531,6 +5816,7 @@ export type UserCreateWithoutNotesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5556,6 +5842,7 @@ export type UserCreateWithoutNotesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutNotesInput = {
@@ -5581,6 +5868,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5589,6 +5877,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5603,6 +5892,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5628,6 +5918,7 @@ export type UserUncheckedCreateWithoutNotesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutNotesInput = {
@@ -5669,6 +5960,7 @@ export type UserUpdateWithoutNotesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5677,6 +5969,7 @@ export type UserUpdateWithoutNotesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5691,6 +5984,7 @@ export type UserUpdateWithoutNotesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5716,6 +6010,7 @@ export type UserUpdateWithoutNotesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutNotesInput = {
@@ -5741,6 +6036,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5749,6 +6045,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5763,6 +6060,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -5788,6 +6086,7 @@ export type UserUncheckedUpdateWithoutNotesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutReviewsInput = {
@@ -5813,6 +6112,7 @@ export type UserCreateWithoutReviewsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5821,6 +6121,7 @@ export type UserCreateWithoutReviewsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5835,6 +6136,7 @@ export type UserCreateWithoutReviewsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5860,6 +6162,7 @@ export type UserCreateWithoutReviewsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutReviewsInput = {
@@ -5885,6 +6188,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -5893,6 +6197,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -5907,6 +6212,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -5932,6 +6238,7 @@ export type UserUncheckedCreateWithoutReviewsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutReviewsInput = {
@@ -5973,6 +6280,7 @@ export type UserUpdateWithoutReviewsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5981,6 +6289,7 @@ export type UserUpdateWithoutReviewsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -5995,6 +6304,7 @@ export type UserUpdateWithoutReviewsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6020,6 +6330,7 @@ export type UserUpdateWithoutReviewsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutReviewsInput = {
@@ -6045,6 +6356,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6053,6 +6365,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6067,6 +6380,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6092,6 +6406,7 @@ export type UserUncheckedUpdateWithoutReviewsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPublicationsInput = {
@@ -6117,6 +6432,7 @@ export type UserCreateWithoutPublicationsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6125,6 +6441,7 @@ export type UserCreateWithoutPublicationsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6139,6 +6456,7 @@ export type UserCreateWithoutPublicationsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6164,6 +6482,7 @@ export type UserCreateWithoutPublicationsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPublicationsInput = {
@@ -6189,6 +6508,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6197,6 +6517,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6211,6 +6532,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6236,6 +6558,7 @@ export type UserUncheckedCreateWithoutPublicationsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPublicationsInput = {
@@ -6277,6 +6600,7 @@ export type UserUpdateWithoutPublicationsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6285,6 +6609,7 @@ export type UserUpdateWithoutPublicationsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6299,6 +6624,7 @@ export type UserUpdateWithoutPublicationsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6324,6 +6650,7 @@ export type UserUpdateWithoutPublicationsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPublicationsInput = {
@@ -6349,6 +6676,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6357,6 +6685,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6371,6 +6700,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6396,6 +6726,7 @@ export type UserUncheckedUpdateWithoutPublicationsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutRatingsInput = {
@@ -6421,6 +6752,7 @@ export type UserCreateWithoutRatingsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6429,6 +6761,7 @@ export type UserCreateWithoutRatingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6443,6 +6776,7 @@ export type UserCreateWithoutRatingsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6468,6 +6802,7 @@ export type UserCreateWithoutRatingsInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRatingsInput = {
@@ -6493,6 +6828,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6501,6 +6837,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6515,6 +6852,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6540,6 +6878,7 @@ export type UserUncheckedCreateWithoutRatingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRatingsInput = {
@@ -6581,6 +6920,7 @@ export type UserUpdateWithoutRatingsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6589,6 +6929,7 @@ export type UserUpdateWithoutRatingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6603,6 +6944,7 @@ export type UserUpdateWithoutRatingsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6628,6 +6970,7 @@ export type UserUpdateWithoutRatingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRatingsInput = {
@@ -6653,6 +6996,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6661,6 +7005,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6675,6 +7020,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6700,6 +7046,7 @@ export type UserUncheckedUpdateWithoutRatingsInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutReviewLikesInput = {
@@ -6725,6 +7072,7 @@ export type UserCreateWithoutReviewLikesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6733,6 +7081,7 @@ export type UserCreateWithoutReviewLikesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6747,6 +7096,7 @@ export type UserCreateWithoutReviewLikesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6772,6 +7122,7 @@ export type UserCreateWithoutReviewLikesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutReviewLikesInput = {
@@ -6797,6 +7148,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -6805,6 +7157,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -6819,6 +7172,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -6844,6 +7198,7 @@ export type UserUncheckedCreateWithoutReviewLikesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutReviewLikesInput = {
@@ -6885,6 +7240,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6893,6 +7249,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6907,6 +7264,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -6932,6 +7290,7 @@ export type UserUpdateWithoutReviewLikesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutReviewLikesInput = {
@@ -6957,6 +7316,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6965,6 +7325,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -6979,6 +7340,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7004,6 +7366,7 @@ export type UserUncheckedUpdateWithoutReviewLikesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFeedbackInput = {
@@ -7029,6 +7392,7 @@ export type UserCreateWithoutFeedbackInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7037,6 +7401,7 @@ export type UserCreateWithoutFeedbackInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7051,6 +7416,7 @@ export type UserCreateWithoutFeedbackInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7076,6 +7442,7 @@ export type UserCreateWithoutFeedbackInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFeedbackInput = {
@@ -7101,6 +7468,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7109,6 +7477,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7123,6 +7492,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7148,6 +7518,7 @@ export type UserUncheckedCreateWithoutFeedbackInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFeedbackInput = {
@@ -7189,6 +7560,7 @@ export type UserUpdateWithoutFeedbackInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7197,6 +7569,7 @@ export type UserUpdateWithoutFeedbackInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7211,6 +7584,7 @@ export type UserUpdateWithoutFeedbackInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7236,6 +7610,7 @@ export type UserUpdateWithoutFeedbackInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFeedbackInput = {
@@ -7261,6 +7636,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7269,6 +7645,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7283,6 +7660,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7308,6 +7686,7 @@ export type UserUncheckedUpdateWithoutFeedbackInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutWatchPrivacyMigrationInput = {
@@ -7333,6 +7712,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7341,6 +7721,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7355,6 +7736,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7380,6 +7762,7 @@ export type UserCreateWithoutWatchPrivacyMigrationInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
@@ -7405,6 +7788,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7413,6 +7797,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7427,6 +7812,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7452,6 +7838,7 @@ export type UserUncheckedCreateWithoutWatchPrivacyMigrationInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWatchPrivacyMigrationInput = {
@@ -7493,6 +7880,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7501,6 +7889,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7515,6 +7904,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7540,6 +7930,7 @@ export type UserUpdateWithoutWatchPrivacyMigrationInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
@@ -7565,6 +7956,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7573,6 +7965,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7587,6 +7980,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7612,6 +8006,7 @@ export type UserUncheckedUpdateWithoutWatchPrivacyMigrationInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutPrivacyScopesInput = {
@@ -7637,6 +8032,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7645,6 +8041,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7659,6 +8056,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7684,6 +8082,7 @@ export type UserCreateWithoutPrivacyScopesInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutPrivacyScopesInput = {
@@ -7709,6 +8108,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7717,6 +8117,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7731,6 +8132,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7756,6 +8158,7 @@ export type UserUncheckedCreateWithoutPrivacyScopesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutPrivacyScopesInput = {
@@ -7797,6 +8200,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7805,6 +8209,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7819,6 +8224,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7844,6 +8250,7 @@ export type UserUpdateWithoutPrivacyScopesInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
@@ -7869,6 +8276,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7877,6 +8285,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -7891,6 +8300,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -7916,6 +8326,7 @@ export type UserUncheckedUpdateWithoutPrivacyScopesInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutWatchingCheckInInput = {
@@ -7941,6 +8352,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -7949,6 +8361,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -7963,6 +8376,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -7988,6 +8402,7 @@ export type UserCreateWithoutWatchingCheckInInput = {
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutWatchingCheckInInput = {
@@ -8013,6 +8428,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -8021,6 +8437,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8035,6 +8452,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -8060,6 +8478,7 @@ export type UserUncheckedCreateWithoutWatchingCheckInInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutWatchingCheckInInput = {
@@ -8101,6 +8520,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8109,6 +8529,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8123,6 +8544,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -8148,6 +8570,7 @@ export type UserUpdateWithoutWatchingCheckInInput = {
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
@@ -8173,6 +8596,7 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8181,6 +8605,7 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8195,6 +8620,7 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -8220,6 +8646,7 @@ export type UserUncheckedUpdateWithoutWatchingCheckInInput = {
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
   letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateWithoutLetterboxdTransfersInput = {
@@ -8245,6 +8672,7 @@ export type UserCreateWithoutLetterboxdTransfersInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -8253,6 +8681,7 @@ export type UserCreateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8267,6 +8696,7 @@ export type UserCreateWithoutLetterboxdTransfersInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -8292,6 +8722,7 @@ export type UserCreateWithoutLetterboxdTransfersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockCreateNestedManyWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
@@ -8317,6 +8748,7 @@ export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
   welcomeTourWebVersion?: number
   welcomeTourMobileVersion?: number
   releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
   emailVerifiedAt?: Date | string | null
   backfillStartedAt?: Date | string | null
   lastIngestAt?: Date | string | null
@@ -8325,6 +8757,7 @@ export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: string | null
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: string | null
   reviewsPublicationName?: string | null
   watchSyncAttemptedAt?: Date | string | null
@@ -8339,6 +8772,7 @@ export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: $Enums.BlogMirrorFormat
   createdAt?: Date | string
@@ -8364,6 +8798,7 @@ export type UserUncheckedCreateWithoutLetterboxdTransfersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedCreateNestedManyWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutLetterboxdTransfersInput = {
@@ -8405,6 +8840,7 @@ export type UserUpdateWithoutLetterboxdTransfersInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8413,6 +8849,7 @@ export type UserUpdateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8427,6 +8864,7 @@ export type UserUpdateWithoutLetterboxdTransfersInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -8452,6 +8890,7 @@ export type UserUpdateWithoutLetterboxdTransfersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUpdateManyWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
@@ -8477,6 +8916,7 @@ export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
   welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
   welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
   releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8485,6 +8925,7 @@ export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
   tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -8499,6 +8940,7 @@ export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
   privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
   popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -8524,6 +8966,327 @@ export type UserUncheckedUpdateWithoutLetterboxdTransfersInput = {
   notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
   notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
   integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  achievementUnlocks?: Prisma.AchievementUnlockUncheckedUpdateManyWithoutUserNestedInput
+}
+
+export type UserCreateWithoutAchievementUnlocksInput = {
+  did: string
+  handle: string
+  displayName?: string | null
+  avatar?: string | null
+  profileRkey?: string | null
+  profileUri?: string | null
+  profileCid?: string | null
+  profileDisplayName?: string | null
+  profileAvatarCid?: string | null
+  profileAvatarMimeType?: string | null
+  profileUpdatedAt?: Date | string | null
+  timezone?: string
+  timeFormat?: string
+  watchCountry?: string
+  streamingServiceIds?: Prisma.UserCreatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: boolean
+  onboardingCompletedAt?: Date | string | null
+  atStoreReviewHandledAt?: Date | string | null
+  atStoreReviewRkey?: string | null
+  welcomeTourWebVersion?: number
+  welcomeTourMobileVersion?: number
+  releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
+  emailVerifiedAt?: Date | string | null
+  backfillStartedAt?: Date | string | null
+  lastIngestAt?: Date | string | null
+  isNativePds?: boolean
+  blueskyProfileUrl?: string | null
+  tangledProfileUrl?: string | null
+  showBlueskyOnProfile?: boolean
+  showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
+  reviewsPublicationUri?: string | null
+  reviewsPublicationName?: string | null
+  watchSyncAttemptedAt?: Date | string | null
+  watchSyncedAt?: Date | string | null
+  watchSyncError?: string | null
+  watchWriteGeneration?: bigint | number
+  listsDefaultVisibility?: string
+  watchPrivacyManaged?: boolean
+  watchPrivacyEnabled?: boolean
+  watchVisibility?: string
+  privateSettingsEnabled?: boolean
+  privateSettingsHasCopy?: boolean
+  blogIntegrationEnabled?: boolean
+  blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
+  popfeedWriteEnabled?: boolean
+  reviewsMirrorFormat?: $Enums.BlogMirrorFormat
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  privacyScopes?: Prisma.PrivacyScopeCreateNestedManyWithoutUserInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationCreateNestedOneWithoutUserInput
+  trackedMovies?: Prisma.TrackedMovieCreateNestedManyWithoutUserInput
+  trackedEpisodes?: Prisma.TrackedEpisodeCreateNestedManyWithoutUserInput
+  watchingCheckIn?: Prisma.WatchingCheckInCreateNestedOneWithoutUserInput
+  lists?: Prisma.ListCreateNestedManyWithoutUserInput
+  libraryItems?: Prisma.LibraryItemCreateNestedManyWithoutUserInput
+  notes?: Prisma.NoteCreateNestedManyWithoutUserInput
+  reviews?: Prisma.ReviewCreateNestedManyWithoutUserInput
+  publications?: Prisma.PublicationCreateNestedManyWithoutUserInput
+  ratings?: Prisma.RatingCreateNestedManyWithoutUserInput
+  reviewLikes?: Prisma.ReviewLikeCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackCreateNestedManyWithoutUserInput
+  following?: Prisma.FollowCreateNestedManyWithoutFollowerInput
+  followers?: Prisma.FollowCreateNestedManyWithoutFollowingInput
+  circles?: Prisma.CircleCreateNestedManyWithoutOwnerInput
+  notificationSettings?: Prisma.NotificationSettingsCreateNestedOneWithoutUserInput
+  pushDevices?: Prisma.PushDeviceCreateNestedManyWithoutUserInput
+  notificationDeliveries?: Prisma.NotificationDeliveryCreateNestedManyWithoutUserInput
+  notificationCollections?: Prisma.NotificationCollectionCreateNestedManyWithoutUserInput
+  integrationConnections?: Prisma.IntegrationConnectionCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutAchievementUnlocksInput = {
+  did: string
+  handle: string
+  displayName?: string | null
+  avatar?: string | null
+  profileRkey?: string | null
+  profileUri?: string | null
+  profileCid?: string | null
+  profileDisplayName?: string | null
+  profileAvatarCid?: string | null
+  profileAvatarMimeType?: string | null
+  profileUpdatedAt?: Date | string | null
+  timezone?: string
+  timeFormat?: string
+  watchCountry?: string
+  streamingServiceIds?: Prisma.UserCreatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: boolean
+  onboardingCompletedAt?: Date | string | null
+  atStoreReviewHandledAt?: Date | string | null
+  atStoreReviewRkey?: string | null
+  welcomeTourWebVersion?: number
+  welcomeTourMobileVersion?: number
+  releaseNotesReadAt?: Date | string | null
+  achievementsStartedAt?: Date | string | null
+  emailVerifiedAt?: Date | string | null
+  backfillStartedAt?: Date | string | null
+  lastIngestAt?: Date | string | null
+  isNativePds?: boolean
+  blueskyProfileUrl?: string | null
+  tangledProfileUrl?: string | null
+  showBlueskyOnProfile?: boolean
+  showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
+  reviewsPublicationUri?: string | null
+  reviewsPublicationName?: string | null
+  watchSyncAttemptedAt?: Date | string | null
+  watchSyncedAt?: Date | string | null
+  watchSyncError?: string | null
+  watchWriteGeneration?: bigint | number
+  listsDefaultVisibility?: string
+  watchPrivacyManaged?: boolean
+  watchPrivacyEnabled?: boolean
+  watchVisibility?: string
+  privateSettingsEnabled?: boolean
+  privateSettingsHasCopy?: boolean
+  blogIntegrationEnabled?: boolean
+  blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean | null
+  popfeedWriteEnabled?: boolean
+  reviewsMirrorFormat?: $Enums.BlogMirrorFormat
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  privacyScopes?: Prisma.PrivacyScopeUncheckedCreateNestedManyWithoutUserInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUncheckedCreateNestedOneWithoutUserInput
+  trackedMovies?: Prisma.TrackedMovieUncheckedCreateNestedManyWithoutUserInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUncheckedCreateNestedManyWithoutUserInput
+  watchingCheckIn?: Prisma.WatchingCheckInUncheckedCreateNestedOneWithoutUserInput
+  lists?: Prisma.ListUncheckedCreateNestedManyWithoutUserInput
+  libraryItems?: Prisma.LibraryItemUncheckedCreateNestedManyWithoutUserInput
+  notes?: Prisma.NoteUncheckedCreateNestedManyWithoutUserInput
+  reviews?: Prisma.ReviewUncheckedCreateNestedManyWithoutUserInput
+  publications?: Prisma.PublicationUncheckedCreateNestedManyWithoutUserInput
+  ratings?: Prisma.RatingUncheckedCreateNestedManyWithoutUserInput
+  reviewLikes?: Prisma.ReviewLikeUncheckedCreateNestedManyWithoutUserInput
+  feedback?: Prisma.FeedbackUncheckedCreateNestedManyWithoutUserInput
+  following?: Prisma.FollowUncheckedCreateNestedManyWithoutFollowerInput
+  followers?: Prisma.FollowUncheckedCreateNestedManyWithoutFollowingInput
+  circles?: Prisma.CircleUncheckedCreateNestedManyWithoutOwnerInput
+  notificationSettings?: Prisma.NotificationSettingsUncheckedCreateNestedOneWithoutUserInput
+  pushDevices?: Prisma.PushDeviceUncheckedCreateNestedManyWithoutUserInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUncheckedCreateNestedManyWithoutUserInput
+  notificationCollections?: Prisma.NotificationCollectionUncheckedCreateNestedManyWithoutUserInput
+  integrationConnections?: Prisma.IntegrationConnectionUncheckedCreateNestedManyWithoutUserInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutAchievementUnlocksInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutAchievementUnlocksInput, Prisma.UserUncheckedCreateWithoutAchievementUnlocksInput>
+}
+
+export type UserUpsertWithoutAchievementUnlocksInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutAchievementUnlocksInput, Prisma.UserUncheckedUpdateWithoutAchievementUnlocksInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutAchievementUnlocksInput, Prisma.UserUncheckedCreateWithoutAchievementUnlocksInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutAchievementUnlocksInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutAchievementUnlocksInput, Prisma.UserUncheckedUpdateWithoutAchievementUnlocksInput>
+}
+
+export type UserUpdateWithoutAchievementUnlocksInput = {
+  did?: Prisma.StringFieldUpdateOperationsInput | string
+  handle?: Prisma.StringFieldUpdateOperationsInput | string
+  displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileDisplayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarMimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
+  timeFormat?: Prisma.StringFieldUpdateOperationsInput | string
+  watchCountry?: Prisma.StringFieldUpdateOperationsInput | string
+  streamingServiceIds?: Prisma.UserUpdatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  onboardingCompletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isNativePds?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchWriteGeneration?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  listsDefaultVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  watchPrivacyManaged?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchPrivacyEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  privateSettingsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  privacyScopes?: Prisma.PrivacyScopeUpdateManyWithoutUserNestedInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUpdateOneWithoutUserNestedInput
+  trackedMovies?: Prisma.TrackedMovieUpdateManyWithoutUserNestedInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUpdateManyWithoutUserNestedInput
+  watchingCheckIn?: Prisma.WatchingCheckInUpdateOneWithoutUserNestedInput
+  lists?: Prisma.ListUpdateManyWithoutUserNestedInput
+  libraryItems?: Prisma.LibraryItemUpdateManyWithoutUserNestedInput
+  notes?: Prisma.NoteUpdateManyWithoutUserNestedInput
+  reviews?: Prisma.ReviewUpdateManyWithoutUserNestedInput
+  publications?: Prisma.PublicationUpdateManyWithoutUserNestedInput
+  ratings?: Prisma.RatingUpdateManyWithoutUserNestedInput
+  reviewLikes?: Prisma.ReviewLikeUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUpdateManyWithoutUserNestedInput
+  following?: Prisma.FollowUpdateManyWithoutFollowerNestedInput
+  followers?: Prisma.FollowUpdateManyWithoutFollowingNestedInput
+  circles?: Prisma.CircleUpdateManyWithoutOwnerNestedInput
+  notificationSettings?: Prisma.NotificationSettingsUpdateOneWithoutUserNestedInput
+  pushDevices?: Prisma.PushDeviceUpdateManyWithoutUserNestedInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUpdateManyWithoutUserNestedInput
+  notificationCollections?: Prisma.NotificationCollectionUpdateManyWithoutUserNestedInput
+  integrationConnections?: Prisma.IntegrationConnectionUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutAchievementUnlocksInput = {
+  did?: Prisma.StringFieldUpdateOperationsInput | string
+  handle?: Prisma.StringFieldUpdateOperationsInput | string
+  displayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileDisplayName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarCid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileAvatarMimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
+  timeFormat?: Prisma.StringFieldUpdateOperationsInput | string
+  watchCountry?: Prisma.StringFieldUpdateOperationsInput | string
+  streamingServiceIds?: Prisma.UserUpdatestreamingServiceIdsInput | number[]
+  alwaysShowSpoilers?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  onboardingCompletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewHandledAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  atStoreReviewRkey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  welcomeTourWebVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  welcomeTourMobileVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  releaseNotesReadAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  achievementsStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  backfillStartedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastIngestAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  isNativePds?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tangledProfileUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  showBlueskyOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showTangledOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  showAtmochiOnProfile?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsPublicationUri?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reviewsPublicationName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchSyncAttemptedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  watchSyncError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  watchWriteGeneration?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  listsDefaultVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  watchPrivacyManaged?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchPrivacyEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  watchVisibility?: Prisma.StringFieldUpdateOperationsInput | string
+  privateSettingsEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  privateSettingsHasCopy?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blogIntegrationEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCrossPostEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  blueskyCheckInPosts?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  popfeedWriteEnabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  reviewsMirrorFormat?: Prisma.EnumBlogMirrorFormatFieldUpdateOperationsInput | $Enums.BlogMirrorFormat
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  privacyScopes?: Prisma.PrivacyScopeUncheckedUpdateManyWithoutUserNestedInput
+  watchPrivacyMigration?: Prisma.WatchPrivacyMigrationUncheckedUpdateOneWithoutUserNestedInput
+  trackedMovies?: Prisma.TrackedMovieUncheckedUpdateManyWithoutUserNestedInput
+  trackedEpisodes?: Prisma.TrackedEpisodeUncheckedUpdateManyWithoutUserNestedInput
+  watchingCheckIn?: Prisma.WatchingCheckInUncheckedUpdateOneWithoutUserNestedInput
+  lists?: Prisma.ListUncheckedUpdateManyWithoutUserNestedInput
+  libraryItems?: Prisma.LibraryItemUncheckedUpdateManyWithoutUserNestedInput
+  notes?: Prisma.NoteUncheckedUpdateManyWithoutUserNestedInput
+  reviews?: Prisma.ReviewUncheckedUpdateManyWithoutUserNestedInput
+  publications?: Prisma.PublicationUncheckedUpdateManyWithoutUserNestedInput
+  ratings?: Prisma.RatingUncheckedUpdateManyWithoutUserNestedInput
+  reviewLikes?: Prisma.ReviewLikeUncheckedUpdateManyWithoutUserNestedInput
+  feedback?: Prisma.FeedbackUncheckedUpdateManyWithoutUserNestedInput
+  following?: Prisma.FollowUncheckedUpdateManyWithoutFollowerNestedInput
+  followers?: Prisma.FollowUncheckedUpdateManyWithoutFollowingNestedInput
+  circles?: Prisma.CircleUncheckedUpdateManyWithoutOwnerNestedInput
+  notificationSettings?: Prisma.NotificationSettingsUncheckedUpdateOneWithoutUserNestedInput
+  pushDevices?: Prisma.PushDeviceUncheckedUpdateManyWithoutUserNestedInput
+  notificationDeliveries?: Prisma.NotificationDeliveryUncheckedUpdateManyWithoutUserNestedInput
+  notificationCollections?: Prisma.NotificationCollectionUncheckedUpdateManyWithoutUserNestedInput
+  integrationConnections?: Prisma.IntegrationConnectionUncheckedUpdateManyWithoutUserNestedInput
+  letterboxdTransfers?: Prisma.LetterboxdTransferUncheckedUpdateManyWithoutUserNestedInput
 }
 
 
@@ -8551,6 +9314,7 @@ export type UserCountOutputType = {
   notificationCollections: number
   integrationConnections: number
   letterboxdTransfers: number
+  achievementUnlocks: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -8573,6 +9337,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   notificationCollections?: boolean | UserCountOutputTypeCountNotificationCollectionsArgs
   integrationConnections?: boolean | UserCountOutputTypeCountIntegrationConnectionsArgs
   letterboxdTransfers?: boolean | UserCountOutputTypeCountLetterboxdTransfersArgs
+  achievementUnlocks?: boolean | UserCountOutputTypeCountAchievementUnlocksArgs
 }
 
 /**
@@ -8718,6 +9483,13 @@ export type UserCountOutputTypeCountLetterboxdTransfersArgs<ExtArgs extends runt
   where?: Prisma.LetterboxdTransferWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountAchievementUnlocksArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AchievementUnlockWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   did?: boolean
@@ -8742,6 +9514,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   welcomeTourWebVersion?: boolean
   welcomeTourMobileVersion?: boolean
   releaseNotesReadAt?: boolean
+  achievementsStartedAt?: boolean
   emailVerifiedAt?: boolean
   backfillStartedAt?: boolean
   lastIngestAt?: boolean
@@ -8750,6 +9523,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -8764,6 +9538,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: boolean
   createdAt?: boolean
@@ -8790,6 +9565,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   notificationCollections?: boolean | Prisma.User$notificationCollectionsArgs<ExtArgs>
   integrationConnections?: boolean | Prisma.User$integrationConnectionsArgs<ExtArgs>
   letterboxdTransfers?: boolean | Prisma.User$letterboxdTransfersArgs<ExtArgs>
+  achievementUnlocks?: boolean | Prisma.User$achievementUnlocksArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -8816,6 +9592,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   welcomeTourWebVersion?: boolean
   welcomeTourMobileVersion?: boolean
   releaseNotesReadAt?: boolean
+  achievementsStartedAt?: boolean
   emailVerifiedAt?: boolean
   backfillStartedAt?: boolean
   lastIngestAt?: boolean
@@ -8824,6 +9601,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -8838,6 +9616,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: boolean
   createdAt?: boolean
@@ -8867,6 +9646,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   welcomeTourWebVersion?: boolean
   welcomeTourMobileVersion?: boolean
   releaseNotesReadAt?: boolean
+  achievementsStartedAt?: boolean
   emailVerifiedAt?: boolean
   backfillStartedAt?: boolean
   lastIngestAt?: boolean
@@ -8875,6 +9655,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -8889,6 +9670,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: boolean
   createdAt?: boolean
@@ -8918,6 +9700,7 @@ export type UserSelectScalar = {
   welcomeTourWebVersion?: boolean
   welcomeTourMobileVersion?: boolean
   releaseNotesReadAt?: boolean
+  achievementsStartedAt?: boolean
   emailVerifiedAt?: boolean
   backfillStartedAt?: boolean
   lastIngestAt?: boolean
@@ -8926,6 +9709,7 @@ export type UserSelectScalar = {
   tangledProfileUrl?: boolean
   showBlueskyOnProfile?: boolean
   showTangledOnProfile?: boolean
+  showAtmochiOnProfile?: boolean
   reviewsPublicationUri?: boolean
   reviewsPublicationName?: boolean
   watchSyncAttemptedAt?: boolean
@@ -8940,13 +9724,14 @@ export type UserSelectScalar = {
   privateSettingsHasCopy?: boolean
   blogIntegrationEnabled?: boolean
   blueskyCrossPostEnabled?: boolean
+  blueskyCheckInPosts?: boolean
   popfeedWriteEnabled?: boolean
   reviewsMirrorFormat?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"did" | "handle" | "displayName" | "avatar" | "profileRkey" | "profileUri" | "profileCid" | "profileDisplayName" | "profileAvatarCid" | "profileAvatarMimeType" | "profileUpdatedAt" | "timezone" | "timeFormat" | "watchCountry" | "streamingServiceIds" | "alwaysShowSpoilers" | "onboardingCompletedAt" | "atStoreReviewHandledAt" | "atStoreReviewRkey" | "welcomeTourWebVersion" | "welcomeTourMobileVersion" | "releaseNotesReadAt" | "emailVerifiedAt" | "backfillStartedAt" | "lastIngestAt" | "isNativePds" | "blueskyProfileUrl" | "tangledProfileUrl" | "showBlueskyOnProfile" | "showTangledOnProfile" | "reviewsPublicationUri" | "reviewsPublicationName" | "watchSyncAttemptedAt" | "watchSyncedAt" | "watchSyncError" | "watchWriteGeneration" | "listsDefaultVisibility" | "watchPrivacyManaged" | "watchPrivacyEnabled" | "watchVisibility" | "privateSettingsEnabled" | "privateSettingsHasCopy" | "blogIntegrationEnabled" | "blueskyCrossPostEnabled" | "popfeedWriteEnabled" | "reviewsMirrorFormat" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"did" | "handle" | "displayName" | "avatar" | "profileRkey" | "profileUri" | "profileCid" | "profileDisplayName" | "profileAvatarCid" | "profileAvatarMimeType" | "profileUpdatedAt" | "timezone" | "timeFormat" | "watchCountry" | "streamingServiceIds" | "alwaysShowSpoilers" | "onboardingCompletedAt" | "atStoreReviewHandledAt" | "atStoreReviewRkey" | "welcomeTourWebVersion" | "welcomeTourMobileVersion" | "releaseNotesReadAt" | "achievementsStartedAt" | "emailVerifiedAt" | "backfillStartedAt" | "lastIngestAt" | "isNativePds" | "blueskyProfileUrl" | "tangledProfileUrl" | "showBlueskyOnProfile" | "showTangledOnProfile" | "showAtmochiOnProfile" | "reviewsPublicationUri" | "reviewsPublicationName" | "watchSyncAttemptedAt" | "watchSyncedAt" | "watchSyncError" | "watchWriteGeneration" | "listsDefaultVisibility" | "watchPrivacyManaged" | "watchPrivacyEnabled" | "watchVisibility" | "privateSettingsEnabled" | "privateSettingsHasCopy" | "blogIntegrationEnabled" | "blueskyCrossPostEnabled" | "blueskyCheckInPosts" | "popfeedWriteEnabled" | "reviewsMirrorFormat" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   privacyScopes?: boolean | Prisma.User$privacyScopesArgs<ExtArgs>
   watchPrivacyMigration?: boolean | Prisma.User$watchPrivacyMigrationArgs<ExtArgs>
@@ -8970,6 +9755,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   notificationCollections?: boolean | Prisma.User$notificationCollectionsArgs<ExtArgs>
   integrationConnections?: boolean | Prisma.User$integrationConnectionsArgs<ExtArgs>
   letterboxdTransfers?: boolean | Prisma.User$letterboxdTransfersArgs<ExtArgs>
+  achievementUnlocks?: boolean | Prisma.User$achievementUnlocksArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -9000,6 +9786,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     notificationCollections: Prisma.$NotificationCollectionPayload<ExtArgs>[]
     integrationConnections: Prisma.$IntegrationConnectionPayload<ExtArgs>[]
     letterboxdTransfers: Prisma.$LetterboxdTransferPayload<ExtArgs>[]
+    achievementUnlocks: Prisma.$AchievementUnlockPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     did: string
@@ -9024,6 +9811,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     welcomeTourWebVersion: number
     welcomeTourMobileVersion: number
     releaseNotesReadAt: Date | null
+    achievementsStartedAt: Date | null
     emailVerifiedAt: Date | null
     backfillStartedAt: Date | null
     lastIngestAt: Date | null
@@ -9032,6 +9820,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     tangledProfileUrl: string | null
     showBlueskyOnProfile: boolean
     showTangledOnProfile: boolean
+    showAtmochiOnProfile: boolean
     reviewsPublicationUri: string | null
     reviewsPublicationName: string | null
     watchSyncAttemptedAt: Date | null
@@ -9046,6 +9835,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     privateSettingsHasCopy: boolean
     blogIntegrationEnabled: boolean
     blueskyCrossPostEnabled: boolean
+    blueskyCheckInPosts: boolean | null
     popfeedWriteEnabled: boolean
     reviewsMirrorFormat: $Enums.BlogMirrorFormat
     createdAt: Date
@@ -9466,6 +10256,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   notificationCollections<T extends Prisma.User$notificationCollectionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$notificationCollectionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$NotificationCollectionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   integrationConnections<T extends Prisma.User$integrationConnectionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$integrationConnectionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$IntegrationConnectionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   letterboxdTransfers<T extends Prisma.User$letterboxdTransfersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$letterboxdTransfersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$LetterboxdTransferPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  achievementUnlocks<T extends Prisma.User$achievementUnlocksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$achievementUnlocksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AchievementUnlockPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -9517,6 +10308,7 @@ export interface UserFieldRefs {
   readonly welcomeTourWebVersion: Prisma.FieldRef<"User", 'Int'>
   readonly welcomeTourMobileVersion: Prisma.FieldRef<"User", 'Int'>
   readonly releaseNotesReadAt: Prisma.FieldRef<"User", 'DateTime'>
+  readonly achievementsStartedAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly emailVerifiedAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly backfillStartedAt: Prisma.FieldRef<"User", 'DateTime'>
   readonly lastIngestAt: Prisma.FieldRef<"User", 'DateTime'>
@@ -9525,6 +10317,7 @@ export interface UserFieldRefs {
   readonly tangledProfileUrl: Prisma.FieldRef<"User", 'String'>
   readonly showBlueskyOnProfile: Prisma.FieldRef<"User", 'Boolean'>
   readonly showTangledOnProfile: Prisma.FieldRef<"User", 'Boolean'>
+  readonly showAtmochiOnProfile: Prisma.FieldRef<"User", 'Boolean'>
   readonly reviewsPublicationUri: Prisma.FieldRef<"User", 'String'>
   readonly reviewsPublicationName: Prisma.FieldRef<"User", 'String'>
   readonly watchSyncAttemptedAt: Prisma.FieldRef<"User", 'DateTime'>
@@ -9539,6 +10332,7 @@ export interface UserFieldRefs {
   readonly privateSettingsHasCopy: Prisma.FieldRef<"User", 'Boolean'>
   readonly blogIntegrationEnabled: Prisma.FieldRef<"User", 'Boolean'>
   readonly blueskyCrossPostEnabled: Prisma.FieldRef<"User", 'Boolean'>
+  readonly blueskyCheckInPosts: Prisma.FieldRef<"User", 'Boolean'>
   readonly popfeedWriteEnabled: Prisma.FieldRef<"User", 'Boolean'>
   readonly reviewsMirrorFormat: Prisma.FieldRef<"User", 'BlogMirrorFormat'>
   readonly createdAt: Prisma.FieldRef<"User", 'DateTime'>
@@ -10446,6 +11240,30 @@ export type User$letterboxdTransfersArgs<ExtArgs extends runtime.Types.Extension
   take?: number
   skip?: number
   distinct?: Prisma.LetterboxdTransferScalarFieldEnum | Prisma.LetterboxdTransferScalarFieldEnum[]
+}
+
+/**
+ * User.achievementUnlocks
+ */
+export type User$achievementUnlocksArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AchievementUnlock
+   */
+  select?: Prisma.AchievementUnlockSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AchievementUnlock
+   */
+  omit?: Prisma.AchievementUnlockOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AchievementUnlockInclude<ExtArgs> | null
+  where?: Prisma.AchievementUnlockWhereInput
+  orderBy?: Prisma.AchievementUnlockOrderByWithRelationInput | Prisma.AchievementUnlockOrderByWithRelationInput[]
+  cursor?: Prisma.AchievementUnlockWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AchievementUnlockScalarFieldEnum | Prisma.AchievementUnlockScalarFieldEnum[]
 }
 
 /**

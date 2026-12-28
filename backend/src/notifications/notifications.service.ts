@@ -1,4 +1,8 @@
-import { collectionItems, watchRecap } from "./notification-content";
+import {
+	collectionItems,
+	notificationEmail,
+	watchRecap,
+} from "./notification-content";
 import type { NotificationCollectionDto } from "./notifications.dto";
 import { sendPushNotification } from "./send-push";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
@@ -8,6 +12,8 @@ import {
 	Injectable,
 	ServiceUnavailableException,
 } from "@nestjs/common";
+import { BackendEnv } from "../config/env.schema";
+import { confirmationCodeEmail } from "../email/email-layout";
 import { EmailService } from "../email/email.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
@@ -24,7 +30,12 @@ export class NotificationsService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly email: EmailService,
+		private readonly config: BackendEnv,
 	) {}
+
+	private get webUrl(): string {
+		return this.config.FRONTEND_URL || "https://opnshelf.xyz";
+	}
 
 	private ensureSettings(did: string) {
 		return this.prisma.notificationSettings.upsert({
@@ -75,10 +86,22 @@ export class NotificationsService {
 	}
 
 	async updateSettings(did: string, patch: UpdateNotificationSettingsDto) {
+		const push = [
+			patch.pushNewReleases,
+			patch.pushWatchlistReleases,
+			patch.pushNewSeasons,
+			patch.pushStats,
+		];
+		// A full set of push choices replaces the opt-in that the first device
+		// registration would apply. All-off keeps that opt-in for a later setup.
+		const choices =
+			push.every((value) => value !== undefined) && push.some(Boolean)
+				? { ...patch, pushInitialized: true }
+				: patch;
 		await this.prisma.notificationSettings.upsert({
 			where: { userDid: did },
-			create: { userDid: did, ...patch },
-			update: { ...patch, nextQueueAt: dbNow() },
+			create: { userDid: did, ...choices },
+			update: { ...choices, nextQueueAt: dbNow() },
 		});
 		return this.getSettings(did);
 	}
@@ -90,7 +113,11 @@ export class NotificationsService {
 		await this.email.sendNotification({
 			to: email,
 			subject: "Confirm your Opnshelf notification email",
-			text: `Your Opnshelf notification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.`,
+			...confirmationCodeEmail({
+				code,
+				lifetimeMinutes: EMAIL_CODE_LIFETIME_MS / 60_000,
+				baseUrl: this.webUrl,
+			}),
 		});
 		await this.prisma.notificationSettings.upsert({
 			where: { userDid: did },
@@ -196,7 +223,12 @@ export class NotificationsService {
 				await this.email.sendNotification({
 					to: settings.email,
 					subject: title,
-					text: body,
+					...notificationEmail({
+						title,
+						body,
+						url: "/",
+						baseUrl: this.webUrl,
+					}),
 				});
 			} catch {
 				throw new ServiceUnavailableException(

@@ -1,7 +1,7 @@
 import { buildAvatarUrl, rebaseAvatarUrl } from "./avatar-url";
 import { MAX_AVATAR_BYTES } from "./avatar.constants";
 import { Agent } from "@atproto/api";
-import { IdResolver } from "@atproto/identity";
+import type { DidResolver } from "@atproto/identity";
 import {
 	BadGatewayException,
 	BadRequestException,
@@ -19,6 +19,12 @@ import {
 	main as profileSchema,
 } from "../lexicons/xyz/opnshelf/profile.defs";
 import type { Main as ProfileRecord } from "../lexicons/xyz/opnshelf/profile.defs";
+import {
+	discardBody,
+	fetchPdsRecord,
+	readBodyWithLimit,
+} from "../common/pds-public-read";
+import { createSafeDidResolver } from "../common/safe-did-resolver";
 import { SafeFetchError, safeFetch } from "../common/safe-fetch";
 import { PrismaService } from "../prisma/prisma.service";
 import { dbDateOf, nowIso } from "../common/time";
@@ -58,16 +64,16 @@ const ALLOWED_AVATAR_MIME_TYPES = new Set([
 @Injectable()
 export class ProfileService {
 	private readonly logger = new Logger(ProfileService.name);
-	private readonly idResolver: IdResolver;
+	private readonly didResolver: DidResolver;
 	private readonly isProduction: boolean;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
 	) {
-		this.idResolver = new IdResolver({
-			plcUrl: this.configService.PLC_DIRECTORY_URL,
-		});
+		this.didResolver = createSafeDidResolver(
+			this.configService.PLC_DIRECTORY_URL,
+		);
 		this.isProduction = this.configService.NODE_ENV === "production";
 	}
 
@@ -243,7 +249,7 @@ export class ProfileService {
 		// user fully controls. safeFetch refuses private or internal hosts,
 		// whether named directly, reached through a redirect, or hidden
 		// behind a public hostname that resolves to a private address.
-		const { pds } = await this.idResolver.did.resolveAtprotoData(did);
+		const pds = await this.resolvePds(did);
 		const url = new URL("/xrpc/com.atproto.sync.getBlob", pds);
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
@@ -306,6 +312,17 @@ export class ProfileService {
 		response.setHeader("Content-Length", buffer.byteLength.toString());
 		response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 		response.end(buffer);
+	}
+
+	private async resolvePds(did: string): Promise<string> {
+		try {
+			return (await this.didResolver.resolveAtprotoData(did)).pds;
+		} catch (error) {
+			this.logger.warn(
+				`Failed to resolve the PDS of ${did} for its avatar: ${describeFetchError(error)}`,
+			);
+			throw new BadGatewayException("Failed to load avatar from PDS");
+		}
 	}
 
 	async indexProfileRecord(
@@ -500,14 +517,15 @@ export class ProfileService {
 		let tangledUrl: string | null = null;
 
 		try {
-			const { pds } = await this.idResolver.did.resolveAtprotoData(did);
+			const { pds } = await this.didResolver.resolveAtprotoData(did);
 
 			try {
-				const record = await this.fetchPdsRecord(
+				const record = await fetchPdsRecord(
 					pds,
 					did,
 					"app.bsky.actor.profile",
 					"self",
+					{ allowHttp: !this.isProduction },
 				);
 				if (record) {
 					blueskyUrl = `https://bsky.app/profile/${handle}`;
@@ -520,11 +538,12 @@ export class ProfileService {
 			}
 
 			try {
-				const record = await this.fetchPdsRecord(
+				const record = await fetchPdsRecord(
 					pds,
 					did,
 					"sh.tangled.actor.profile",
 					"self",
+					{ allowHttp: !this.isProduction },
 				);
 				if (record && typeof record === "object") {
 					const preferredHandle =
@@ -562,37 +581,6 @@ export class ProfileService {
 				error instanceof Error ? error.stack : undefined,
 			);
 		}
-	}
-
-	private async fetchPdsRecord(
-		pds: string,
-		did: string,
-		collection: string,
-		rkey: string,
-	): Promise<unknown | null> {
-		const url = new URL("/xrpc/com.atproto.repo.getRecord", pds);
-		url.searchParams.set("repo", did);
-		url.searchParams.set("collection", collection);
-		url.searchParams.set("rkey", rkey);
-
-		// Same PDS-from-DID-document trust boundary as streamAvatar. A blocked
-		// host throws, which the caller treats as "no record".
-		const response = await safeFetch(url, {
-			allowHttp: !this.isProduction,
-			signal: AbortSignal.timeout(5000),
-		});
-
-		if (!response.ok) {
-			if (response.status === 400 || response.status === 404) {
-				return null;
-			}
-			throw new Error(`PDS returned ${response.status}`);
-		}
-
-		const body = await readBodyWithLimit(response, 1_000_000);
-		if (!body) throw new PayloadTooLargeException("PDS record is too large");
-		const data = JSON.parse(body.toString("utf8")) as { value?: unknown };
-		return data.value ?? null;
 	}
 
 	private getAgent(session: ATSession): Agent {
@@ -658,42 +646,6 @@ function getBlobMimeType(blob: unknown): string | null {
 
 	const normalized = normalizeMimeType(mimeType);
 	return ALLOWED_AVATAR_MIME_TYPES.has(normalized) ? normalized : null;
-}
-
-/**
- * Buffers a fetch body up to `limit` bytes. Returns `null` and cancels the
- * stream as soon as the body exceeds the limit, so an oversized upstream
- * response is never held in memory.
- */
-async function readBodyWithLimit(
-	upstream: UpstreamResponse,
-	limit: number,
-): Promise<Buffer | null> {
-	if (!upstream.body) {
-		return Buffer.alloc(0);
-	}
-
-	const chunks: Uint8Array[] = [];
-	let total = 0;
-	for await (const chunk of upstream.body) {
-		total += chunk.byteLength;
-		if (total > limit) {
-			// Leaving the loop early calls the iterator's return(), which
-			// cancels the underlying stream.
-			return null;
-		}
-		chunks.push(chunk);
-	}
-
-	return Buffer.concat(chunks);
-}
-
-async function discardBody(upstream: UpstreamResponse): Promise<void> {
-	try {
-		await upstream.body?.cancel();
-	} catch {
-		// Nothing to release if the stream is already closed.
-	}
 }
 
 /**

@@ -84,3 +84,41 @@ test("a long list of failures is capped", () => {
 	assert.equal(output.match(/^FAIL /gm).length, 25);
 	assert.match(output, /5 more failures in the full report/);
 });
+
+test("the cap counts failed tests and load errors in report order", () => {
+	const output = render({
+		testResults: [
+			{
+				name: "/repo/group.test.ts",
+				status: "failed",
+				assertionResults: Array.from({ length: 24 }, (_, i) => ({
+					...passed,
+					status: "failed",
+					title: `case ${i}`,
+					failureMessages: ["broken"],
+				})),
+			},
+			{
+				name: "/repo/load.test.ts",
+				status: "failed",
+				message: "load error",
+				assertionResults: [],
+			},
+			{
+				name: "/repo/overflow.test.ts",
+				status: "failed",
+				assertionResults: [{ ...passed, status: "failed", title: "hidden" }],
+			},
+			{
+				name: "/repo/hidden.test.ts",
+				status: "failed",
+				message: "hidden load error",
+				assertionResults: [],
+			},
+		],
+	});
+	assert.match(output, /FAIL group\.test\.ts > case 23/);
+	assert.match(output, /FAIL load\.test\.ts\n\nload error/);
+	assert.doesNotMatch(output, /overflow|hidden/);
+	assert.match(output, /2 more failures in the full report/);
+});

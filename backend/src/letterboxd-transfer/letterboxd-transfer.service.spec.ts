@@ -1,3 +1,4 @@
+import { openAccountWriteGate } from "../../test/watch-privacy";
 import { Logger } from "@nestjs/common";
 import { expect, it, vi } from "vitest";
 import { requestContext } from "../common/request-id";
@@ -83,6 +84,7 @@ it("reports a saved Letterboxd Watch as transferred when the firehose wins the i
 		coordinator as unknown as WatchPrivacyCoordinator,
 		{} as ContentPrivacyCoordinator,
 		{ restore: vi.fn() },
+		openAccountWriteGate(),
 	);
 
 	const parser = vi.spyOn(popfeedRecords, "createWatchDateParser");
@@ -174,6 +176,7 @@ it.each([
 			{} as WatchPrivacyCoordinator,
 			{} as ContentPrivacyCoordinator,
 			{ restore: vi.fn() },
+			openAccountWriteGate(),
 		);
 		try {
 			const result = requestContext.run({ requestId: "request" }, () =>
@@ -232,6 +235,7 @@ it("matches a movie Opnshelf already has while TMDB is rate limited", async () =
 		{} as WatchPrivacyCoordinator,
 		{} as ContentPrivacyCoordinator,
 		{ restore: vi.fn() },
+		openAccountWriteGate(),
 	);
 	vi.spyOn(service, "summary").mockResolvedValue({} as never);
 

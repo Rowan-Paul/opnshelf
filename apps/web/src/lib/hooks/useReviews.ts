@@ -1,5 +1,6 @@
 import {
 	type BlueskyCrossPostResultDto,
+	requestAchievementCheck,
 	reviewsControllerCreateReviewMutation,
 	reviewsControllerDeleteReviewMutation,
 	reviewsControllerGetMediaReviewsOptions,
@@ -150,6 +151,7 @@ function useReviewInvalidation({
 	return () => {
 		queryClient.invalidateQueries({ queryKey: mediaReviewsKey });
 		queryClient.invalidateQueries({ queryKey: userReviewsKey });
+		requestAchievementCheck();
 	};
 }
 

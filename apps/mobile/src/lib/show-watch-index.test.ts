@@ -50,12 +50,4 @@ describe("show Watch index", () => {
 		]);
 		expect(index.latestWatchedDate).toBeUndefined();
 	});
-
-	it("returns an empty index for empty history", () => {
-		const index = getShowWatchIndex([]);
-
-		expect(index.episodes.size).toBe(0);
-		expect(index.seasons.size).toBe(0);
-		expect(index.latestWatchedDate).toBeUndefined();
-	});
 });

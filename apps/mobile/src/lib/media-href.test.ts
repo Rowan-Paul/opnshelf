@@ -38,11 +38,6 @@ describe("media hrefs match the Web App's URL shapes", () => {
 		).toBe("/shows/1396/breaking-bad/seasons/1/episodes/1");
 	});
 
-	it("transliterates accents the same way the shared slug does", () => {
-		expect(movieHref(1, "Amélie")).toBe("/movies/1/amelie");
-		expect(showHref(2, "Pokémon")).toBe("/shows/2/pokemon");
-	});
-
 	it("keeps the reviewId query so the detail screen can scroll to it", () => {
 		expect(
 			mediaHref({

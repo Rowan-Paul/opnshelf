@@ -1,13 +1,14 @@
 // Run with an explicitly supplied DATABASE_URL; never loads backend/.env.
-// node scripts/backfill-catalogue-colors.cjs
-async function backfillCatalogueColors(prisma, extraction, nullFilter) {
+// node scripts/backfill-catalogue-colors.cjs [--all]
+// --all also recalculates stored palettes, for a changed extraction algorithm.
+async function backfillCatalogueColors(prisma, extraction, nullFilter, all = false) {
   const totals = { updated: 0, failed: 0 };
   for (const [model, id] of [['movie', 'movieId'], ['show', 'showId']]) {
     let after;
     for (;;) {
       const rows = await prisma[model].findMany({
-        where: { colors: nullFilter, posterPath: { not: null }, ...(after ? { [id]: { gt: after } } : {}) },
-        select: { [id]: true, posterPath: true },
+        where: { ...(all ? {} : { colors: nullFilter }), posterPath: { not: null }, ...(after ? { [id]: { gt: after } } : {}) },
+        select: { [id]: true, posterPath: true, colors: true },
         orderBy: { [id]: 'asc' },
         take: 100,
       });
@@ -17,7 +18,7 @@ async function backfillCatalogueColors(prisma, extraction, nullFilter) {
         if (colors) {
           // Do not overwrite a palette or changed poster hydrated during extraction.
           const result = await prisma[model].updateMany({
-            where: { [id]: row[id], colors: nullFilter, posterPath: row.posterPath },
+            where: { [id]: row[id], colors: row.colors == null ? nullFilter : { equals: row.colors }, posterPath: row.posterPath },
             data: { colors },
           });
           totals.updated += result.count;
@@ -42,7 +43,7 @@ if (require.main === module) {
   const { Prisma } = require(`${root}/backend/src/generated/client.ts`);
   const { ColorExtractionService } = require(`${root}/backend/src/movies/color-extraction.service.ts`);
   const prisma = new PrismaService();
-  backfillCatalogueColors(prisma, new ColorExtractionService(), { equals: Prisma.AnyNull })
+  backfillCatalogueColors(prisma, new ColorExtractionService(), { equals: Prisma.AnyNull }, process.argv.includes('--all'))
     .then(result => {
       console.log(JSON.stringify(result));
       if (result.failed) process.exitCode = 1;

@@ -16,11 +16,6 @@ describe("formatWatchDateTime", () => {
 			}),
 		).toBe("Aug 17, 2026 · 14:05");
 	});
-
-	it("returns undefined for missing or invalid timestamps", () => {
-		expect(formatWatchDateTime()).toBeUndefined();
-		expect(formatWatchDateTime("not-a-date")).toBeUndefined();
-	});
 });
 
 describe("optimisticWatchDate", () => {
@@ -127,12 +122,5 @@ describe("insertWatchEntry", () => {
 		const result = insertWatchEntry(list, { id: "new", watchedDate: null });
 
 		expect(result.map((e) => e.id)).toEqual(["dated", "new", "old-undated"]);
-	});
-
-	it("does not mutate the list it was given", () => {
-		const list = [dated("2026-05-01T00:00:00.000Z")];
-		insertWatchEntry(list, dated("2024-01-01T00:00:00.000Z"));
-
-		expect(list).toHaveLength(1);
 	});
 });

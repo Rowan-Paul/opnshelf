@@ -11,6 +11,7 @@ import {
 	type OnModuleInit,
 	ServiceUnavailableException,
 } from "@nestjs/common";
+import { captureProductEvent } from "../analytics/capture";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
@@ -36,6 +37,7 @@ import { ListsService } from "../lists/lists.service";
 import { MoviesService } from "../movies/movies.service";
 import { createWatchDateParser } from "../popfeed-sync/popfeed-records";
 import { PrismaService } from "../prisma/prisma.service";
+import { AccountWriteGate } from "../privacy/account-write-gate";
 import { ContentPrivacyCoordinator } from "../privacy/content-privacy-coordinator";
 import {
 	createWatchAgent,
@@ -63,6 +65,7 @@ import {
 	type TransferOptions,
 	transferRkey,
 } from "./transfer-plan";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import {
 	dbDateFromMs,
 	dbDateFromNow,
@@ -157,11 +160,12 @@ export class LetterboxdTransferService
 		private readonly watchPrivacy: WatchPrivacyCoordinator,
 		private readonly contentPrivacy: ContentPrivacyCoordinator,
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
+		private readonly accountWrites: AccountWriteGate,
 	) {}
 
 	onModuleInit() {
 		if (this.config.NODE_ENV !== "test")
-			this.timer = setInterval(() => void this.tick(), 5000).unref();
+			this.timer = setInterval(() => this.kick(), 5000).unref();
 	}
 	onModuleDestroy() {
 		if (this.timer) clearInterval(this.timer);
@@ -258,7 +262,7 @@ export class LetterboxdTransferService
 
 	/** Start work now instead of waiting for the next poll. */
 	private kick() {
-		if (this.timer) void this.tick();
+		if (this.timer) void runInBackground(() => this.tick());
 	}
 
 	async discard(userDid: string) {
@@ -778,7 +782,9 @@ export class LetterboxdTransferService
 				pause =
 					due.status === "matching"
 						? await this.match(due, leaseUntil)
-						: await this.transfer(due, leaseUntil);
+						: await this.accountWrites.run(due.userDid, () =>
+								this.transfer(due, leaseUntil),
+							);
 			} catch (error) {
 				this.logger.error(
 					`Letterboxd transfer ${due.id} run failed`,
@@ -892,10 +898,28 @@ export class LetterboxdTransferService
 				include: { title: true },
 			});
 			if (!item) {
-				await this.prisma.letterboxdTransfer.updateMany({
+				const completedAt = dbNow();
+				const completed = await this.prisma.letterboxdTransfer.updateMany({
 					where: { id: transfer.id, status: "transferring", leaseUntil },
-					data: { status: "completed", completedAt: dbNow() },
+					data: { status: "completed", completedAt },
 				});
+				if (completed.count) {
+					const watches = await this.prisma.letterboxdTransferItem.count({
+						where: {
+							transferId: transfer.id,
+							kind: "watch",
+							outcome: "transferred",
+						},
+					});
+					captureProductEvent(
+						this.config,
+						transfer.userDid,
+						"letterboxd_transfer_completed",
+						{ watches_imported: watches },
+						`letterboxd_transfer_completed:${transfer.id}:${completedAt.getTime()}`,
+						completedAt,
+					);
+				}
 				return null;
 			}
 			let result: { outcome: Outcome; reason?: string };

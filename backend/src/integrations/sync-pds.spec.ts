@@ -15,11 +15,22 @@ import {
 import { requireWatchSession } from "../privacy/watch-operation";
 import { PopfeedSyncClient } from "../popfeed-sync/popfeed-sync.client";
 
+// The real URL guards, with the transport swapped out.
+const transport = vi.hoisted(() => vi.fn());
+vi.mock("../common/safe-fetch", async () => {
+	const actual = await vi.importActual<typeof import("../common/safe-fetch")>(
+		"../common/safe-fetch",
+	);
+	return {
+		...actual,
+		safeFetch: actual.createSafeFetch({ fetch: transport }),
+	};
+});
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
-	vi.unstubAllGlobals();
 });
 
 it("classifies a raw Popfeed repository 503 as a provider-wide retry and releases its body", async () => {
@@ -29,10 +40,7 @@ it("classifies a raw Popfeed repository 503 as a provider-wide retry and release
 	});
 	if (!response.body) throw new Error("Expected a response body");
 	const cancel = vi.spyOn(response.body, "cancel");
-	vi.stubGlobal(
-		"fetch",
-		vi.fn(async () => response),
-	);
+	transport.mockResolvedValue(response);
 	const result = new PopfeedSyncClient().repository({
 		did: "did:plc:unavailable-public",
 		pds: "https://pds.fixture.test",
@@ -70,14 +78,13 @@ it("preserves an authenticated raw PDS 503 through the SDK wrapper", async () =>
 });
 
 it("honors Retry-After on real Popfeed repository reads and blocks another run", async () => {
-	const fetch = vi.fn(
+	transport.mockReset().mockImplementation(
 		async () =>
 			new Response(null, {
 				status: 429,
 				headers: { "retry-after": "900" },
 			}),
 	);
-	vi.stubGlobal("fetch", fetch);
 	const credential = {
 		did: "did:plc:limited-popfeed",
 		pds: "https://pds.fixture.test",
@@ -97,7 +104,7 @@ it("honors Retry-After on real Popfeed repository reads and blocks another run",
 		syncPdsSession({ restore }, credential.did),
 	).rejects.toMatchObject({ status: 429, retrySeconds: 900 });
 	expect(restore).not.toHaveBeenCalled();
-	expect(fetch).toHaveBeenCalledOnce();
+	expect(transport).toHaveBeenCalledOnce();
 });
 
 it("serializes concurrent pages and shares request pacing across calls for an account", async () => {

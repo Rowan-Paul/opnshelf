@@ -8,13 +8,15 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { BatchedCards } from "#/components/BatchedCards";
+import { LoadMoreButton } from "#/components/LoadMoreButton";
 import { PosterGridSkeleton } from "#/components/skeletons";
 import {
 	FORMAT_LABELS,
 	LIBRARY_FORMATS,
 	type LibraryFormat,
-	ShowProgressScope,
 } from "#/lib/hooks";
+import { useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
 import ActionableMediaCard from "../../components/ActionableMediaCard";
 
 function getPosterUrl(media: Record<string, unknown>): string {
@@ -40,27 +42,40 @@ const CHIP_OFF =
 const LIBRARY_GRID =
 	"grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7";
 
-function LibraryGrid({ items }: { items: LibraryItemDto[] }) {
+function LibraryGrid({
+	items,
+	offset = 0,
+}: {
+	items: LibraryItemDto[];
+	/** How many Library Items the page shows before this grid. */
+	offset?: number;
+}) {
 	return (
-		<ShowProgressScope
-			showIds={items
-				.filter((item) => item.mediaType === "show")
-				.map((item) => String(item.mediaId))}
-		>
-			<div className={`grid ${LIBRARY_GRID}`}>
-				{items.map((item) => (
+		<div className={`grid ${LIBRARY_GRID}`}>
+			<BatchedCards
+				items={items}
+				offset={offset}
+				getShowId={(item) =>
+					item.mediaType === "show" || item.mediaType === "season"
+						? String(item.mediaId)
+						: undefined
+				}
+			>
+				{(item) => (
 					<ActionableMediaCard
-						key={item.id}
 						fill
 						id={String(item.mediaId)}
 						title={libraryItemTitle(item)}
+						seasonNumber={item.seasonNumber}
+						episodeNumber={item.episodeNumber}
 						posterUrl={getPosterUrl(item.media)}
 						backdropUrl={getBackdropUrl(item.media)}
 						type={item.mediaType === "movie" ? "movie" : "show"}
+						mediaType={item.mediaType}
 					/>
-				))}
-			</div>
-		</ShowProgressScope>
+				)}
+			</BatchedCards>
+		</div>
 	);
 }
 
@@ -83,14 +98,29 @@ export function ProfileLibraryPage({ userDid }: { userDid: string }) {
 		[items, formatFilter, search, sort],
 	);
 
-	const grouped = useMemo(() => {
-		if (!groupByFormat) return null;
-		// Render in the canonical format order, skipping empty groups.
-		return LIBRARY_FORMATS.map(({ value }) => ({
-			format: value,
-			items: filtered.filter((item) => item.format === value),
-		})).filter((group) => group.items.length > 0);
-	}, [filtered, groupByFormat]);
+	// Page order: grouped, the canonical format order comes before the sort.
+	const ordered = useMemo(
+		() =>
+			groupByFormat
+				? LIBRARY_FORMATS.flatMap(({ value }) =>
+						filtered.filter((item) => item.format === value),
+					)
+				: filtered,
+		[filtered, groupByFormat],
+	);
+	const { visibleItems, hasMore, loadMore, containerRef } = useVisibleBatches(
+		ordered,
+		JSON.stringify([formatFilter, search.trim(), sort, groupByFormat]),
+	);
+
+	// Skips formats without any visible Library Item.
+	const grouped = groupByFormat
+		? LIBRARY_FORMATS.map(({ value }) => ({
+				format: value,
+				items: visibleItems.filter((item) => item.format === value),
+				offset: visibleItems.findIndex((item) => item.format === value),
+			})).filter((group) => group.items.length > 0)
+		: null;
 
 	return (
 		<div className="space-y-6">
@@ -172,19 +202,27 @@ export function ProfileLibraryPage({ userDid }: { userDid: string }) {
 								</button>
 							)}
 						</div>
-					) : grouped ? (
-						<div className="space-y-6">
-							{grouped.map((group) => (
-								<section key={group.format} className="space-y-2">
-									<h3 className="text-(--foreground) text-display-3">
-										{FORMAT_LABELS[group.format]}
-									</h3>
-									<LibraryGrid items={group.items} />
-								</section>
-							))}
-						</div>
 					) : (
-						<LibraryGrid items={filtered} />
+						<>
+							<div ref={containerRef} className="space-y-6">
+								{grouped ? (
+									grouped.map((group) => (
+										<section key={group.format} className="space-y-2">
+											<h3 className="text-(--foreground) text-display-3">
+												{FORMAT_LABELS[group.format]}
+											</h3>
+											<LibraryGrid items={group.items} offset={group.offset} />
+										</section>
+									))
+								) : (
+									<LibraryGrid items={visibleItems} />
+								)}
+							</div>
+							{hasMore && <LoadMoreButton onLoadMore={loadMore} />}
+							<output className="sr-only">
+								{`Showing ${visibleItems.length} of ${ordered.length}`}
+							</output>
+						</>
 					)}
 				</div>
 			)}

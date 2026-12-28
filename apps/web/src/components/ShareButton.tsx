@@ -1,6 +1,7 @@
 import { Check, Share2 } from "lucide-react";
 import { useState } from "react";
 import { posthog } from "#/integrations/posthog/provider";
+import { cn } from "#/lib/utils";
 
 /**
  * Hands a URL to the OS share sheet, falling back to the clipboard on desktop.
@@ -45,7 +46,21 @@ export function ShareButton({
 			) : (
 				<Share2 className="size-3.5" />
 			)}
-			{copied ? "Link copied" : "Share"}
+			{/* Both labels share one cell, so the button keeps its width. */}
+			<span className="grid">
+				{["Share", "Copied"].map((label) => {
+					const shown = label === (copied ? "Copied" : "Share");
+					return (
+						<span
+							key={label}
+							aria-hidden={!shown}
+							className={cn("[grid-area:1/1]", !shown && "invisible")}
+						>
+							{label}
+						</span>
+					);
+				})}
+			</span>
 		</button>
 	);
 }

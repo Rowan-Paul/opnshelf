@@ -1,7 +1,4 @@
-import {
-	type FollowedActivityItemDto,
-	formatRelativeTime,
-} from "@opnshelf/api";
+import { type FollowedActivityItemDto, latestActivityAt } from "@opnshelf/api";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Clock, User } from "lucide-react-native";
@@ -12,7 +9,7 @@ import { PosterImage } from "@/components/media/PosterImage";
 import { SpoilerShield } from "@/components/reviews/SpoilerShield";
 import {
 	activityMediaHref,
-	formatActivityDate,
+	formatActivityTime,
 } from "@/components/social/ActivityRow";
 import { MediaActionBar } from "@/components/social/MediaActionBar";
 import { Text } from "@/components/ui/text";
@@ -31,11 +28,14 @@ import { useThemeColors } from "@/theme/colors";
 export function ActivityCard({
 	activity,
 	episodes = [],
+	review = activity.type === "review" ? activity : undefined,
 	userTimezone,
 	userTimeFormat,
 }: {
 	activity: FollowedActivityItemDto;
 	episodes?: FollowedActivityItemDto[];
+	/** The Review merged with this Watch. */
+	review?: FollowedActivityItemDto;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 }) {
@@ -59,16 +59,17 @@ export function ActivityCard({
 	const mediaHref = activityMediaHref(
 		bundled
 			? { ...activity, seasonNumber: undefined, episodeNumber: undefined }
-			: activity,
+			: (review ?? activity),
 	);
 
+	const watched = review ? "watched and reviewed" : "watched";
 	const verb = isReview
 		? "reviewed"
 		: activity.type === "movie"
-			? "watched"
+			? watched
 			: bundled
 				? `watched ${episodes.length} episodes of`
-				: "watched episode";
+				: `${watched} episode`;
 	const mediaTitle =
 		activity.type === "episode" ? activity.showTitle : activity.title;
 
@@ -78,7 +79,7 @@ export function ActivityCard({
 	const episodeLabel =
 		!bundled && activity.type === "episode"
 			? [
-					activity.seasonNumber && activity.episodeNumber
+					activity.seasonNumber != null && activity.episodeNumber != null
 						? `S${activity.seasonNumber}E${activity.episodeNumber}`
 						: undefined,
 					activity.episodeName,
@@ -89,8 +90,8 @@ export function ActivityCard({
 
 	const excerpt = bundled
 		? activity.overview
-		: isReview
-			? activity.reviewContent
+		: review
+			? review.reviewContent
 			: activity.type === "episode"
 				? activity.episodeOverview
 				: activity.overview;
@@ -135,11 +136,9 @@ export function ActivityCard({
 							<View className="mt-0.5 flex-row items-center gap-1.5">
 								<Clock color={colors.mutedForeground} size={12} />
 								<Text className="text-muted-foreground text-xs">
-									{bundled
-										? `Latest · ${formatRelativeTime(activity.activityAt)} · `
-										: ""}
-									{formatActivityDate(
-										activity.activityAt,
+									{bundled ? "Latest · " : ""}
+									{formatActivityTime(
+										latestActivityAt(activity, review),
 										userTimezone,
 										userTimeFormat,
 									)}
@@ -186,8 +185,8 @@ export function ActivityCard({
 							) : null}
 
 							{/* Review rating */}
-							{isReview && activity.rating ? (
-								<StarRating rating={activity.rating} size={14} />
+							{review?.rating ? (
+								<StarRating rating={review.rating} size={14} />
 							) : null}
 
 							{/* Excerpt: review content or synopsis. Review excerpts carry the
@@ -195,7 +194,8 @@ export function ActivityCard({
 						never have `reviewSpoiler` set and pass straight through. */}
 							{excerpt ? (
 								<SpoilerShield
-									spoiler={!!activity.reviewSpoiler}
+									key={review?.id}
+									spoiler={!!review?.reviewSpoiler}
 									authorDid={activity.actor.did}
 								>
 									<Text
@@ -207,7 +207,7 @@ export function ActivityCard({
 								</SpoilerShield>
 							) : null}
 
-							{/* Inline actions for watch items (reviews stay read-only, as on web) */}
+							{/* Inline actions for watch items (a Review on its own stays read-only, as on web) */}
 							{!bundled && !isReview ? (
 								isMovieish ? (
 									<MediaActionBar
@@ -215,19 +215,17 @@ export function ActivityCard({
 										id={String(activity.movieId)}
 										title={activity.title || ""}
 									/>
-								) : activity.showId ? (
+								) : activity.showId &&
+									activity.seasonNumber != null &&
+									activity.episodeNumber != null ? (
 									<MediaActionBar
 										type="show"
 										id={String(activity.showId)}
 										title={activity.showTitle || ""}
-										episode={
-											activity.seasonNumber && activity.episodeNumber
-												? {
-														seasonNumber: activity.seasonNumber,
-														episodeNumber: activity.episodeNumber,
-													}
-												: undefined
-										}
+										episode={{
+											seasonNumber: activity.seasonNumber,
+											episodeNumber: activity.episodeNumber,
+										}}
 									/>
 								) : null
 							) : null}
@@ -245,7 +243,7 @@ export function ActivityCard({
 									{episode.episodeName ? ` · ${episode.episodeName}` : ""}
 								</Text>
 								<Text className="text-muted-foreground text-xs">
-									{formatActivityDate(
+									{formatActivityTime(
 										episode.activityAt,
 										userTimezone,
 										userTimeFormat,

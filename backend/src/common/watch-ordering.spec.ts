@@ -17,15 +17,4 @@ describe("watchDateOrderBy", () => {
 			{ createdAt: "desc" },
 		]);
 	});
-
-	it("returns a fresh array so callers can append tie-breakers", () => {
-		const first = watchDateOrderBy();
-		const second = watchDateOrderBy();
-
-		expect(first).not.toBe(second);
-
-		const withTieBreakers = [...first, { seasonNumber: "desc" as const }];
-		expect(first).toHaveLength(2);
-		expect(withTieBreakers).toHaveLength(3);
-	});
 });

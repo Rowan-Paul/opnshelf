@@ -1,5 +1,4 @@
 import { Check, MoreHorizontal, Plus } from "lucide-react-native";
-import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { RatingSheet } from "@/components/detail/RatingSheet";
@@ -10,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useConfirmRemoveWatches } from "@/lib/use-confirm-remove-watches";
 import { useListMembership } from "@/lib/use-lists";
 import { useNote } from "@/lib/use-note";
+import { useOwnedState } from "@/lib/use-owned-state";
 import { useReview } from "@/lib/use-review";
 import { useWatchActions } from "@/lib/use-watch-actions";
 import { useWatchStatus } from "@/lib/use-watch-status";
@@ -36,9 +36,13 @@ export function MediaActionBar({
 	episode?: { seasonNumber: number; episodeNumber: number };
 }) {
 	const colors = useThemeColors();
-	const { isAuthenticated } = useAuth();
+	const { isAuthenticated, user } = useAuth();
 	const confirmRemoveWatches = useConfirmRemoveWatches();
 	const isMovie = type === "movie" && !ep;
+	// Whose sheets these are: a list reuses this bar for other titles.
+	const owner = [user?.did, type, id, ep?.seasonNumber, ep?.episodeNumber].join(
+		":",
+	);
 
 	const watchStatus = useWatchStatus(
 		isMovie
@@ -53,19 +57,34 @@ export function MediaActionBar({
 	const coords = ep
 		? { seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber }
 		: {};
-	const review = useReview({ mediaType: type, mediaId: id, ...coords });
-	const note = useNote({ mediaType: type, mediaId: id, ...coords });
-	const [listVisible, setListVisible] = useState(false);
+	// Rating, note and Lists only show inside the menu, so their reads wait for
+	// a finger on the ⋯ button: a feed page of bars otherwise asks for all of
+	// them on every launch. The shelf button's state is on the bar and stays.
+	const [engaged, setEngaged] = useOwnedState(owner, false);
+	const review = useReview({
+		mediaType: type,
+		mediaId: id,
+		...coords,
+		enabled: engaged,
+	});
+	const note = useNote({
+		mediaType: type,
+		mediaId: id,
+		...coords,
+		enabled: engaged,
+	});
+	const [listVisible, setListVisible] = useOwnedState(owner, false);
 	const listMembership = useListMembership({
 		observePendingAdds: listVisible,
 		mediaType: type,
 		mediaId: id,
 		...coords,
+		enabled: engaged,
 	});
 
-	const [quickVisible, setQuickVisible] = useState(false);
-	const [ratingVisible, setRatingVisible] = useState(false);
-	const [noteVisible, setNoteVisible] = useState(false);
+	const [quickVisible, setQuickVisible] = useOwnedState(owner, false);
+	const [ratingVisible, setRatingVisible] = useOwnedState(owner, false);
+	const [noteVisible, setNoteVisible] = useOwnedState(owner, false);
 
 	const watched = isMovie
 		? !!watchStatus.isWatched
@@ -79,12 +98,13 @@ export function MediaActionBar({
 			: watchActions.isMarkShowPending || watchActions.isUnmarkShowPending;
 
 	// Watches this feed item's toggle would delete, so a rewatch can warn before
-	// wiping them all (the removal itself is always mode "all").
+	// wiping them all (the removal itself is always mode "all"). A whole show has
+	// no count here, so it always asks.
 	const watchEntryCount = isMovie
 		? watchStatus.totalMovieWatches
 		: ep
 			? watchStatus.episodeWatchCount(ep.seasonNumber, ep.episodeNumber)
-			: (watchStatus.showWatchHistory?.length ?? 0);
+			: undefined;
 
 	const removeFromShelf = () => {
 		if (isMovie) watchActions.unmarkMovieWatched();
@@ -145,8 +165,11 @@ export function MediaActionBar({
 
 				<Pressable
 					hitSlop={8}
+					onPressIn={() => setEngaged(true)}
 					onPress={(e) => {
 						e.stopPropagation();
+						// Screen readers activate the button without a press-in.
+						setEngaged(true);
 						setQuickVisible(true);
 					}}
 					className="size-8 items-center justify-center rounded-lg border border-border"
@@ -155,7 +178,9 @@ export function MediaActionBar({
 				</Pressable>
 			</View>
 
+			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<MediaQuickActionsSheet
+				key={`quick:${owner}`}
 				checkInTarget={
 					isMovie || ep
 						? {
@@ -171,6 +196,16 @@ export function MediaActionBar({
 				watched={watched}
 				isWatchPending={isWatchPending}
 				hasNote={!!note.note?.content}
+				noteDisabled={!note.isKnown}
+				onRetryNote={
+					!note.isKnown && note.isError ? () => void note.refetch() : undefined
+				}
+				rateDisabled={!review.isRatingKnown}
+				onRetryRate={
+					!review.isRatingKnown && review.isRatingError
+						? () => void review.refetchRating()
+						: undefined
+				}
 				onToggleWatched={() => {
 					toggleWatched();
 					setQuickVisible(false);
@@ -190,6 +225,7 @@ export function MediaActionBar({
 			/>
 
 			<RatingSheet
+				key={`rating:${owner}`}
 				visible={ratingVisible}
 				onDismiss={() => setRatingVisible(false)}
 				rating={review.rating}
@@ -199,24 +235,25 @@ export function MediaActionBar({
 			/>
 
 			<AddToListSheet
+				key={`lists:${owner}`}
 				visible={listVisible}
 				onDismiss={() => setListVisible(false)}
 				memberships={listMembership.memberships}
 				isLoading={listMembership.isLoading}
+				isLoadError={listMembership.isLoadError}
+				onRetry={listMembership.refetch}
 				onToggle={listMembership.toggle}
 				pendingRetry={listMembership.pendingRetry}
 				cancelPendingAdd={listMembership.cancelPendingAdd}
 			/>
 
 			<NoteEditorSheet
+				key={`note:${owner}`}
 				visible={noteVisible}
 				onDismiss={() => setNoteVisible(false)}
 				initialContent={note.note?.content ?? ""}
 				isEditing={!!note.note?.content}
-				onSave={(content) => {
-					void note.saveNote(content);
-					setNoteVisible(false);
-				}}
+				onSave={note.saveNote}
 				onDelete={
 					note.note?.content
 						? () => {

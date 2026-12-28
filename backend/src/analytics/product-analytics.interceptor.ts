@@ -17,7 +17,7 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 		const operation = `${context.getClass().name}.${context.getHandler().name}`;
 		const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
 		return next.handle().pipe(
-			tap(() => {
+			tap((result) => {
 				if (!request.user?.did) return;
 				const capture = (
 					event: string,
@@ -27,6 +27,22 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 				switch (operation) {
 					case "ReleaseNotesController.markRead":
 						capture("release_notes_read");
+						break;
+					case "MoviesController.markWatched":
+						capture("watch_saved", { watch_scope: "movie" });
+						break;
+					case "ShowsController.markWatched":
+						capture("watch_saved", { watch_scope: "episode" });
+						break;
+					case "ShowsController.markSeasonWatched":
+					case "ShowsController.markShowWatched":
+						// These succeed without saving when nothing has aired.
+						if (result?.count > 0)
+							capture("watch_saved", {
+								watch_scope: operation.endsWith("SeasonWatched")
+									? "season"
+									: "show",
+							});
 						break;
 					case "NotesController.upsertNote":
 						capture("note_saved");

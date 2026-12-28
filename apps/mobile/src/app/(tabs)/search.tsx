@@ -35,7 +35,7 @@ import {
 	Users,
 	X,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { GenreDiscover } from "@/components/discover/GenreDiscover";
 import { FeaturedContent } from "@/components/featured/FeaturedContent";
@@ -167,8 +167,11 @@ function toDiscoverCardItem(
 	};
 }
 
-/** Horizontal rail mirroring SimilarMedia's SimilarRail. Renders nothing when empty. */
-function DiscoverRail({
+/**
+ * Horizontal rail mirroring SimilarMedia's SimilarRail. Renders nothing when
+ * empty. Memoised: the screen re-renders each time its tab gains or loses focus.
+ */
+const DiscoverRail = memo(function DiscoverRail({
 	title,
 	items,
 	anchorFirstCard,
@@ -210,7 +213,7 @@ function DiscoverRail({
 			</ScrollView>
 		</View>
 	);
-}
+});
 
 /** Default landing state of the search tab when the query is empty. */
 function DiscoverSections({
@@ -277,48 +280,73 @@ function DiscoverSections({
 		if (isFocused && !discoverPending) setDiscoverReady(true);
 	}, [isFocused, discoverPending]);
 
-	const followsItems = (fromFollows.data?.items ?? []).map(toMediaCardItem);
-	const trendingItems = (trending.data?.items ?? []).map(toMediaCardItem);
-	const rows = becauseYouWatched.data?.rows ?? [];
-
-	// Popular overlaps trending heavily (half the movie rail, measured), so the
-	// popular rails only show what the rails above them didn't.
-	const shownKeys = new Set(
-		[
-			...(fromFollows.data?.items ?? []),
-			...(trending.data?.items ?? []),
-			...rows.flatMap((r) => r.items),
-		].map((r) => `${r.media_type}-${r.id}`),
-	);
-	const movieItems = (popularMovies.data?.items ?? [])
-		.filter((r) => !shownKeys.has(`movie-${r.id}`))
-		.map((r) => toDiscoverCardItem(r, "movie"));
-	const showItems = (popularShows.data?.items ?? [])
-		.filter((r) => !shownKeys.has(`tv-${r.id}`))
-		.map((r) => toDiscoverCardItem(r, "show"));
-
-	// One list so the Welcome Tour's long-press step can point at the first
-	// poster that actually rendered, whichever rail that turns out to be.
-	const recommendationRows = rows.map((row) => ({
-		key: `${row.seedMediaType}-${row.seedId}`,
-		title: `Because you watched ${row.seedTitle}`,
-		items: row.items.map(toMediaCardItem),
-	}));
-	const rails = [
-		{ key: "follows", title: "From your follows", items: followsItems },
-		...recommendationRows.slice(0, 1),
-		...(hasServices ? (popularOnYourServices.data?.rows ?? []) : []).map(
-			(row) => ({
+	const followsData = fromFollows.data;
+	const becauseData = becauseYouWatched.data;
+	const servicesData = hasServices ? popularOnYourServices.data : undefined;
+	const trendingData = trending.data;
+	const moviesData = popularMovies.data;
+	const showsData = popularShows.data;
+	// Built once per answer, so a rail keeps its items, and skips its render,
+	// when only the tab's focus changed.
+	const rails = useMemo(() => {
+		const rows = becauseData?.rows ?? [];
+		// Popular overlaps trending heavily (half the movie rail, measured), so the
+		// popular rails only show what the rails above them didn't.
+		const shownKeys = new Set(
+			[
+				...(followsData?.items ?? []),
+				...(trendingData?.items ?? []),
+				...rows.flatMap((r) => r.items),
+			].map((r) => `${r.media_type}-${r.id}`),
+		);
+		const recommendationRows = rows.map((row) => ({
+			key: `${row.seedMediaType}-${row.seedId}`,
+			title: `Because you watched ${row.seedTitle}`,
+			items: row.items.map(toMediaCardItem),
+		}));
+		return [
+			{
+				key: "follows",
+				title: "From your follows",
+				items: (followsData?.items ?? []).map(toMediaCardItem),
+			},
+			...recommendationRows.slice(0, 1),
+			...(servicesData?.rows ?? []).map((row) => ({
 				key: `service-${row.serviceId}`,
 				title: `Popular on ${row.serviceName}`,
 				items: row.items.map(toMediaCardItem),
-			}),
-		),
-		{ key: "trending", title: "Trending this week", items: trendingItems },
-		...recommendationRows.slice(1),
-		{ key: "movies", title: "Popular movies", items: movieItems },
-		{ key: "shows", title: "Popular shows", items: showItems },
-	];
+			})),
+			{
+				key: "trending",
+				title: "Trending this week",
+				items: (trendingData?.items ?? []).map(toMediaCardItem),
+			},
+			...recommendationRows.slice(1),
+			{
+				key: "movies",
+				title: "Popular movies",
+				items: (moviesData?.items ?? [])
+					.filter((r) => !shownKeys.has(`movie-${r.id}`))
+					.map((r) => toDiscoverCardItem(r, "movie")),
+			},
+			{
+				key: "shows",
+				title: "Popular shows",
+				items: (showsData?.items ?? [])
+					.filter((r) => !shownKeys.has(`tv-${r.id}`))
+					.map((r) => toDiscoverCardItem(r, "show")),
+			},
+		];
+	}, [
+		followsData,
+		becauseData,
+		servicesData,
+		trendingData,
+		moviesData,
+		showsData,
+	]);
+	// The Welcome Tour's long-press step points at the first poster that
+	// actually rendered, whichever rail that turns out to be.
 	const firstFilledRail = rails.find((rail) => rail.items.length > 0)?.key;
 	const showIds = rails.flatMap((rail) =>
 		rail.items.filter((item) => item.type === "show").map((item) => item.id),

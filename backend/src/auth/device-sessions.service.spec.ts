@@ -117,6 +117,7 @@ describe("DeviceSessionsService", () => {
 			findMany: vi.fn(),
 			upsert: vi.fn(),
 			update: vi.fn(),
+			updateMany: vi.fn(),
 			deleteMany: vi.fn(),
 		},
 		authState: {
@@ -596,7 +597,7 @@ describe("DeviceSessionsService", () => {
 			},
 		);
 		it("reuses one credential session manager for repeated requests from a device", async () => {
-			mockPrismaService.authSession.upsert.mockResolvedValue({});
+			mockPrismaService.authSession.updateMany.mockResolvedValue({ count: 1 });
 			const record = {
 				id: "credential-slot-1",
 				userDid: "did:plc:abc123",
@@ -630,7 +631,7 @@ describe("DeviceSessionsService", () => {
 				}
 			).logger;
 			const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-			mockPrismaService.authSession.upsert.mockResolvedValue({});
+			mockPrismaService.authSession.updateMany.mockResolvedValue({ count: 1 });
 			mockPrismaService.authSession.deleteMany.mockResolvedValue({ count: 1 });
 			const record = {
 				id: sessionId,
@@ -676,7 +677,7 @@ describe("DeviceSessionsService", () => {
 		});
 
 		it("is true for a restored credential session and false once it is revoked", async () => {
-			mockPrismaService.authSession.upsert.mockResolvedValue({});
+			mockPrismaService.authSession.updateMany.mockResolvedValue({ count: 1 });
 			await service.restoreBySession(credentialRecord);
 			expect(service.isKnownSession(credentialRecord.id)).toBe(true);
 
@@ -689,7 +690,7 @@ describe("DeviceSessionsService", () => {
 		});
 
 		it("is true while a credential restore is still in flight", () => {
-			mockPrismaService.authSession.upsert.mockResolvedValue({});
+			mockPrismaService.authSession.updateMany.mockResolvedValue({ count: 1 });
 			const pending = service.restoreBySession(credentialRecord);
 
 			expect(service.isKnownSession(credentialRecord.id)).toBe(true);
@@ -712,7 +713,7 @@ describe("DeviceSessionsService", () => {
 			credentialSessions.set("retained", {});
 			credentialSessions.set("other-credential", {});
 
-			service.evictAllExcept("retained");
+			service.evictAllExcept("retained", "did:plc:abc123");
 
 			expect([...oauthClients.keys()]).toEqual(["retained"]);
 			expect([...credentialSessions.keys()]).toEqual(["retained"]);

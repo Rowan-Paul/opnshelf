@@ -16,6 +16,7 @@ import {
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	CircleDto,
 	CircleFeedPaginationQueryDto,
@@ -49,6 +50,7 @@ export class SocialController {
 	}
 
 	@Get("search")
+	@LocalRead()
 	@ApiOperation({ summary: "Search Opnshelf people by handle or display name" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	async searchPeople(
@@ -93,6 +95,7 @@ export class SocialController {
 	}
 
 	@Get("relationship/:targetDid")
+	@LocalRead()
 	@ApiOperation({ summary: "Get the viewer's relationship to a user" })
 	@ApiResponse({ status: 200, type: UserRelationshipDto })
 	async getRelationship(
@@ -103,6 +106,7 @@ export class SocialController {
 	}
 
 	@Get("profiles/:handle/followers")
+	@LocalRead()
 	@ApiOperation({ summary: "Get followers for a public profile" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	async getFollowers(
@@ -119,6 +123,7 @@ export class SocialController {
 	}
 
 	@Get("profiles/:handle/following")
+	@LocalRead()
 	@ApiOperation({ summary: "Get following for a public profile" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	async getFollowing(
@@ -135,6 +140,7 @@ export class SocialController {
 	}
 
 	@Get("feed")
+	@LocalRead()
 	@ApiOperation({
 		summary:
 			"Get recent watched activity from followed users, optionally scoped to a circle",
@@ -154,6 +160,7 @@ export class SocialController {
 	}
 
 	@Get("circles")
+	@LocalRead()
 	@ApiOperation({ summary: "List the viewer's circles" })
 	@ApiResponse({ status: 200, type: [CircleDto] })
 	async listCircles(@Req() req: AuthenticatedRequest): Promise<CircleDto[]> {
@@ -197,6 +204,7 @@ export class SocialController {
 	}
 
 	@Get("circles/:circleId/members")
+	@LocalRead()
 	@ApiOperation({ summary: "List the members of one of the viewer's circles" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	async getCircleMembers(
@@ -245,6 +253,7 @@ export class SocialController {
 	}
 
 	@Get("watchers")
+	@LocalRead()
 	@ApiOperation({
 		summary:
 			"Get followed users who watched a scoped movie, show, season, or episode",

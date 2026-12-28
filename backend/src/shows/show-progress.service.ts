@@ -1,29 +1,53 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { ShowCatalogueService } from "./show-catalogue.service";
+import {
+	ShowCatalogueService,
+	type ShowColors,
+} from "./show-catalogue.service";
 import { clampPage, clampPageSize, paginateItems } from "../common/pagination";
 import { watchDateOrderBy } from "../common/watch-ordering";
-import { ShowsTmdbService } from "./shows-tmdb.service";
+import {
+	ShowsTmdbService,
+	type WatchProvidersResponse,
+} from "./shows-tmdb.service";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import { dbDateOf, dbNow, epochMs } from "../common/time";
 
-type TrackedEpisodeWithShow = {
-	id: string;
+/**
+ * How many availability reads one request has in the TMDB queue at a time. A
+ * queue is shared by every User and rejects what would wait over five seconds,
+ * about 160 requests (ADR 0057), so an unbounded read of a long Up Next fails
+ * itself and everyone else.
+ */
+const AVAILABILITY_BATCH_SIZE = 50;
+
+type UpNextRow = {
 	showId: string;
-	seasonNumber: number;
-	episodeNumber: number;
+	totalEpisodes: number;
+	episodesWatched: number;
 	watchedDate: Date | null;
 	createdAt: Date;
-	show: {
-		showId: string;
-		title: string;
-		posterPath: string | null;
-		backdropPath: string | null;
-		firstAirYear: number | null;
-		firstAirDate: Date | null;
-		overview: string | null;
-		colors: unknown;
-	};
+	lastSeasonNumber: number;
+	lastEpisodeNumber: number;
+	nextSeasonNumber: number;
+	nextEpisodeNumber: number;
+	nextName: string;
+	nextAirDate: Date;
+	nextOverview: string | null;
+	nextStillPath: string | null;
+	title: string;
+	posterPath: string | null;
+	backdropPath: string | null;
+	firstAirYear: number | null;
+	firstAirDate: Date | null;
+	overview: string | null;
+	colors: unknown;
+};
+
+type UpNextPosition = {
+	showId: string;
+	nextEpisode: { seasonNumber: number };
 };
 
 type WatchlistReleaseItem = {
@@ -87,30 +111,44 @@ export class ShowProgressService {
 	) {}
 
 	async getUserShows(userDid: string) {
-		const trackedEpisodes = await this.prisma.trackedEpisode.findMany({
-			where: { userDid },
-			include: { show: true },
-			orderBy: watchDateOrderBy(),
+		// `episodeWatchCount` counts TrackedEpisode rows, so rewatches count again:
+		// this is episode Watches for the show, not distinct episodes watched.
+		// Newest Watch first, undated last (ADR 0037, `watchDateOrderBy`).
+		const latest = await this.prisma.$queryRaw<
+			Array<{
+				showId: string;
+				watchedDate: Date | null;
+				episodeWatchCount: number;
+			}>
+		>(Prisma.sql`
+			SELECT "showId", "watchedDate", "episodeWatchCount"
+			FROM (
+				SELECT DISTINCT ON ("showId")
+					"showId",
+					"watchedDate",
+					"createdAt",
+					COUNT(*) OVER (PARTITION BY "showId")::int AS "episodeWatchCount"
+				FROM "TrackedEpisode"
+				WHERE "userDid" = ${userDid}
+				ORDER BY "showId", "watchedDate" DESC NULLS LAST, "createdAt" DESC
+			) latest
+			ORDER BY "watchedDate" DESC NULLS LAST, "createdAt" DESC, "showId"
+		`);
+		const shows = await this.prisma.show.findMany({
+			where: { showId: { in: latest.map(({ showId }) => showId) } },
 		});
+		const showById = new Map(shows.map((show) => [show.showId, show]));
 
-		// Counts TrackedEpisode rows, so rewatches count again: this is episode
-		// Watches for the show, not distinct episodes watched.
-		const showMap = new Map<
-			string,
-			(typeof trackedEpisodes)[0] & { episodeWatchCount: number }
-		>();
-		for (const tracked of trackedEpisodes) {
-			const existing = showMap.get(tracked.showId);
-			if (!existing) {
-				showMap.set(tracked.showId, { ...tracked, episodeWatchCount: 1 });
-			} else {
-				existing.episodeWatchCount += 1;
-			}
-		}
-
-		return Array.from(showMap.values());
+		return latest.flatMap((watch) => {
+			const show = showById.get(watch.showId);
+			return show ? [{ ...watch, show }] : [];
+		});
 	}
 
+	/**
+	 * @param readOnly - skip warming availability and storing missing colors, for
+	 * a viewer whose session the PDS still has to accept (ADR 0066)
+	 */
 	async getUserUpNext(
 		userDid: string,
 		page: number = 1,
@@ -119,6 +157,7 @@ export class ShowProgressService {
 		sortOrder: "asc" | "desc" = "desc",
 		showIdFilter?: string,
 		services?: string,
+		readOnly = false,
 	) {
 		const matchingItems = await this.loadUserUpNext(
 			userDid,
@@ -152,11 +191,20 @@ export class ShowProgressService {
 			clampPage(page),
 			clampPageSize(pageSize, 50),
 		);
+		if (!services && !readOnly) {
+			// From this page on, so paging through the queue warms the rest of it.
+			const start = (pagination.page - 1) * pagination.pageSize;
+			this.warmAvailability(
+				matchingItems.slice(start, start + AVAILABILITY_BATCH_SIZE),
+			);
+		}
 		const pagedItems = pagination.items.map(
 			({ isUndated: _isUndated, ...item }) => item,
 		);
+		if (readOnly) return { ...pagination, items: pagedItems };
 		await Promise.all(
 			pagedItems.map(async (item) => {
+				if (item.show.colors?.primary) return;
 				item.show.colors =
 					(await this.catalogue.ensureShowHasColors(item.showId)) ?? undefined;
 			}),
@@ -167,12 +215,7 @@ export class ShowProgressService {
 
 	/** Complete next-episode positions for internal consumers, without page decoration. */
 	async getUserUpNextPositions(userDid: string) {
-		const items = await this.loadUserUpNext(
-			userDid,
-			undefined,
-			undefined,
-			false,
-		);
+		const items = await this.loadUserUpNext(userDid);
 		return items.map(({ showId, nextEpisode }) => ({
 			showId,
 			nextEpisode: {
@@ -186,223 +229,172 @@ export class ShowProgressService {
 		userDid: string,
 		showIdFilter?: string,
 		services?: string,
-		warmAvailability = true,
 	) {
-		// Query 1: one anchor per show via Prisma distinct (S0 excluded). Ties on
-		// watch date go to the furthest Episode before `createdAt`: a bulk add
-		// gives a whole season one date, and insert order is arbitrary (#633).
-		const [byWatchDate, byCreatedAt] = watchDateOrderBy();
-		const anchors = (await this.prisma.trackedEpisode.findMany({
-			where: {
-				userDid,
-				seasonNumber: { not: 0 },
-				...(showIdFilter ? { showId: showIdFilter } : {}),
-			},
-			orderBy: [
-				byWatchDate,
-				{ seasonNumber: "desc" },
-				{ episodeNumber: "desc" },
-				byCreatedAt,
-			],
-			distinct: ["showId"],
-			include: { show: true },
-		})) as TrackedEpisodeWithShow[];
-
-		if (anchors.length === 0) return [];
-
-		const showIds = anchors.map((a) => a.showId);
 		const now = dbNow();
+		const showFilter = showIdFilter
+			? Prisma.sql`AND "showId" = ${showIdFilter}`
+			: Prisma.empty;
 
-		// Parameterised VALUES rows for the raw SQL query. Explicit casts keep
-		// the column types inferable for the join and comparisons below.
-		const anchorRows = Prisma.join(
-			anchors.map(
-				(a) =>
-					Prisma.sql`(${a.showId}::text, ${a.seasonNumber}::int, ${a.episodeNumber}::int)`,
+		// Aggregated in Postgres, so one row per Show comes back instead of one per
+		// Watch. Season 0 is excluded throughout. The anchor is the latest Watch,
+		// undated last (ADR 0037, `watchDateOrderBy`). Ties on watch date go to the
+		// furthest Episode before `createdAt`: a bulk add gives a whole season one
+		// date, and insert order is arbitrary (#633).
+		const rows = await this.prisma.$queryRaw<UpNextRow[]>(Prisma.sql`
+			WITH watches AS (
+				SELECT "showId", "seasonNumber", "episodeNumber", "watchedDate", "createdAt"
+				FROM "TrackedEpisode"
+				WHERE "userDid" = ${userDid} AND "seasonNumber" != 0 ${showFilter}
 			),
-		);
-
-		// Queries 2-4 run in parallel
-		const [nextEpisodeRows, totalsByShow, watchedRaw] = await Promise.all([
-			// Query 2: next episode for all anchors (raw SQL DISTINCT ON)
-			this.prisma.$queryRaw<
-				Array<{
-					showId: string;
-					seasonNumber: number;
-					episodeNumber: number;
-					name: string;
-					airDate: Date | null;
-					overview: string | null;
-					stillPath: string | null;
-				}>
-			>(Prisma.sql`
-				SELECT DISTINCT ON (e."showId")
-					e."showId",
-					e."seasonNumber",
-					e."episodeNumber",
-					e."name",
-					e."airDate",
-					e."overview",
-					e."stillPath"
+			anchors AS (
+				SELECT DISTINCT ON ("showId") *
+				FROM watches
+				ORDER BY "showId", "watchedDate" DESC NULLS LAST,
+					"seasonNumber" DESC, "episodeNumber" DESC, "createdAt" DESC
+			),
+			watched AS (
+				SELECT "showId", COUNT(*)::int AS count
+				FROM (
+					SELECT DISTINCT "showId", "seasonNumber", "episodeNumber" FROM watches
+				) episodes
+				GROUP BY "showId"
+			)
+			SELECT
+				a."showId",
+				aired.count AS "totalEpisodes",
+				watched.count AS "episodesWatched",
+				a."watchedDate",
+				a."createdAt",
+				a."seasonNumber" AS "lastSeasonNumber",
+				a."episodeNumber" AS "lastEpisodeNumber",
+				next."seasonNumber" AS "nextSeasonNumber",
+				next."episodeNumber" AS "nextEpisodeNumber",
+				next."name" AS "nextName",
+				next."airDate" AS "nextAirDate",
+				next."overview" AS "nextOverview",
+				next."stillPath" AS "nextStillPath",
+				s."title",
+				s."posterPath",
+				s."backdropPath",
+				s."firstAirYear",
+				s."firstAirDate",
+				s."overview",
+				s."colors"
+			FROM anchors a
+			JOIN watched ON watched."showId" = a."showId"
+			JOIN "Show" s ON s."showId" = a."showId"
+			-- Lateral, so each Show is an index lookup: a grouped join makes the
+			-- planner read every Episode in the catalogue.
+			CROSS JOIN LATERAL (
+				SELECT COUNT(*)::int AS count
 				FROM "Episode" e
-				JOIN (VALUES ${anchorRows}) AS anchors("showId", "seasonNumber", "episodeNumber")
-					ON e."showId" = anchors."showId"
-				WHERE e."seasonNumber" != 0
-					AND e."airDate" IS NOT NULL
+				WHERE e."showId" = a."showId"
+					AND e."seasonNumber" != 0
 					AND e."airDate" <= ${now}
-					AND (
-						(e."seasonNumber" = anchors."seasonNumber" AND e."episodeNumber" > anchors."episodeNumber")
-						OR e."seasonNumber" > anchors."seasonNumber"
-					)
-				ORDER BY e."showId", e."seasonNumber" ASC, e."episodeNumber" ASC
-			`),
+			) aired
+			CROSS JOIN LATERAL (
+				SELECT *
+				FROM "Episode" e
+				WHERE e."showId" = a."showId"
+					AND e."seasonNumber" != 0
+					AND e."airDate" <= ${now}
+					AND (e."seasonNumber", e."episodeNumber")
+						> (a."seasonNumber", a."episodeNumber")
+				ORDER BY e."seasonNumber", e."episodeNumber"
+				LIMIT 1
+			) next
+			WHERE watched.count < aired.count
+			ORDER BY a."watchedDate" DESC NULLS LAST, a."seasonNumber" DESC,
+				a."episodeNumber" DESC, a."createdAt" DESC, a."showId"
+		`);
 
-			// Query 3: total aired episodes per show
-			this.prisma.episode.groupBy({
-				by: ["showId"],
-				where: {
-					showId: { in: showIds },
-					seasonNumber: { not: 0 },
-					airDate: { not: null, lte: now },
-				},
-				_count: true,
-			}),
+		if (rows.length === 0) return [];
 
-			// Query 4: distinct watched episodes per show
-			this.prisma.trackedEpisode.groupBy({
-				by: ["showId", "seasonNumber", "episodeNumber"],
-				where: {
-					userDid,
-					showId: { in: showIds },
-					seasonNumber: { not: 0 },
-				},
-			}),
-		]);
-
-		// Build lookup maps
-		const nextEpMap = new Map(nextEpisodeRows.map((r) => [r.showId, r]));
-		const totalsMap = new Map(totalsByShow.map((r) => [r.showId, r._count]));
-		const watchedCountMap = new Map<string, number>();
-		for (const row of watchedRaw) {
-			watchedCountMap.set(
-				row.showId,
-				(watchedCountMap.get(row.showId) ?? 0) + 1,
-			);
-		}
-
-		// Assembly: join, filter, sort
-		const items: Array<{
-			showId: string;
-			totalEpisodes: number;
-			episodesWatched: number;
-			latestWatchedDate: string;
+		const items = rows.map((row) => ({
+			showId: row.showId,
+			totalEpisodes: row.totalEpisodes,
+			episodesWatched: row.episodesWatched,
 			/**
 			 * Internal only, stripped before the response: `latestWatchedDate`
 			 * falls back to `createdAt` for an undated anchor, so sorting on it
 			 * alone would rank an undated Watch by the moment it was logged —
 			 * the invented date ADR 0037 rejects.
 			 */
-			isUndated: boolean;
-			lastWatched: { seasonNumber: number; episodeNumber: number };
+			isUndated: row.watchedDate === null,
+			latestWatchedDate: (row.watchedDate ?? row.createdAt).toISOString(),
+			lastWatched: {
+				seasonNumber: row.lastSeasonNumber,
+				episodeNumber: row.lastEpisodeNumber,
+			},
 			nextEpisode: {
-				seasonNumber: number;
-				episodeNumber: number;
-				name: string;
-				airDate?: string;
-				overview?: string;
-				stillPath?: string;
-			};
+				seasonNumber: row.nextSeasonNumber,
+				episodeNumber: row.nextEpisodeNumber,
+				name: row.nextName,
+				airDate: row.nextAirDate.toISOString(),
+				overview: row.nextOverview ?? undefined,
+				stillPath: row.nextStillPath ?? undefined,
+			},
 			show: {
-				showId: string;
-				title: string;
-				posterPath?: string;
-				backdropPath?: string;
-				firstAirYear?: number;
-				firstAirDate?: string;
-				overview?: string;
-				colors?: unknown;
-			};
-		}> = [];
+				showId: row.showId,
+				title: row.title,
+				posterPath: row.posterPath ?? undefined,
+				backdropPath: row.backdropPath ?? undefined,
+				firstAirYear: row.firstAirYear ?? undefined,
+				firstAirDate: row.firstAirDate?.toISOString(),
+				overview: row.overview ?? undefined,
+				colors: (row.colors ?? undefined) as ShowColors | undefined,
+			},
+		}));
 
-		for (const anchor of anchors) {
-			const nextEp = nextEpMap.get(anchor.showId);
-			if (!nextEp) continue;
+		if (!services) return items;
 
-			const totalEpisodes = totalsMap.get(anchor.showId) ?? 0;
-			const episodesWatched = watchedCountMap.get(anchor.showId) ?? 0;
-
-			if (totalEpisodes > 0 && episodesWatched >= totalEpisodes) continue;
-
-			const latestWatchedDate = anchor.watchedDate ?? anchor.createdAt;
-
-			items.push({
-				showId: anchor.showId,
-				totalEpisodes,
-				episodesWatched,
-				isUndated: anchor.watchedDate === null,
-				latestWatchedDate: latestWatchedDate.toISOString(),
-				lastWatched: {
-					seasonNumber: anchor.seasonNumber,
-					episodeNumber: anchor.episodeNumber,
-				},
-				nextEpisode: {
-					seasonNumber: nextEp.seasonNumber,
-					episodeNumber: nextEp.episodeNumber,
-					name: nextEp.name,
-					airDate: nextEp.airDate?.toISOString(),
-					overview: nextEp.overview ?? undefined,
-					stillPath: nextEp.stillPath ?? undefined,
-				},
-				show: {
-					showId: anchor.show.showId,
-					title: anchor.show.title,
-					posterPath: anchor.show.posterPath ?? undefined,
-					backdropPath: anchor.show.backdropPath ?? undefined,
-					firstAirYear: anchor.show.firstAirYear ?? undefined,
-					firstAirDate: anchor.show.firstAirDate?.toISOString(),
-					overview: anchor.show.overview ?? undefined,
-					colors: undefined,
-				},
-			});
-		}
-
-		// Warm the same season/show keys on ordinary loads. Only a filtered
-		// request depends on availability, so a TMDB outage cannot hide the queue.
-		const availability = Promise.allSettled(
-			(services || warmAvailability ? items : []).map((item) =>
-				this.tmdb.getUpNextAvailability(
-					item.showId,
-					item.nextEpisode.seasonNumber,
-				),
-			),
-		);
-		let matchingItems = items;
-		if (services) {
-			const settings = await this.prisma.user.findUniqueOrThrow({
+		const [settings, availability] = await Promise.all([
+			this.prisma.user.findUniqueOrThrow({
 				where: { did: userDid },
 				select: { watchCountry: true, streamingServiceIds: true },
-			});
-			const serviceIds =
-				services === "mine"
-					? settings.streamingServiceIds
-					: services.split(",").map(Number);
-			const results = await availability;
-			matchingItems = items.filter((_item, index) => {
-				const result = results[index];
-				if (result.status === "rejected") throw result.reason;
-				return result.value.results[settings.watchCountry]?.flatrate?.some(
-					(service) => serviceIds.includes(service.provider_id),
-				);
-			});
-		} else if (warmAvailability) {
-			void availability.then((results) => {
-				if (results.some((result) => result.status === "rejected")) {
-					this.logger.warn("Could not warm some Up Next availability reads");
-				}
-			});
-		}
+			}),
+			this.readAvailability(items),
+		]);
+		const serviceIds =
+			services === "mine"
+				? settings.streamingServiceIds
+				: services.split(",").map(Number);
+		return items.filter((_item, index) =>
+			availability[index].results[settings.watchCountry]?.flatrate?.some(
+				(service) => serviceIds.includes(service.provider_id),
+			),
+		);
+	}
 
-		return matchingItems;
+	/** Availability per item, in order. Rejects on the first failed read. */
+	private async readAvailability(items: UpNextPosition[]) {
+		const availability: WatchProvidersResponse[] = [];
+		for (let i = 0; i < items.length; i += AVAILABILITY_BATCH_SIZE) {
+			const batch = items.slice(i, i + AVAILABILITY_BATCH_SIZE);
+			availability.push(
+				...(await Promise.all(
+					batch.map((item) =>
+						this.tmdb.getUpNextAvailability(
+							item.showId,
+							item.nextEpisode.seasonNumber,
+						),
+					),
+				)),
+			);
+		}
+		return availability;
+	}
+
+	/**
+	 * Caches what a filtered request will read. Not awaited: only a filtered
+	 * request depends on availability, so a TMDB outage cannot hide the queue,
+	 * and visitors' TMDB reads go first. A filtered request that arrives while
+	 * this runs takes over the reads it shares.
+	 */
+	private warmAvailability(items: UpNextPosition[]) {
+		runInBackground(() => this.readAvailability(items)).catch(() => {
+			this.logger.warn("Could not warm some Up Next availability reads");
+		});
 	}
 
 	async getUserReleaseCalendar(
@@ -418,10 +410,10 @@ export class ShowProgressService {
 			: dbDateOf("2099-12-31");
 
 		// Get shows the user is watching (has tracked episodes for)
-		const trackedEpisodes = await this.prisma.trackedEpisode.findMany({
+		// `groupBy` runs in Postgres; `distinct` would load every Watch to dedupe.
+		const trackedEpisodes = await this.prisma.trackedEpisode.groupBy({
+			by: ["showId"],
 			where: { userDid },
-			select: { showId: true },
-			distinct: ["showId"],
 		});
 
 		const showIds = trackedEpisodes.map((t) => t.showId);

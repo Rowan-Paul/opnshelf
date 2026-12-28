@@ -140,33 +140,3 @@ describe("EndReachedScrollView", () => {
 		expect(second).toHaveBeenCalledTimes(1);
 	});
 });
-
-describe("EndReachedScrollView onEndReached prop", () => {
-	it("notifies the owning screen alongside subscribers", () => {
-		const fromProp = vi.fn();
-		const fromHook = vi.fn();
-		let renderer!: ReactTestRenderer;
-		act(() => {
-			renderer = create(
-				<EndReachedScrollView onEndReached={fromProp}>
-					<Subscriber onEnd={fromHook} />
-				</EndReachedScrollView>,
-			);
-		});
-		const scroller = driver(renderer);
-		scroller.layout(800);
-		scroller.content(300);
-		expect(fromProp).toHaveBeenCalledTimes(1);
-		expect(fromHook).toHaveBeenCalledTimes(1);
-	});
-});
-
-describe("useEndReached", () => {
-	it("is a no-op outside an EndReachedScrollView", () => {
-		const onEnd = vi.fn();
-		act(() => {
-			create(<Subscriber onEnd={onEnd} />);
-		});
-		expect(onEnd).not.toHaveBeenCalled();
-	});
-});

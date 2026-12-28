@@ -34,12 +34,11 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 	const { mediaId, title } = props;
 
 	// Episodes are list items of their own: the show's id plus the episode's
-	// coordinates, the same identity every other surface and the memberships
+	// coordinates (specials are season 0), the same identity every other surface and the memberships
 	// read use.
-	const episodeCoords =
-		isShow && props.seasonNumber > 0 && props.episodeNumber > 0
-			? { seasonNumber: props.seasonNumber, episodeNumber: props.episodeNumber }
-			: {};
+	const episodeCoords = isShow
+		? { seasonNumber: props.seasonNumber, episodeNumber: props.episodeNumber }
+		: {};
 
 	const watchStatusOptions = isShow
 		? ({ mediaType: "show", showId: mediaId } as const)
@@ -50,14 +49,14 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 
 	const watchActions = useWatchActions(watchStatusOptions);
 
-	const { otherLists, userLists, listsForItem } = useListItemStatus({
+	const { otherLists, listsForItem, isLoadError } = useListItemStatus({
 		mediaType: props.type,
 		mediaId,
 		...episodeCoords,
 	});
 
-	const isListsLoading =
-		!userLists || !listsForItem || otherLists === undefined;
+	// After a failed read the dialog still opens: it says so and can retry.
+	const isListsLoading = !listsForItem && !isLoadError;
 
 	// Determine if this specific item is in the user's shelf
 	let isInShelf: boolean;
@@ -158,14 +157,15 @@ export default function FeedItemActions(props: FeedItemActionsProps) {
 				type="button"
 				onClick={() => setListDialogOpen(true)}
 				disabled={isListsLoading}
+				aria-busy={isListsLoading}
 				className="btn btn-secondary btn-sm gap-1.5"
 			>
-				{isListsLoading ? (
-					<Loader2 className="size-3.5 animate-spin" />
-				) : (
-					<ListPlus className="size-3.5" />
-				)}
-				{otherLists.length > 0 ? "Manage lists" : "Add to list"}
+				<ListPlus className="size-3.5" />
+				{!listsForItem
+					? "Lists"
+					: otherLists.length > 0
+						? "Manage lists"
+						: "Add to list"}
 			</button>
 
 			<ManageListsDialog

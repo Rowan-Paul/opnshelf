@@ -129,7 +129,7 @@ export class ShowsService {
 
 	async syncShowMetadata(
 		showId: string,
-		options: { force?: boolean } = {},
+		options: Parameters<ShowCatalogueService["syncShowMetadata"]>[1] = {},
 	): Promise<void> {
 		return this.catalogue.syncShowMetadata(showId, options);
 	}
@@ -180,6 +180,7 @@ export class ShowsService {
 		sortOrder: "asc" | "desc" = "desc",
 		showIdFilter?: string,
 		services?: string,
+		readOnly = false,
 	) {
 		return this.progress.getUserUpNext(
 			userDid,
@@ -189,6 +190,7 @@ export class ShowsService {
 			sortOrder,
 			showIdFilter,
 			services,
+			readOnly,
 		);
 	}
 

@@ -23,6 +23,7 @@ jobs:
     outputs:
       web: ${{ steps.filter.outputs.web }}
       web_image: ${{ steps.filter.outputs.web_image }}
+      backend_image: ${{ steps.filter.outputs.backend_image }}
       backend: ${{ steps.filter.outputs.backend }}
       mobile: ${{ steps.filter.outputs.mobile }}
       api: ${{ steps.filter.outputs.api }}
@@ -75,9 +76,20 @@ jobs:
               - '.dockerignore'
               - 'scripts/web-image-gate.sh'
               - '.github/workflows/ci.yml'
+            backend_image:
+              - 'backend/**'
+              - 'apps/*/package.json'
+              - 'packages/*/package.json'
+              - 'pnpm-lock.yaml'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - '.dockerignore'
+              - 'scripts/backend-image-gate.sh'
+              - '.github/workflows/ci.yml'
             backend:
               - 'backend/**'
               - 'scripts/check-identity-tls.mjs'
+              - 'scripts/check-handle-resolution.mjs'
               - 'scripts/check-temporal.mjs'
               - 'pnpm-lock.yaml'
               - 'package.json'
@@ -189,7 +201,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter "./apps/web" exec tsc --noEmit
+        run: pnpm --filter "./apps/web" run typecheck
 
       - name: Test
         id: test
@@ -219,6 +231,19 @@ jobs:
           RAILWAY_GIT_COMMIT_SHA: ${{ github.sha }}
         run: scripts/web-image-gate.sh
 
+  backend-image:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend_image == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Builds backend/Dockerfile as Railway does, then migrates and starts it.
+      - name: Build and check the Backend production image
+        run: scripts/backend-image-gate.sh
+
   backend:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' }}
@@ -238,11 +263,15 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      CATALOGUE_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       WATCH_PRIVACY_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       TRAKT_SYNC_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       SOCIAL_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       FEATURED_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
       LISTS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      FIRST_WATCH_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      YEAR_IN_REVIEW_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
+      SHOWS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/opnshelf_test
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -264,6 +293,9 @@ jobs:
       - name: Verify identity TLS certificate rejection
         run: node scripts/check-identity-tls.mjs
 
+      - name: Verify OAuth handle resolution over HTTPS
+        run: node scripts/check-handle-resolution.mjs
+
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
 
@@ -274,7 +306,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter backend exec tsc --noEmit
+        run: pnpm --filter backend run typecheck
 
       - name: Apply migrations to disposable test database
         run: pnpm --filter backend exec prisma migrate deploy
@@ -323,7 +355,7 @@ jobs:
         run: node scripts/check-temporal.mjs
 
       - name: Typecheck
-        run: pnpm --filter mobile exec tsc --noEmit
+        run: pnpm --filter mobile run typecheck
 
       - name: Test
         id: test
@@ -361,6 +393,12 @@ jobs:
 
       - name: Prisma generate
         run: pnpm --filter backend exec prisma generate
+
+      # New worktrees use the committed client without generating it.
+      - name: Check Prisma client drift
+        run: |
+          git add --intent-to-add backend/src/generated
+          git diff --exit-code -- backend/src/generated
 
       - name: Generate API artifacts
         run: pnpm generate:api
@@ -414,7 +452,7 @@ jobs:
 
   ci:
     name: CI result
-    needs: [changes, web, web-image, backend, mobile, api, scripts, design-system, privacy-reference]
+    needs: [changes, web, web-image, backend, backend-image, mobile, api, scripts, design-system, privacy-reference]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -424,6 +462,7 @@ jobs:
           WEB_RESULT: ${{ needs.web.result }}
           WEB_IMAGE_RESULT: ${{ needs.web-image.result }}
           BACKEND_RESULT: ${{ needs.backend.result }}
+          BACKEND_IMAGE_RESULT: ${{ needs.backend-image.result }}
           MOBILE_RESULT: ${{ needs.mobile.result }}
           API_RESULT: ${{ needs.api.result }}
           SCRIPTS_RESULT: ${{ needs.scripts.result }}
@@ -435,7 +474,7 @@ jobs:
             exit 1
           fi
 
-          for result in "$WEB_RESULT" "$WEB_IMAGE_RESULT" "$BACKEND_RESULT" "$MOBILE_RESULT" "$API_RESULT" "$SCRIPTS_RESULT" "$DESIGN_SYSTEM_RESULT" "$REFERENCE_RESULT"; do
+          for result in "$WEB_RESULT" "$WEB_IMAGE_RESULT" "$BACKEND_RESULT" "$BACKEND_IMAGE_RESULT" "$MOBILE_RESULT" "$API_RESULT" "$SCRIPTS_RESULT" "$DESIGN_SYSTEM_RESULT" "$REFERENCE_RESULT"; do
             case "$result" in
               success|skipped) ;;
               *)

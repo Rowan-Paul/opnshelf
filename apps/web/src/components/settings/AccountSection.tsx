@@ -3,14 +3,16 @@ import {
 	type UserDto,
 	type UserProfileDto,
 	usersControllerDeleteMyAvatarMutation,
+	usersControllerGetProfileAtmochiOptions,
 	usersControllerRefreshMySocialLinksMutation,
 	usersControllerUpdateMyProfileMutation,
 } from "@opnshelf/api";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ExternalLink, Loader2, RefreshCw, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserAvatar } from "#/components/following/UserAvatar";
+import { AtmochiSprite } from "#/components/profile/Atmochi";
 import { Button } from "#/components/ui/button";
 import { Switch } from "#/components/ui/switch";
 import { apiConfig } from "#/lib/api";
@@ -44,12 +46,25 @@ export function AccountSection({ user }: { user: UserDto }) {
 			queryKey: authControllerMeOptions().queryKey,
 		});
 
+	// The public profile caches the same name and social links by handle, so a
+	// saved change would otherwise not show there until that cache goes stale.
+	const invalidateProfile = () => {
+		void invalidateMe();
+		void queryClient.invalidateQueries({
+			predicate: ({ queryKey }) =>
+				[
+					"usersControllerGetPublicProfile",
+					"usersControllerGetProfileAtmochi",
+				].includes((queryKey[0] as { _id?: string } | undefined)?._id ?? ""),
+		});
+	};
+
 	const updateProfileMutation = useMutation({
 		mutationKey: ["users", "me", "profile", "update"],
 		...usersControllerUpdateMyProfileMutation(),
 		onSuccess: () => {
-			invalidateMe();
-			toast.success("Display name updated");
+			invalidateProfile();
+			toast.success("Profile updated");
 		},
 		onError: (error) => {
 			toast.error(
@@ -94,7 +109,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 		mutationKey: ["users", "me", "profile", "refresh-social-links"],
 		...usersControllerRefreshMySocialLinksMutation(),
 		onSuccess: () => {
-			invalidateMe();
+			invalidateProfile();
 			toast.success("Social links refreshed");
 		},
 		onError: (error) => {
@@ -121,6 +136,17 @@ export function AccountSection({ user }: { user: UserDto }) {
 		setShowBluesky(user.showBlueskyOnProfile ?? true);
 		setShowTangled(user.showTangledOnProfile ?? true);
 	}, [user.showBlueskyOnProfile, user.showTangledOnProfile]);
+
+	const [showAtmochi, setShowAtmochi] = useState(
+		user.showAtmochiOnProfile ?? false,
+	);
+	useEffect(() => {
+		setShowAtmochi(user.showAtmochiOnProfile ?? false);
+	}, [user.showAtmochiOnProfile]);
+	const atmochiQuery = useQuery(
+		usersControllerGetProfileAtmochiOptions({ path: { handle: user.handle } }),
+	);
+	const atmochi = atmochiQuery.data?.atmochi;
 
 	return (
 		<section id="account" className="scroll-mt-24 p-5 sm:p-7">
@@ -254,8 +280,8 @@ export function AccountSection({ user }: { user: UserDto }) {
 						</button>
 					</div>
 					<p className="text-(--foreground-muted) text-xs">
-						We automatically detect your Bluesky and Tangled profiles. Toggle to
-						control visibility.
+						We find your Bluesky and Tangled accounts and your Atmochi
+						automatically. What you turn on is shown on your Opnshelf profile.
 					</p>
 
 					{/* Bluesky */}
@@ -280,6 +306,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 							</div>
 						</div>
 						<Switch
+							aria-label="Show Bluesky link on your profile"
 							checked={showBluesky}
 							onCheckedChange={(checked) => {
 								setShowBluesky(checked);
@@ -326,6 +353,7 @@ export function AccountSection({ user }: { user: UserDto }) {
 							</div>
 						</div>
 						<Switch
+							aria-label="Show Tangled link on your profile"
 							checked={showTangled}
 							onCheckedChange={(checked) => {
 								setShowTangled(checked);
@@ -335,6 +363,55 @@ export function AccountSection({ user }: { user: UserDto }) {
 							}}
 							disabled={
 								updateProfileMutation.isPending || !user.tangledProfileUrl
+							}
+						/>
+					</div>
+
+					{/* Atmochi */}
+					<div className="flex items-center justify-between rounded-lg border border-(--border) p-3">
+						<div className="flex min-w-0 items-center gap-3">
+							<div className="flex size-5 shrink-0 items-center justify-center">
+								<AtmochiSprite
+									spriteSheet={atmochi?.spriteSheet ?? null}
+									scale={1}
+								/>
+							</div>
+							<div className="min-w-0">
+								<p className="font-medium text-sm">Atmochi</p>
+								{atmochi ? (
+									<a
+										href={atmochi.url}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="flex items-center gap-1 text-(--accent-text) text-xs hover:underline"
+									>
+										<span className="truncate">View {atmochi.name}</span>
+										<ExternalLink className="size-3 shrink-0" />
+									</a>
+								) : (
+									<p className="text-(--foreground-muted) text-xs">
+										{atmochiQuery.isPending
+											? "Checking…"
+											: atmochiQuery.isError
+												? "Couldn't check right now"
+												: "Not found"}
+									</p>
+								)}
+							</div>
+						</div>
+						<Switch
+							aria-label="Show Atmochi on your profile"
+							checked={showAtmochi}
+							onCheckedChange={(checked) => {
+								setShowAtmochi(checked);
+								updateProfileMutation.mutate(
+									{ body: { showAtmochiOnProfile: checked } },
+									{ onError: () => setShowAtmochi(!checked) },
+								);
+							}}
+							// Turning it off always works, even when the pet is gone.
+							disabled={
+								updateProfileMutation.isPending || (!atmochi && !showAtmochi)
 							}
 						/>
 					</div>

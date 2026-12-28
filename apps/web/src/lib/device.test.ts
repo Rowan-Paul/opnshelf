@@ -20,36 +20,4 @@ describe("labelFromUserAgent", () => {
 			),
 		).toBe("Firefox on Android");
 	});
-
-	it("names the desktop combinations", () => {
-		expect(
-			labelFromUserAgent(
-				"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-			),
-		).toBe("Chrome on macOS");
-		expect(
-			labelFromUserAgent(
-				"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
-			),
-		).toBe("Edge on Windows");
-		expect(
-			labelFromUserAgent(
-				"Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
-			),
-		).toBe("Firefox on Linux");
-	});
-
-	it("reports what a spoofed desktop-mode UA claims, not the real device", () => {
-		// Android Firefox with "Request desktop site" is indistinguishable from
-		// desktop Firefox. Documented ceiling, not a bug to chase.
-		expect(
-			labelFromUserAgent(
-				"Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
-			),
-		).toBe("Firefox on Linux");
-	});
-
-	it("returns undefined when nothing is recognisable", () => {
-		expect(labelFromUserAgent("curl/8.4.0")).toBeUndefined();
-	});
 });

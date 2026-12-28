@@ -6,8 +6,9 @@ vi.mock("../prisma/prisma.service", () => ({
 	PrismaService: vi.fn(),
 }));
 
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground } from "../tmdb/tmdb-pacer";
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowProgressService } from "./show-progress.service";
 import {
@@ -16,6 +17,31 @@ import {
 } from "./shows-tmdb.service";
 
 const mockFetch = vi.fn();
+
+/** One row of the Up Next query, which returns one row per Show. */
+const upNextRow = (showId: string, overrides: object = {}) => ({
+	showId,
+	totalEpisodes: 10,
+	episodesWatched: 1,
+	watchedDate: new Date("2025-01-01"),
+	createdAt: new Date("2025-01-01"),
+	lastSeasonNumber: 1,
+	lastEpisodeNumber: 1,
+	nextSeasonNumber: 2,
+	nextEpisodeNumber: 1,
+	nextName: "Next",
+	nextAirDate: new Date("2025-01-02"),
+	nextOverview: null,
+	nextStillPath: null,
+	title: showId,
+	posterPath: null,
+	backdropPath: null,
+	firstAirYear: null,
+	firstAirDate: null,
+	overview: null,
+	colors: null,
+	...overrides,
+});
 global.fetch = mockFetch;
 
 describe("ShowProgressService", () => {
@@ -58,14 +84,15 @@ describe("ShowProgressService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		mockFetch.mockReset();
 		mockPrismaService.trackedEpisode.findMany.mockResolvedValue([]);
+		mockPrismaService.trackedEpisode.groupBy.mockResolvedValue([]);
 		mockPrismaService.season.findMany.mockResolvedValue([]);
 		mockPrismaService.episode.findMany.mockResolvedValue([]);
 
@@ -77,8 +104,8 @@ describe("ShowProgressService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -95,40 +122,8 @@ describe("ShowProgressService", () => {
 	describe("getUserUpNext", () => {
 		it("loads all next-episode positions once without pagination or presentation reads", async () => {
 			const ids = Array.from({ length: 101 }, (_, index) => String(index + 1));
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue(
-				ids.map((showId) => ({
-					id: showId,
-					showId,
-					seasonNumber: 1,
-					episodeNumber: 1,
-					watchedDate: new Date("2025-01-01"),
-					createdAt: new Date("2025-01-01"),
-					show: {
-						showId,
-						title: showId,
-						posterPath: null,
-						backdropPath: null,
-						firstAirYear: null,
-						firstAirDate: null,
-						overview: null,
-						colors: null,
-					},
-				})),
-			);
 			mockPrismaService.$queryRaw.mockResolvedValue(
-				ids.map((showId) => ({
-					showId,
-					seasonNumber: 2,
-					episodeNumber: 1,
-					name: "Next",
-					airDate: new Date("2025-01-02"),
-				})),
-			);
-			mockPrismaService.episode.groupBy.mockResolvedValue(
-				ids.map((showId) => ({ showId, _count: 10 })),
-			);
-			mockPrismaService.trackedEpisode.groupBy.mockResolvedValue(
-				ids.map((showId) => ({ showId, seasonNumber: 1, episodeNumber: 1 })),
+				ids.map((showId) => upNextRow(showId)),
 			);
 			const colors = vi.spyOn(catalogue, "ensureShowHasColors");
 			const positions = await service.getUserUpNextPositions("did:plc:abc123");
@@ -137,49 +132,14 @@ describe("ShowProgressService", () => {
 				showId: "101",
 				nextEpisode: { seasonNumber: 2, episodeNumber: 1 },
 			});
-			expect(mockPrismaService.trackedEpisode.findMany).toHaveBeenCalledTimes(
-				1,
-			);
 			expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(1);
 			expect(tmdb.getUpNextAvailability).not.toHaveBeenCalled();
 			expect(colors).not.toHaveBeenCalled();
 		});
-		it("filters flat-rate offers in the watch country before pagination and warms unfiltered reads", async () => {
+		it("filters flat-rate offers in the watch country before pagination", async () => {
 			const ids = ["1", "2", "3", "4"];
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue(
-				ids.map((showId) => ({
-					id: showId,
-					showId,
-					seasonNumber: 1,
-					episodeNumber: 1,
-					watchedDate: new Date("2025-01-01"),
-					createdAt: new Date("2025-01-01"),
-					show: {
-						showId,
-						title: showId,
-						posterPath: null,
-						backdropPath: null,
-						firstAirYear: null,
-						firstAirDate: null,
-						overview: null,
-						colors: null,
-					},
-				})),
-			);
 			mockPrismaService.$queryRaw.mockResolvedValue(
-				ids.map((showId) => ({
-					showId,
-					seasonNumber: 2,
-					episodeNumber: 1,
-					name: "Next",
-					airDate: new Date("2025-01-02"),
-				})),
-			);
-			mockPrismaService.episode.groupBy.mockResolvedValue(
-				ids.map((showId) => ({ showId, _count: 10 })),
-			);
-			mockPrismaService.trackedEpisode.groupBy.mockResolvedValue(
-				ids.map((showId) => ({ showId, seasonNumber: 1, episodeNumber: 1 })),
+				ids.map((showId) => upNextRow(showId)),
 			);
 			mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
 				watchCountry: "NL",
@@ -220,11 +180,10 @@ describe("ShowProgressService", () => {
 				hasNextPage: false,
 			});
 			expect(filtered.items.map((item) => item.showId)).toEqual(["4"]);
+			expect(
+				vi.mocked(tmdb.getUpNextAvailability).mock.calls.map(([id]) => id),
+			).toEqual(ids);
 			expect(tmdb.getUpNextAvailability).toHaveBeenCalledWith("4", 2);
-			vi.mocked(tmdb.getUpNextAvailability).mockClear();
-			const unfiltered = await service.getUserUpNext("did:plc:abc123", 1, 1);
-			expect(unfiltered.total).toBe(4);
-			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(4);
 			await expect(
 				service.getUserUpNext("did:plc:abc123", 99, 2, "title", "asc"),
 			).resolves.toMatchObject({
@@ -306,81 +265,165 @@ describe("ShowProgressService", () => {
 			).rejects.toThrow("TMDB offline");
 		});
 
+		it("warms in the TMDB background lane, but filters at a visitor's priority", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				upNextRow("1", { colors: { primary: "#1" } }),
+			]);
+			mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+				watchCountry: "NL",
+				streamingServiceIds: [8],
+			});
+			const lanes: boolean[] = [];
+			vi.mocked(tmdb.getUpNextAvailability).mockImplementation(async () => {
+				lanes.push(isBackground());
+				return { id: 1, results: {} };
+			});
+
+			await service.getUserUpNext("did:plc:abc123");
+			await service.getUserUpNext(
+				"did:plc:abc123",
+				1,
+				8,
+				"title",
+				"asc",
+				undefined,
+				"mine",
+			);
+
+			expect(lanes).toEqual([true, false]);
+		});
+
+		it("warms a bounded part of a long queue, from the returned page on", async () => {
+			const ids = Array.from({ length: 120 }, (_, index) =>
+				String(index).padStart(3, "0"),
+			);
+			mockPrismaService.$queryRaw.mockResolvedValue(
+				ids.map((showId) => upNextRow(showId, { colors: { primary: "#1" } })),
+			);
+			const warmed = async (page: number) => {
+				vi.mocked(tmdb.getUpNextAvailability).mockClear();
+				const { total } = await service.getUserUpNext(
+					"did:plc:abc123",
+					page,
+					20,
+					"title",
+					"asc",
+				);
+				expect(total).toBe(120);
+				return vi
+					.mocked(tmdb.getUpNextAvailability)
+					.mock.calls.map(([showId]) => showId);
+			};
+
+			expect(await warmed(1)).toEqual(ids.slice(0, 50));
+			expect(await warmed(3)).toEqual(ids.slice(40, 90));
+			expect(await warmed(6)).toEqual(ids.slice(100));
+		});
+
+		it("reads a filtered queue in batches and stops at the first failure", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue(
+				Array.from({ length: 120 }, (_, index) =>
+					upNextRow(String(index), { colors: { primary: "#1" } }),
+				),
+			);
+			mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+				watchCountry: "NL",
+				streamingServiceIds: [8],
+			});
+			const offer = {
+				provider_id: 8,
+				provider_name: "Netflix",
+				logo_path: "",
+				display_priority: 1,
+			};
+			let open = 0;
+			let mostOpen = 0;
+			vi.mocked(tmdb.getUpNextAvailability).mockImplementation(
+				async (id): Promise<WatchProvidersResponse> => {
+					mostOpen = Math.max(mostOpen, ++open);
+					await new Promise((resolve) => setImmediate(resolve));
+					open--;
+					const results: WatchProvidersResponse["results"] = {};
+					if (Number(id) % 2) results.NL = { link: "", flatrate: [offer] };
+					return { id: Number(id), results };
+				},
+			);
+			const filtered = () =>
+				service.getUserUpNext(
+					"did:plc:abc123",
+					1,
+					3,
+					"lastWatched",
+					"desc",
+					undefined,
+					"mine",
+				);
+
+			const result = await filtered();
+			expect(result.total).toBe(60);
+			expect(result.items.map((item) => item.showId)).toEqual(["1", "3", "5"]);
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(120);
+			expect(mostOpen).toBe(50);
+
+			vi.mocked(tmdb.getUpNextAvailability)
+				.mockClear()
+				.mockRejectedValue(new Error("TMDB offline"));
+			await expect(filtered()).rejects.toThrow("TMDB offline");
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledTimes(50);
+		});
+
+		it("returns the unfiltered queue without waiting for availability", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([upNextRow("1")]);
+			vi.spyOn(catalogue, "ensureShowHasColors").mockResolvedValue(null);
+			vi.mocked(tmdb.getUpNextAvailability).mockReturnValue(
+				new Promise(() => {}),
+			);
+
+			await expect(
+				service.getUserUpNext("did:plc:abc123"),
+			).resolves.toMatchObject({ total: 1 });
+		});
+
+		it("only reads for a viewer the PDS still has to accept", async () => {
+			mockPrismaService.$queryRaw.mockResolvedValue([upNextRow("missing")]);
+			vi.mocked(tmdb.getUpNextAvailability).mockClear();
+			const colors = vi.spyOn(catalogue, "ensureShowHasColors").mockClear();
+			const upNext = (readOnly: boolean) =>
+				service.getUserUpNext(
+					"did:plc:abc123",
+					1,
+					8,
+					"lastWatched",
+					"desc",
+					undefined,
+					undefined,
+					readOnly,
+				);
+
+			await expect(upNext(true)).resolves.toMatchObject({ total: 1 });
+			expect(colors).not.toHaveBeenCalled();
+			expect(tmdb.getUpNextAvailability).not.toHaveBeenCalled();
+
+			colors.mockResolvedValue(null);
+			await upNext(false);
+			expect(colors).toHaveBeenCalledOnce();
+			expect(tmdb.getUpNextAvailability).toHaveBeenCalledOnce();
+		});
+
 		it("ranks an undated show below a dated one even when logged later", async () => {
 			// show-1 was genuinely watched in 2024. show-2 is undated — the whole
 			// show marked watched during onboarding, so its createdAt is today.
 			// latestWatchedDate falls back to createdAt for show-2, so sorting on
 			// that alone would put the undated show first (ADR 0037 forbids it).
-			mockPrismaService.trackedEpisode.findMany = vi.fn().mockResolvedValue([
-				{
-					id: "t1",
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 1,
-					watchedDate: new Date("2024-05-01T00:00:00.000Z"),
-					createdAt: new Date("2024-05-01T00:00:00.000Z"),
-					show: {
-						showId: "show-1",
-						title: "Dated Show",
-						posterPath: null,
-						backdropPath: null,
-						firstAirYear: 2024,
-						firstAirDate: new Date("2024-01-01T00:00:00.000Z"),
-						overview: null,
-						colors: null,
-					},
-				},
-				{
-					id: "t2",
-					showId: "show-2",
-					seasonNumber: 1,
-					episodeNumber: 1,
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				upNextRow("show-1", {
+					watchedDate: new Date("2024-05-01"),
+					createdAt: new Date("2024-05-01"),
+				}),
+				upNextRow("show-2", {
 					watchedDate: null,
-					createdAt: new Date("2026-09-19T00:00:00.000Z"),
-					show: {
-						showId: "show-2",
-						title: "Undated Show",
-						posterPath: null,
-						backdropPath: null,
-						firstAirYear: 2024,
-						firstAirDate: new Date("2024-01-01T00:00:00.000Z"),
-						overview: null,
-						colors: null,
-					},
-				},
-			]);
-
-			mockPrismaService.$queryRaw = vi.fn().mockResolvedValue([
-				{
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 2,
-					name: "Next 1",
-					airDate: new Date("2024-05-02T00:00:00.000Z"),
-					overview: null,
-					stillPath: null,
-				},
-				{
-					showId: "show-2",
-					seasonNumber: 1,
-					episodeNumber: 2,
-					name: "Next 2",
-					airDate: new Date("2024-05-02T00:00:00.000Z"),
-					overview: null,
-					stillPath: null,
-				},
-			]);
-
-			mockPrismaService.episode = {
-				...mockPrismaService.episode,
-				groupBy: vi.fn().mockResolvedValue([
-					{ showId: "show-1", _count: 10 },
-					{ showId: "show-2", _count: 10 },
-				]),
-			};
-			mockPrismaService.trackedEpisode.groupBy = vi.fn().mockResolvedValue([
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 1 },
-				{ showId: "show-2", seasonNumber: 1, episodeNumber: 1 },
+					createdAt: new Date("2026-09-19"),
+				}),
 			]);
 
 			const desc = await service.getUserUpNext("did:plc:abc123");
@@ -401,215 +444,26 @@ describe("ShowProgressService", () => {
 			expect(desc.items[0]).not.toHaveProperty("isUndated");
 		});
 
-		it("should return next episodes and omit caught-up shows", async () => {
-			// Query 1: anchors via distinct
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
-				{
-					id: "tracked-1",
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 2,
-					watchedDate: new Date("2024-01-10T00:00:00.000Z"),
-					createdAt: new Date("2024-01-10T00:00:00.000Z"),
-					show: {
-						showId: "show-1",
-						title: "Show One",
-						posterPath: "/show-one.jpg",
-						backdropPath: null,
-						firstAirYear: 2024,
-						firstAirDate: new Date("2024-01-01T00:00:00.000Z"),
-						overview: "Overview 1",
-						colors: { primary: "#111111" },
-					},
-				},
+		it("reads colors again only for a Show whose colors are missing", async () => {
+			const stored = { primary: "#111111", secondary: "#222222" };
+			const extracted = { primary: "#333333" };
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				upNextRow("stored", { colors: stored }),
+				upNextRow("missing"),
+				upNextRow("incomplete", { colors: {} }),
 			]);
+			const colors = vi
+				.spyOn(catalogue, "ensureShowHasColors")
+				.mockResolvedValueOnce(extracted as never)
+				.mockResolvedValueOnce(null);
 
-			// Query 2: next episodes via raw SQL
-			mockPrismaService.$queryRaw = vi.fn().mockResolvedValue([
-				{
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 3,
-					name: "Episode 3",
-					airDate: new Date("2024-01-11T00:00:00.000Z"),
-					overview: "Next up",
-					stillPath: "/still-3.jpg",
-				},
-			]);
+			const { items } = await service.getUserUpNext("did:plc:abc123");
 
-			// Query 3: total aired episodes
-			mockPrismaService.episode = {
-				...mockPrismaService.episode,
-				groupBy: vi.fn().mockResolvedValue([{ showId: "show-1", _count: 10 }]),
-			};
-
-			// Query 4: watched episodes groupBy
-			mockPrismaService.trackedEpisode.groupBy = vi.fn().mockResolvedValue([
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 1 },
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 2 },
-			]);
-
-			mockPrismaService.show.findUnique.mockResolvedValue({
-				posterPath: "/show-one.jpg",
-				colors: { primary: "#111111" },
-			});
-
-			const result = await service.getUserUpNext("did:plc:abc123");
-
-			expect(result.items).toHaveLength(1);
-			expect(result.items[0]).toMatchObject({
-				showId: "show-1",
-				totalEpisodes: 10,
-				episodesWatched: 2,
-				lastWatched: { seasonNumber: 1, episodeNumber: 2 },
-				nextEpisode: {
-					seasonNumber: 1,
-					episodeNumber: 3,
-					name: "Episode 3",
-				},
-			});
-			expect(result.total).toBe(1);
-			expect(result.page).toBe(1);
-			expect(result.pageSize).toBe(8);
-
-			// The anchor VALUES rows are bound parameters, never inlined SQL text.
-			const nextEpisodeQuery = mockPrismaService.$queryRaw.mock.calls[0][0];
-			expect(nextEpisodeQuery.values).toEqual(
-				expect.arrayContaining(["show-1", 1, 2]),
-			);
-			expect(nextEpisodeQuery.sql).not.toContain("show-1");
-		});
-
-		it("narrows the anchor query to one show when showId is given (issue #201)", async () => {
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([]);
-
-			await service.getUserUpNext(
-				"did:plc:abc123",
-				1,
-				8,
-				"lastWatched",
-				"desc",
-				"show-1",
-			);
-
-			expect(mockPrismaService.trackedEpisode.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: expect.objectContaining({ showId: "show-1" }),
-				}),
-			);
-		});
-
-		it("anchors on the most recent watch, so a rewatch of an early episode moves up-next back (issue #158 semantics)", async () => {
-			// The user is deep into the show (watched through S3E5), but their
-			// most recent watch is a rewatch of S1E2. The anchor query orders by
-			// watchedDate desc with distinct per show, so the DB hands back the
-			// rewatched episode as the anchor — codified here as the intended
-			// behavior: up-next follows the rewatch, not the furthest progress.
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
-				{
-					id: "tracked-rewatch",
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 2,
-					watchedDate: new Date("2024-06-01T00:00:00.000Z"),
-					createdAt: new Date("2024-06-01T00:00:00.000Z"),
-					show: {
-						showId: "show-1",
-						title: "Show One",
-						posterPath: "/show-one.jpg",
-						backdropPath: null,
-						firstAirYear: 2024,
-						firstAirDate: new Date("2024-01-01T00:00:00.000Z"),
-						overview: "Overview 1",
-						colors: { primary: "#111111" },
-					},
-				},
-			]);
-
-			// Next aired episode after the S1E2 anchor is S1E3.
-			mockPrismaService.$queryRaw = vi.fn().mockResolvedValue([
-				{
-					showId: "show-1",
-					seasonNumber: 1,
-					episodeNumber: 3,
-					name: "Episode 3",
-					airDate: new Date("2024-01-11T00:00:00.000Z"),
-					overview: "Right after the rewatch",
-					stillPath: "/still-3.jpg",
-				},
-			]);
-
-			mockPrismaService.episode = {
-				...mockPrismaService.episode,
-				groupBy: vi.fn().mockResolvedValue([{ showId: "show-1", _count: 30 }]),
-			};
-
-			// Distinct watched episodes include S1E3 (already seen on the first
-			// run through) — it must still come back as up-next.
-			mockPrismaService.trackedEpisode.groupBy = vi.fn().mockResolvedValue([
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 1 },
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 2 },
-				{ showId: "show-1", seasonNumber: 1, episodeNumber: 3 },
-				{ showId: "show-1", seasonNumber: 2, episodeNumber: 1 },
-				{ showId: "show-1", seasonNumber: 3, episodeNumber: 5 },
-			]);
-
-			mockPrismaService.show.findUnique.mockResolvedValue({
-				posterPath: "/show-one.jpg",
-				colors: { primary: "#111111" },
-			});
-
-			const result = await service.getUserUpNext("did:plc:abc123");
-
-			// The anchor query must select the newest watch per show, not the
-			// furthest episode: watchedDate desc first, distinct on showId. An
-			// undated Watch must never win the anchor, so nulls sort last. Only
-			// a tie on watchedDate falls through to the furthest Episode (#633).
-			expect(mockPrismaService.trackedEpisode.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					orderBy: [
-						{ watchedDate: { sort: "desc", nulls: "last" } },
-						{ seasonNumber: "desc" },
-						{ episodeNumber: "desc" },
-						{ createdAt: "desc" },
-					],
-					distinct: ["showId"],
-				}),
-			);
-
-			expect(result.items).toHaveLength(1);
-			expect(result.items[0]).toMatchObject({
-				showId: "show-1",
-				episodesWatched: 5,
-				totalEpisodes: 30,
-				// Anchored on the rewatched early episode…
-				lastWatched: { seasonNumber: 1, episodeNumber: 2 },
-				// …and up-next is its immediate successor, even though the user
-				// already watched it on the first run through the show.
-				nextEpisode: {
-					seasonNumber: 1,
-					episodeNumber: 3,
-					name: "Episode 3",
-				},
-			});
-		});
-		it("anchors a season added in one go on its last Episode, not on insert order (#633)", async () => {
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([]);
-
-			await service.getUserUpNext("did:plc:abc123");
-
-			// A bulk add gives every Watch the same watchedDate, and the rows'
-			// createdAt order is whatever the insert produced. Season and Episode
-			// must break that tie before createdAt, or the anchor lands mid-season
-			// and Up Next suggests an Episode already on the Shelf.
-			const { orderBy } =
-				mockPrismaService.trackedEpisode.findMany.mock.calls[0][0];
-			const keys = orderBy.map((entry: object) => Object.keys(entry)[0]);
-			expect(keys).toEqual([
-				"watchedDate",
-				"seasonNumber",
-				"episodeNumber",
-				"createdAt",
+			expect(colors.mock.calls).toEqual([["missing"], ["incomplete"]]);
+			expect(items.map((item) => item.show.colors)).toEqual([
+				stored,
+				extracted,
+				undefined,
 			]);
 		});
 	});
@@ -621,7 +475,7 @@ describe("ShowProgressService", () => {
 				title: "VisionQuest",
 				firstAirDate: new Date("2026-10-13"),
 			};
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
+			mockPrismaService.trackedEpisode.groupBy.mockResolvedValue([
 				{ showId: show.showId },
 			]);
 			mockPrismaService.episode.findMany.mockResolvedValue(
@@ -666,7 +520,7 @@ describe("ShowProgressService", () => {
 
 		it("should return upcoming tracked-show airings and future watchlist releases", async () => {
 			// Mock tracked episodes to get the shows the user is watching
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
+			mockPrismaService.trackedEpisode.groupBy.mockResolvedValue([
 				{
 					id: "tracked-1",
 					showId: "show-1",
@@ -963,62 +817,6 @@ describe("ShowProgressService", () => {
 					seasons: [],
 				},
 			]);
-		});
-	});
-
-	describe("getUserShows", () => {
-		it("groups interleaved episodes while keeping the newest representative and colors", async () => {
-			const colors = { primary: "#112233", secondary: "#445566" };
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([
-				{
-					id: "tracked-1",
-					showId: "123",
-					watchedDate: new Date("2024-01-15"),
-					show: { name: "Show 1", colors },
-				},
-				{
-					id: "tracked-2",
-					showId: "456",
-					watchedDate: new Date("2024-01-12"),
-					show: { name: "Show 2", colors: null },
-				},
-				{
-					id: "tracked-3",
-					showId: "123",
-					watchedDate: new Date("2024-01-10"),
-					show: { name: "Show 1", colors: null },
-				},
-			]);
-
-			const result = await service.getUserShows("did:plc:abc123");
-
-			expect(mockPrismaService.trackedEpisode.findMany).toHaveBeenCalledWith({
-				where: { userDid: "did:plc:abc123" },
-				include: { show: true },
-				orderBy: [
-					{ watchedDate: { sort: "desc", nulls: "last" } },
-					{ createdAt: "desc" },
-				],
-			});
-			expect(result).toHaveLength(2);
-			expect(result[0]).toMatchObject({
-				id: "tracked-1",
-				showId: "123",
-				episodeWatchCount: 2,
-			});
-			expect(result[0].show.colors).toEqual(colors);
-			expect(result[1]).toMatchObject({ showId: "456", episodeWatchCount: 1 });
-			expect(mockPrismaService.trackedEpisode.findMany).toHaveBeenCalledTimes(
-				1,
-			);
-		});
-
-		it("returns an empty array when the user has no tracked shows", async () => {
-			mockPrismaService.trackedEpisode.findMany.mockResolvedValue([]);
-
-			await expect(service.getUserShows("did:plc:unknown")).resolves.toEqual(
-				[],
-			);
 		});
 	});
 });

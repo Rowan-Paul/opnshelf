@@ -1,4 +1,5 @@
 import {
+	requestAchievementCheck,
 	reviewsControllerDeleteReviewMutation,
 	reviewsControllerGetUserReviewsInfiniteQueryKey,
 	reviewsControllerGetUserReviewsQueryKey,
@@ -186,6 +187,7 @@ function ReviewCard({
 			{
 				onSuccess: () => {
 					invalidateList();
+					requestAchievementCheck();
 					toast.success("Review deleted");
 				},
 				onError: () => toast.error("Failed to delete review"),

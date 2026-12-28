@@ -16,7 +16,7 @@ import type {
 	TMDBCreditsSummary,
 	TMDBFullCredits,
 } from "../tmdb/tmdb-credits.util";
-import { ColorExtractionService } from "./color-extraction.service";
+import { PosterColorsService } from "./poster-colors.service";
 import {
 	MoviesTmdbService,
 	type TMDBMovie,
@@ -36,7 +36,7 @@ export class MoviesService {
 
 	constructor(
 		private prisma: PrismaService,
-		private colorExtraction: ColorExtractionService,
+		private posterColors: PosterColorsService,
 		private moviesTmdb: MoviesTmdbService,
 	) {}
 
@@ -147,44 +147,31 @@ export class MoviesService {
 	}
 
 	async upsertMovie(movieData: TMDBMovie) {
-		// Extract colors from poster if available
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			movieData.poster_path ?? null,
-		);
+		const movieId = movieData.id.toString();
+		const posterPath = movieData.poster_path ?? null;
+		const data = {
+			title: movieData.title,
+			posterPath,
+			backdropPath: movieData.backdrop_path ?? null,
+			releaseYear: movieData.release_date
+				? yearOf(movieData.release_date)
+				: null,
+			releaseDate: movieData.release_date
+				? dbDateOf(movieData.release_date)
+				: null,
+			overview: movieData.overview ?? null,
+		};
 
-		return this.prisma.movie.upsert({
-			where: { movieId: movieData.id.toString() },
-			create: {
-				movieId: movieData.id.toString(),
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				colors: colors ?? undefined,
-			},
-			update: {
-				title: movieData.title,
-				posterPath: movieData.poster_path ?? null,
-				backdropPath: movieData.backdrop_path ?? null,
-				releaseYear: movieData.release_date
-					? yearOf(movieData.release_date)
-					: null,
-				releaseDate: movieData.release_date
-					? dbDateOf(movieData.release_date)
-					: null,
-				overview: movieData.overview ?? null,
-				// Keep palette in sync with current extraction algorithm.
-				colors: colors ?? undefined,
-			},
+		const movie = await this.prisma.movie.upsert({
+			where: { movieId },
+			create: { movieId, ...data },
+			update: data,
 		});
+		this.posterColors.refresh("movie", movieId, posterPath, movie.colors);
+		return movie;
 	}
 
+	/** The stored colors. Missing or outdated ones are read in the background, for a later request. */
 	async ensureMovieHasColors(movieId: string): Promise<{
 		primary?: string;
 		secondary?: string;
@@ -203,35 +190,13 @@ export class MoviesService {
 			return null;
 		}
 
-		// If colors already exist, return them
-		const existingColors = movie.colors as {
+		this.posterColors.refresh("movie", movieId, movie.posterPath, movie.colors);
+		return movie.colors as {
 			primary?: string;
 			secondary?: string;
 			accent?: string;
 			muted?: string;
 		} | null;
-		if (existingColors?.primary) {
-			return existingColors;
-		}
-
-		// Extract colors if missing
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			movie.posterPath,
-		);
-
-		if (!colors) {
-			return existingColors ?? null;
-		}
-
-		// Update the movie with extracted colors
-		await this.prisma.movie.update({
-			where: { movieId },
-			data: {
-				colors: colors,
-			},
-		});
-
-		return colors;
 	}
 
 	/**

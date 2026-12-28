@@ -6,6 +6,7 @@ export const emailCategories = {
 	WatchlistReleases: "Watchlist releases",
 	NewSeasons: "new seasons",
 	Stats: "Watch Recaps",
+	Onboarding: "getting started",
 } as const;
 
 function signature(secret: string, body: string): Buffer {

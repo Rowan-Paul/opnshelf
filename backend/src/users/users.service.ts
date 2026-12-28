@@ -1,3 +1,8 @@
+import { AtmochiService } from "./atmochi.service";
+import {
+	AccountDeletingError,
+	AccountWriteGate,
+} from "../privacy/account-write-gate";
 import { PrivateSettingsService } from "../pds/private-settings.service";
 import { rebaseAvatarUrl } from "./avatar-url";
 import {
@@ -7,6 +12,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import { Prisma, type BlogMirrorFormat } from "../generated/client";
 import { ListsService } from "../lists/lists.service";
 import { ReviewsService } from "../reviews/reviews.service";
@@ -17,6 +23,7 @@ import type {
 	ImportBlueskyFollowsResponseDto,
 } from "./dto/import-history.dto";
 import type {
+	ProfileAtmochiDto,
 	PublicUserProfileDto,
 	UserProfileDto,
 	UpdateUserSettingsDto,
@@ -46,15 +53,14 @@ export class UsersService {
 		private readonly reviewsService: ReviewsService,
 		private readonly shelfService: ShelfService,
 		private readonly privateSettings: PrivateSettingsService,
+		private readonly accountWrites: AccountWriteGate,
+		private readonly atmochi: AtmochiService,
 	) {}
 
 	/**
 	 * Get user settings by DID
 	 */
-	async getUserSettings(
-		did: string,
-		_session?: ATSession,
-	): Promise<UserSettingsDto> {
+	async getUserSettings(did: string): Promise<UserSettingsDto> {
 		const user = await this.prisma.user.findUnique({
 			where: { did },
 			select: {
@@ -68,6 +74,7 @@ export class UsersService {
 				reviewsMirrorFormat: true,
 				blogIntegrationEnabled: true,
 				blueskyCrossPostEnabled: true,
+				blueskyCheckInPosts: true,
 				welcomeTourWebVersion: true,
 				welcomeTourMobileVersion: true,
 			},
@@ -88,6 +95,7 @@ export class UsersService {
 			reviewsMirrorFormat: user.reviewsMirrorFormat,
 			blogIntegrationEnabled: user.blogIntegrationEnabled,
 			blueskyCrossPostEnabled: user.blueskyCrossPostEnabled,
+			blueskyCheckInPosts: user.blueskyCheckInPosts,
 			welcomeTourWebVersion: user.welcomeTourWebVersion,
 			welcomeTourMobileVersion: user.welcomeTourMobileVersion,
 		};
@@ -144,63 +152,79 @@ export class UsersService {
 			}
 		}
 
-		const updatedUser = await this.prisma.user.update({
-			where: { did },
-			data: {
-				...(dto.timezone !== undefined && { timezone: dto.timezone }),
-				...(dto.timeFormat !== undefined && {
-					timeFormat: dto.timeFormat,
-				}),
-				...(dto.watchCountry !== undefined && {
-					watchCountry: dto.watchCountry,
-				}),
-				...(dto.streamingServiceIds !== undefined && {
-					streamingServiceIds: [...new Set(dto.streamingServiceIds)],
-				}),
-				...(dto.alwaysShowSpoilers !== undefined && {
-					alwaysShowSpoilers: dto.alwaysShowSpoilers,
-				}),
-				...(dto.reviewsMirrorFormat !== undefined && {
-					reviewsMirrorFormat: dto.reviewsMirrorFormat as BlogMirrorFormat,
-				}),
-				...(dto.welcomeTourWebVersion !== undefined && {
-					welcomeTourWebVersion: dto.welcomeTourWebVersion,
-				}),
-				...(dto.welcomeTourMobileVersion !== undefined && {
-					welcomeTourMobileVersion: dto.welcomeTourMobileVersion,
-				}),
-				...reviewsPublicationPatch,
+		const { updatedUser, publicationChanged } = await this.prisma.$transaction(
+			async (tx) => {
+				const publicationChanged = await this.abandonBlogMirrors(
+					tx,
+					did,
+					reviewsPublicationPatch.reviewsPublicationUri,
+				);
+				const updatedUser = await tx.user.update({
+					where: { did },
+					data: {
+						...(dto.timezone !== undefined && { timezone: dto.timezone }),
+						...(dto.timeFormat !== undefined && {
+							timeFormat: dto.timeFormat,
+						}),
+						...(dto.watchCountry !== undefined && {
+							watchCountry: dto.watchCountry,
+						}),
+						...(dto.streamingServiceIds !== undefined && {
+							streamingServiceIds: [...new Set(dto.streamingServiceIds)],
+						}),
+						...(dto.alwaysShowSpoilers !== undefined && {
+							alwaysShowSpoilers: dto.alwaysShowSpoilers,
+						}),
+						...(dto.blueskyCheckInPosts != null && {
+							blueskyCheckInPosts: dto.blueskyCheckInPosts,
+						}),
+						...(dto.reviewsMirrorFormat !== undefined && {
+							reviewsMirrorFormat: dto.reviewsMirrorFormat as BlogMirrorFormat,
+						}),
+						...(dto.welcomeTourWebVersion !== undefined && {
+							welcomeTourWebVersion: dto.welcomeTourWebVersion,
+						}),
+						...(dto.welcomeTourMobileVersion !== undefined && {
+							welcomeTourMobileVersion: dto.welcomeTourMobileVersion,
+						}),
+						...reviewsPublicationPatch,
+					},
+					select: {
+						timezone: true,
+						timeFormat: true,
+						watchCountry: true,
+						streamingServiceIds: true,
+						alwaysShowSpoilers: true,
+						reviewsPublicationUri: true,
+						reviewsPublicationName: true,
+						reviewsMirrorFormat: true,
+						blogIntegrationEnabled: true,
+						blueskyCrossPostEnabled: true,
+						blueskyCheckInPosts: true,
+						welcomeTourWebVersion: true,
+						welcomeTourMobileVersion: true,
+					},
+				});
+				return { updatedUser, publicationChanged };
 			},
-			select: {
-				timezone: true,
-				timeFormat: true,
-				watchCountry: true,
-				streamingServiceIds: true,
-				alwaysShowSpoilers: true,
-				reviewsPublicationUri: true,
-				reviewsPublicationName: true,
-				reviewsMirrorFormat: true,
-				blogIntegrationEnabled: true,
-				blueskyCrossPostEnabled: true,
-				welcomeTourWebVersion: true,
-				welcomeTourMobileVersion: true,
-			},
-		});
+		);
 
-		// Selecting a blog or changing its reader format backfills existing mirrors
-		// so they converge on the saved explicit choice (ADR-0013/0014).
-		// Best-effort — a mirror hiccup must not fail the settings save.
+		// Choosing the same Publication again or another reader format rewrites the
+		// managed mirrors, so they converge on the saved choice (ADR-0014). Another
+		// Publication performs no external writes (ADR-0013).
+		// Best-effort: a mirror hiccup must not fail the settings save.
 		if (
+			!publicationChanged &&
 			updatedUser.reviewsPublicationUri &&
 			(reviewsPublicationPatch.reviewsPublicationUri ||
 				dto.reviewsMirrorFormat !== undefined) &&
 			session
 		) {
 			try {
-				await this.reviewsService.backfillBlogMirror(did, session);
+				await this.reviewsService.resyncBlogMirrors(did, session);
 			} catch (error) {
 				this.logger.warn(
-					`Blog-mirror backfill failed for ${did}`,
+					`Blog Mirror resync failed for ${did}`,
 					error instanceof Error ? error.stack : undefined,
 				);
 			}
@@ -217,9 +241,33 @@ export class UsersService {
 			reviewsMirrorFormat: updatedUser.reviewsMirrorFormat,
 			blogIntegrationEnabled: updatedUser.blogIntegrationEnabled,
 			blueskyCrossPostEnabled: updatedUser.blueskyCrossPostEnabled,
+			blueskyCheckInPosts: updatedUser.blueskyCheckInPosts,
 			welcomeTourWebVersion: updatedUser.welcomeTourWebVersion,
 			welcomeTourMobileVersion: updatedUser.welcomeTourMobileVersion,
 		};
+	}
+
+	/**
+	 * Selecting another Publication leaves the existing mirror documents to the
+	 * User: only the pointers go (ADR-0013). Clearing the Publication pauses
+	 * instead and keeps them. Returns whether the Publication changes.
+	 */
+	private async abandonBlogMirrors(
+		tx: Prisma.TransactionClient,
+		did: string,
+		publicationUri: string | null | undefined,
+	): Promise<boolean> {
+		if (publicationUri === undefined) return false;
+		const [user] = await tx.$queryRaw<
+			{ reviewsPublicationUri: string | null }[]
+		>`SELECT "reviewsPublicationUri" FROM "User" WHERE "did" = ${did} FOR UPDATE`;
+		const previous = user?.reviewsPublicationUri ?? null;
+		if (previous && publicationUri && previous !== publicationUri)
+			// Raw, because Prisma would also bump `updatedAt`, which readers see.
+			await tx.$executeRaw`
+				UPDATE "Review" SET "blogDocumentUri" = NULL, "blogDocumentCid" = NULL
+				WHERE "userDid" = ${did} AND "blogDocumentUri" IS NOT NULL`;
+		return previous !== publicationUri;
 	}
 
 	async deletePrivateSettings(did: string, session: ATSession) {
@@ -257,6 +305,9 @@ export class UsersService {
 		if (dto.showTangledOnProfile !== undefined) {
 			visibilityData.showTangledOnProfile = dto.showTangledOnProfile;
 		}
+		if (dto.showAtmochiOnProfile !== undefined) {
+			visibilityData.showAtmochiOnProfile = dto.showAtmochiOnProfile;
+		}
 
 		if (Object.keys(visibilityData).length > 0) {
 			await this.prisma.user.update({
@@ -273,6 +324,8 @@ export class UsersService {
 				dto.showBlueskyOnProfile ?? user.showBlueskyOnProfile,
 			showTangledOnProfile:
 				dto.showTangledOnProfile ?? user.showTangledOnProfile,
+			showAtmochiOnProfile:
+				dto.showAtmochiOnProfile ?? user.showAtmochiOnProfile,
 		};
 	}
 
@@ -305,6 +358,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 		};
 	}
 
@@ -329,6 +383,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 		};
 	}
 
@@ -341,9 +396,17 @@ export class UsersService {
 			avatarUrl: string | null;
 		},
 	): Promise<void> {
-		await this.runProfileWriteWithDefaultLists(did, session, () =>
-			this.profileService.seedProfileForNewUser(did, session, seed),
-		);
+		try {
+			await this.accountWrites.run(did, () =>
+				this.runProfileWriteWithDefaultLists(did, session, () =>
+					this.profileService.seedProfileForNewUser(did, session, seed),
+				),
+			);
+		} catch (error) {
+			// Signing in on another device must not bring back a deleted profile.
+			if (error instanceof AccountDeletingError) return;
+			throw error;
+		}
 		// Discover social profiles asynchronously — don't block onboarding
 		void this.profileService.discoverSocialProfiles(did, seed.handle);
 	}
@@ -380,6 +443,7 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 			},
 		});
 
@@ -399,6 +463,7 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
 			},
 		});
 
@@ -409,16 +474,44 @@ export class UsersService {
 			tangledProfileUrl: updated?.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: updated?.showBlueskyOnProfile ?? true,
 			showTangledOnProfile: updated?.showTangledOnProfile ?? true,
+			showAtmochiOnProfile: updated?.showAtmochiOnProfile ?? false,
+		};
+	}
+
+	/**
+	 * The pet for a profile. Only the owner can read it before opting in, so
+	 * Settings can say whether there is one to show.
+	 */
+	async getProfileAtmochi(
+		handleOrDid: string,
+		viewerDid?: string,
+	): Promise<ProfileAtmochiDto> {
+		const user = await this.prisma.user.findUnique({
+			where: userByHandleOrDid(handleOrDid),
+			select: { did: true, handle: true, showAtmochiOnProfile: true },
+		});
+		if (!user) {
+			throw new NotFoundException("User not found");
+		}
+		if (!user.showAtmochiOnProfile && viewerDid !== user.did) {
+			return { atmochi: null };
+		}
+		const pet = await this.atmochi.getPet(user.did);
+		return {
+			atmochi: pet && {
+				...pet,
+				url: `https://atmochi.pet/@${encodeURIComponent(user.handle)}`,
+			},
 		};
 	}
 
 	async getPublicProfileByHandle(
-		handle: string,
+		handleOrDid: string,
 		viewerDid?: string,
 	): Promise<PublicUserProfileDto> {
-		const normalizedHandle = handle.trim().replace(/^@/, "").toLowerCase();
+		const where = userByHandleOrDid(handleOrDid);
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where,
 			select: {
 				watchVisibility: true,
 				privacyScopes: {
@@ -434,11 +527,13 @@ export class UsersService {
 				tangledProfileUrl: true,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: true,
+				// Without its own filter, each count groups the whole table.
 				_count: {
 					select: {
-						followers: true,
-						following: true,
-						reviews: true,
+						followers: { where: { following: where } },
+						following: { where: { follower: where } },
+						reviews: { where: { user: where } },
 					},
 				},
 			},
@@ -481,6 +576,7 @@ export class UsersService {
 			tangledProfileUrl: user.tangledProfileUrl,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
 			followersCount: user._count.followers,
 			followingCount: user._count.following,
 			reviewsCount: user._count.reviews,

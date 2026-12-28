@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { PUBLIC_MEDIA_CACHE_CONTROL } from "./cache-control";
 import { applyCatalogEdgeCache } from "./catalog-edge-cache";

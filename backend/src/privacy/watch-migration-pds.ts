@@ -11,7 +11,10 @@ import {
 	type WatchReference,
 } from "./watch-record-migration";
 
-import { rateLimitRetrySeconds } from "../common/rate-limit-headers";
+import {
+	rateLimitLow,
+	rateLimitRetrySeconds,
+} from "../common/rate-limit-headers";
 import { spaceUri } from "./space-uri";
 
 export const WATCH_SPACE_TYPE = "xyz.opnshelf.watches";
@@ -41,6 +44,8 @@ function object(value: unknown): value is Record<string, unknown> {
  * private deletion rechecks the source under the documented alpha contract. */
 export class WatchMigrationPds implements ReversibleWatchMigrationRepository {
 	readonly space: string;
+	/** Seconds until the PDS restores a request budget that is nearly spent. */
+	lowBudgetSeconds: number | undefined;
 	constructor(
 		private readonly ownerDid: string,
 		private readonly session: WatchOAuthSession,
@@ -119,6 +124,9 @@ export class WatchMigrationPds implements ReversibleWatchMigrationRepository {
 				retrySeconds,
 			);
 		}
+		// Leave the rest of the budget to the User's own actions.
+		if (rateLimitLow(response.headers))
+			this.lowBudgetSeconds = rateLimitRetrySeconds(response.headers, 300);
 		const reader = response.body?.getReader();
 		const chunks: Uint8Array[] = [];
 		let size = 0;

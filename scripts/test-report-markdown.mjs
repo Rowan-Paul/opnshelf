@@ -32,19 +32,27 @@ function codeBlock(text) {
 }
 
 export function renderReport({ results, workspace, reportUrl, root }) {
-	const failures = results.testResults.flatMap((file) => {
-		const path = relative(root, file.name);
-		const tests = file.assertionResults
-			.filter((test) => test.status === "failed")
-			.map((test) => ({
-				name: [path, ...test.ancestorTitles, test.title].join(" > "),
+	const failures = [];
+	let totalFailures = 0;
+	for (const file of results.testResults) {
+		let hasFailedTest = false;
+		for (const test of file.assertionResults) {
+			if (test.status !== "failed") continue;
+			hasFailedTest = true;
+			totalFailures++;
+			if (failures.length >= MAX_FAILURES) continue;
+			failures.push({
+				name: [relative(root, file.name), ...test.ancestorTitles, test.title].join(" > "),
 				message: test.failureMessages.join("\n\n"),
-			}));
+			});
+		}
 		// A file that fails to load has a message but no failed tests.
-		return file.status === "failed" && tests.length === 0
-			? [{ name: path, message: file.message }]
-			: tests;
-	});
+		if (file.status === "failed" && !hasFailedTest) {
+			totalFailures++;
+			if (failures.length < MAX_FAILURES)
+				failures.push({ name: relative(root, file.name), message: file.message });
+		}
+	}
 	const skipped = results.numPendingTests + results.numTodoTests;
 	const counts = [
 		results.numFailedTests && `${results.numFailedTests} failed`,
@@ -55,14 +63,12 @@ export function renderReport({ results, workspace, reportUrl, root }) {
 	const parts = [
 		`## ${results.success ? "✅" : "❌"} ${workspace}`,
 		counts.join(" · "),
-		...failures
-			.slice(0, MAX_FAILURES)
-			.map(({ name, message }) =>
-				codeBlock(`FAIL ${name}\n\n${shorten(message).replaceAll(`${root}/`, "")}`),
-			),
+		...failures.map(({ name, message }) =>
+			codeBlock(`FAIL ${name}\n\n${shorten(message).replaceAll(`${root}/`, "")}`),
+		),
 	];
-	if (failures.length > MAX_FAILURES)
-		parts.push(`${failures.length - MAX_FAILURES} more failures in the full report.`);
+	if (totalFailures > MAX_FAILURES)
+		parts.push(`${totalFailures - MAX_FAILURES} more failures in the full report.`);
 	if (reportUrl) parts.push(`[Open the full report](${reportUrl})`);
 	return `${parts.join("\n\n")}\n`;
 }

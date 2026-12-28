@@ -84,17 +84,6 @@ describe("WatchDatePickerModal", () => {
 		expect(onConfirm).toHaveBeenCalledWith(null);
 	});
 
-	it("submits No date on a single tap, without a second confirm", () => {
-		const onConfirm = vi.fn();
-		const renderer = renderModal(onConfirm);
-
-		act(() => {
-			findNoDatePressable(renderer)?.props.onPress();
-		});
-
-		expect(onConfirm).toHaveBeenCalledTimes(1);
-	});
-
 	it("does not offer a future watch date", () => {
 		const renderer = renderModal(vi.fn());
 

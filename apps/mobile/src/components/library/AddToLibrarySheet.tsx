@@ -19,12 +19,17 @@ export function AddToLibrarySheet({
 	onDismiss,
 	ownedFormats,
 	isLoading,
+	isLoadError,
+	onRetry,
 	onToggle,
 }: {
 	visible: boolean;
 	onDismiss: () => void;
 	ownedFormats: Set<LibraryFormat>;
 	isLoading?: boolean;
+	/** What is owned could not be read, which is not the same as nothing. */
+	isLoadError?: boolean;
+	onRetry?: () => void;
 	onToggle: (format: LibraryFormat, boxSet?: string) => void;
 }) {
 	const colors = useThemeColors();
@@ -52,7 +57,22 @@ export function AddToLibrarySheet({
 						onChangeText={setBoxSet}
 					/>
 
-					{isLoading ? (
+					{isLoadError ? (
+						<View className="items-start gap-3 py-4">
+							<Text className="text-muted-foreground text-sm">
+								Couldn’t load your library.
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								onPress={onRetry}
+								className="rounded-lg border border-border px-4 py-2.5"
+							>
+								<Text className="font-semibold text-accent-text text-sm">
+									Try again
+								</Text>
+							</Pressable>
+						</View>
+					) : isLoading ? (
 						<View className="gap-2">
 							{Array.from({ length: 3 }, (_, i) => i).map((i) => (
 								<View
@@ -73,6 +93,9 @@ export function AddToLibrarySheet({
 									return (
 										<Pressable
 											key={value}
+											accessibilityRole="checkbox"
+											accessibilityState={{ checked: isOwned }}
+											accessibilityLabel={label}
 											onPress={() => onToggle(value, boxSet)}
 											className="flex-row items-center gap-3 rounded-lg border border-border p-3"
 										>

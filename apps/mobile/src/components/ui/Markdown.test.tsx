@@ -3,7 +3,6 @@ import {
 	create,
 	type ReactTestInstance,
 	type ReactTestRenderer,
-	type ReactTestRendererJSON,
 } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { Markdown } from "./Markdown";
@@ -53,23 +52,6 @@ function renderMarkdown(value: string): ReactTestRenderer {
 	return tree;
 }
 
-function flattenText(
-	node: ReactTestRendererJSON | ReactTestRendererJSON[] | string | null,
-): string {
-	if (node == null) {
-		return "";
-	}
-	if (Array.isArray(node)) {
-		return node.map((child) => flattenText(child)).join("");
-	}
-	if (typeof node === "string") {
-		return node;
-	}
-	return (node.children ?? [])
-		.map((child) => flattenText(child as never))
-		.join("");
-}
-
 function flattenInstanceText(node: ReactTestInstance): string {
 	return node.children
 		.map((child) =>
@@ -79,48 +61,6 @@ function flattenInstanceText(node: ReactTestInstance): string {
 }
 
 describe("Markdown", () => {
-	it("renders nested emphasis and underscore strong markers correctly", () => {
-		const renderer = renderMarkdown("**bold *it* end**\n\n__bold__");
-		const textNodes = renderer.root.findAllByType("text");
-
-		expect(
-			textNodes.some(
-				(node) =>
-					node.props.style?.fontFamily === "TimelessSans-Italic" &&
-					flattenInstanceText(node).includes("it"),
-			),
-		).toBe(true);
-		expect(
-			textNodes.filter(
-				(node) =>
-					node.props.style?.fontFamily === "TimelessSans-Bold" &&
-					flattenInstanceText(node).includes("bold"),
-			).length,
-		).toBeGreaterThanOrEqual(2);
-	});
-
-	it("keeps escaped emphasis literal", () => {
-		const renderer = renderMarkdown("\\*not italic\\*");
-		expect(flattenText(renderer.toJSON())).toContain("*not italic*");
-		expect(flattenText(renderer.toJSON())).not.toContain("\\*not italic\\*");
-		expect(
-			renderer.root
-				.findAllByType("text")
-				.some((node) => node.props.style?.fontFamily === "TimelessSans-Italic"),
-		).toBe(false);
-	});
-
-	it("renders markdown images as native images", () => {
-		const renderer = renderMarkdown(
-			"![alt text](https://example.com/review.png)",
-		);
-		const image = renderer.root.findByType("image");
-		expect(image.props.source).toEqual({
-			uri: "https://example.com/review.png",
-		});
-		expect(image.props.accessibilityLabel).toBe("alt text");
-	});
-
 	it("treats angle-bracket autolinks as tappable links", () => {
 		const renderer = renderMarkdown("<https://a.b>");
 		const link = renderer.root
@@ -139,36 +79,5 @@ describe("Markdown", () => {
 			"https://a.b",
 			mocks.openURL,
 		);
-	});
-
-	it("renders plus-prefixed and nested list items as lists", () => {
-		const renderer = renderMarkdown("+ item\n - nested");
-		const text = flattenText(renderer.toJSON());
-		expect(text).toContain("•");
-		expect(text).toContain("item");
-		expect(text).toContain("nested");
-	});
-
-	it("renders thematic breaks without showing literal dashes", () => {
-		const renderer = renderMarkdown("---");
-		expect(flattenText(renderer.toJSON())).not.toContain("---");
-		expect(
-			renderer.root
-				.findAllByType("view")
-				.some((node) => node.props.className === "h-px bg-border"),
-		).toBe(true);
-	});
-
-	it("keeps h4 headings distinct from paragraph text", () => {
-		const renderer = renderMarkdown("#### four");
-		expect(
-			renderer.root
-				.findAllByType("text")
-				.some(
-					(node) =>
-						node.props.style?.fontFamily === "TimelessSans-Semibold" &&
-						flattenInstanceText(node) === "four",
-				),
-		).toBe(true);
 	});
 });

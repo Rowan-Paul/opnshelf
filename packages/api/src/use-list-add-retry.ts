@@ -10,6 +10,7 @@ import {
 	listsControllerListPendingAddsQueryKey,
 } from "./generated/@tanstack/react-query.gen";
 import { listsControllerListPendingAdds } from "./generated/sdk.gen";
+import { isMutationCurrent } from "./query-patch";
 
 type RetryIntent = {
 	path: { slug: string };
@@ -68,14 +69,28 @@ export function useListAddRetry(userDid: string | undefined, observe: boolean) {
 	const accept = useMutation({
 		...listsControllerAcceptListAddRetryMutation(),
 		onSuccess: (_, intent) => {
+			if (!isMutationCurrent(queryClient, intent)) return;
 			refreshListViews(queryClient, userDid, [intent.path.slug]);
 			return refetch();
 		},
 	});
 	const cancel = useMutation({
 		...listsControllerCancelListAddRetryMutation(),
-		onSettled: refetch,
+		onSettled: (_data, _error, intent) => {
+			if (isMutationCurrent(queryClient, intent)) return refetch();
+		},
 	});
+	const answer = async (
+		intent: RetryIntent,
+		request: Promise<unknown>,
+	): Promise<"signed-out" | undefined> => {
+		try {
+			await request;
+		} catch (error) {
+			if (isMutationCurrent(queryClient, intent)) throw error;
+		}
+		return isMutationCurrent(queryClient, intent) ? undefined : "signed-out";
+	};
 	const previous = useRef<
 		{ did?: string; rows: { token: string; slug: string }[] } | undefined
 	>(undefined);
@@ -102,7 +117,9 @@ export function useListAddRetry(userDid: string | undefined, observe: boolean) {
 
 	return {
 		rows: pending.data ?? [],
-		accept: (intent: RetryIntent) => accept.mutateAsync(intent),
-		cancel: (intent: RetryIntent) => cancel.mutateAsync(intent),
+		accept: (intent: RetryIntent) =>
+			answer(intent, accept.mutateAsync(intent)),
+		cancel: (intent: RetryIntent) =>
+			answer(intent, cancel.mutateAsync(intent)),
 	};
 }

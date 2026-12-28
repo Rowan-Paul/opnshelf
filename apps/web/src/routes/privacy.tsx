@@ -63,9 +63,12 @@ function PrivacyPolicyPage() {
 							password. Our own database keeps your handle and whether the email
 							has been confirmed. It also keeps a verified email address so we
 							can send release and watch-stat notifications; you can change that
-							address and turn off each email category in Settings. Signing up
-							with Google gives us the email address on your Google account,
-							which we hand to the PDS the same way.
+							address and turn off each email category in Settings. If you have
+							not logged a watch a day after we first have your address, we also
+							send one email to help you get started. It is sent only once and
+							has its own unsubscribe link. Signing up with Google gives us the
+							email address on your Google account, which we hand to the PDS the
+							same way.
 						</p>
 
 						<h3 className="font-semibold text-(--foreground)">

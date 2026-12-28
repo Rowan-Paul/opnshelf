@@ -1,3 +1,4 @@
+import { reviewPath } from "@opnshelf/api";
 import { env } from "@/lib/env";
 
 // ponytail: cosmetic slug — web routes resolve by id, so no transliteration of
@@ -46,7 +47,8 @@ export function webMediaUrl(t: Target): string {
 /**
  * Public web URL for a review: the media page with the review reader already
  * open, so a first-time visitor lands on the title it is about. Same target the
- * backend puts in a Bluesky cross-post.
+ * backend puts in a Bluesky cross-post, by DID so it survives a handle change
+ * (ADR 0067).
  */
 export function webReviewUrl(
 	media: {
@@ -56,7 +58,7 @@ export function webReviewUrl(
 		episodeNumber?: number;
 		mediaTitle?: string | null;
 	},
-	handle: string,
+	did: string,
 	rkey: string,
 ): string {
 	// The media title carries the show name as the first " — "-separated part.
@@ -83,10 +85,5 @@ export function webReviewUrl(
 						id: showId,
 						name,
 					});
-	return `${base}?review=${encodeURIComponent(`/reviews/${handle}/${rkey}`)}`;
-}
-
-/** Public web URL for a user's list, mirroring apps/web's `/profile/$handle/lists/$listSlug` route. */
-export function webListUrl(handle: string, listSlug: string): string {
-	return `${env.siteUrl}/profile/${handle}/lists/${listSlug}`;
+	return `${base}?review=${encodeURIComponent(reviewPath(did, rkey))}`;
 }

@@ -1,7 +1,12 @@
 import {
 	getHttpStatus,
 	isListItemNoteTooLong,
+	isListOrderChanged,
+	isMutationCurrent,
 	isPrivateRecordUri,
+	type ListWithItemsDto,
+	listPath,
+	listReorderErrorMessage,
 	listsControllerDeleteListMutation,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListQueryKey,
@@ -39,10 +44,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import AddListItemsDialog from "#/components/AddListItemsDialog";
+import { BatchedCards } from "#/components/BatchedCards";
+import { LoadMoreButton } from "#/components/LoadMoreButton";
 import {
 	LIST_ITEMS_GRID,
 	ListDetailSkeleton,
 } from "#/components/profile/list-skeletons";
+import { ShareButton } from "#/components/ShareButton";
 import { PrivacySection } from "#/components/settings/PrivacySection";
 import { Button } from "#/components/ui/button";
 import {
@@ -67,7 +75,7 @@ import {
 import { posthog } from "#/integrations/posthog/provider";
 import { useAuth } from "#/lib/auth-context";
 import { formatRelativeTime } from "#/lib/date-utils";
-import { ShowProgressScope } from "#/lib/hooks";
+import { useVisibleBatches } from "#/lib/hooks/useVisibleBatches";
 import { cn } from "#/lib/utils";
 import ActionableMediaCard from "../../components/ActionableMediaCard";
 
@@ -95,6 +103,15 @@ function moveItem<T>(arr: T[], from: number, to: number): T[] {
 	const [moved] = next.splice(from, 1);
 	next.splice(to, 0, moved);
 	return next;
+}
+
+function uniqueById<T extends { id: string }>(items: T[]): T[] {
+	const seen = new Set<string>();
+	return items.filter((item) => {
+		if (seen.has(item.id)) return false;
+		seen.add(item.id);
+		return true;
+	});
 }
 
 function formatDuration(minutes?: number): string | undefined {
@@ -227,6 +244,8 @@ export function ProfileListsPage({
 	const [editDescription, setEditDescription] = useState("");
 	const [reorderMode, setReorderMode] = useState(false);
 	const [reorderItems, setReorderItems] = useState<MediaInListDto[]>([]);
+	// What the server needs to refuse this order if the List changed meanwhile.
+	const [reorderVersion, setReorderVersion] = useState<string>();
 	const [dragIndex, setDragIndex] = useState<number | null>(null);
 	const [dropIndex, setDropIndex] = useState<number | null>(null);
 	const touchPointer = useRef<number | null>(null);
@@ -271,9 +290,11 @@ export function ProfileListsPage({
 
 	// Remove item from list mutation (only works for owner)
 	const removeItemMutation = useMutation({
-		mutationKey: ["lists", selectedListSlug ?? "", "removeItem"],
+		// A List's slug is what its User named it. Failure reports leave objects out.
+		mutationKey: ["lists", { slug: selectedListSlug }, "removeItem"],
 		...listsControllerRemoveItemFromListMutation(),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			posthog.capture("list_item_changed", {
 				action: "removed",
 				media_type: variables.path.mediaType,
@@ -293,7 +314,8 @@ export function ProfileListsPage({
 				}),
 			});
 		},
-		onError: (error) => {
+		onError: (error, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);
@@ -414,7 +436,7 @@ export function ProfileListsPage({
 
 	// Reorder items mutation (owner only, position order only)
 	const reorderMutation = useMutation({
-		mutationKey: ["lists", selectedListSlug ?? "", "reorder"],
+		mutationKey: ["lists", { slug: selectedListSlug }, "reorder"],
 		...listsControllerReorderListItemsMutation(),
 		onSuccess: () => {
 			toast.success("Order saved");
@@ -432,9 +454,17 @@ export function ProfileListsPage({
 				}),
 			});
 		},
-		onError: (error) => {
+		onError: async (error) => {
+			if (!isListOrderChanged(error)) {
+				toast.error(listReorderErrorMessage(error));
+				return;
+			}
+			const latest = await refetchList();
+			if (latest.data && !latest.isError) startReorder(latest.data);
 			toast.error(
-				error instanceof Error ? error.message : "Failed to save order",
+				latest.isError
+					? "This list changed, so your new order wasn't saved. Please try again."
+					: "This list changed, so your new order wasn't saved. Here's the latest.",
 			);
 		},
 	});
@@ -457,7 +487,7 @@ export function ProfileListsPage({
 	const filteredItems = useMemo(() => {
 		if (!listDetails?.items) return [];
 		const query = searchQuery.trim().toLowerCase();
-		return listDetails.items.filter((item: MediaInListDto) => {
+		const matches = listDetails.items.filter((item: MediaInListDto) => {
 			if (filter === "movie" && item.mediaType !== "movie") return false;
 			if (filter === "show" && item.mediaType === "movie") return false;
 			if (filter === "unwatched" && item.watched) return false;
@@ -466,23 +496,41 @@ export function ProfileListsPage({
 			}
 			return true;
 		});
+		return uniqueById(matches);
 	}, [listDetails?.items, searchQuery, filter]);
 
+	// Search, filters and counts above work on the whole List; only the cards
+	// on the page come in batches.
+	const { visibleItems, hasMore, loadMore, containerRef } = useVisibleBatches(
+		filteredItems,
+		JSON.stringify([
+			userDid,
+			selectedListSlug,
+			sort,
+			filter,
+			searchQuery.trim(),
+		]),
+	);
+
 	// Dedupe defensively — reorder ids must be unique.
-	const dedupedItems = useMemo(() => {
-		const items = listDetails?.items ?? [];
-		return items.filter(
-			(item, index, self) => index === self.findIndex((i) => i.id === item.id),
-		);
-	}, [listDetails?.items]);
+	const dedupedItems = useMemo(
+		() => uniqueById(listDetails?.items ?? []),
+		[listDetails?.items],
+	);
 
 	const total = listDetails?.total ?? 0;
 	const watchedCount = listDetails?.watchedCount ?? 0;
 
+	const startReorder = (list: ListWithItemsDto) => {
+		setReorderItems(uniqueById(list.items));
+		setReorderVersion(list.orderVersion);
+	};
+
 	const enterReorderMode = () => {
+		if (!listDetails) return;
 		setSearchQuery("");
 		setFilter("all");
-		setReorderItems(dedupedItems);
+		startReorder(listDetails);
 		setReorderMode(true);
 	};
 
@@ -515,7 +563,10 @@ export function ProfileListsPage({
 		if (!selectedListSlug) return;
 		reorderMutation.mutate({
 			path: { slug: selectedListSlug },
-			body: { ids: reorderItems.map((item) => item.id) },
+			body: {
+				ids: reorderItems.map((item) => item.id),
+				orderVersion: reorderVersion,
+			},
 		});
 	};
 
@@ -611,31 +662,40 @@ export function ProfileListsPage({
 											</button>
 										</div>
 									) : (
-										isOwner &&
-										isAuthenticated && (
-											<span className="flex items-center gap-2">
-												{/* Default lists are named by the product, so only
-												    custom ones can be renamed — matching Mobile. */}
-												{!listDetails.isDefault && (
+										<span className="flex items-center gap-2">
+											{/* A Private List's link opens nothing for anyone else. */}
+											{!isPrivateRecordUri(listDetails.uri) && (
+												<ShareButton
+													url={listPath(userDid, listDetails.slug)}
+													surface="list_detail"
+													className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+												/>
+											)}
+											{isOwner && isAuthenticated && (
+												<>
+													{/* Default lists are named by the product, so only
+													    custom ones can be renamed — matching Mobile. */}
+													{!listDetails.isDefault && (
+														<button
+															type="button"
+															onClick={openEditDialog}
+															className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+														>
+															<Pencil className="size-3.5" />
+															Edit
+														</button>
+													)}
 													<button
 														type="button"
-														onClick={openEditDialog}
-														className="btn btn-secondary btn-sm gap-1.5 rounded-full!"
+														onClick={() => setShowAddDialog(true)}
+														className="btn btn-primary btn-sm gap-1.5 rounded-full!"
 													>
-														<Pencil className="size-3.5" />
-														Edit
+														<Plus className="size-3.5" />
+														Add items
 													</button>
-												)}
-												<button
-													type="button"
-													onClick={() => setShowAddDialog(true)}
-													className="btn btn-primary btn-sm gap-1.5 rounded-full!"
-												>
-													<Plus className="size-3.5" />
-													Add items
-												</button>
-											</span>
-										)
+												</>
+											)}
+										</span>
 									)}
 								</span>
 							</div>
@@ -959,24 +1019,18 @@ export function ProfileListsPage({
 
 							{/* Items Grid/List */}
 							{!reorderMode && !listLoading && filteredItems.length > 0 && (
-								<ShowProgressScope
-									showIds={filteredItems
-										.filter(
-											(item) =>
-												item.mediaType === "show" &&
-												item.seasonNumber === undefined &&
-												item.episodeNumber === undefined,
-										)
-										.map((item) => String(item.mediaId))}
-								>
-									<div className={`grid ${LIST_ITEMS_GRID}`}>
-										{filteredItems
-											.filter(
-												(item, index, self) =>
-													index === self.findIndex((i) => i.id === item.id),
-											)
-											.map((item: MediaInListDto) => (
-												<div key={item.id} className="min-w-0">
+								<>
+									<div ref={containerRef} className={`grid ${LIST_ITEMS_GRID}`}>
+										<BatchedCards
+											items={visibleItems}
+											getShowId={(item) =>
+												item.mediaType === "show" || item.mediaType === "season"
+													? String(item.mediaId)
+													: undefined
+											}
+										>
+											{(item) => (
+												<div className="min-w-0">
 													<div className="relative">
 														<ActionableMediaCard
 															fill
@@ -993,6 +1047,7 @@ export function ProfileListsPage({
 															type={
 																item.mediaType === "movie" ? "movie" : "show"
 															}
+															mediaType={item.mediaType}
 															tmdbRating={getRating(item.media)}
 															duration={formatDuration(
 																item.media.runtime as number | undefined,
@@ -1060,9 +1115,14 @@ export function ProfileListsPage({
 														</button>
 													)}
 												</div>
-											))}
+											)}
+										</BatchedCards>
 									</div>
-								</ShowProgressScope>
+									{hasMore && <LoadMoreButton onLoadMore={loadMore} />}
+									<output className="sr-only">
+										{`Showing ${visibleItems.length} of ${filteredItems.length}`}
+									</output>
+								</>
 							)}
 						</div>
 					) : listLoading ? (

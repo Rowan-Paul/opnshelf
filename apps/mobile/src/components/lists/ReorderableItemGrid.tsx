@@ -1,7 +1,16 @@
 import type { MediaInListDto } from "@opnshelf/api";
 import { ChevronLeft, ChevronRight, GripVertical } from "lucide-react-native";
-import { useMemo, useState } from "react";
-import { type LayoutChangeEvent, Pressable, View } from "react-native";
+import { type ReactNode, useMemo, useState } from "react";
+import {
+	type LayoutChangeEvent,
+	type NativeScrollEvent,
+	type NativeSyntheticEvent,
+	Pressable,
+	ScrollView,
+	type StyleProp,
+	View,
+	type ViewStyle,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
 	runOnJS,
@@ -17,6 +26,7 @@ import { listItemToMediaCardItem } from "@/lib/list-media";
 import {
 	dropIndex,
 	type GridMetrics,
+	itemsBetween,
 	slotFor,
 	slotOffset,
 } from "@/lib/reorder-grid";
@@ -28,6 +38,8 @@ const POSTER_RATIO = 3 / 2;
 const CELL_GUTTER = 8;
 /** Title line, label line, and the row gutter under them. */
 const CAPTION_HEIGHT = 52;
+/** Scrolling renders once per this many points. Fixed, so a resize keeps it true. */
+const SCROLL_STEP = 400;
 
 function ReorderCell({
 	item,
@@ -37,6 +49,7 @@ function ReorderCell({
 	activeIndex,
 	dragX,
 	dragY,
+	disabled,
 	onMove,
 	onStep,
 }: {
@@ -47,6 +60,7 @@ function ReorderCell({
 	activeIndex: SharedValue<number>;
 	dragX: SharedValue<number>;
 	dragY: SharedValue<number>;
+	disabled: boolean;
 	onMove: (from: number, to: number) => void;
 	onStep: (from: number, to: number) => void;
 }) {
@@ -58,6 +72,7 @@ function ReorderCell({
 
 	// Long-press first: a plain pan would fight the vertical scroll.
 	const pan = Gesture.Pan()
+		.enabled(!disabled)
 		.activateAfterLongPress(180)
 		.onStart(() => {
 			activeIndex.value = index;
@@ -115,7 +130,13 @@ function ReorderCell({
 		<GestureDetector gesture={pan}>
 			<Animated.View
 				style={[
-					{ width: metrics.cellWidth, height: metrics.cellHeight },
+					{
+						position: "absolute",
+						left: (index % metrics.columns) * metrics.cellWidth,
+						top: Math.floor(index / metrics.columns) * metrics.cellHeight,
+						width: metrics.cellWidth,
+						height: metrics.cellHeight,
+					},
 					style,
 				]}
 				className="px-1 pb-3"
@@ -146,7 +167,7 @@ function ReorderCell({
 						<Pressable
 							hitSlop={6}
 							accessibilityLabel={`Move ${card.title} earlier`}
-							disabled={index === 0}
+							disabled={disabled || index === 0}
 							onPress={() => onStep(index, index - 1)}
 							className={cn(
 								"size-7 items-center justify-center rounded-full bg-black/70",
@@ -158,7 +179,7 @@ function ReorderCell({
 						<Pressable
 							hitSlop={6}
 							accessibilityLabel={`Move ${card.title} later`}
-							disabled={index === count - 1}
+							disabled={disabled || index === count - 1}
 							onPress={() => onStep(index, index + 1)}
 							className={cn(
 								"size-7 items-center justify-center rounded-full bg-black/70",
@@ -197,56 +218,94 @@ function ReorderCell({
  * move commits on release. That keeps the dragged poster glued to the finger
  * instead of jumping each time the order changes underneath it.
  *
- * Rendered as a plain wrapping row rather than a FlashList: reorder mode
- * already fetches every page before it opens, and virtualisation fights cells
- * that move.
+ * Only the rows near the visible part exist, at fixed positions: with every
+ * cell mounted, a List of thousands of items never finished drawing. It is not a
+ * FlashList because recycling fights cells that move. The rows cannot change
+ * under a drag, since the grid does not scroll while a poster is held.
  */
 export function ReorderableItemGrid({
 	items,
 	columns,
 	onReorder,
+	disabled = false,
+	header,
+	contentContainerStyle,
 }: {
 	items: MediaInListDto[];
 	columns: number;
 	onReorder: (from: number, to: number) => void;
+	/** Shows the order without letting it change, while it is being saved. */
+	disabled?: boolean;
+	header?: ReactNode;
+	contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
 	const activeIndex = useSharedValue(-1);
 	const dragX = useSharedValue(0);
 	const dragY = useSharedValue(0);
-	const [width, setWidth] = useState(0);
+	const [grid, setGrid] = useState({ width: 0, y: 0 });
+	const [viewportHeight, setViewportHeight] = useState(0);
+	const [scrollTop, setScrollTop] = useState(0);
 
 	// Cells are a fixed size so the drag can turn a finger offset into an index
 	// without measuring each one.
 	const metrics = useMemo<GridMetrics>(() => {
-		const cellWidth = width > 0 ? width / columns : 0;
+		const cellWidth = grid.width > 0 ? grid.width / columns : 0;
 		return {
 			columns,
 			cellWidth,
 			cellHeight: (cellWidth - CELL_GUTTER) * POSTER_RATIO + CAPTION_HEIGHT,
 		};
-	}, [width, columns]);
+	}, [grid.width, columns]);
 
-	const onLayout = (e: LayoutChangeEvent) =>
-		setWidth(e.nativeEvent.layout.width);
+	const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		const { y } = e.nativeEvent.contentOffset;
+		setScrollTop(Math.floor(y / SCROLL_STEP) * SCROLL_STEP);
+	};
+	// One screen of spare rows on both sides of what is visible.
+	const top = scrollTop - grid.y;
+	const { start, end } = itemsBetween(
+		top - viewportHeight,
+		top + SCROLL_STEP + 2 * viewportHeight,
+		items.length,
+		metrics,
+	);
 
 	return (
-		<View className="flex-row flex-wrap" onLayout={onLayout}>
-			{metrics.cellWidth > 0
-				? items.map((item, index) => (
-						<ReorderCell
-							key={item.id}
-							item={item}
-							index={index}
-							count={items.length}
-							metrics={metrics}
-							activeIndex={activeIndex}
-							dragX={dragX}
-							dragY={dragY}
-							onMove={onReorder}
-							onStep={onReorder}
-						/>
-					))
-				: null}
-		</View>
+		<ScrollView
+			contentContainerStyle={contentContainerStyle}
+			showsVerticalScrollIndicator={false}
+			onLayout={(e: LayoutChangeEvent) =>
+				setViewportHeight(e.nativeEvent.layout.height)
+			}
+			onScroll={onScroll}
+			scrollEventThrottle={16}
+		>
+			{header}
+			<View
+				style={{
+					height: Math.ceil(items.length / columns) * metrics.cellHeight,
+				}}
+				onLayout={(e: LayoutChangeEvent) => {
+					const { width, y } = e.nativeEvent.layout;
+					setGrid({ width, y });
+				}}
+			>
+				{items.slice(start, end).map((item, offset) => (
+					<ReorderCell
+						key={item.id}
+						item={item}
+						index={start + offset}
+						count={items.length}
+						metrics={metrics}
+						activeIndex={activeIndex}
+						dragX={dragX}
+						dragY={dragY}
+						disabled={disabled}
+						onMove={onReorder}
+						onStep={onReorder}
+					/>
+				))}
+			</View>
+		</ScrollView>
 	);
 }

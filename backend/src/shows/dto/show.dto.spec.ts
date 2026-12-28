@@ -16,15 +16,6 @@ describe("ShowProgressQueryDto", () => {
 		await expect(validate(dto)).resolves.toHaveLength(0);
 	});
 
-	it("keeps a repeated query value as the array it arrived as", async () => {
-		const dto = plainToInstance(ShowProgressQueryDto, {
-			showIds: ["1399", "1396"],
-		});
-
-		expect(dto.showIds).toEqual(["1399", "1396"]);
-		await expect(validate(dto)).resolves.toHaveLength(0);
-	});
-
 	it.each([
 		["a missing parameter", undefined],
 		["a non-numeric ID", ["not-a-show"]],

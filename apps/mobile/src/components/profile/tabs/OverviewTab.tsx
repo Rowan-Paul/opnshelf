@@ -1,7 +1,12 @@
-import type { PublicUserProfileDto } from "@opnshelf/api";
+import {
+	defaultReviewYear,
+	type PublicUserProfileDto,
+	yearInReviewPath,
+} from "@opnshelf/api";
 import { type Href, Link } from "expo-router";
-import { ChevronRight, Lock } from "lucide-react-native";
+import { CalendarDays, ChevronRight, Lock } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
+import { RecentAchievements } from "@/components/achievements/RecentAchievements";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
 import { ProfileContentCard } from "@/components/profile/ProfileContentCard";
@@ -109,11 +114,13 @@ export function OverviewTab({
 	profile,
 	canReadWatches,
 	userDid,
+	isOwner,
 	onNavigate,
 }: {
 	profile: PublicUserProfileDto | undefined;
 	canReadWatches: boolean;
 	userDid: string;
+	isOwner: boolean;
 	onNavigate: (tab: ProfileTab, shelfType?: "movie" | "episode") => void;
 }) {
 	const _colors = useThemeColors();
@@ -150,6 +157,11 @@ export function OverviewTab({
 
 	const reviewItems = reviews.data?.items ?? [];
 
+	// A Private Shelf still shows the ones for Reviews and Ratings.
+	const achievements = profile && (
+		<RecentAchievements handle={profile.handle} isOwner={isOwner} />
+	);
+
 	return (
 		<View className="gap-6 px-4 pt-4 pb-12">
 			{canReadWatches ? (
@@ -162,6 +174,9 @@ export function OverviewTab({
 						reviewsCount={profile?.reviewsCount ?? 0}
 						isLoading={!profile}
 					/>
+					{profile ? <YearInReviewLink handle={profile.handle} /> : null}
+
+					{achievements}
 
 					<View>
 						<SectionHeader
@@ -188,7 +203,14 @@ export function OverviewTab({
 					</View>
 				</>
 			) : (
-				<EmptyState variant="card" icon={Lock} message="Watches are private." />
+				<>
+					<EmptyState
+						variant="card"
+						icon={Lock}
+						message="Watches are private."
+					/>
+					{achievements}
+				</>
 			)}
 			<ListPreview
 				title="Watchlist"
@@ -247,6 +269,28 @@ export function OverviewTab({
 				)}
 			</View>
 		</View>
+	);
+}
+
+function YearInReviewLink({ handle }: { handle: string }) {
+	const colors = useThemeColors();
+	const year = defaultReviewYear();
+	return (
+		<Link href={yearInReviewPath(handle, year) as Href} asChild>
+			<Pressable
+				accessibilityRole="link"
+				className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4 active:opacity-80"
+			>
+				<CalendarDays color={colors.accent} size={20} />
+				<View className="flex-1">
+					<Text className="font-semibold">{year} in Review</Text>
+					<Text className="text-muted-foreground text-sm">
+						Top titles, streaks and the year month by month
+					</Text>
+				</View>
+				<ChevronRight color={colors.mutedForeground} size={16} />
+			</Pressable>
+		</Link>
 	);
 }
 

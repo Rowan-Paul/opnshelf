@@ -17,6 +17,8 @@ interface MediaHeroProps {
 	title: string;
 	backdropUrl: string;
 	posterUrl: string;
+	/** When set, the poster becomes a link (e.g. season/episode → its parent). */
+	posterLink?: Breadcrumb;
 	metaItems?: ReactNode;
 	/** A small line above the title, e.g. where a movie sits in its collection. */
 	eyebrow?: ReactNode;
@@ -33,6 +35,7 @@ export default function MediaHero({
 	title,
 	backdropUrl,
 	posterUrl,
+	posterLink,
 	metaItems,
 	eyebrow,
 	breadcrumbPager,
@@ -140,7 +143,10 @@ export default function MediaHero({
 				<div className="grid gap-8 lg:grid-cols-[300px_1fr] lg:gap-12">
 					{/* Poster */}
 					<div className="hidden lg:block">
-						<div className="relative aspect-2/3 overflow-hidden rounded-xl shadow-2xl">
+						<PosterFrame
+							link={posterLink}
+							className="relative block aspect-2/3 overflow-hidden rounded-xl shadow-2xl"
+						>
 							{posterUrl ? (
 								<img
 									src={posterUrl}
@@ -160,14 +166,17 @@ export default function MediaHero({
 								</div>
 							)}
 							{progressOverlay}
-						</div>
+						</PosterFrame>
 					</div>
 
 					{/* Info */}
 					<div className="flex flex-col justify-end pb-6 lg:pb-10">
 						{/* Mobile Poster */}
 						<div className="mb-4 flex gap-4 lg:hidden">
-							<div className="relative h-40 w-28 shrink-0 overflow-hidden rounded-lg">
+							<PosterFrame
+								link={posterLink}
+								className="relative block h-40 w-28 shrink-0 overflow-hidden rounded-lg"
+							>
 								{posterUrl ? (
 									<img
 										src={posterUrl}
@@ -185,7 +194,7 @@ export default function MediaHero({
 									</div>
 								)}
 								{progressOverlay}
-							</div>
+							</PosterFrame>
 							<div className="flex min-w-0 flex-col items-start justify-center overflow-hidden">
 								{eyebrow}
 								<h1 className="break-words text-display-2">{title}</h1>
@@ -231,6 +240,29 @@ export default function MediaHero({
 				</div>
 			</div>
 		</div>
+	);
+}
+
+function PosterFrame({
+	link,
+	className,
+	children,
+}: {
+	link?: Breadcrumb;
+	className: string;
+	children: ReactNode;
+}) {
+	if (!link) return <div className={className}>{children}</div>;
+	return (
+		// Named after where it goes: the image's alt is the current page's title.
+		// The focus ring sits inside the poster because the hero clips overflow.
+		<Link
+			to={link.to}
+			aria-label={link.label}
+			className={`focus-visible:outline-(--ring) focus-visible:outline-2 focus-visible:-outline-offset-2 ${className}`}
+		>
+			{children}
+		</Link>
 	);
 }
 

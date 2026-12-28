@@ -1,4 +1,11 @@
-export { type ActivityGroup, groupActivities } from "./activity-groups";
+export {
+	type ActivityDay,
+	type ActivityGroup,
+	activityDayLabel,
+	groupActivities,
+	groupActivitiesByDay,
+	latestActivityAt,
+} from "./activity-groups";
 export { formatCatalogueDate } from "./catalogue-date";
 export { formatRuntime } from "./format-runtime";
 
@@ -45,6 +52,7 @@ export {
 	parseGenreDiscovery,
 } from "./genre-discovery";
 export * from "./letterboxd-transfer";
+export { isListOrderChanged, listReorderErrorMessage } from "./list-reorder";
 export {
 	getErrorMessage,
 	getHttpStatus,
@@ -52,6 +60,10 @@ export {
 	retryTransientFailures,
 	retryUnlessNotFound,
 } from "./http-errors";
+export {
+	ONBOARDING_NOTIFICATION_TOPICS,
+	type OnboardingNotificationTopic,
+} from "./onboarding-notifications";
 export {
 	filterLibraryItems,
 	LIBRARY_SORT_OPTIONS,
@@ -69,6 +81,7 @@ export {
 } from "./list-memberships";
 export { isListItemNoteTooLong } from "./list-item-note";
 export { slugifyName } from "./media-slug";
+export { listPath, reviewPath, userSegment } from "./user-link";
 export {
 	type MovieCollectionRail,
 	type MovieCollectionRailItem,
@@ -119,16 +132,41 @@ export {
 	PICKER_GENRES,
 	type PickerFilters,
 	pickerEpisodeLabel,
+	pickFromNewSet,
 	pickerServiceLabel,
 	restorePickerFilters,
 } from "./watch-picker";
 export { getWatchProviderLink } from "./watch-provider-link";
+export { ownCheckInPollMs, visibleCheckInsPollMs } from "./check-in-polling";
 export { getCheckInSuggestion } from "./check-in-suggestion";
 
 export { readListAddRetryOffer } from "./list-add-retry";
+export {
+	isMutationCurrent,
+	patchQueryForMutation,
+	settlePatch,
+} from "./query-patch";
 export { useListAddRetry } from "./use-list-add-retry";
+export { useNoteDraft } from "./use-note-draft";
+export { withWriteDeadline } from "./write-deadline";
 export { knownForTitles } from "./known-for";
 export { type EpisodeGrouping, episodeGrouping, episodeGroupingOptions, groupedEpisodeLabel, shelfItemKey } from "./shelf-grouping";
 export { type ShelfEpisode, shelfEpisodeTitle, shelfEpisodeTime, useShelfEpisodes } from "./use-shelf-episodes";
 export { formatRelativeReleaseDay, formatReleaseDay } from "./release-day";
 export { shelfDayLabel, shelfItemCount } from "./shelf-divider";
+export * from "./year-in-review";
+export {
+	ACHIEVEMENT_SHELL,
+	type AchievementCase,
+	type AchievementShape,
+	achievementArtwork,
+	achievementNews,
+	achievementPath,
+	achievementProgress,
+	achievementShelf,
+	achievementsPath,
+	currentAchievements,
+	findAchievementCase,
+	recentAchievements,
+} from "./achievements";
+export { requestAchievementCheck, useAchievementCheck } from "./achievement-check";

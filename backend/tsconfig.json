@@ -15,7 +15,6 @@
     "types": ["node", "temporal-spec/global", "vitest/globals"],
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
     "strict": true,

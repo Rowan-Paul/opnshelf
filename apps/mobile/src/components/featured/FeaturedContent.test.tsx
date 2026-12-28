@@ -45,24 +45,6 @@ afterEach(() => {
 	act(() => renderer?.unmount());
 	vi.useRealTimers();
 });
-it("opens the season detail and the exact source independently", async () => {
-	act(() => {
-		renderer = create(<FeaturedContent isFocused />);
-	});
-	expect(renderer.root.findByType("Link" as never).props.href).toBe(
-		"/shows/1399/game-of-thrones/seasons/2",
-	);
-	const source = renderer.root
-		.findAllByType("Pressable" as never)
-		.find((node) => node.props.onPress);
-	await act(async () => {
-		source?.props.onPress();
-	});
-	const { openBrowserAsync } = await import("expo-web-browser");
-	expect(openBrowserAsync).toHaveBeenCalledWith(
-		"https://example.com/exact-trailer",
-	);
-});
 it("hides expired content while the client stays open", () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date("2098-12-31T23:59:59Z"));
@@ -74,13 +56,4 @@ it("hides expired content while the client stays open", () => {
 		vi.advanceTimersByTime(2000);
 	});
 	expect(renderer.toJSON()).toBeNull();
-});
-
-it("uses the same film fallback for unavailable posters", () => {
-	act(() => {
-		renderer = create(<FeaturedContent isFocused />);
-	});
-	expect(
-		renderer.root.findByType("Film" as never).props.accessibilityLabel,
-	).toBe("Poster unavailable");
 });

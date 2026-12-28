@@ -1,4 +1,5 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { AccountDeletionJobDto } from "../../users/dto/user-settings.dto";
 
 export class UserDto {
 	@ApiProperty({ description: "User DID (decentralized identifier)" })
@@ -63,4 +64,17 @@ export class UserDto {
 		description: "Whether Tangled link is shown on public profile",
 	})
 	showTangledOnProfile: boolean;
+
+	@ApiProperty({
+		description: "Whether the user's Atmochi is shown on public profile",
+	})
+	showAtmochiOnProfile: boolean;
+
+	@ApiPropertyOptional({
+		description:
+			"Current or most recent account deletion job, or null when none exists. A client that does not get this field asks /users/me/account-deletion.",
+		nullable: true,
+		type: AccountDeletionJobDto,
+	})
+	accountDeletion?: AccountDeletionJobDto | null;
 }

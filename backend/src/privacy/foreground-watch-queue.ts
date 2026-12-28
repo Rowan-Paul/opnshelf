@@ -1,4 +1,3 @@
-const MAX_WAITING_PER_ACCOUNT = 8;
 const MAX_PENDING = 64;
 
 type Wake = () => void;
@@ -11,6 +10,7 @@ export class ForegroundWatchQueue {
 	constructor(
 		private readonly busy: () => Error,
 		private readonly timeoutMs: number,
+		private readonly maxWaitingPerAccount = 8,
 	) {}
 
 	has(ownerDid: string) {
@@ -28,7 +28,7 @@ export class ForegroundWatchQueue {
 		const existing = this.accounts.get(ownerDid);
 		const queue = existing ?? [];
 		if (existing) {
-			if (queue.length >= MAX_WAITING_PER_ACCOUNT) throw this.busy();
+			if (queue.length >= this.maxWaitingPerAccount) throw this.busy();
 
 			await new Promise<void>((resolve, reject) => {
 				const abort = () => remove(signal?.reason);

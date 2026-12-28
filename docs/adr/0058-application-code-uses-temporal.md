@@ -53,3 +53,9 @@ every author would have to know which one a value needs.
   ISO strings without an offset mean UTC in the time modules.
 - A wall-clock time that DST repeats now means its first occurrence. The old Web
   conversion picked the second.
+- Building an `Intl.DateTimeFormat` is far slower than using one, above all in
+  Hermes, so `formatInstant` keeps up to 50, keyed by locale and every option.
+  The limit is there because Web's server formats for every User's timezone. The
+  key also holds the device's own locale, timezone and hour cycle, read once per
+  task, because the reader can change them while the app is open. A memoised
+  component that prints a device date takes `deviceDateFormat()` as a prop.

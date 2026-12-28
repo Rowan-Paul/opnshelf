@@ -331,15 +331,21 @@ export function useWatchActions(options: UseWatchActionsOptions) {
 	const unmarkShowWatched = useMutation({
 		mutationKey: ["shows", showId, "unmarkShowWatched"],
 		...showsControllerUnmarkWatchedMutation(),
-		onSuccess: () => {
-			toast.success("Show removed from shelf");
+		onSuccess: (_data, variables) => {
+			toast.success(
+				variables.query?.seasonNumber === undefined
+					? "Show removed from shelf"
+					: "Season removed from shelf",
+			);
 			invalidateActivity();
 		},
-		onError: (error) => {
+		onError: (error, variables) => {
 			toast.error(
 				error instanceof Error
 					? error.message
-					: "Failed to remove show from shelf",
+					: variables.query?.seasonNumber === undefined
+						? "Failed to remove show from shelf"
+						: "Failed to remove season from shelf",
 			);
 		},
 	});

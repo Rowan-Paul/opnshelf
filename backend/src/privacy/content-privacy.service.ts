@@ -29,14 +29,21 @@ import {
 	type ContentSnapshot,
 } from "./content-privacy-projection";
 import {
+	PRIVACY_COLLECTIONS,
 	privacyRepositoryConfig,
+	type PrivacyCollection,
 	type PrivacyVisibility,
 } from "./privacy-category";
+import { WatchMigrationConflict } from "./watch-record-migration";
 import {
-	moveWatchToPrivate,
-	moveWatchToPublic,
-	WatchMigrationConflict,
-} from "./watch-record-migration";
+	CONTENT_BATCH_SIZE,
+	ContentPrivacyHints,
+	inContentScope,
+	isRateLimited,
+	listRkeyOf,
+	moveContentBatch,
+} from "./content-privacy-batch";
+import { ContentPrivacyThrottle } from "./content-privacy-throttle";
 import { dbDateFromNow, dbNow } from "../common/time";
 
 function categoryOf(state: Pick<PrivacyScope, "category">): ContentCategory {
@@ -55,6 +62,15 @@ function sameSnapshot(a: ContentSnapshot, b: ContentSnapshot) {
 		b.every((r) => cids.get(`${r.collection}/${r.rkey}`) === r.cid)
 	);
 }
+function assertUnique(
+	records: readonly Pick<ContentSnapshot[number], "collection" | "rkey">[],
+) {
+	if (
+		new Set(records.map((r) => `${r.collection}/${r.rkey}`)).size !==
+		records.length
+	)
+		throw new Error("Duplicate PDS record");
+}
 function busy(error: unknown) {
 	return (
 		error instanceof ConflictException ||
@@ -64,13 +80,18 @@ function busy(error: unknown) {
 @Injectable()
 export class ContentPrivacyService {
 	private readonly logger = new Logger(ContentPrivacyService.name);
+	private readonly hints: ContentPrivacyHints;
+	private readonly throttle: ContentPrivacyThrottle;
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly coordinator: ContentPrivacyCoordinator,
 		private readonly locks: WatchAccountLock,
 		private readonly projection: ContentPrivacyProjection,
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
-	) {}
+	) {
+		this.hints = new ContentPrivacyHints(prisma);
+		this.throttle = new ContentPrivacyThrottle(prisma);
+	}
 	private repository(
 		did: string,
 		session: unknown,
@@ -93,15 +114,21 @@ export class ContentPrivacyService {
 		confirmed: boolean,
 		listRkey?: string,
 	) {
-		const total = await this.preflight(
+		const pds = await this.authorizeChange(
 			did,
 			session,
 			category,
 			target,
 			listRkey,
 		);
-		if (total === undefined)
-			return this.coordinator.scope(did, category, listRkey);
+		if (!pds) return this.coordinator.scope(did, category, listRkey);
+		const total = (
+			await this.snapshot(
+				pds,
+				{ category, listRkey: listRkey ?? null },
+				target === "public",
+			)
+		).length;
 		return this.coordinator.start(
 			did,
 			category,
@@ -122,13 +149,31 @@ export class ContentPrivacyService {
 			select: { rkey: true },
 		});
 		const totals: Record<string, number | undefined> = {};
-		for (const list of lists)
-			totals[list.rkey] = await this.preflight(
+		const publicLists: string[] = [];
+		let publicPds: WatchMigrationPds | undefined;
+		for (const { rkey } of lists) {
+			const pds = await this.authorizeChange(
 				did,
 				session,
 				"lists",
 				target,
-				list.rkey,
+				rkey,
+			);
+			if (!pds) continue;
+			if (target === "public") {
+				// Every private List has its own Space, so there is nothing to share.
+				totals[rkey] = (
+					await this.snapshot(pds, { category: "lists", listRkey: rkey }, true)
+				).length;
+			} else {
+				publicLists.push(rkey);
+				publicPds = pds;
+			}
+		}
+		if (publicPds)
+			Object.assign(
+				totals,
+				await this.countPublicLists(publicPds, publicLists),
 			);
 		if (
 			target === "private" &&
@@ -150,7 +195,8 @@ export class ContentPrivacyService {
 			totals,
 		);
 	}
-	private async preflight(
+	/** Checks that this change may start. Returns nothing when there is no change. */
+	private async authorizeChange(
 		did: string,
 		session: unknown,
 		category: ContentCategory,
@@ -195,14 +241,48 @@ export class ContentPrivacyService {
 			)
 				throw error;
 		}
-
-		return (
-			await this.snapshot(
-				pds,
-				{ category, listRkey: listRkey ?? null },
-				target === "public",
-			)
-		).length;
+		return pds;
+	}
+	/** Public Lists share one repository, so one read counts them all. The counts
+	 * only seed the progress total: runMigration reads the repository again for
+	 * each List and never moves or skips a record because of this read. */
+	private async countPublicLists(
+		pds: WatchMigrationPds,
+		listRkeys: readonly string[],
+	): Promise<Record<string, number>> {
+		const records = new Map<
+			unknown,
+			Pick<ContentSnapshot[number], "collection" | "rkey">[]
+		>(listRkeys.map((rkey) => [rkey, []]));
+		for (const collection of PRIVACY_COLLECTIONS.lists)
+			for await (const page of this.pages(pds, collection, false))
+				for (const record of page)
+					records
+						.get(listRkeyOf(record))
+						?.push({ collection, rkey: record.rkey });
+		return Object.fromEntries(
+			listRkeys.map((rkey) => {
+				const found = records.get(rkey) ?? [];
+				assertUnique(found);
+				return [rkey, found.length];
+			}),
+		);
+	}
+	private async *pages(
+		pds: WatchMigrationPds,
+		collection: PrivacyCollection,
+		privateRepo: boolean,
+	) {
+		let cursor: string | undefined;
+		const cursors = new Set<string>();
+		do {
+			const page = await pds.list(collection, privateRepo, cursor);
+			yield page.records;
+			cursor = page.cursor;
+			if (cursor && cursors.has(cursor))
+				throw new Error("PDS repeated a cursor");
+			if (cursor) cursors.add(cursor);
+		} while (cursor);
 	}
 	private async snapshot(
 		pds: WatchMigrationPds,
@@ -213,31 +293,11 @@ export class ContentPrivacyService {
 		for (const collection of privacyRepositoryConfig(
 			categoryOf(state),
 			state.listRkey ?? undefined,
-		).collections) {
-			let cursor: string | undefined;
-			const cursors = new Set<string>();
-			do {
-				const page = await pds.list(collection, privateRepo, cursor);
-				for (const record of page.records) {
-					if (
-						state.category !== "lists" ||
-						(collection === "xyz.opnshelf.list"
-							? record.rkey === state.listRkey
-							: record.value.listRkey === state.listRkey)
-					)
-						records.push(record);
-				}
-				cursor = page.cursor;
-				if (cursor && cursors.has(cursor))
-					throw new Error("PDS repeated a cursor");
-				if (cursor) cursors.add(cursor);
-			} while (cursor);
-		}
-		if (
-			new Set(records.map((r) => `${r.collection}/${r.rkey}`)).size !==
-			records.length
-		)
-			throw new Error("Duplicate PDS record");
+		).collections)
+			for await (const page of this.pages(pds, collection, privateRepo))
+				for (const record of page)
+					if (inContentScope(state, record)) records.push(record);
+		assertUnique(records);
 		return records;
 	}
 	async runMigration(id: string) {
@@ -267,6 +327,7 @@ export class ContentPrivacyService {
 					where: { id },
 					data: { status: "running" },
 				});
+				const copiedBefore = await this.copied(id, generation);
 				try {
 					const pds = this.repository(
 						state.userDid,
@@ -277,6 +338,47 @@ export class ContentPrivacyService {
 					);
 					if (target === "private") await pds.assertPrivate();
 					else await pds.assertExistingPrivate();
+					const journal = new ContentPrivacyJournal(
+						this.prisma,
+						id,
+						generation,
+						state.userDid,
+						target,
+					);
+					const limited = await this.throttle.limited(state.userDid);
+					// The start request counted the records. Without that total, read
+					// everything so progress stays honest.
+					if (state.totalRecords !== null) {
+						const refs = await this.hints.next(
+							state,
+							generation,
+							async (ref) =>
+								!!(await (target === "private"
+									? pds.readPublic(ref)
+									: pds.readPrivate(ref))),
+						);
+						const absent = await moveContentBatch(
+							refs,
+							state,
+							target,
+							pds,
+							journal,
+							limited,
+						);
+						this.hints.markAbsent(generation, absent);
+						signal.throwIfAborted();
+						if (absent.length < refs.length) {
+							await this.requeue(id, generation, state.totalRecords);
+							this.hints.settle(generation);
+							await this.throttle.succeeded(
+								state.userDid,
+								pds.lowBudgetSeconds,
+							);
+							return;
+						}
+					}
+					// No hint is left, or none was right. Read the complete source: this
+					// finds records Opnshelf does not know and is what proves it is empty.
 					const sources = await this.snapshot(pds, state, target === "public");
 					// A verified copy can still be in the source after an interrupted deletion.
 					// Count the union so retries do not inflate the denominator.
@@ -293,25 +395,24 @@ export class ContentPrivacyService {
 						where: { id, migrationId: generation },
 						data: { totalRecords },
 					});
-					const journal = new ContentPrivacyJournal(
-						this.prisma,
-						id,
-						generation,
-						state.userDid,
-						target,
-					);
 					if (sources.length) {
-						for (const record of sources.slice(0, 5)) {
-							const ref = { collection: record.collection, rkey: record.rkey };
-							if (target === "private")
-								await moveWatchToPrivate(ref, pds, journal);
-							else await moveWatchToPublic(ref, pds, journal);
-						}
+						const refs = sources.map(({ collection, rkey }) => ({
+							collection,
+							rkey,
+						}));
+						this.hints.remember(generation, refs);
+						await moveContentBatch(
+							refs.slice(0, CONTENT_BATCH_SIZE),
+							state,
+							target,
+							pds,
+							journal,
+							limited,
+						);
 						signal.throwIfAborted();
-						await this.prisma.privacyScope.update({
-							where: { id },
-							data: { status: "queued" },
-						});
+						await this.requeue(id, generation, totalRecords);
+						this.hints.settle(generation);
+						await this.throttle.succeeded(state.userDid, pds.lowBudgetSeconds);
 						return;
 					}
 					const destination = await this.snapshot(
@@ -367,8 +468,38 @@ export class ContentPrivacyService {
 							},
 						});
 					});
+					this.hints.finish(generation);
+					if (
+						!(await this.prisma.privacyScope.count({
+							where: {
+								userDid: state.userDid,
+								status: { in: ["queued", "running"] },
+							},
+						}))
+					)
+						await this.throttle.clear(state.userDid);
 				} catch (error) {
-					if (!busy(error))
+					this.hints.interrupt(generation);
+					// Nothing is wrong with the records when the PDS limits requests:
+					// resume by itself, and leave them queued instead of stopping.
+					const resumes =
+						isRateLimited(error) &&
+						(await this.throttle.refused(
+							state.userDid,
+							error.retrySeconds ?? 300,
+							(await this.copied(id, generation)) > copiedBefore,
+						));
+					if (resumes)
+						await this.prisma.privacyScope.updateMany({
+							where: { id, migrationId: generation },
+							data: { status: "queued" },
+						});
+					else if (isRateLimited(error)) {
+						this.hints.finish(generation);
+						await this.stopRefused(state.userDid);
+					} else if (!busy(error)) {
+						// The User may never retry, so do not keep the hints in memory.
+						this.hints.finish(generation);
 						await this.prisma.privacyScope.updateMany({
 							where: { id, migrationId: generation },
 							data: {
@@ -379,6 +510,7 @@ export class ContentPrivacyService {
 										: "This privacy change stopped. Retry to continue; recovery copies were retained.",
 							},
 						});
+					}
 					throw error;
 				}
 			},
@@ -388,6 +520,30 @@ export class ContentPrivacyService {
 				operationName: "content-privacy.service.runMigration",
 			},
 		);
+	}
+	private copied(scopeId: string, migrationId: string) {
+		return this.prisma.privacyCopy.count({ where: { scopeId, migrationId } });
+	}
+	/** The PDS refuses the account, not one category, so stop all its moves and
+	 * let the User decide when to continue. */
+	private async stopRefused(did: string) {
+		await this.prisma.privacyScope.updateMany({
+			where: { userDid: did, status: { in: ["queued", "running"] } },
+			data: {
+				status: "failed",
+				error:
+					"Your repository keeps refusing requests. Retry later to continue; recovery copies were retained.",
+			},
+		});
+		await this.throttle.clear(did);
+	}
+	private async requeue(id: string, migrationId: string, total: number) {
+		// A record created after the count must not show as more copied than total.
+		const copied = await this.copied(id, migrationId);
+		await this.prisma.privacyScope.update({
+			where: { id },
+			data: { status: "queued", totalRecords: Math.max(total, copied) },
+		});
 	}
 	async sync(id: string) {
 		const initial = await this.prisma.privacyScope.findUniqueOrThrow({
@@ -449,14 +605,17 @@ export class ContentPrivacyService {
 	}
 	async tick() {
 		const migration = await this.prisma.privacyScope.findFirst({
-			where: { status: { in: ["queued", "running"] } },
+			where: {
+				status: { in: ["queued", "running"] },
+				userDid: { notIn: await this.throttle.waitingAccounts() },
+			},
 			orderBy: { updatedAt: "asc" },
 		});
 		if (migration) {
 			try {
 				await this.runMigration(migration.id);
 			} catch (error) {
-				if (!busy(error))
+				if (!busy(error) && !isRateLimited(error))
 					this.logger.warn(
 						"Content privacy operation failed; recovery remains available.",
 					);

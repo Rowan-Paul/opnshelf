@@ -6,6 +6,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { forgetBlueskyCheckIn } from "#/lib/bluesky-connect-return";
 
 /** Shared by every section that writes to /users/me/settings. */
 export function useUpdateSettings() {
@@ -53,7 +54,11 @@ export function usePermissionChange() {
 		requestPermissionChange: (
 			integration: "blog" | "bluesky" | "spaces" | "watches",
 			action: "connect" | "disconnect",
-		) => mutation.mutate({ body: { integration, action } }),
+		) => {
+			// A change started here is not the answer to an earlier check-in.
+			forgetBlueskyCheckIn();
+			mutation.mutate({ body: { integration, action } });
+		},
 	};
 }
 

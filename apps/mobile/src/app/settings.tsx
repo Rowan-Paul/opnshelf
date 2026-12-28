@@ -47,7 +47,7 @@ import {
 	type SettingsCategory,
 	SettingsColumns,
 	SettingsNavigation,
-	SignOutButton,
+	SignOutRow,
 } from "@/components/settings/settings-navigation";
 import { TimezonePicker } from "@/components/settings/TimezonePicker";
 import { replayWelcomeTour } from "@/components/tour/WelcomeTour";
@@ -75,6 +75,13 @@ import {
 	useAccountDeletionJob,
 } from "@/lib/use-account-deletion";
 import { useThemeColors } from "@/theme/colors";
+
+// Choosing a publication moves nothing (ADR 0013), so say when reviews appear.
+const MIRROR_TIMING =
+	"New reviews will be mirrored there, older ones once you edit them.";
+// Choosing the current publication again rewrites its mirrors (ADR 0013).
+const RESYNC_TIMING =
+	"Reviews already mirrored there will be updated now, other older ones once you edit them.";
 
 /** Amber primary used for active switches + selected radios. */
 
@@ -264,11 +271,15 @@ export function SettingsCategoryScreen({
 		url: string;
 		service: "leaflet" | "offprint" | "pckt" | "unknown";
 	}) => {
+		const timing =
+			settings?.blogIntegrationEnabled &&
+			publication.uri === storedPublicationUri
+				? RESYNC_TIMING
+				: MIRROR_TIMING;
 		const continueWithCompatibilityMode = () => {
 			showDialog({
 				title: "Choose the publication service",
-				description:
-					"If it isn't listed, we'll still mirror your reviews, but they may not display as expected.",
+				description: `If it isn't listed, reviews may not display as expected. ${timing}`,
 				actions: [
 					{ label: "Cancel" },
 					{
@@ -330,7 +341,7 @@ export function SettingsCategoryScreen({
 
 		showDialog({
 			title: `Is this a ${serviceName} publication?`,
-			description: `We recognised ${publication.name} as ${serviceName}. Confirm to mirror your reviews there.`,
+			description: `We recognised ${publication.name} as ${serviceName}. ${timing}`,
 			actions: [
 				{ label: "Cancel" },
 				{
@@ -724,14 +735,7 @@ export function SettingsCategoryScreen({
 
 					{section === "integrations" && <IntegrationsSection />}
 
-					{section === "notifications" && (
-						<SettingsSection
-							title="Delivery"
-							description="Choose the updates Opnshelf sends to your device and email."
-						>
-							<NotificationPreferences />
-						</SettingsSection>
-					)}
+					{section === "notifications" && <NotificationPreferences />}
 
 					{section === "connections" && (
 						<>
@@ -849,18 +853,46 @@ export function SettingsCategoryScreen({
 
 							<SettingsSection
 								title="Bluesky Cross-posts"
-								description="Connect once, then choose which Reviews should also appear on Bluesky when you publish them."
+								description="Connect once, then choose which Reviews should also appear on Bluesky, and whether your check-ins do."
 							>
 								<IntegrationPermissionRow
 									integration="bluesky"
 									name="Bluesky Cross-posts"
-									description="Allow Opnshelf to post to Bluesky for Reviews you explicitly select."
+									description="Allow Opnshelf to post to Bluesky for Reviews you select, and for check-ins if you turn that on."
 									connected={settings?.blueskyCrossPostEnabled ?? false}
 									disabled={permissionChangeMutation.isPending}
 									onConfirm={(action) =>
 										requestPermissionChange("bluesky", action)
 									}
 								/>
+								{settings?.blueskyCrossPostEnabled && (
+									<View className="flex-row items-center justify-between">
+										<View className="flex-1 pr-4">
+											<Text className="font-medium text-foreground text-sm">
+												Post check-ins
+											</Text>
+											<Text className="text-muted-foreground text-sm">
+												Post to Bluesky each time you start watching something.
+												Only while your Shelf is Public.
+											</Text>
+										</View>
+										<Switch
+											accessibilityLabel="Post check-ins"
+											value={settings.blueskyCheckInPosts ?? false}
+											onValueChange={(checked) =>
+												updateSettingsMutation.mutate({
+													body: { blueskyCheckInPosts: checked },
+												})
+											}
+											disabled={settingsBusy}
+											trackColor={{
+												false: colors.borderStrong,
+												true: colors.accent,
+											}}
+											thumbColor="#ffffff"
+										/>
+									</View>
+								)}
 							</SettingsSection>
 						</>
 					)}
@@ -888,19 +920,22 @@ export function SettingsCategoryScreen({
 
 					{section === "account" && (
 						<>
-							<Link href="/devices" asChild>
-								<Pressable className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-4">
-									<Smartphone color={colors.mutedForeground} size={20} />
-									<Text className="flex-1 font-medium text-foreground">
-										Devices
-									</Text>
-									<ChevronRight color={colors.mutedForeground} size={18} />
-								</Pressable>
-							</Link>
-							{/* Sign out — reversible, so a neutral outline; red stays reserved
-							    for the irreversible Delete Account below. Same order as
-							    the Web App: Devices, Sign out, Danger Zone. */}
-							<SignOutButton />
+							{/* Red stays reserved for the irreversible Delete Account below.
+							    Same order as the Web App: Devices, Sign out, Danger Zone. */}
+							<View className="overflow-hidden rounded-xl border border-border bg-card">
+								<Link href="/devices" asChild>
+									<Pressable className="flex-row items-center gap-3 p-4">
+										<Smartphone color={colors.mutedForeground} size={20} />
+										<Text className="flex-1 font-medium text-foreground">
+											Devices
+										</Text>
+										<ChevronRight color={colors.mutedForeground} size={18} />
+									</Pressable>
+								</Link>
+								<View className="border-border border-t">
+									<SignOutRow />
+								</View>
+							</View>
 							<View className="gap-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
 								<View className="gap-1">
 									<Text className="font-display-semibold text-destructive text-lg">

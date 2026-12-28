@@ -7,8 +7,10 @@ import { useDialog } from "@/components/ui/dialog";
  * Every remove path unmarks with `mode: "all"`, so one tap on a card that
  * stands for several Watches wipes the lot. That is fine for a single Watch and
  * destructive-without-warning for a rewatch, so anything above one Watch asks
- * first. Mirrors the Web `ConfirmRemoveDialog`, down to its copy, so the same
- * action reads the same on both clients.
+ * first. A whole show or season always asks: its loaded progress counts distinct
+ * episodes, not rewatches, so no count is stated for it. Mirrors the Web
+ * `ConfirmRemoveDialog`, down to its copy, so the same action reads the same on
+ * both clients.
  */
 export function useConfirmRemoveWatches() {
 	const { showDialog } = useDialog();
@@ -21,17 +23,20 @@ export function useConfirmRemoveWatches() {
 		}: {
 			/** The item as the user sees it on the card being removed. */
 			title: string;
-			/** Watches this removal would delete. One or fewer skips the dialog. */
-			entryCount: number;
+			/**
+			 * Watches this removal would delete. One or fewer skips the dialog;
+			 * `undefined` (a whole show or season) always asks, without a number.
+			 */
+			entryCount: number | undefined;
 			onConfirm: () => void;
 		}) => {
-			if (entryCount <= 1) {
+			if (entryCount !== undefined && entryCount <= 1) {
 				onConfirm();
 				return;
 			}
 			showDialog({
 				title: "Remove all watches?",
-				description: `This will remove all ${entryCount} watches of ${title}. This action cannot be undone.`,
+				description: `This will remove all ${entryCount === undefined ? "" : `${entryCount} `}watches of ${title}. This action cannot be undone.`,
 				actions: [
 					{ label: "Cancel" },
 					{ label: "Remove all", variant: "destructive", onPress: onConfirm },

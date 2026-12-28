@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { createHmac } from "node:crypto";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { afterEach, expect, it, vi } from "vitest";

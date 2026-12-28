@@ -229,7 +229,8 @@ describe("reviewMarkdown", () => {
 	});
 
 	it("reads a Review full of unclosed links in linear time", () => {
-		const started = Date.now();
+		// CPU time, so that other work on the machine does not count.
+		const started = process.cpuUsage();
 		reviewMarkdown('<a href="x">'.repeat(200_000));
 		reviewMarkdown("<a ".repeat(800_000));
 		reviewMarkdown("<blockquote>".repeat(200_000));
@@ -237,6 +238,6 @@ describe("reviewMarkdown", () => {
 		reviewMarkdown(`<${" ".repeat(400_000)}>`);
 		reviewMarkdown(`<a${" ".repeat(400_000)}>`);
 		reviewMarkdown(`</${" ".repeat(400_000)}a${" ".repeat(400_000)}`);
-		expect(Date.now() - started).toBeLessThan(2000);
+		expect(process.cpuUsage(started).user / 1000).toBeLessThan(2000);
 	});
 });

@@ -108,6 +108,8 @@ describe("ReviewsService", () => {
 	let service: ReviewsService;
 
 	const mockPrismaService = {
+		$queryRaw: vi.fn(),
+		$transaction: vi.fn(),
 		review: {
 			findUnique: vi.fn(),
 			findFirst: vi.fn(),
@@ -115,6 +117,7 @@ describe("ReviewsService", () => {
 			count: vi.fn(),
 			create: vi.fn(),
 			update: vi.fn(),
+			updateMany: vi.fn(),
 			upsert: vi.fn(),
 			delete: vi.fn(),
 			deleteMany: vi.fn(),
@@ -165,6 +168,13 @@ describe("ReviewsService", () => {
 		mockDeleteRecord.mockReset();
 		mockListRecords.mockReset();
 		mockUploadBlob.mockReset();
+		// Blog Mirror: the Publication is still selected and the key is free.
+		mockPrismaService.$transaction.mockImplementation(
+			(run: (tx: typeof mockPrismaService) => unknown) =>
+				run(mockPrismaService),
+		);
+		mockPrismaService.$queryRaw.mockResolvedValue([{}]);
+		mockPrismaService.review.updateMany.mockResolvedValue({ count: 1 });
 
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
@@ -290,6 +300,7 @@ describe("ReviewsService", () => {
 					updatedAt: new Date(),
 				},
 			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([{ id: "r1" }]);
 			mockPrismaService.review.count.mockResolvedValue(1);
 			mockPrismaService.rating.findMany.mockResolvedValue([]);
 			mockPrismaService.movie.findMany.mockResolvedValue([
@@ -308,11 +319,13 @@ describe("ReviewsService", () => {
 			expect(result.items[0].description).toBe("It was great.");
 			expect(mockPrismaService.review.findMany).toHaveBeenCalledWith(
 				expect.objectContaining({
-					orderBy: [
-						{ likes: { _count: "desc" } },
-						{ createdAt: "desc" },
-						{ id: "desc" },
-					],
+					where: {
+						mediaType: "movie",
+						mediaId: "123",
+						seasonNumber: 0,
+						episodeNumber: 0,
+						id: { in: ["r1"] },
+					},
 				}),
 			);
 		});
@@ -376,6 +389,10 @@ describe("ReviewsService", () => {
 					userDid: "did:plc:high",
 					user: { did: "did:plc:high", handle: "high" },
 				},
+			]);
+			mockPrismaService.$queryRaw.mockResolvedValue([
+				{ id: "low" },
+				{ id: "high" },
 			]);
 			mockPrismaService.review.count.mockResolvedValue(2);
 			mockPrismaService.movie.findMany.mockResolvedValue([]);
@@ -447,7 +464,21 @@ describe("ReviewsService", () => {
 			expect(result.mediaTitle).toBe("Great Film");
 			expect(result.author.handle).toBe("alice");
 			expect(result.canonicalUrl).toBe(
-				"https://opnshelf.xyz/reviews/alice/rkey-abc",
+				`https://opnshelf.xyz/reviews/${author.did}/rkey-abc`,
+			);
+		});
+
+		it("resolves a shared link that carries the author's DID", async () => {
+			mockPrismaService.user.findUnique.mockResolvedValue(author);
+			mockPrismaService.review.findFirst.mockResolvedValue(reviewRow);
+			mockPrismaService.movie.findMany.mockResolvedValue([
+				{ movieId: "123", title: "Great Film", posterPath: "/poster.jpg" },
+			]);
+
+			await service.getCanonicalReview(author.did, "rkey-abc");
+
+			expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
+				expect.objectContaining({ where: { did: author.did } }),
 			);
 		});
 
@@ -624,7 +655,7 @@ describe("ReviewsService", () => {
 						embed: {
 							$type: "app.bsky.embed.external",
 							external: {
-								uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Falice.example%2Ftesttid123",
+								uri: "https://opnshelf.xyz/movies/123/dune?review=%2Freviews%2Fdid%3Aplc%3Aabc123%2Ftesttid123",
 								title: "Fear is the mind-killer — Dune",
 								description: "A review by @alice.example on Opnshelf.",
 							},
@@ -709,7 +740,7 @@ describe("ReviewsService", () => {
 				markdown: "Loved it.",
 			});
 
-			// review first, then the mirror document at the same rkey
+			// review first, then the mirror document
 			expect(mockPutRecord).toHaveBeenNthCalledWith(
 				1,
 				expect.objectContaining({ collection: "xyz.opnshelf.review" }),
@@ -725,16 +756,11 @@ describe("ReviewsService", () => {
 				}),
 			);
 			// pointer persisted on the Review row
-			expect(mockPrismaService.review.update).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: "review-1" },
-					data: expect.objectContaining({
-						blogDocumentUri:
-							"at://did:plc:abc123/site.standard.document/testtid123",
-						blogDocumentCid: "cid-doc",
-					}),
-				}),
-			);
+			const uri = "at://did:plc:abc123/site.standard.document/testtid123";
+			expect(mockPrismaService.review.updateMany).toHaveBeenLastCalledWith({
+				where: { id: "review-1", blogDocumentUri: uri },
+				data: { blogDocumentUri: uri, blogDocumentCid: "cid-doc" },
+			});
 		});
 
 		it("skips the blog mirror when the review opts out, even with a publication selected", async () => {

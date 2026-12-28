@@ -11,17 +11,42 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "#/lib/auth-context";
 import { forgetAccount } from "#/lib/recent-accounts";
 
+type AccountDeletionAnswer = AccountDeletionJobDto | null | undefined;
+
+/** Either answer can be the older one, but a newer job always replaces an older
+ * one. For the same job the query wins, because only the query is polled. */
+function latestAccountDeletion(
+	polled: AccountDeletionAnswer,
+	session: AccountDeletionAnswer,
+): AccountDeletionAnswer {
+	if (polled === undefined) return session;
+	if (session && (!polled || session.createdAt > polled.createdAt))
+		return session;
+	return polled;
+}
+
+/**
+ * `/auth/me` carries the deletion state, so the page is covered in the render
+ * that shows the account, and nobody waits for a second request. The query
+ * takes that state over as its first answer and asks the API from then on. It
+ * asks at once only when the API left the field out, and the page stays usable
+ * meanwhile: the API refuses the account's writes itself (ADR 0064).
+ */
 function useAccountDeletionQuery() {
-	const { isAuthenticated } = useAuth();
-	return useQuery({
+	const { isAuthenticated, user } = useAuth();
+	const session = user?.accountDeletion;
+	const { data, error } = useQuery({
 		...usersControllerGetMyAccountDeletionOptions(),
+		// The generated query type leaves out the null that the API can answer.
+		initialData: session as AccountDeletionJobDto | undefined,
 		enabled: isAuthenticated,
-		refetchInterval: (query) =>
-			query.state.data && isActiveAccountDeletionStatus(query.state.data.status)
-				? 2000
-				: false,
+		refetchInterval: (query) => {
+			const job = latestAccountDeletion(query.state.data, session);
+			return job && isActiveAccountDeletionStatus(job.status) ? 2000 : false;
+		},
 		retry: false,
 	});
+	return { data: latestAccountDeletion(data, session), error };
 }
 
 export function useAccountDeletionJob(): AccountDeletionJobDto | null {
@@ -32,8 +57,7 @@ export function useAccountDeletionJob(): AccountDeletionJobDto | null {
  * also running the sign-out effect. */
 export function useAccountDeletionGate() {
 	const { isAuthenticated, user, logout } = useAuth();
-	const { data, error, isFetching, isPending, refetch } =
-		useAccountDeletionQuery();
+	const { data, error } = useAccountDeletionQuery();
 	const did = isAuthenticated ? user?.did : undefined;
 	const [observed, setObserved] = useState<{
 		did: string;
@@ -83,13 +107,7 @@ export function useAccountDeletionGate() {
 		}
 	}, [did, job, logout]);
 
-	const initialError = !!did && data === undefined && !!error && !isFetching;
-	return {
-		job,
-		checking: !!did && (isPending || (data === undefined && !!error)),
-		initialError,
-		refetch,
-	};
+	return job;
 }
 
 export function isAccountDeletionRunning(

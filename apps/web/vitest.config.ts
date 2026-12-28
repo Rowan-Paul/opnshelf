@@ -13,6 +13,10 @@ export default defineConfig({
 		dedupe: ["react", "react-dom"],
 	},
 	test: {
+		// Several worktrees often test at once on one machine, and memory runs out
+		// before cores do. Vitest's default is every core but one. CI runners have
+		// a job to themselves and keep it; pass --maxWorkers to override locally.
+		...(!process.env.CI && { maxWorkers: "50%" }),
 		// CI uploads the HTML file and builds the pull request report from the
 		// JSON file. Setting reporters drops Vitest's
 		// automatic github-actions reporter (job summary), so list it here too.
@@ -24,10 +28,37 @@ export default defineConfig({
 				"json",
 			],
 		}),
-		environment: "jsdom",
 		globals: true,
-		setupFiles: ["../../scripts/vitest-temporal-clock.mjs"],
+		// These limits only need to catch a hang. Vitest's five seconds also
+		// fails correct tests when several checkouts test at once.
+		testTimeout: 60_000,
+		hookTimeout: 60_000,
+		setupFiles: [
+			"../../scripts/vitest-temporal-clock.mjs",
+			"./src/test-setup.ts",
+		],
 		// Node's own localStorage is undefined without a file and hides jsdom's.
 		execArgv: ["--no-experimental-webstorage"],
+		// Building a jsdom window costs more CPU than running most test files, so
+		// only component tests get one by default. A `.test.ts` file that needs a
+		// DOM opts in with a `// @vitest-environment jsdom` first line.
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: "node",
+					environment: "node",
+					include: ["src/**/*.test.ts"],
+				},
+			},
+			{
+				extends: true,
+				test: {
+					name: "dom",
+					environment: "jsdom",
+					include: ["src/**/*.test.tsx"],
+				},
+			},
+		],
 	},
 });

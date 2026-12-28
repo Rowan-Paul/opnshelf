@@ -4,7 +4,8 @@ import {
 	TMDB_CACHE_MAX_ENTRIES,
 	type TmdbCacheStore,
 } from "./tmdb-cache.store";
-import { epochMs, httpDateMs, nowMs } from "../common/time";
+import { isBackground, RequestPacer, TmdbReadPriority } from "./tmdb-pacer";
+import { httpDateMs, nowMs } from "../common/time";
 
 /**
  * Shared HTTP plumbing for the TMDB v3 REST API.
@@ -14,7 +15,8 @@ import { epochMs, httpDateMs, nowMs } from "../common/time";
  *  - Apply a per-request timeout via AbortSignal.
  *  - Retry transient failures (network errors, 5xx) and 429 rate limits with
  *    bounded exponential backoff, honouring the Retry-After header when present.
- *  - Pace every attempt, retries included, below TMDB's rate limit (ADR 0057).
+ *  - Pace every attempt, retries included, below TMDB's rate limit, visitors
+ *    before background work (ADR 0057).
  *  - Never retry other 4xx responses (e.g. 404 "not found"), so callers keep
  *    their existing not-found semantics.
  *  - Optionally cache idempotent GETs in a {@link TmdbCacheStore}: per-process
@@ -32,14 +34,6 @@ export const TMDB_MAX_RETRIES = 3;
 /** Base backoff in ms; doubled each attempt (200, 400, 800...). */
 export const TMDB_BACKOFF_BASE_MS = 200;
 /**
- * TMDB allows "somewhere in the 40 requests per second range". The steady rate
- * plus the burst stays at 40 in any one second.
- */
-export const TMDB_REQUESTS_PER_SECOND = 30;
-export const TMDB_REQUEST_BURST = 10;
-/** A request that would queue longer than this fails as rate limited instead. */
-export const TMDB_MAX_QUEUE_MS = 5_000;
-/**
  * TTL for reads that change slowly: movie, show, season, episode and person
  * details, credits, videos and watch providers. A day of staleness is the
  * accepted cost of a cache that survives deploys (ADR 0041).
@@ -47,6 +41,8 @@ export const TMDB_MAX_QUEUE_MS = 5_000;
 export const TMDB_DETAIL_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
 /** TTL for ranked or query-shaped lists: search, discover, trending, recommendations. */
 export const TMDB_LIST_CACHE_TTL_MS = 1000 * 60 * 60;
+/** TMDB rejects a request that appends more calls than this. */
+export const TMDB_MAX_APPENDED_CALLS = 20;
 /** Default TTL when a caller does not classify its read. */
 export const TMDB_CACHE_TTL_MS = TMDB_LIST_CACHE_TTL_MS;
 export { TMDB_CACHE_MAX_ENTRIES };
@@ -126,37 +122,27 @@ export interface TmdbResponse {
 	ok: boolean;
 	status: number;
 	headers?: { get?(name: string): string | null };
+	/** Never sent: the background lane had no room. A visitor may still ask. */
+	refusedInBackground?: boolean;
 	json<T>(): Promise<T>;
+}
+
+/** One read that can travel alone or appended to a request for its parent. */
+export interface TmdbAppendableRead {
+	/** Path relative to the parent, such as `season/1/images`. */
+	path: string;
+	/** URL that reads the same data on its own. */
+	url: string;
+	cacheKey: string;
 }
 
 /** Parsed JSON we may cache for a successful GET. */
 type TMDBCachedResult = unknown;
 
-/** Spaces requests to TMDB: a short burst, then a steady rate. */
-class RequestPacer {
-	private static readonly intervalMs = 1000 / TMDB_REQUESTS_PER_SECOND;
-	private static readonly burstMs =
-		(TMDB_REQUEST_BURST - 1) * RequestPacer.intervalMs;
-	/** When the next request is due at the steady rate, ignoring the burst. */
-	private nextDueAt = 0;
-
-	/** Waits for a slot. False when the queue is too long to join. */
-	async acquire(): Promise<boolean> {
-		const now = nowMs();
-		const waitMs = this.nextDueAt - RequestPacer.burstMs - now;
-		if (waitMs > TMDB_MAX_QUEUE_MS) return false;
-		this.nextDueAt = Math.max(this.nextDueAt, now) + RequestPacer.intervalMs;
-		if (waitMs > 0) await sleep(waitMs);
-		return true;
-	}
-
-	/** Holds back requests that have no slot yet, after TMDB answers 429. */
-	pause(ms: number): void {
-		this.nextDueAt = Math.max(
-			this.nextDueAt,
-			nowMs() + ms + RequestPacer.burstMs,
-		);
-	}
+/** A miss on its way to TMDB, and who it is for. */
+interface InFlightRead {
+	response: Promise<TmdbResponse>;
+	priority: TmdbReadPriority;
 }
 
 /**
@@ -166,7 +152,7 @@ class RequestPacer {
  * its own store keeps its own.
  */
 interface SharedState {
-	inFlight: Map<string, Promise<TmdbResponse>>;
+	inFlight: Map<string, InFlightRead>;
 	pacer: RequestPacer;
 }
 const sharedByStore = new WeakMap<TmdbCacheStore, SharedState>();
@@ -270,18 +256,23 @@ export class TmdbHttpClient {
 	 * api_key query param via {@link buildUrl}. Retries on network errors, 5xx
 	 * and 429; does not retry other 4xx (so 404 not-found reaches the caller).
 	 */
-	async fetch(url: string): Promise<TmdbResponse> {
+	async fetch(
+		url: string,
+		priority = new TmdbReadPriority(),
+	): Promise<TmdbResponse> {
 		this.assertApiKey();
 
 		let lastError: unknown;
 		for (let attempt = 0; attempt <= TMDB_MAX_RETRIES; attempt++) {
-			if (!(await this.shared.pacer.acquire())) {
+			const slot = await this.shared.pacer.acquire(priority);
+			if (slot !== "granted") {
 				this.logger.warn(
 					`TMDB request to ${redactUrl(url)} not sent: the request queue is full.`,
 				);
 				return {
 					ok: false,
 					status: 429,
+					refusedInBackground: slot === "refused in background",
 					json: () => Promise.reject(new Error("TMDB request was not sent")),
 				};
 			}
@@ -372,29 +363,158 @@ export class TmdbHttpClient {
 
 		const { inFlight } = this.shared;
 		const pending = inFlight.get(cacheKey);
-		if (pending) return pending;
+		if (pending)
+			return this.join(pending, () =>
+				this.fetchCached(url, cacheKey, ttlMs, options),
+			);
 
-		const request = this.fetchAndStore(
-			url,
+		const priority = new TmdbReadPriority();
+		return this.register(
 			cacheKey,
-			ttlMs,
-			options?.notFoundValue,
+			priority,
+			this.fetchAndStore(
+				url,
+				cacheKey,
+				ttlMs,
+				priority,
+				options?.notFoundValue,
+			),
 		);
-		inFlight.set(cacheKey, request);
-		try {
-			return await request;
-		} finally {
-			inFlight.delete(cacheKey);
+	}
+
+	private register(
+		cacheKey: string,
+		priority: TmdbReadPriority,
+		request: Promise<TmdbResponse>,
+	): Promise<TmdbResponse> {
+		const { inFlight } = this.shared;
+		const response = request.finally(() => inFlight.delete(cacheKey));
+		inFlight.set(cacheKey, { response, priority });
+		return response;
+	}
+
+	/**
+	 * Waits for a read someone else started. A visitor takes it out of the
+	 * background lane, and reads again if that lane had just turned it away.
+	 */
+	private async join(
+		pending: InFlightRead,
+		readAgain: () => Promise<TmdbResponse>,
+	): Promise<TmdbResponse> {
+		if (isBackground()) return pending.response;
+		this.shared.pacer.promote(pending.priority);
+		const response = await pending.response;
+		return response.refusedInBackground ? readAgain() : response;
+	}
+
+	/**
+	 * Reads many small resources of one parent, up to
+	 * {@link TMDB_MAX_APPENDED_CALLS} per request, through `append_to_response`.
+	 * Each read is cached and coalesced under its own key, exactly as if
+	 * {@link fetchCached} had read it alone, so both can serve each other.
+	 *
+	 * TMDB does not document what it returns for an appended path it cannot
+	 * serve. A read whose block is absent or fails `isValid`, or whose whole
+	 * request is refused as invalid, is therefore read alone. Rate limits and
+	 * outages are not: that would multiply the load that caused them.
+	 *
+	 * Settles each read separately, in order: a failed request costs only the
+	 * reads it carried.
+	 */
+	async fetchCachedAppended(
+		parentUrl: string,
+		reads: TmdbAppendableRead[],
+		ttlMs: number,
+		options: {
+			isValid: (block: unknown) => boolean;
+			notFoundValue?: Record<string, unknown>;
+		},
+	): Promise<PromiseSettledResult<TmdbResponse>[]> {
+		const cached = await Promise.all(
+			reads.map((read) => this.store.get(read.cacheKey)),
+		);
+
+		// No await until every miss is registered, so concurrent callers share.
+		const { inFlight } = this.shared;
+		const unclaimed = new Map<string, TmdbAppendableRead>();
+		reads.forEach((read, index) => {
+			if (cached[index] === undefined && !inFlight.has(read.cacheKey))
+				unclaimed.set(read.cacheKey, read);
+		});
+		const misses = [...unclaimed.values()];
+		for (let i = 0; i < misses.length; i += TMDB_MAX_APPENDED_CALLS) {
+			const batch = misses.slice(i, i + TMDB_MAX_APPENDED_CALLS);
+			// One priority per batch: a visitor who needs one read needs its request.
+			const priority = new TmdbReadPriority();
+			// A lone read gains nothing from also fetching its parent.
+			const parent =
+				batch.length > 1
+					? this.fetchAppended(
+							parentUrl,
+							batch.map((read) => read.path),
+							priority,
+						)
+					: undefined;
+			for (const read of batch) {
+				const request = (async () => {
+					const appended = await parent;
+					if (
+						appended &&
+						!appended.response.ok &&
+						!isRefused(appended.response.status)
+					)
+						return appended.response;
+					const block = appended?.blocks[read.path];
+					if (!options.isValid(block))
+						return this.fetchAndStore(
+							read.url,
+							read.cacheKey,
+							ttlMs,
+							priority,
+							options.notFoundValue,
+						);
+					await this.store.set(read.cacheKey, block, ttlMs);
+					return makeCachedResponse(block);
+				})();
+				void this.register(read.cacheKey, priority, request);
+			}
 		}
+
+		return Promise.allSettled(
+			reads.map((read, index) => {
+				const value = cached[index];
+				if (value !== undefined) return makeCachedResponse(value);
+				const pending = inFlight.get(read.cacheKey) as InFlightRead;
+				return this.join(pending, () =>
+					this.fetchCached(read.url, read.cacheKey, ttlMs, options),
+				);
+			}),
+		);
+	}
+
+	private async fetchAppended(
+		parentUrl: string,
+		paths: string[],
+		priority: TmdbReadPriority,
+	) {
+		const response = await this.fetch(
+			`${parentUrl}&append_to_response=${paths.join(",")}`,
+			priority,
+		);
+		return {
+			response,
+			blocks: response.ok ? await response.json<Record<string, unknown>>() : {},
+		};
 	}
 
 	private async fetchAndStore(
 		url: string,
 		cacheKey: string,
 		ttlMs: number,
+		priority: TmdbReadPriority,
 		notFoundValue?: Record<string, unknown>,
 	): Promise<TmdbResponse> {
-		const response = await this.fetch(url);
+		const response = await this.fetch(url, priority);
 		const data = response.ok
 			? await response.json<TMDBCachedResult>()
 			: response.status === 404
@@ -404,6 +524,11 @@ export class TmdbHttpClient {
 		await this.store.set(cacheKey, data, ttlMs);
 		return makeCachedResponse(data);
 	}
+}
+
+/** Statuses that reject the request itself rather than report trouble at TMDB. */
+function isRefused(status: number): boolean {
+	return status === 400 || status === 404 || status === 422;
 }
 
 /** Wrap an already-parsed JSON value in a Response-like object. */

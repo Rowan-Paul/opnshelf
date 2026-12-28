@@ -32,6 +32,7 @@ import { AuthGuard } from "../auth/auth.guard";
 import { PUBLIC_CATALOGUE_CACHE_CONTROL } from "../common/cache-control";
 import { fromTmdbPage, parsePage } from "../common/pagination";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	DiscoverShowsDto,
 	EpisodeHistoryItemDto,
@@ -229,6 +230,7 @@ export class ShowsController {
 	}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard, WatchReadGuard)
 	@ApiOperation({ summary: "Get tracked shows for a user" })
@@ -247,6 +249,7 @@ export class ShowsController {
 	}
 
 	@Get("user/:userDid/up-next")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard, WatchReadGuard)
 	@ApiOperation({ summary: "Get up next episodes for a user" })
@@ -269,10 +272,12 @@ export class ShowsController {
 			query.sortOrder,
 			query.showId,
 			query.services,
+			req.user?.unconfirmed,
 		);
 	}
 
 	@Get("user/:userDid/release-calendar")
+	@LocalRead()
 	@Header("Cache-Control", "private, no-store")
 	@UseGuards(OptionalAuthGuard, WatchReadGuard)
 	@ApiOperation({
@@ -383,6 +388,7 @@ export class ShowsController {
 	// "progress". Per-viewer, so only that viewer's own browser may store it;
 	// `no-cache` makes each use revalidate against the ETag.
 	@Get("progress")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@Header("Cache-Control", "private, no-cache")
 	@ApiOperation({ summary: "Get viewer progress for a batch of shows" })
@@ -415,6 +421,7 @@ export class ShowsController {
 	}
 
 	@Get("user/:userDid/show/:showId/history")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get watch history for a specific show" })
 	@ApiParam({ name: "userDid", description: "User DID" })
@@ -441,6 +448,7 @@ export class ShowsController {
 		);
 		return history.map((item) => ({
 			id: item.id,
+			rkey: item.rkey,
 			watchedDate: item.watchedDate?.toISOString(),
 			seasonNumber: item.seasonNumber,
 			episodeNumber: item.episodeNumber,

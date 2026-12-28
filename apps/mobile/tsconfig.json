@@ -2,6 +2,8 @@
   "extends": "expo/tsconfig.base.json",
   "compilerOptions": {
     "strict": true,
+    // Metro resolves the global.css import; there is no type for it.
+    "noUncheckedSideEffectImports": false,
     "lib": ["es2022", "dom", "dom.iterable"],
     "paths": {
       "@/*": ["./src/*"]

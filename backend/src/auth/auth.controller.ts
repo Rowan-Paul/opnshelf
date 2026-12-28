@@ -17,6 +17,7 @@ import { BackendEnv } from "../config/env.schema";
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { IngesterService } from "../ingester/ingester.service";
+import { toAccountDeletionJobDto } from "../users/background-job-data";
 import { UsersService } from "../users/users.service";
 import {
 	type AuthPlatform,
@@ -44,6 +45,7 @@ import {
 	SESSION_COOKIE_NAME,
 } from "./session-id";
 import type { AuthenticatedRequest } from "./types";
+import { LocalRead } from "./local-read";
 
 /**
  * The OAuth sign-in surface: starting a login or PDS signup, the callback that
@@ -661,6 +663,7 @@ export class AuthController {
 	 * Get current authenticated user
 	 */
 	@Get("auth/me")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get current authenticated user" })
 	@ApiResponse({ status: 200, type: UserDto })
@@ -671,7 +674,17 @@ export class AuthController {
 			throw new BadRequestException("User not found in request");
 		}
 
-		const user = await this.authService.getUser(did);
+		const [user, deletionJob] = await Promise.all([
+			this.authService.getUser(did),
+			// Not worth failing the session for. A client that misses the field asks
+			// /users/me/account-deletion itself.
+			this.usersService
+				.getCurrentDeletionJob(did)
+				.catch((error: unknown) => {
+					this.logger.error("Failed to read the account deletion state", error);
+					return undefined;
+				}),
+		]);
 		if (!user) {
 			// AuthSession has no FK to User, so a session can outlive its user row
 			// (account deletion, restored DB). That is an auth failure, not a bad
@@ -700,6 +713,8 @@ export class AuthController {
 			tangledProfileUrl: user.tangledProfileUrl ?? null,
 			showBlueskyOnProfile: user.showBlueskyOnProfile,
 			showTangledOnProfile: user.showTangledOnProfile,
+			showAtmochiOnProfile: user.showAtmochiOnProfile,
+			accountDeletion: deletionJob && toAccountDeletionJobDto(deletionJob),
 		};
 	}
 

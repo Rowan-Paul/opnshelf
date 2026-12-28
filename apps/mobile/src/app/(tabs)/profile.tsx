@@ -1,5 +1,7 @@
+import { defaultReviewYear, yearInReviewPath } from "@opnshelf/api";
 import { type Href, Link, router } from "expo-router";
 import {
+	CalendarDays,
 	ChevronRight,
 	Clock,
 	Disc,
@@ -14,6 +16,7 @@ import {
 } from "lucide-react-native";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RecentAchievements } from "@/components/achievements/RecentAchievements";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
@@ -54,6 +57,7 @@ export default function ProfileTab() {
 	const shelfHref = `/profile/${handle}/shelf` as Href;
 	const publicHref = `/profile/${handle}` as Href;
 	const shelfItems = shelf.data?.items ?? [];
+	const reviewYear = defaultReviewYear();
 
 	return (
 		<NativeTabScreen>
@@ -191,6 +195,13 @@ export default function ProfileTab() {
 								href={`/profile/${handle}/up-next` as Href}
 							/>
 
+							<LinkRow
+								icon={CalendarDays}
+								title={`${reviewYear} in Review`}
+								detail="Top titles, streaks and the year month by month"
+								href={yearInReviewPath(handle, reviewYear) as Href}
+							/>
+
 							<View>
 								<SectionHeader title="Recently watched" href={shelfHref} />
 								{shelf.isPending ? (
@@ -216,6 +227,8 @@ export default function ProfileTab() {
 									/>
 								)}
 							</View>
+
+							<RecentAchievements handle={profile.handle} isOwner />
 
 							<LinkRow
 								icon={Users}

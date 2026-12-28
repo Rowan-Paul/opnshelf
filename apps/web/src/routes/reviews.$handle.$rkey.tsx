@@ -1,4 +1,5 @@
 import {
+	reviewPath,
 	reviewsControllerGetCanonicalReviewOptions,
 	slugifyName,
 } from "@opnshelf/api";
@@ -13,18 +14,20 @@ import { ShareButton } from "#/components/ShareButton";
 import { SpoilerShield } from "#/components/SpoilerShield";
 import { useAuth } from "#/lib/auth-context";
 import { formatDate } from "#/lib/date-utils";
+import { redirectDidLink } from "#/lib/did-link";
 import { useReviewLikes } from "#/lib/hooks/useReviews";
 import { getPageMeta, getSharingImageUrl } from "#/lib/media-meta";
 import { useHydrated } from "#/lib/prompt-state";
 
 export const Route = createFileRoute("/reviews/$handle/$rkey")({
-	loader: async ({ context, params }) => {
+	loader: async ({ context, params, location }) => {
 		try {
 			const review = await context.queryClient.ensureQueryData(
 				reviewsControllerGetCanonicalReviewOptions({
 					path: { handle: params.handle, rkey: params.rkey },
 				}),
 			);
+			redirectDidLink(params.handle, review.author.handle, location);
 			return { review };
 		} catch (error) {
 			if (
@@ -186,7 +189,7 @@ function CanonicalReviewPage() {
 							/>
 							<ShareButton
 								url={`${mediaHref(review)}?review=${encodeURIComponent(
-									`/reviews/${handle}/${rkey}`,
+									reviewPath(review.author.did, rkey),
 								)}`}
 								surface="review_page"
 								className="btn btn-secondary btn-sm shrink-0 gap-1.5"

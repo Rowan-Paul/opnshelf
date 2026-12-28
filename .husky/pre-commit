@@ -14,13 +14,15 @@
 #
 # Formatting is yours to run: `pnpm check:write` fixes everything it can.
 
-pnpm typecheck || {
+# `node --run` starts the package.json script without starting pnpm first, which
+# costs seconds per start on a busy machine.
+node --run typecheck || {
 	echo ""
 	echo "pre-commit: type errors above. Fix them, then commit again."
 	exit 1
 }
 
-pnpm check || {
+node --run check || {
 	echo ""
 	echo "pre-commit: lint or formatting issues above."
 	echo "Run 'pnpm check:write', review what it changed, then stage and commit."

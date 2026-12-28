@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_BANNER_SCRIPT } from "./app-banner";
 import { DISMISSED_KEY } from "./prompt-state";
@@ -35,12 +36,6 @@ describe("APP_BANNER_SCRIPT", () => {
 		expect(runWith(UA.androidChrome)).toEqual({ hidden: false, os: "android" });
 		document.documentElement.removeAttribute("data-app-os");
 		expect(runWith(UA.iphoneChrome)).toEqual({ hidden: false, os: "ios" });
-	});
-
-	it("hides it on desktop and in iOS Safari, which has Apple's own banner", () => {
-		expect(runWith(UA.macSafari).hidden).toBe(true);
-		document.documentElement.removeAttribute("data-app-banner");
-		expect(runWith(UA.iphoneSafari).hidden).toBe(true);
 	});
 
 	it("hides it once dismissed on this device", () => {

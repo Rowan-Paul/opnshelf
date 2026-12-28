@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { requestAchievementCheck } from "./achievement-check";
 
 /**
  * Operation ids of every query whose data is derived from the signed-in user's
@@ -37,6 +38,8 @@ export const WATCH_ACTIVITY_QUERY_IDS = [
 	// Public profile: feeds the 30-day activity bar chart, watched-this-year
 	// count and most-watched show on both the dashboard and the profile page
 	"usersControllerGetPublicProfile",
+	"yearInReviewControllerGetYearInReview",
+	"yearInReviewControllerGetYearInReviewHours",
 ] as const;
 
 const WATCH_ACTIVITY_QUERY_ID_SET: ReadonlySet<string> = new Set(
@@ -55,6 +58,7 @@ export function isWatchActivityQueryKey(queryKey: readonly unknown[]): boolean {
  * / `onSuccess` of any mutation that changes what the user has watched.
  */
 export function invalidateWatchActivityQueries(queryClient: QueryClient) {
+	requestAchievementCheck();
 	return queryClient.invalidateQueries({
 		predicate: (query) => isWatchActivityQueryKey(query.queryKey),
 	});

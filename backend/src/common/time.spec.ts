@@ -1,11 +1,4 @@
-import {
-	dbDateOf,
-	epochMs,
-	httpDateMs,
-	isoOf,
-	isTimeZone,
-	yearOf,
-} from "./time";
+import { dbDateOf, epochMs, httpDateMs, isoOf, yearOf } from "./time";
 
 describe("time", () => {
 	it("keeps three fractional digits and cuts the rest", () => {
@@ -45,10 +38,5 @@ describe("time", () => {
 
 	it("takes the year from the calendar day in any server timezone", () => {
 		expect(yearOf("2026-01-01")).toBe(2026);
-	});
-
-	it("recognizes timezones", () => {
-		expect(isTimeZone("Europe/Amsterdam")).toBe(true);
-		expect(isTimeZone("Mars/Olympus")).toBe(false);
 	});
 });

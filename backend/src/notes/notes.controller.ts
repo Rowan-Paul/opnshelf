@@ -27,8 +27,10 @@ import {
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { mediaCoordinates } from "../common/media-coordinates";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	GetNoteQueryDto,
 	NoteResponseDto,
@@ -45,6 +47,7 @@ export class NotesController {
 	constructor(private readonly notesService: NotesService) {}
 
 	@Get("user/:userDid")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: "Get a note for a user and media item" })
@@ -102,14 +105,14 @@ export class NotesController {
 			content: note.content,
 			mediaType: note.mediaType,
 			mediaId: note.mediaId,
-			seasonNumber: note.seasonNumber || undefined,
-			episodeNumber: note.episodeNumber || undefined,
+			...mediaCoordinates(note),
 			createdAt: note.createdAt.toISOString(),
 			updatedAt: note.updatedAt.toISOString(),
 		};
 	}
 
 	@Get("user/:userDid/notes")
+	@LocalRead()
 	@ContentPrivacyCategory("notes")
 	@UseGuards(OptionalAuthGuard, ContentPrivacyGuard)
 	@Header("Cache-Control", "private, no-store")
@@ -135,8 +138,7 @@ export class NotesController {
 				content: note.content,
 				mediaType: note.mediaType,
 				mediaId: note.mediaId,
-				seasonNumber: note.seasonNumber || undefined,
-				episodeNumber: note.episodeNumber || undefined,
+				...mediaCoordinates(note),
 				title: note.title,
 				mediaLabel: note.title,
 				mediaTitle: note.mediaTitle,
@@ -174,8 +176,7 @@ export class NotesController {
 			content: note.content,
 			mediaType: note.mediaType,
 			mediaId: note.mediaId,
-			seasonNumber: note.seasonNumber || undefined,
-			episodeNumber: note.episodeNumber || undefined,
+			...mediaCoordinates(note),
 			createdAt: note.createdAt.toISOString(),
 			updatedAt: note.updatedAt.toISOString(),
 		};

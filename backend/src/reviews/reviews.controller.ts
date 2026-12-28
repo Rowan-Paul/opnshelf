@@ -18,9 +18,11 @@ import {
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { mediaCoordinates } from "../common/media-coordinates";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	CanonicalReviewResponseDto,
 	CreateReviewDto,
@@ -43,6 +45,7 @@ export class ReviewsController {
 	constructor(private readonly reviewsService: ReviewsService) {}
 
 	@Get("user/:userDid/reviews")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get paginated reviews for a user" })
 	@ApiOkResponse({
@@ -72,8 +75,7 @@ export class ReviewsController {
 				description: review.description ?? undefined,
 				mediaType: review.mediaType,
 				mediaId: review.mediaId,
-				seasonNumber: review.seasonNumber || undefined,
-				episodeNumber: review.episodeNumber || undefined,
+				...mediaCoordinates(review),
 				// `mediaLabel` is for display, `mediaTitle` is the slug source.
 				mediaLabel: review.mediaLabel ?? undefined,
 				mediaTitle: review.mediaTitle ?? undefined,
@@ -88,6 +90,7 @@ export class ReviewsController {
 	}
 
 	@Get("media")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get public reviews for a media item" })
 	@ApiOkResponse({
@@ -112,9 +115,10 @@ export class ReviewsController {
 				markdown: review.markdown,
 				spoiler: review.spoiler,
 				description: review.description ?? undefined,
-				// Canonical public review page (ADR-0013). Relative path against the
+				// Canonical public review page (ADR-0013), by DID so a
+				// shared copy survives a handle change (ADR 0067). Relative path against the
 				// public site (opnshelf.xyz) — NEVER the PDS host.
-				reviewUrl: `/reviews/${review.user.handle}/${review.rkey}`,
+				reviewUrl: `/reviews/${review.user.did}/${review.rkey}`,
 				posterPath: review.posterPath ?? undefined,
 				userDid: review.user.did,
 				userHandle: review.user.handle,
@@ -132,7 +136,8 @@ export class ReviewsController {
 
 	@Get("canonical/:handle/:rkey")
 	@ApiOperation({
-		summary: "Resolve the canonical public review page for {handle}/{rkey}",
+		summary:
+			"Resolve the canonical public review page for {handle or DID}/{rkey}",
 	})
 	@ApiOkResponse({
 		description: "Canonical review resolved",
@@ -152,8 +157,7 @@ export class ReviewsController {
 			description: review.description ?? undefined,
 			mediaType: review.mediaType,
 			mediaId: review.mediaId,
-			seasonNumber: review.seasonNumber || undefined,
-			episodeNumber: review.episodeNumber || undefined,
+			...mediaCoordinates(review),
 			mediaTitle: review.mediaTitle ?? undefined,
 			mediaLabel: review.mediaLabel ?? undefined,
 			posterPath: review.posterPath ?? undefined,
@@ -326,6 +330,7 @@ export class ReviewsController {
 	}
 
 	@Get(":reviewId/likes")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
 	@ApiOperation({ summary: "Get likes for a review" })
 	@ApiOkResponse({
@@ -361,6 +366,7 @@ export class ReviewsController {
 		markdown: string;
 		spoiler: boolean;
 		blogDocumentUri: string | null;
+		blogDocumentCid: string | null;
 		mirrorToBlog: boolean;
 		mediaType: string;
 		mediaId: string;
@@ -375,12 +381,12 @@ export class ReviewsController {
 			reviewTitle: review.title,
 			markdown: review.markdown,
 			spoiler: review.spoiler,
-			blogDocumentUri: review.blogDocumentUri,
+			// Without a CID the document is not confirmed to exist.
+			blogDocumentUri: review.blogDocumentCid ? review.blogDocumentUri : null,
 			mirrorToBlog: review.mirrorToBlog,
 			mediaType: review.mediaType,
 			mediaId: review.mediaId,
-			seasonNumber: review.seasonNumber || undefined,
-			episodeNumber: review.episodeNumber || undefined,
+			...mediaCoordinates(review),
 			createdAt: review.createdAt.toISOString(),
 			updatedAt: review.updatedAt.toISOString(),
 		};

@@ -7,6 +7,7 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { BackendEnv } from "../config/env.schema";
 import {
+	fingerprint,
 	isListRecord,
 	type MediaType,
 	type SyncRecord,
@@ -29,7 +30,13 @@ import {
 } from "../integrations/integration-fetch";
 import { snapshotContent, writeContent } from "./remote-content";
 import { snapshotLists, writeList } from "./remote-lists";
-import { epochMs, isoOf } from "../common/time";
+import { epochMs, isoOf, nowMs } from "../common/time";
+import {
+	completedHistory,
+	HISTORY_CHECK_RUNS,
+	historyActivity,
+	type SavedHistory,
+} from "./saved-history";
 
 const ids = z.object({
 	trakt: z.number().int().positive(),
@@ -100,6 +107,16 @@ export class TraktUnavailable extends IntegrationUnavailable {
 		super(message, status, retrySeconds);
 	}
 }
+
+/** Lets a snapshot keep the saved Watches while Trakt's history is unchanged. */
+export type HistoryReuse = {
+	/** The last complete history read, or undefined to require a new one. */
+	saved?: { activity: string; watches: SyncRecord[]; nextPage?: number };
+	/** Called after the history is read in full; null when it cannot be reused later. */
+	onRead: (history: SavedHistory | null) => void;
+	/** Called when the saved Watches are kept, with the page to compare next. */
+	onReuse: (nextPage: number) => void;
+};
 
 export function normalizeRemote(
 	payload: unknown,
@@ -286,13 +303,30 @@ export class TraktSyncClient implements IntegrationRemote<string> {
 		// A long history is hundreds of paced requests. Let a waiting User action
 		// end the read between them; nothing is kept from a read that stops.
 		checkpoint?: () => void,
+		history?: HistoryReuse,
 	): Promise<SyncRecord[]> {
 		checkpoint?.();
+		const startedAt = nowMs();
 		const before = (await this.request("/sync/last_activities", token)).data;
+		const activity = historyActivity(before);
+		const saved = history?.saved;
+		const nextPage =
+			options.watches !== false &&
+			saved !== undefined &&
+			activity === saved.activity
+				? await this.compareHistory(
+						token,
+						saved.watches,
+						saved.nextPage,
+						checkpoint,
+					)
+				: null;
 		const watches =
 			options.watches === false
 				? []
-				: await this.pages("/sync/history", token, "watch", checkpoint);
+				: saved && nextPage !== null
+					? saved.watches
+					: await this.pages("/sync/history", token, "watch", checkpoint);
 		const ratings: SyncRecord[] = [];
 		for (const type of options.ratings === false
 			? []
@@ -320,7 +354,55 @@ export class TraktSyncClient implements IntegrationRemote<string> {
 			throw new TraktSyncError(
 				"Trakt changed during the read. Sync will read a fresh snapshot.",
 			);
+		if (nextPage !== null) history?.onReuse(nextPage);
+		else if (options.watches !== false)
+			history?.onRead(activity ? completedHistory(activity, startedAt) : null);
 		return [...watches, ...ratings, ...lists, ...content];
+	}
+	/**
+	 * Compare the saved Watches with Trakt's total, its newest page and the next few
+	 * older pages, which cover the whole history once in `HISTORY_CHECK_RUNS`
+	 * refreshes. Equal activity dates already say nothing changed; this also finds a
+	 * change if Trakt ever leaves a date behind. Returns the page to continue from,
+	 * or null when something differs.
+	 */
+	private async compareHistory(
+		token: string,
+		saved: SyncRecord[],
+		nextPage = 2,
+		checkpoint?: () => void,
+	): Promise<number | null> {
+		const byKey = new Map(saved.map((record) => [record.key, record]));
+		const older = Math.max(0, Math.ceil(saved.length / 100) - 1);
+		const olderPage = (offset: number) =>
+			older ? 2 + ((nextPage - 2 + offset) % older) : 2;
+		const checks = Math.ceil(older / HISTORY_CHECK_RUNS);
+		const pages = [
+			1,
+			...Array.from({ length: checks }, (_, i) => olderPage(i)),
+		];
+		for (const page of pages) {
+			checkpoint?.();
+			const { data, headers } = await this.request(
+				`/sync/history?page=${page}&limit=100`,
+				token,
+			);
+			const rows = z.array(z.unknown()).parse(data);
+			// Trakt can serve a stale total on the other pages.
+			if (
+				(page === 1 &&
+					headers.get("x-pagination-item-count") !== String(saved.length)) ||
+				rows.length !== Math.min(saved.length - (page - 1) * 100, 100) ||
+				!rows.every((row) => {
+					const record = normalizeRemote(row, "watch");
+					return (
+						fingerprint(byKey.get(record.key) ?? null) === fingerprint(record)
+					);
+				})
+			)
+				return null;
+		}
+		return olderPage(checks);
 	}
 	/** Confirm only the affected title's Watches, or the affected Rating category.
 	 * Ratings have no item-ID filter: the final path segment filters rating value. */

@@ -9,7 +9,8 @@ import type { ShowWatcherScope } from "./activity-feed.sql";
 /** One row of the Activity Feed union query (see `activity-feed.sql.ts`). */
 export type FollowedActivityRow = {
 	actorDid: string;
-	groupId?: string;
+	/** Set when episode Watches are grouped: the daily bundle this row is in. */
+	groupId?: string | null;
 	id: string;
 	type: "movie" | "episode" | "review";
 	activityAt: Date;

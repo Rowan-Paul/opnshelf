@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground } from "../tmdb/tmdb-pacer";
 import {
 	ShowsTmdbService,
 	type TMDBSeason,
@@ -15,6 +16,54 @@ export type ShowColors = {
 	muted?: string;
 };
 
+type EpisodeRef = { seasonNumber: number; episodeNumber: number };
+
+type SeasonCounts = {
+	seasonNumber: number;
+	episodeCount: number | null;
+	_count: { episodes: number };
+};
+
+const STALE_MS = 24 * 60 * 60 * 1000;
+/** How long a finished sync is trusted when TMDB's own counts disagree. */
+const MISMATCH_HOLD_MS = 60 * 60 * 1000;
+/** Shortest gap between syncs for the same Episode that TMDB does not list. */
+const MISSING_EPISODE_RETRY_MS = 60 * 1000;
+const MAX_MISMATCH_HOLDS = 2000;
+const MAX_MISSING_EPISODES = 50;
+
+type MismatchHold = {
+	counts: string;
+	syncedAt: number;
+	/** Requested Episodes this sync did not find, as `season:episode`. */
+	missing: Set<string>;
+};
+
+function isCatalogueComplete(seasons: SeasonCounts[]): boolean {
+	return (
+		seasons.length > 0 &&
+		seasons.every(
+			(season) =>
+				season.episodeCount !== null &&
+				season._count.episodes === season.episodeCount,
+		)
+	);
+}
+
+/** Any later change to a count, by a sync or the notification worker, differs. */
+function countsKey(seasons: SeasonCounts[]): string {
+	return seasons
+		.map((s) => `${s.seasonNumber}:${s.episodeCount}/${s._count.episodes}`)
+		.sort()
+		.join();
+}
+
+/** Prisma counts a relation by grouping its whole table, here every Episode in
+ * the catalogue, unless the count itself is filtered. */
+function episodeCountOf(showId: string) {
+	return { episodes: { where: { season: { showId } } } } as const;
+}
+
 /**
  * The persisted Show / Season / Episode catalogue: TMDB metadata indexed into
  * Postgres, plus the local reads that prefer that index over a TMDB round-trip.
@@ -22,10 +71,18 @@ export type ShowColors = {
 @Injectable()
 export class ShowCatalogueService {
 	private readonly logger = new Logger(ShowCatalogueService.name);
+	/** By TMDB lane and Show. */
+	private readonly runningSyncs = new Map<string, Promise<void>>();
+	/**
+	 * Shows whose counts still disagreed after a complete sync. Fetching again
+	 * gives the same answer until TMDB is edited, so it waits. In process only: a
+	 * restart costs one extra sync per Show.
+	 */
+	private readonly mismatchHolds = new Map<string, MismatchHold>();
 
 	constructor(
 		private prisma: PrismaService,
-		private colorExtraction: ColorExtractionService,
+		private posterColors: PosterColorsService,
 		private showsTmdb: ShowsTmdbService,
 	) {}
 
@@ -36,13 +93,11 @@ export class ShowCatalogueService {
 	}
 
 	async upsertShow(showData: TMDBShow) {
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			showData.poster_path ?? null,
-		);
-
+		const showId = showData.id.toString();
+		const posterPath = showData.poster_path ?? null;
 		const data = {
 			title: showData.name,
-			posterPath: showData.poster_path ?? null,
+			posterPath,
 			backdropPath: showData.backdrop_path ?? null,
 			firstAirYear: showData.first_air_date
 				? yearOf(showData.first_air_date)
@@ -51,51 +106,134 @@ export class ShowCatalogueService {
 				? dbDateOf(showData.first_air_date)
 				: null,
 			overview: showData.overview ?? null,
-			colors: colors ?? undefined,
 		};
 
-		return this.prisma.show.upsert({
-			where: { showId: showData.id.toString() },
-			create: { showId: showData.id.toString(), ...data },
+		const show = await this.prisma.show.upsert({
+			where: { showId },
+			create: { showId, ...data },
 			update: data,
 		});
+		this.posterColors.refresh("show", showId, posterPath, show.colors);
+		return show;
 	}
 
+	/**
+	 * Bring a Show's stored Seasons and Episodes up to date when they are
+	 * incomplete or a day old. Pass the `episodes` being saved so one that is not
+	 * stored yet is looked up. Concurrent callers in one TMDB lane share a sync:
+	 * a visitor's save must not wait on background work, and its own sync takes
+	 * over the reads they share.
+	 */
 	async syncShowMetadata(
 		showId: string,
-		options: { force?: boolean } = {},
+		options: { force?: boolean; episodes?: EpisodeRef[] } = {},
 	): Promise<void> {
-		const STALE_MS = 24 * 60 * 60 * 1000;
-		const existingSeasons = await this.prisma.season.findMany({
+		if (!options.force && !(await this.needsSync(showId, options.episodes))) {
+			return;
+		}
+
+		const key = `${isBackground() ? "background" : "visitor"}:${showId}`;
+		let sync = this.runningSyncs.get(key);
+		if (!sync) {
+			sync = this.syncAndHold(showId, options.episodes).finally(() =>
+				this.runningSyncs.delete(key),
+			);
+			this.runningSyncs.set(key, sync);
+		}
+		return sync;
+	}
+
+	private async needsSync(
+		showId: string,
+		episodes: EpisodeRef[] = [],
+	): Promise<boolean> {
+		const seasons = await this.getSeasonCounts(showId);
+		if (isCatalogueComplete(seasons)) {
+			const newest = Math.max(...seasons.map((s) => s.updatedAt.getTime()));
+			return nowMs() - newest >= STALE_MS;
+		}
+
+		const hold = this.mismatchHolds.get(showId);
+		if (!hold || hold.counts !== countsKey(seasons)) return true;
+		const age = nowMs() - hold.syncedAt;
+		if (age >= MISMATCH_HOLD_MS) return true;
+		const missing = await this.findMissingEpisodes(showId, episodes);
+		return age < MISSING_EPISODE_RETRY_MS
+			? missing.some((episode) => !hold.missing.has(episode))
+			: missing.length > 0;
+	}
+
+	/**
+	 * The requested Episodes that are not stored, as `season:episode`. Specials
+	 * (Season 0) are never stored, so they are no reason to sync.
+	 */
+	private async findMissingEpisodes(
+		showId: string,
+		episodes: EpisodeRef[],
+	): Promise<string[]> {
+		const wanted = episodes.filter((episode) => episode.seasonNumber > 0);
+		if (wanted.length === 0) return [];
+		const stored = await this.prisma.episode.findMany({
+			where: {
+				showId,
+				seasonNumber: { in: [...new Set(wanted.map((e) => e.seasonNumber))] },
+			},
+			select: { seasonNumber: true, episodeNumber: true },
+		});
+		const known = new Set(
+			stored.map((e) => `${e.seasonNumber}:${e.episodeNumber}`),
+		);
+		return wanted
+			.map((e) => `${e.seasonNumber}:${e.episodeNumber}`)
+			.filter((episode) => !known.has(episode));
+	}
+
+	private getSeasonCounts(showId: string) {
+		return this.prisma.season.findMany({
 			where: { showId, seasonNumber: { gt: 0 } },
 			select: {
 				seasonNumber: true,
 				episodeCount: true,
 				updatedAt: true,
-				_count: { select: { episodes: true } },
+				_count: { select: episodeCountOf(showId) },
 			},
 		});
-		const newestMetadata = existingSeasons.reduce<Date | undefined>(
-			(newest, season) =>
-				!newest || season.updatedAt > newest ? season.updatedAt : newest,
-			undefined,
-		);
-		const catalogueComplete =
-			existingSeasons.length > 0 &&
-			existingSeasons.every(
-				(season) =>
-					season.episodeCount !== null &&
-					season._count.episodes === season.episodeCount,
-			);
-		if (
-			!options.force &&
-			catalogueComplete &&
-			newestMetadata &&
-			nowMs() - newestMetadata.getTime() < STALE_MS
-		) {
-			return;
-		}
+	}
 
+	/**
+	 * Both lanes share the hold. A failed sync drops it, whichever lane set it: at
+	 * worst that costs one more sync, never a missed retry.
+	 */
+	private async syncAndHold(
+		showId: string,
+		episodes: EpisodeRef[] = [],
+	): Promise<void> {
+		try {
+			await this.syncFromTmdb(showId);
+			const seasons = await this.getSeasonCounts(showId);
+			const missing = await this.findMissingEpisodes(showId, episodes);
+			// Read after the last await: the other lane may have added to it.
+			const earlier = this.mismatchHolds.get(showId)?.missing ?? [];
+			this.mismatchHolds.delete(showId);
+			if (isCatalogueComplete(seasons)) return;
+			if (this.mismatchHolds.size >= MAX_MISMATCH_HOLDS) {
+				const oldest = this.mismatchHolds.keys().next().value;
+				if (oldest !== undefined) this.mismatchHolds.delete(oldest);
+			}
+			this.mismatchHolds.set(showId, {
+				counts: countsKey(seasons),
+				syncedAt: nowMs(),
+				missing: new Set(
+					[...new Set([...earlier, ...missing])].slice(-MAX_MISSING_EPISODES),
+				),
+			});
+		} catch (error) {
+			this.mismatchHolds.delete(showId);
+			throw error;
+		}
+	}
+
+	private async syncFromTmdb(showId: string): Promise<void> {
 		// Fresh reads: this copy is persisted and refreshed on its own interval,
 		// so reading through the TMDB cache would make it up to twice as stale.
 		const show = await this.showsTmdb.getShowDetails(showId, { fresh: true });
@@ -283,7 +421,7 @@ export class ShowCatalogueService {
 		return this.prisma.season.findMany({
 			where: { showId, seasonNumber: { not: 0 } },
 			orderBy: { seasonNumber: "asc" },
-			include: { _count: { select: { episodes: true } } },
+			include: { _count: { select: episodeCountOf(showId) } },
 		});
 	}
 
@@ -294,6 +432,7 @@ export class ShowCatalogueService {
 		});
 	}
 
+	/** The stored colors. Missing or outdated ones are read in the background, for a later request. */
 	async ensureShowHasColors(showId: string): Promise<ShowColors | null> {
 		const show = await this.prisma.show.findUnique({
 			where: { showId },
@@ -307,23 +446,7 @@ export class ShowCatalogueService {
 			return null;
 		}
 
-		const existingColors = show.colors as ShowColors | null;
-		if (existingColors?.primary) {
-			return existingColors;
-		}
-
-		const colors = await this.colorExtraction.extractColorsFromPoster(
-			show.posterPath,
-		);
-		if (!colors) {
-			return existingColors ?? null;
-		}
-
-		await this.prisma.show.update({
-			where: { showId },
-			data: { colors },
-		});
-
-		return colors;
+		this.posterColors.refresh("show", showId, show.posterPath, show.colors);
+		return show.colors as ShowColors | null;
 	}
 }

@@ -1,3 +1,4 @@
+import { AllowedDuringAccountDeletion } from "../privacy/account-write-gate";
 import {
 	Body,
 	Controller,
@@ -94,6 +95,7 @@ export class NotificationsController {
 	}
 
 	@Delete("devices")
+	@AllowedDuringAccountDeletion()
 	@ApiOkResponse({ type: NotificationSettingsDto })
 	removeDevice(
 		@Req() req: AuthenticatedRequest,

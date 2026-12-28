@@ -52,6 +52,8 @@ export class PrivateSettingsService {
 			["SpaceNotFound", "SpaceDeleted"].includes(String(body.error))
 		)
 			return;
-		throw new Error("Could not remove the retired Settings Space");
+		throw new Error("Could not remove the retired Settings Space", {
+			cause: { status: response.status },
+		});
 	}
 }

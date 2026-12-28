@@ -2,7 +2,9 @@ import {
 	getHttpStatus,
 	type NotificationCollectionItemDto,
 	notificationsControllerCollection,
+	recapYear,
 	type WatchRecapDto,
+	yearInReviewPath,
 } from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +13,7 @@ import { Bookmark, Check } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PosterImage } from "@/components/media/PosterImage";
+import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
@@ -35,6 +38,7 @@ export default function NotificationCollectionScreen() {
 		retry: (count, error) => getHttpStatus(error) !== 404 && count < 2,
 	});
 	const collection = isAuthenticated ? query.data : undefined;
+	const reviewYear = collection?.recap ? recapYear(collection) : undefined;
 	return (
 		<ScrollView
 			className="flex-1 bg-background"
@@ -77,6 +81,14 @@ export default function NotificationCollectionScreen() {
 								Find your next watch.
 							</Text>
 						)}
+						{reviewYear && user ? (
+							<Link
+								href={yearInReviewPath(user.handle, reviewYear) as Href}
+								asChild
+							>
+								<Button label={`See and share your ${reviewYear} in Review`} />
+							</Link>
+						) : null}
 					</View>
 					{collection.recap && collection.items.length > 0 && (
 						<Text accessibilityRole="header" className="text-display-2">
@@ -122,11 +134,12 @@ function formatDate(date: string) {
 }
 
 function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
-	const { memberships, toggle, isPending, isLoading } = useListMembership({
-		mediaType: item.mediaType,
-		mediaId: item.mediaId,
-		seasonNumber: item.seasonNumber ?? undefined,
-	});
+	const { memberships, toggle, isPending, isLoading, isLoadError, refetch } =
+		useListMembership({
+			mediaType: item.mediaType,
+			mediaId: item.mediaId,
+			seasonNumber: item.seasonNumber ?? undefined,
+		});
 	const isInWatchlist =
 		memberships.find((list) => list.listSlug === "watchlist")?.isInList ??
 		false;
@@ -181,13 +194,21 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 				{item.watchCount === undefined && (
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel={`${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`}
+						accessibilityLabel={
+							isLoadError
+								? "Couldn’t load your Watchlist. Try again"
+								: isLoading
+									? `${item.title}, loading Watchlist`
+									: `${isInWatchlist ? "Remove" : "Add"} ${item.title} ${isInWatchlist ? "from" : "to"} Watchlist`
+						}
 						accessibilityState={{
 							disabled: isPending || isLoading,
-							busy: isPending,
+							busy: isPending || isLoading,
 						}}
 						disabled={isPending || isLoading}
-						onPress={() => toggle("watchlist", isInWatchlist)}
+						onPress={
+							isLoadError ? refetch : () => toggle("watchlist", isInWatchlist)
+						}
 						className="flex-row items-center justify-center gap-2 self-start rounded-lg border border-border px-3 py-3"
 						style={{ opacity: isPending || isLoading ? 0.5 : 1 }}
 					>
@@ -197,7 +218,11 @@ function CollectionItem({ item }: { item: NotificationCollectionItemDto }) {
 							<Bookmark size={16} color="#b88b00" />
 						)}
 						<Text className="font-semibold text-sm">
-							{isInWatchlist ? "In Watchlist" : "Watchlist"}
+							{isLoadError
+								? "Retry Watchlist"
+								: isInWatchlist
+									? "In Watchlist"
+									: "Watchlist"}
 						</Text>
 					</Pressable>
 				)}

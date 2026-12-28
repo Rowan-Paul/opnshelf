@@ -23,11 +23,15 @@ export function TraktHistoryProgress({
 					<p className="text-(--foreground-muted) tabular-nums">{elapsed}</p>
 				)}
 			</div>
-			<p className="text-(--foreground-muted)">{progress.detail}</p>
 			{percentage !== undefined && (
-				<div className="space-y-1">
-					<p className="text-(--foreground-muted) text-xs tabular-nums">
-						{`${percentage}% of known backlog processed`}
+				<div className="space-y-2">
+					<p className="flex flex-wrap items-baseline gap-x-2">
+						<span className="font-bold text-3xl tabular-nums">
+							{`${percentage}%`}
+						</span>
+						<span className="text-(--foreground-muted)">
+							of known backlog processed
+						</span>
 					</p>
 					<div
 						role="progressbar"
@@ -35,20 +39,19 @@ export function TraktHistoryProgress({
 						aria-valuemin={0}
 						aria-valuemax={100}
 						aria-valuenow={percentage}
-						className="h-2 overflow-hidden rounded-full bg-(--border)"
+						className="h-2.5 overflow-hidden rounded-full bg-(--border)"
 					>
 						<div
-							className="h-full rounded-full bg-(--foreground-muted)"
+							className="h-full rounded-full bg-(--accent)"
 							style={{ width: `${percentage}%` }}
 						/>
 					</div>
 				</div>
 			)}
-			{(progress.remaining || progress.review) && (
-				<p className="font-medium tabular-nums">
-					{[progress.remaining, progress.review].filter(Boolean).join(" · ")}
-				</p>
+			{progress.remaining && (
+				<p className="font-medium tabular-nums">{progress.remaining}</p>
 			)}
+			<p className="text-(--foreground-muted)">{progress.detail}</p>
 		</section>
 	);
 }

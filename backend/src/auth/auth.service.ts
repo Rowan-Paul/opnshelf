@@ -163,7 +163,9 @@ export class AuthService {
 	async callback(params: URLSearchParams) {
 		const sessionId = randomUUID();
 		const client = this.sessions.getClientForSlot(sessionId);
-		const result = await client.callback(params);
+		const result = await this.oauthClientFactory.withoutMetadataCache(() =>
+			client.callback(params),
+		);
 		return { ...result, sessionId };
 	}
 
@@ -323,7 +325,7 @@ export class AuthService {
 					throw error;
 				},
 			);
-		this.sessions.evictAllExcept(retainedSessionId);
+		this.sessions.evictAllExcept(retainedSessionId, did);
 	}
 
 	async disableIntegration(
@@ -365,6 +367,16 @@ export class AuthService {
 		sessionData: string;
 	}) {
 		return this.sessions.restoreBySession(record);
+	}
+
+	/** See {@link DeviceSessionsService.admitLocalRead}. */
+	admitLocalRead(record: {
+		id: string;
+		userDid: string;
+		kind: string;
+		sessionData: string;
+	}) {
+		return this.sessions.admitLocalRead(record);
 	}
 
 	/** See {@link DeviceSessionsService.isKnownSession}. */
@@ -523,9 +535,18 @@ export class AuthService {
 				},
 				update: {},
 			});
-			// Preserve an address the user separately confirmed in settings.
+			// Preserve an address the user separately confirmed in settings, and
+			// the time we first had this one: the first Watch email counts from it.
 			await this.prisma.notificationSettings.updateMany({
-				where: { userDid: session.did, emailIsCustom: false },
+				where: {
+					userDid: session.did,
+					emailIsCustom: false,
+					OR: [
+						{ email: null },
+						{ email: { not: email } },
+						{ emailVerifiedAt: null },
+					],
+				},
 				data: { email, emailVerifiedAt: dbNow() },
 			});
 		} catch (error) {

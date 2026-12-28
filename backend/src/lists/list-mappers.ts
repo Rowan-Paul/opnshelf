@@ -1,3 +1,4 @@
+import { mediaCoordinates } from "../common/media-coordinates";
 import type { MediaInListDto, ListDto } from "./dto/list.dto";
 
 type ListItemRecord = {
@@ -78,8 +79,7 @@ export function mapItemToDto(
 		rkey: item.rkey,
 		mediaType: item.mediaType,
 		mediaId: item.mediaId,
-		seasonNumber: item.seasonNumber || undefined,
-		episodeNumber: item.episodeNumber || undefined,
+		...mediaCoordinates(item),
 		episodeName,
 		notes: item.notes ?? undefined,
 		position: item.position,
@@ -91,8 +91,7 @@ export function mapItemToDto(
 			mediaId: item.mediaId,
 			movieId: item.movie?.movieId,
 			showId: isShowLike ? item.show?.showId : undefined,
-			seasonNumber: item.seasonNumber || undefined,
-			episodeNumber: item.episodeNumber || undefined,
+			...mediaCoordinates(item),
 			episodeName,
 			title: mediaTitle ?? "",
 			posterPath: mediaPosterPath ?? undefined,

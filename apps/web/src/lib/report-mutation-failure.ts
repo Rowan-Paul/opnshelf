@@ -10,9 +10,12 @@ import { watchDeleteFailureId } from "./watch-delete-correlation";
  * and is not sent.
  */
 export function createReportingMutationCache(): MutationCache {
-	return new MutationCache({
+	const cache = new MutationCache({
 		onError: (error, _variables, _onMutateResult, mutation) => {
 			if (!isPostHogEnabled) return;
+			// Signing out clears the cache, and failures from before it would be
+			// reported under whoever uses the app next.
+			if (!cache.getAll().some((running) => running === mutation)) return;
 			const report = describeMutationFailure(
 				error,
 				mutation.options.mutationKey,
@@ -30,4 +33,5 @@ export function createReportingMutationCache(): MutationCache {
 			});
 		},
 	});
+	return cache;
 }

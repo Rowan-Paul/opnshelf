@@ -8,6 +8,7 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ONBOARDING_LETTERBOXD } from "#/lib/onboarding-steps";
 import { IntegrationsStep } from "./IntegrationsStep";
@@ -28,11 +29,7 @@ vi.mock("@opnshelf/api", async (original) => {
 	};
 });
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({
-		to,
-		children,
-		...props
-	}: React.ComponentProps<"a"> & { to: string }) => (
+	Link: ({ to, children, ...props }: ComponentProps<"a"> & { to: string }) => (
 		<a href={to} {...props}>
 			{children}
 		</a>

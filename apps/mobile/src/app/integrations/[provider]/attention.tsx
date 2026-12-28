@@ -4,7 +4,10 @@ import { IntegrationSyncManager } from "@/components/integrations/IntegrationSyn
 import { EndReachedScrollView } from "@/lib/use-end-reached";
 
 export default function IntegrationAttentionScreen() {
-	const { provider } = useLocalSearchParams<{ provider: string }>();
+	const { provider, view } = useLocalSearchParams<{
+		provider: string;
+		view?: string;
+	}>();
 	const integration = findIntegration(provider);
 	if (!integration) return <Redirect href="/settings/integrations" />;
 	return (
@@ -21,6 +24,7 @@ export default function IntegrationAttentionScreen() {
 				key={integration.id}
 				integration={integration}
 				issuesOnly
+				showIgnored={view === "ignored"}
 			/>
 		</EndReachedScrollView>
 	);

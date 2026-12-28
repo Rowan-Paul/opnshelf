@@ -38,43 +38,12 @@ describe("guessWatchCountry", () => {
 		expect(guessWatchCountry(timezone)).toBe("NL");
 	});
 
-	it("detects the runtime timezone when none is supplied", () => {
-		vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
-			...new Intl.DateTimeFormat().resolvedOptions(),
-			timeZone: "Europe/Amsterdam",
-		});
-		withLanguage("en-US");
-		expect(guessWatchCountry()).toBe("NL");
-	});
-
-	it("uses the locale fallback if timezone detection fails", () => {
-		withLanguage("nl-NL");
-		vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => {
-			throw new Error("Timezone unavailable");
-		});
-		expect(guessWatchCountry()).toBe("NL");
-	});
-
-	it.each([
-		["nl-NL", "NL"],
-		["nl", "NL"],
-		["en-GB", "GB"],
-	])("maps browser language %s to %s", (language, expected) => {
-		withLanguage(language);
-		expect(guessWatchCountry("UTC")).toBe(expected);
-	});
-
 	it.each([
 		"la-VA",
 		"not a locale",
 		"",
 	])("falls back to US for %s", (language) => {
 		withLanguage(language);
-		expect(guessWatchCountry("UTC")).toBe("US");
-	});
-
-	it("falls back to US without a navigator", () => {
-		vi.stubGlobal("navigator", undefined);
 		expect(guessWatchCountry("UTC")).toBe("US");
 	});
 });

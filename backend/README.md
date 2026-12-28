@@ -64,3 +64,10 @@ pnpm generate:api
 Swagger UI is available at `/api` and its OpenAPI document at `/api-json`.
 `pnpm generate:api` generates and reads the checked `backend/openapi.json`
 specification offline; generated client code should not be edited by hand.
+
+## Production image
+
+Railway builds `Dockerfile` from the repository root, so deployments install the
+root lockfile and overrides. Check it locally with
+`scripts/backend-image-gate.sh`. See the
+[runbook](../docs/runbooks/backend-image.md) for the Railway settings it needs.

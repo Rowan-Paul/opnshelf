@@ -10,7 +10,7 @@ import {
 	StickyNote,
 	X,
 } from "lucide-react-native";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { Text } from "@/components/ui/text";
@@ -20,32 +20,50 @@ import {
 } from "@/lib/use-watching-check-in";
 import { useThemeColors } from "@/theme/colors";
 
-/** A single tappable row in the quick-actions sheet. */
+/**
+ * A single tappable row in the quick-actions sheet. A row that edits a value
+ * still being read is held back while it loads, and reads again when that
+ * failed, so it never opens as if there were nothing to edit.
+ */
 function ActionRow({
 	icon: Icon,
 	label,
 	onPress,
 	disabled,
+	loading,
+	loadError,
+	onRetry,
 	primary,
 }: {
 	icon: LucideIcon;
 	label: string;
 	onPress: () => void;
 	disabled?: boolean;
+	/** The value this row edits is still being read. */
+	loading?: boolean;
+	/** What to say when that read failed; shown while `onRetry` is set. */
+	loadError?: string;
+	onRetry?: () => void;
 	/** Render as the filled accent CTA (the sheet's one focal action). */
 	primary?: boolean;
 }) {
 	const colors = useThemeColors();
+	const waiting = !!loading && !onRetry;
+	const blocked = !!disabled || waiting;
+	const status = onRetry ? "Try again" : waiting ? "Loading…" : null;
 	return (
 		<Pressable
-			onPress={onPress}
-			disabled={disabled}
+			accessibilityRole="button"
+			accessibilityLabel={onRetry ? `${loadError}. Try again` : undefined}
+			accessibilityState={{ disabled: blocked, busy: waiting }}
+			onPress={onRetry ?? onPress}
+			disabled={blocked}
 			className={
 				primary
 					? "flex-row items-center gap-3 rounded-lg border border-primary bg-primary p-3"
 					: "flex-row items-center gap-3 rounded-lg border border-border p-3"
 			}
-			style={{ opacity: disabled ? 0.5 : 1 }}
+			style={{ opacity: blocked ? 0.5 : 1 }}
 		>
 			<Icon
 				color={primary ? colors.accentForeground : colors.mutedForeground}
@@ -58,8 +76,19 @@ function ActionRow({
 						: "flex-1 font-medium text-foreground text-sm"
 				}
 			>
-				{label}
+				{onRetry ? loadError : label}
 			</Text>
+			{status ? (
+				<Text
+					className={
+						onRetry
+							? "font-semibold text-accent-text text-sm"
+							: "text-muted-foreground text-xs"
+					}
+				>
+					{status}
+				</Text>
+			) : null}
 		</Pressable>
 	);
 }
@@ -82,6 +111,12 @@ export function MediaQuickActionsSheet({
 	onAddToList,
 	onEditNote,
 	hasNote,
+	noteDisabled,
+	onRetryNote,
+	rateDisabled,
+	onRetryRate,
+	shelfDisabled,
+	onRetryShelf,
 	isWatchPending,
 }: {
 	visible: boolean;
@@ -90,27 +125,54 @@ export function MediaQuickActionsSheet({
 	title: string;
 	/** Whether the item is currently on the user's shelf. */
 	watched: boolean;
-	onToggleWatched: () => void;
+	/** Absent when the item's shelf state can't be known; the row is left out. */
+	onToggleWatched?: () => void;
 	onRate: () => void;
 	onAddToList: () => void;
 	onEditNote: () => void;
 	hasNote: boolean;
+	/** Holds the note row back until the existing note, if any, has loaded. */
+	noteDisabled?: boolean;
+	/** Set when the note could not be read; the row then reads it again. */
+	onRetryNote?: () => void;
+	/** Holds the rate row back until the existing rating, if any, has loaded. */
+	rateDisabled?: boolean;
+	/** Set when the rating could not be read; the row then reads it again. */
+	onRetryRate?: () => void;
+	/**
+	 * Holds the shelf row back until progress has loaded: until then it could
+	 * mark every remaining episode without asking.
+	 */
+	shelfDisabled?: boolean;
+	/** Set when progress could not be read; the row then reads it again. */
+	onRetryShelf?: () => void;
 	isWatchPending?: boolean;
 }) {
 	const colors = useThemeColors();
 	const checkIn = useWatchingCheckIn(false, visible && !!checkInTarget);
 	const afterClose = useRef<(() => void) | undefined>(undefined);
+	// Reopened before it was gone: the earlier choice no longer counts.
+	useEffect(() => {
+		if (visible) afterClose.current = undefined;
+	}, [visible]);
 	const active = checkIn.active;
 	const watching =
 		!!checkInTarget &&
 		active?.mediaId === checkInTarget.mediaId &&
 		active.seasonNumber === (checkInTarget.seasonNumber ?? null) &&
 		active.episodeNumber === (checkInTarget.episodeNumber ?? null);
+	// Every row that opens something else waits for this sheet to be gone: iOS
+	// dismisses what is presented on top of it, and the next sheet then counts as
+	// open while nobody can see or close it.
 	const closeThen = (next: () => void) => {
 		afterClose.current = next;
 		onDismiss();
 	};
-	const watchLabel = watched ? "Remove from shelf" : "Add to shelf";
+	const watchLabel = shelfDisabled
+		? "Shelf"
+		: watched
+			? "Remove from shelf"
+			: "Add to shelf";
 
 	return (
 		<BottomSheetModal
@@ -155,13 +217,24 @@ export function MediaQuickActionsSheet({
 							</>
 						) : (
 							<>
-								<ActionRow
-									icon={watched ? X : Plus}
-									label={watchLabel}
-									onPress={onToggleWatched}
-									disabled={isWatchPending || checkIn.pending}
-									primary={!watched}
-								/>
+								{onToggleWatched && (
+									<ActionRow
+										icon={watched ? X : Plus}
+										label={watchLabel}
+										// A whole show can answer with a dialog, which iOS would
+										// dismiss together with this sheet if it opened on top.
+										onPress={
+											checkInTarget
+												? onToggleWatched
+												: () => closeThen(onToggleWatched)
+										}
+										disabled={isWatchPending || checkIn.pending}
+										loading={shelfDisabled}
+										loadError="Couldn’t load your progress"
+										onRetry={onRetryShelf}
+										primary={!watched && !shelfDisabled && !onRetryShelf}
+									/>
+								)}
 								{checkInTarget && (
 									<ActionRow
 										icon={Play}
@@ -176,16 +249,26 @@ export function MediaQuickActionsSheet({
 								)}
 							</>
 						)}
-						<ActionRow icon={Star} label="Rate" onPress={onRate} />
+						<ActionRow
+							icon={Star}
+							label="Rate"
+							onPress={() => closeThen(onRate)}
+							loading={rateDisabled}
+							loadError="Couldn’t load your rating"
+							onRetry={onRetryRate}
+						/>
 						<ActionRow
 							icon={ListPlus}
 							label="Add to list"
-							onPress={onAddToList}
+							onPress={() => closeThen(onAddToList)}
 						/>
 						<ActionRow
 							icon={hasNote ? Pencil : StickyNote}
-							label={hasNote ? "Edit note" : "Add note"}
-							onPress={onEditNote}
+							label={noteDisabled ? "Note" : hasNote ? "Edit note" : "Add note"}
+							onPress={() => closeThen(onEditNote)}
+							loading={noteDisabled}
+							loadError="Couldn’t load your note"
+							onRetry={onRetryNote}
 						/>
 					</View>
 				</View>

@@ -12,18 +12,29 @@ import {
 } from "node:crypto";
 import {
 	buildOAuthScope,
+	CORE_GRANTED_SCOPES,
+	CORE_PERMISSION_SET_SCOPE,
 	includesOAuthCapabilities,
 	includesWatchSpaceGrant,
 } from "../src/auth/oauth-scopes";
-import { WatchMigrationPds } from "../src/privacy/watch-migration-pds";
+import { isAtprotoRecordMissingError } from "../src/common/atproto-record-errors";
+import {
+	WatchMigrationPds,
+	type WatchOAuthSession,
+} from "../src/privacy/watch-migration-pds";
 import {
 	PRIVACY_CATEGORIES,
 	privacyRepositoryConfig,
 } from "../src/privacy/privacy-category";
 import {
+	CONTENT_BATCH_SIZE,
+	moveContentBatch,
+} from "../src/privacy/content-privacy-batch";
+import {
 	createWatchAgent,
 	watchOperation,
 } from "../src/privacy/watch-operation";
+import type { WatchMoveReceipt } from "../src/privacy/watch-record-migration";
 
 async function main() {
 	const base = process.env.PRIVACY_REFERENCE_PDS_URL ?? "http://127.0.0.1:3203";
@@ -88,7 +99,7 @@ async function main() {
 			if (oauth && key && jwk) {
 				const encode = (value: unknown) =>
 					Buffer.from(JSON.stringify(value)).toString("base64url");
-				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: init?.method ?? "GET", htu: url.origin + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
+				const input = `${encode({ typ: "dpop+jwt", alg: "ES256", jwk })}.${encode({ jti: randomUUID(), htm: (init?.method ?? "GET").toUpperCase(), htu: (process.env.PRIVACY_REFERENCE_PUBLIC_ORIGIN ?? url.origin) + url.pathname, iat: Math.floor(Date.now() / 1000), ath: createHash("sha256").update(oauth.access_token).digest("base64url"), ...(nonce ? { nonce } : {}) })}`;
 				headers.set(
 					"DPoP",
 					`${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`,
@@ -112,6 +123,21 @@ async function main() {
 		}
 		throw new Error("Reference DPoP retry limit exceeded");
 	};
+	await checkBatchDelete({
+		did,
+		getTokenInfo: async () => ({
+			scope: oauth?.scope ?? privacyRepositoryConfig("watches").scope,
+		}),
+		fetchHandler: authenticatedFetch,
+	});
+	await checkConcurrentMove({
+		did,
+		getTokenInfo: async () => ({
+			scope:
+				oauth?.scope ?? privacyRepositoryConfig("lists", "smoke-list").scope,
+		}),
+		fetchHandler: authenticatedFetch,
+	});
 	for (const category of PRIVACY_CATEGORIES) {
 		const config = privacyRepositoryConfig(
 			category,
@@ -208,8 +234,126 @@ async function main() {
 		}
 	}
 }
+/** Removing a season or show relies on a delete batch being applied whole or not
+ * at all, and on deleting a missing record alone counting as success. */
+async function checkBatchDelete(session: WatchOAuthSession) {
+	const { did } = session;
+	const collection = "xyz.opnshelf.episode";
+	const keys = Array.from({ length: 200 }, (_, i) => `batch-${i}`);
+	const deletes = (rkeys: string[]) => ({
+		repo: did,
+		writes: rkeys.map((rkey) => ({
+			$type: "com.atproto.repo.applyWrites#delete" as const,
+			collection,
+			rkey,
+		})),
+	});
+	const pds = new WatchMigrationPds(did, session);
+	await pds.assertPrivate();
+	for (const visibility of ["public", "private"] as const) {
+		await watchOperation.run(
+			{ did, visibility, signal: AbortSignal.timeout(60000) },
+			async () => {
+				const { repo } = createWatchAgent(session).com.atproto;
+				await repo.applyWrites({
+					repo: did,
+					validate: false,
+					writes: keys.map((rkey) => ({
+						$type: "com.atproto.repo.applyWrites#create" as const,
+						collection,
+						rkey,
+						value: { $type: collection, test: "disposable" },
+					})),
+				});
+				await assert.rejects(
+					repo.applyWrites(deletes([...keys.slice(1), "batch-missing"])),
+				);
+				for (const rkey of [keys[1], keys[199]])
+					await repo.getRecord({ repo: did, collection, rkey });
+				await repo.applyWrites(deletes(keys));
+				const left = await pds.list(collection, visibility === "private");
+				assert.equal(left.records.length, 0);
+				await repo
+					.deleteRecord({ repo: did, collection, rkey: keys[0] })
+					.catch((error: unknown) =>
+						assert(isAtprotoRecordMissingError(error), String(error)),
+					);
+			},
+		);
+		console.log(
+			`PASS reference ${visibility} batch delete: 200 at once, all or nothing, missing is success`,
+		);
+	}
+}
+/** A category change moves a List and its items in batches, with several
+ * creates and conditional deletes on one repository at the same time. */
+async function checkConcurrentMove(session: WatchOAuthSession) {
+	const { did } = session;
+	const scope = { category: "lists", listRkey: "smoke-list" };
+	const pds = new WatchMigrationPds(
+		did,
+		session,
+		undefined,
+		privacyRepositoryConfig("lists", scope.listRkey),
+	);
+	await pds.assertPrivate();
+	const list = {
+		collection: "xyz.opnshelf.list" as const,
+		rkey: scope.listRkey,
+	};
+	const items = Array.from({ length: 2 * CONTENT_BATCH_SIZE - 1 }, (_, i) => ({
+		collection: "xyz.opnshelf.list.item" as const,
+		rkey: `concurrent-${i}`,
+	}));
+	const refs = [list, ...items];
+	for (const ref of refs)
+		await pds.createPublic(ref, {
+			cid: "",
+			value: { $type: ref.collection, listRkey: scope.listRkey, key: ref.rkey },
+		});
+	const original = await Promise.all(refs.map((ref) => pds.readPublic(ref)));
+	assert(original.every(Boolean));
+	for (const target of ["private", "public"] as const) {
+		const receipts = new Map<string, WatchMoveReceipt>();
+		const journal = {
+			assertDirection: async () => undefined,
+			load: async (ref: { rkey: string }) => receipts.get(ref.rkey),
+			recordVerifiedCopy: async (receipt: WatchMoveReceipt) => {
+				receipts.set(receipt.rkey, receipt);
+			},
+		};
+		for (let i = 0; i < refs.length; i += CONTENT_BATCH_SIZE)
+			assert.deepEqual(
+				await moveContentBatch(
+					refs.slice(i, i + CONTENT_BATCH_SIZE),
+					scope,
+					target,
+					pds,
+					journal,
+				),
+				[],
+			);
+		const [from, to] =
+			target === "private"
+				? [pds.readPublic.bind(pds), pds.readPrivate.bind(pds)]
+				: [pds.readPrivate.bind(pds), pds.readPublic.bind(pds)];
+		assert.deepEqual(await Promise.all(refs.map(to)), original);
+		assert((await Promise.all(refs.map(from))).every((record) => !record));
+		console.log(
+			`PASS reference concurrent move to ${target}: ${refs.length} records, ${CONTENT_BATCH_SIZE} at a time, same CIDs`,
+		);
+	}
+	for (const [i, ref] of refs.entries())
+		await pds.deletePublic(ref, original[i]?.cid ?? "");
+}
 if (process.argv.includes("--scope")) {
-	process.stdout.write(buildOAuthScope({ watchPrivacyEnabled: true }));
+	const scope = buildOAuthScope({ watchPrivacyEnabled: true });
+	// A PDS that cannot look up the Core permission set offline gets its contents.
+	process.stdout.write(
+		process.argv.includes("--expand-core")
+			? scope.replace(CORE_PERMISSION_SET_SCOPE, CORE_GRANTED_SCOPES.join(" "))
+			: scope,
+	);
 } else {
 	void main().catch((error) => {
 		console.error(

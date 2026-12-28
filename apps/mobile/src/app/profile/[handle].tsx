@@ -135,6 +135,7 @@ export default function ProfileScreen() {
 							canReadWatches={isOwner || profile.watchesPublic}
 							profile={profile}
 							userDid={userDid}
+							isOwner={isOwner}
 							onNavigate={navigate}
 						/>
 					) : tab === "shelf" ? (

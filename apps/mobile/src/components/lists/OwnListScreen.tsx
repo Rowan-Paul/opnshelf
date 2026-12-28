@@ -1,5 +1,7 @@
 import {
 	isListItemNoteTooLong,
+	isListOrderChanged,
+	isPrivateRecordUri,
 	type MediaInListDto,
 	privacyControllerStatusOptions,
 } from "@opnshelf/api";
@@ -9,6 +11,7 @@ import {
 	Stack,
 	useFocusEffect,
 	useLocalSearchParams,
+	usePreventRemove,
 	useRouter,
 } from "expo-router";
 import {
@@ -16,16 +19,13 @@ import {
 	ListOrdered,
 	Pencil,
 	Plus,
-	Share2,
 	Trash2,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
 	RefreshControl,
-	ScrollView,
-	Share,
 	View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -41,7 +41,9 @@ import {
 	LIST_NO_MATCHES_TITLE,
 	ListItemsToolbar,
 	useListItemsFilter,
+	useListSearch,
 } from "@/components/lists/ListItemsToolbar";
+import { ListShareButton } from "@/components/lists/ListShareButton";
 import { ListSortSheet } from "@/components/lists/ListSortSheet";
 import { ReorderableItemGrid } from "@/components/lists/ReorderableItemGrid";
 
@@ -61,7 +63,6 @@ import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
 import { listItemToMediaCardItem } from "@/lib/list-media";
 
-import { posthog } from "@/lib/posthog";
 import {
 	type ListSort,
 	useDeleteList,
@@ -75,12 +76,13 @@ import { useMediaCardColumns } from "@/lib/use-media-card-columns";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { ShowProgressScope } from "@/lib/use-show-progress";
 import { useTwStyle } from "@/lib/use-tw-style";
-import { webListUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
 /** `${mediaType}:${mediaId}` key, collapsing season/episode entries onto the show. */
 const itemKey = (item: MediaInListDto) =>
 	`${item.mediaType === "movie" ? "movie" : "show"}:${item.mediaId}`;
+
+const idsOf = (items: MediaInListDto[]) => items.map((item) => item.id).join();
 
 /** The signed-in user's own List: reorder, add, edit and delete. */
 export function OwnListScreen() {
@@ -101,6 +103,8 @@ export function OwnListScreen() {
 	const { refreshing, onRefresh } = useRefreshActiveQueries();
 
 	const [sort, setSort] = useState<ListSort>("position");
+	const { search, setSearch, query } = useListSearch();
+	const [preparingReorder, setPreparingReorder] = useState(false);
 
 	const {
 		list,
@@ -110,10 +114,12 @@ export function OwnListScreen() {
 		isNotFound,
 		refetch,
 		isFetching,
-		fetchNextPage,
-		hasNextPage,
 		isFetchingNextPage,
-	} = useList(slug, sort);
+		allLoaded,
+		isLoadingAll,
+		loadNextPage,
+		whole,
+	} = useList(slug, sort, !!query);
 	const updateList = useUpdateList();
 	const deleteList = useDeleteList();
 	const noteMutation = useUpdateListItemNote();
@@ -150,33 +156,55 @@ export function OwnListScreen() {
 			setAddVisible(Boolean(addInput));
 	}, [slug, addInput, shortcutRequest]);
 	const [sortVisible, setSortVisible] = useState(false);
-	const { filter, setFilter, search, setSearch, filteredItems, isFiltered } =
-		useListItemsFilter(items, {
-			hasNextPage,
-			isFetchingNextPage,
-			fetchNextPage,
-		});
+	const { filter, setFilter, filteredItems, isFiltered } = useListItemsFilter(
+		items,
+		query,
+	);
 
 	// Reorder mode holds its own working copy of the ordered items; committing
-	// PUTs the full id list. Entering requires every page loaded, since the
-	// endpoint wants the complete ordered id set.
+	// PUTs the full id list. The copy only ever comes from one full response,
+	// and `draftSource` remembers it, so Done can tell whether the List changed.
 	const [reorderMode, setReorderMode] = useState(false);
-	const [preparingReorder, setPreparingReorder] = useState(false);
 	const [orderedItems, setOrderedItems] = useState<MediaInListDto[]>([]);
+	const [draftSource, setDraftSource] = useState("");
+	// From Done until its check and save are over. The ref also stops a second
+	// tap or a move that arrives before the next render.
+	const [savingOrder, setSavingOrder] = useState(false);
+	const savingRef = useRef(false);
+	const setSaving = (saving: boolean) => {
+		savingRef.current = saving;
+		setSavingOrder(saving);
+	};
+	// Header back is ours; this is the swipe and Android's back button.
+	usePreventRemove(savingOrder, () =>
+		toast.show("Your new order is still being saved."),
+	);
 
 	const existingKeys = useMemo(() => new Set(items.map(itemKey)), [items]);
 
-	// Prepare-reorder pump: fetch remaining pages, then enter reorder mode.
+	const startDraft = useCallback((items: MediaInListDto[]) => {
+		setOrderedItems(items);
+		setDraftSource(idsOf(items));
+	}, []);
+
+	// Enter reorder mode when the read that `startReorder` asked for is in.
 	useEffect(() => {
-		if (!preparingReorder) return;
-		if (hasNextPage) {
-			if (!isFetchingNextPage) void fetchNextPage();
+		if (!preparingReorder || whole.isFetching) return;
+		setPreparingReorder(false);
+		if (whole.isError || !whole.items) {
+			toast.error("Couldn't load the whole list. Please try again.");
 			return;
 		}
-		setOrderedItems(items);
+		startDraft(whole.items);
 		setReorderMode(true);
-		setPreparingReorder(false);
-	}, [preparingReorder, hasNextPage, isFetchingNextPage, fetchNextPage, items]);
+	}, [
+		preparingReorder,
+		whole.isFetching,
+		whole.isError,
+		whole.items,
+		startDraft,
+		toast,
+	]);
 
 	const handleRemove = (item: MediaInListDto) => {
 		removeItem.mutate({
@@ -212,34 +240,18 @@ export function OwnListScreen() {
 		setEditorVisible(false);
 	};
 
-	const handleShare = () => {
-		if (!list || !user?.handle) return;
-		Share.share({
-			message: webListUrl(user.handle, list.slug),
-			title: list.name,
-		})
-			.then((result) => {
-				if (result.action === Share.sharedAction) {
-					posthog?.capture("share_completed", { surface: "list_detail" });
-				}
-			})
-			.catch(() => {});
-	};
-
 	const startReorder = () => {
 		if (sort !== "position") {
 			toast.show("Switch to Order sort to reorder", "error");
 			return;
 		}
-		if (hasNextPage) {
-			setPreparingReorder(true);
-		} else {
-			setOrderedItems(items);
-			setReorderMode(true);
-		}
+		setPreparingReorder(true);
+		void whole.refetch();
 	};
 
 	const moveItem = (from: number, to: number) => {
+		// Done saves the order it was pressed on, so a later move would be lost.
+		if (savingRef.current) return;
 		setOrderedItems((current) => {
 			if (to < 0 || to >= current.length) return current;
 			const next = [...current];
@@ -249,19 +261,53 @@ export function OwnListScreen() {
 		});
 	};
 
-	const commitReorder = () => {
-		reorder.mutate(
-			{ path: { slug }, body: { ids: orderedItems.map((item) => item.id) } },
-			{ onSuccess: () => setReorderMode(false) },
+	const commitReorder = async () => {
+		if (savingRef.current) return;
+		if (whole.isFetching || removeItem.isPending) {
+			toast.error("This list is still updating. Try again in a moment.");
+			return;
+		}
+		// Ask the server: nothing else reports a change made on another device.
+		// The server refuses the save if one lands between this read and ours.
+		setSaving(true);
+		const latest = await whole.refetch();
+		const current = latest && idsOf(latest.items);
+		// Already the new order: an earlier save landed but its answer got lost.
+		const saved = current === idsOf(orderedItems);
+		if (!latest || (current !== draftSource && !saved)) {
+			restartReorder(latest?.items);
+		} else {
+			try {
+				await reorder.mutateAsync({
+					path: { slug },
+					body: {
+						ids: orderedItems.map((item) => item.id),
+						orderVersion: latest.orderVersion,
+					},
+				});
+				setReorderMode(false);
+			} catch (error) {
+				if (isListOrderChanged(error))
+					restartReorder((await whole.refetch())?.items);
+			}
+		}
+		setSaving(false);
+	};
+
+	/** Nothing was saved: go on from the latest order, or keep the draft. */
+	const restartReorder = (latest: MediaInListDto[] | undefined) => {
+		if (latest) startDraft(latest);
+		toast.error(
+			latest
+				? "This list changed, so your new order wasn't saved. Here's the latest."
+				: "Couldn't check this list for changes, so your new order wasn't saved. Please try again.",
 		);
 	};
 
 	// Back out of reorder mode; only bother confirming when the order changed.
 	const cancelReorder = () => {
-		if (reorder.isPending) return;
-		const dirty =
-			orderedItems.map((item) => item.id).join() !==
-			items.map((item) => item.id).join();
+		if (savingOrder) return;
+		const dirty = idsOf(orderedItems) !== draftSource;
 		if (!dirty) {
 			setReorderMode(false);
 			return;
@@ -294,9 +340,9 @@ export function OwnListScreen() {
 						list && !reorderMode
 							? () => (
 									<View className="flex-row items-center gap-4">
-										<Pressable hitSlop={8} onPress={handleShare}>
-											<Share2 color={themeColors.mutedForeground} size={20} />
-										</Pressable>
+										{user?.did && !isPrivateRecordUri(list.uri) ? (
+											<ListShareButton ownerDid={user.did} list={list} />
+										) : null}
 										<Pressable hitSlop={8} onPress={() => setAddVisible(true)}>
 											<Plus color={themeColors.mutedForeground} size={22} />
 										</Pressable>
@@ -320,9 +366,9 @@ export function OwnListScreen() {
 										<Pressable
 											hitSlop={8}
 											onPress={commitReorder}
-											disabled={reorder.isPending}
+											disabled={savingOrder}
 										>
-											{reorder.isPending ? (
+											{savingOrder ? (
 												<ActivityIndicator color={themeColors.accent} />
 											) : (
 												<Text className="font-semibold text-accent-text text-base">
@@ -364,27 +410,25 @@ export function OwnListScreen() {
 			) : !list ? (
 				<ErrorState message="Couldn't load this list." />
 			) : reorderMode ? (
-				<ScrollView
+				<ReorderableItemGrid
+					items={orderedItems}
+					columns={numColumns}
+					onReorder={moveItem}
+					disabled={savingOrder}
 					contentContainerStyle={reorderStyle}
-					showsVerticalScrollIndicator={false}
-				>
-					<Text className="pb-3 text-muted-foreground text-sm">
-						Hold a poster to drag it, or use the arrows, then tap Done to save.
-					</Text>
-					<ReorderableItemGrid
-						items={orderedItems}
-						columns={numColumns}
-						onReorder={moveItem}
-					/>
-				</ScrollView>
+					header={
+						<Text className="pb-3 text-muted-foreground text-sm">
+							Hold a poster to drag it, or use the arrows, then tap Done to
+							save.
+						</Text>
+					}
+				/>
 			) : (
 				<ShowProgressScope
 					showIds={filteredItems
 						.filter(
 							(item) =>
-								item.mediaType === "show" &&
-								item.seasonNumber == null &&
-								item.episodeNumber == null,
+								item.mediaType === "show" || item.mediaType === "season",
 						)
 						.map((item) => item.mediaId)}
 				>
@@ -393,6 +437,9 @@ export function OwnListScreen() {
 						data={filteredItems}
 						numColumns={numColumns}
 						keyExtractor={(item) => item.id}
+						// FlashList would otherwise follow the first match to its place in
+						// the full List once a search or filter is cleared.
+						maintainVisibleContentPosition={{ disabled: true }}
 						renderItem={({ item }) => (
 							<View className="flex-1 px-1 pb-3">
 								<ListItemCard
@@ -416,9 +463,7 @@ export function OwnListScreen() {
 							/>
 						}
 						onEndReachedThreshold={0.5}
-						onEndReached={() => {
-							if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-						}}
+						onEndReached={loadNextPage}
 						ListHeaderComponent={
 							<View className="gap-3 px-1 pb-4">
 								<ListInfoCard {...list} showProgress={showProgress} isOwner />
@@ -465,7 +510,8 @@ export function OwnListScreen() {
 							</View>
 						}
 						ListEmptyComponent={
-							isFiltered ? (
+							// "No matches" is only true once every item was searched.
+							query && !allLoaded ? null : isFiltered ? (
 								<EmptyState
 									title={LIST_NO_MATCHES_TITLE}
 									message={LIST_NO_MATCHES_MESSAGE}
@@ -480,7 +526,7 @@ export function OwnListScreen() {
 						}
 						ListFooterComponent={
 							// Card-shaped placeholders, not a spinner, while more load.
-							isFetchingNextPage ? (
+							isFetchingNextPage || isLoadingAll ? (
 								<View className="px-3 pt-2">
 									<PosterGridSkeleton rows={1} columns={numColumns} />
 								</View>
@@ -494,7 +540,11 @@ export function OwnListScreen() {
 				visible={sortVisible}
 				onDismiss={() => setSortVisible(false)}
 				value={sort}
-				onChange={setSort}
+				onChange={(next) => {
+					// Reorder saves the Order sort; never prepare it from another one.
+					setPreparingReorder(false);
+					setSort(next);
+				}}
 			/>
 
 			<AddItemsToListSheet

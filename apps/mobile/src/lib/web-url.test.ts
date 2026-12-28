@@ -8,11 +8,11 @@ describe("webReviewUrl", () => {
 		expect(
 			webReviewUrl(
 				{ mediaType: "movie", mediaId: "693134", mediaTitle: "Dune: Part Two" },
-				"alice.example",
+				"did:plc:alice",
 				"abc123",
 			),
 		).toBe(
-			"https://opnshelf.xyz/movies/693134/dune-part-two?review=%2Freviews%2Falice.example%2Fabc123",
+			"https://opnshelf.xyz/movies/693134/dune-part-two?review=%2Freviews%2Fdid%3Aplc%3Aalice%2Fabc123",
 		);
 	});
 
@@ -26,11 +26,11 @@ describe("webReviewUrl", () => {
 					episodeNumber: 4,
 					mediaTitle: "Breaking Bad — S2E4 — Down",
 				},
-				"alice.example",
+				"did:plc:alice",
 				"abc123",
 			),
 		).toBe(
-			"https://opnshelf.xyz/shows/1396/breaking-bad/seasons/2/episodes/4?review=%2Freviews%2Falice.example%2Fabc123",
+			"https://opnshelf.xyz/shows/1396/breaking-bad/seasons/2/episodes/4?review=%2Freviews%2Fdid%3Aplc%3Aalice%2Fabc123",
 		);
 	});
 });

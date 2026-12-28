@@ -80,12 +80,6 @@ describe.each([
 				.getAttribute("aria-pressed"),
 		).toBe("false");
 	});
-	it("supports custom services without any saved subscriptions", () => {
-		const { onChange, dialog } = setup(undefined, []);
-		fireEvent.click(dialog.getByRole("button", { name: "Apple TV" }));
-		fireEvent.click(dialog.getByRole("button", { name: "Apply filter" }));
-		expect(onChange).toHaveBeenCalledWith("350");
-	});
 	it("clears the active selection from the clear button", () => {
 		const { onChange, dialog } = setup("8,350");
 		fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));

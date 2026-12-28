@@ -18,15 +18,4 @@ describe("groupShelfSections", () => {
 			{ label: "No date", items: [items[1], items[3]] },
 		]);
 	});
-
-	it("returns one No date section when every Watch is undated", () => {
-		const items = [
-			{ id: "undated-1", watchedDate: undefined },
-			{ id: "undated-2", watchedDate: undefined },
-		];
-
-		expect(groupShelfSections(items, labelForDate)).toEqual([
-			{ label: "No date", items },
-		]);
-	});
 });

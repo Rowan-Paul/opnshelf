@@ -12,6 +12,12 @@ import {
 	shelfItemKey,
 	useShelfEpisodes,
 } from "@opnshelf/api";
+import {
+	deviceDateFormat,
+	formatInstant,
+	NUMERIC_DATE,
+	nowMs,
+} from "@opnshelf/api/time";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
@@ -25,7 +31,7 @@ import {
 	Tv,
 	X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, View } from "react-native";
 import { shelfItemToCardItem } from "@/components/home/ShelfPreviewRow";
 import { MediaCard } from "@/components/media/MediaCard";
@@ -104,10 +110,20 @@ export function ShelfTab({
 		sortOrder: sort === "oldest" ? "asc" : "desc",
 	});
 
-	const items = data?.pages.flatMap((page) => page.items) ?? [];
-	const sections = groupShelfSections(
-		items,
-		shelfDayLabel(data?.pages[0]?.shelfToday),
+	// Typing in the search box re-renders this tab with every loaded Watch still
+	// on screen, so the items, sections and cards keep their identity until the
+	// data, the day or the device's date format changes.
+	const dateFormat = deviceDateFormat();
+	const today = formatInstant(nowMs(), undefined, NUMERIC_DATE);
+	const items = useMemo(
+		() => data?.pages.flatMap((page) => page.items) ?? [],
+		[data],
+	);
+	const shelfToday = data?.pages[0]?.shelfToday;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the labels say "Today" and are written in the device's date format.
+	const sections = useMemo(
+		() => groupShelfSections(items, shelfDayLabel(shelfToday)),
+		[items, shelfToday, today, dateFormat],
 	);
 	const loadMore = { hasNextPage, isFetchingNextPage, isFetchNextPageError };
 	useEndReached(() => {
@@ -238,6 +254,7 @@ export function ShelfTab({
 										userDid={userDid}
 										grouping={grouping}
 										columns={columns}
+										dateFormat={dateFormat}
 									/>
 								))}
 							</View>
@@ -254,6 +271,7 @@ export function ShelfTab({
 							userDid={userDid}
 							grouping={grouping}
 							columns={columns}
+							dateFormat={dateFormat}
 						/>
 					))}
 				</View>
@@ -300,7 +318,7 @@ function ShelfDay({
 	);
 }
 
-function ShelfWatchCard({
+const ShelfWatchCard = memo(function ShelfWatchCard({
 	userDid,
 	grouping,
 	item,
@@ -312,6 +330,8 @@ function ShelfWatchCard({
 	grouping: EpisodeGrouping;
 	isOwner: boolean;
 	columns: number;
+	/** Not read here: a change re-renders the card, which prints a Watch date. */
+	dateFormat: string;
 }) {
 	const isMovie = item.type === "movie";
 	const actions = useWatchActions(
@@ -383,7 +403,7 @@ function ShelfWatchCard({
 			) : null}
 		</View>
 	);
-}
+});
 
 const SORT_OPTIONS: { key: SortOrder; label: string }[] = [
 	{ key: "newest", label: "Newest first" },

@@ -1,3 +1,4 @@
+import { AllowedDuringAccountDeletion } from "../privacy/account-write-gate";
 import {
 	Body,
 	BadRequestException,
@@ -29,6 +30,7 @@ import type { Request, Response } from "express";
 import { AuthGuard } from "../auth/auth.guard";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	CompleteOnboardingResponseDto,
 	ImportBlueskyFollowsResponseDto,
@@ -36,13 +38,14 @@ import {
 import {
 	AccountDeletionJobDto,
 	DeleteUserAccountDto,
+	ProfileAtmochiDto,
 	PublicUserProfileDto,
 	UpdateUserProfileDto,
 	UpdateUserSettingsDto,
 	UserProfileDto,
 	UserSettingsDto,
 } from "./dto/user-settings.dto";
-import { parseAccountDeletionData } from "./background-job-data";
+import { toAccountDeletionJobDto } from "./background-job-data";
 import { UsersService } from "./users.service";
 import { SocialService } from "../social/social.service";
 import type { ATSession } from "../movies/movies.service";
@@ -74,8 +77,9 @@ export class UsersController {
 	) {}
 
 	@Get(":handle/profile")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get a public user profile by handle" })
+	@ApiOperation({ summary: "Get a public user profile by handle or DID" })
 	@ApiResponse({ status: 200, type: PublicUserProfileDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicProfile(
@@ -88,9 +92,26 @@ export class UsersController {
 		);
 	}
 
-	@Get(":handle/followers")
+	@Get(":handle/atmochi")
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get public followers for a user by handle" })
+	@ApiOperation({ summary: "Get the Atmochi a user shows, by handle or DID" })
+	@ApiResponse({ status: 200, type: ProfileAtmochiDto })
+	@ApiResponse({ status: 404, description: "User not found" })
+	@ApiResponse({ status: 502, description: "The user's PDS did not answer" })
+	async getProfileAtmochi(
+		@Param("handle") handle: string,
+		@Req() req: Request,
+	): Promise<ProfileAtmochiDto> {
+		return this.usersService.getProfileAtmochi(
+			handle,
+			(req as AuthenticatedRequest).user?.did,
+		);
+	}
+
+	@Get(":handle/followers")
+	@LocalRead()
+	@UseGuards(OptionalAuthGuard)
+	@ApiOperation({ summary: "Get public followers for a user by handle or DID" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicFollowers(
@@ -108,8 +129,9 @@ export class UsersController {
 	}
 
 	@Get(":handle/following")
+	@LocalRead()
 	@UseGuards(OptionalAuthGuard)
-	@ApiOperation({ summary: "Get public following for a user by handle" })
+	@ApiOperation({ summary: "Get public following for a user by handle or DID" })
 	@ApiResponse({ status: 200, type: PaginatedSocialUsersDto })
 	@ApiResponse({ status: 404, description: "User not found" })
 	async getPublicFollowing(
@@ -143,6 +165,7 @@ export class UsersController {
 	 * Get current user's settings
 	 */
 	@Get("me/settings")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({ summary: "Get current user's settings" })
 	@ApiResponse({ status: 200, type: UserSettingsDto })
@@ -155,10 +178,7 @@ export class UsersController {
 			throw new Error("User not found in request");
 		}
 
-		return this.usersService.getUserSettings(
-			did,
-			req.user.session as ATSession,
-		);
+		return this.usersService.getUserSettings(did);
 	}
 
 	/**
@@ -309,6 +329,7 @@ export class UsersController {
 	}
 
 	@Delete("me/account")
+	@AllowedDuringAccountDeletion()
 	@UseGuards(AuthGuard)
 	@HttpCode(HttpStatus.OK)
 	@ApiOperation({ summary: "Delete current user's account" })
@@ -345,18 +366,9 @@ export class UsersController {
 		}
 
 		const job = await this.usersService.createDeletionJob(did, true);
-		const jobData = parseAccountDeletionData(job.data);
 
 		res.status(HttpStatus.OK);
-		return {
-			id: job.id,
-			status: job.status,
-			totalRecords: jobData.totalRecords,
-			deletedRecords: jobData.deletedRecords,
-			currentStep: jobData.currentStep,
-			lastError: job.lastError ?? undefined,
-			createdAt: job.createdAt.toISOString(),
-		};
+		return toAccountDeletionJobDto(job);
 	}
 
 	@Get("me/account-deletion")
@@ -378,20 +390,7 @@ export class UsersController {
 		}
 
 		const job = await this.usersService.getCurrentDeletionJob(did);
-		if (!job) {
-			return null;
-		}
-
-		const jobData = parseAccountDeletionData(job.data);
-		return {
-			id: job.id,
-			status: job.status,
-			totalRecords: jobData.totalRecords,
-			deletedRecords: jobData.deletedRecords,
-			currentStep: jobData.currentStep,
-			lastError: job.lastError ?? undefined,
-			createdAt: job.createdAt.toISOString(),
-		};
+		return job ? toAccountDeletionJobDto(job) : null;
 	}
 
 	@Post("me/onboarding/reset")

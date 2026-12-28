@@ -12,6 +12,16 @@ import {
 } from "#/lib/hooks";
 import { useWatchActions } from "#/lib/hooks/useWatchActions";
 
+/**
+ * True from the first time a dialog opens. A page of cards then mounts no
+ * closed dialogs, and one that was opened stays for its exit animation.
+ */
+function useOpenedOnce(open: boolean) {
+	const [opened, setOpened] = useState(open);
+	if (open && !opened) setOpened(true);
+	return opened || open;
+}
+
 interface ActionableMediaCardProps {
 	id: string | number;
 	title: string;
@@ -20,6 +30,8 @@ interface ActionableMediaCardProps {
 	imageLoading?: "eager" | "lazy";
 	backdropUrl?: string;
 	type: "movie" | "show";
+	/** What the card stands for, when `type` is only the title it belongs to. */
+	mediaType?: "movie" | "show" | "season" | "episode";
 	tmdbRating?: number;
 	globalRating?: number;
 	userRating?: number;
@@ -49,6 +61,7 @@ export default function ActionableMediaCard({
 	imageLoading,
 	backdropUrl,
 	type,
+	mediaType,
 	tmdbRating,
 	globalRating,
 	userRating,
@@ -63,7 +76,7 @@ export default function ActionableMediaCard({
 	size = "md",
 	fill = false,
 	layout = "poster",
-	interactive = true,
+	interactive: interactiveProp = true,
 	isWatched: isWatchedProp,
 	watchCount,
 	onRemove,
@@ -72,6 +85,9 @@ export default function ActionableMediaCard({
 	const [listDialogOpen, setListDialogOpen] = useState(false);
 	const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 	const [confirmRemainingOpen, setConfirmRemainingOpen] = useState(false);
+	const mountListDialog = useOpenedOnce(listDialogOpen);
+	const mountConfirmRemove = useOpenedOnce(confirmRemoveOpen);
+	const mountConfirmRemaining = useOpenedOnce(confirmRemainingOpen);
 
 	const { userSettings } = useAuth();
 	const userTimezone = userSettings?.timezone;
@@ -89,15 +105,27 @@ export default function ActionableMediaCard({
 		!isMovie &&
 		typeof seasonNumber === "number" &&
 		typeof episodeNumber === "number";
+	// One Season of the show in `id`: its progress and actions stay in there.
+	const isSeason = !isMovie && !isEpisode && typeof seasonNumber === "number";
+	const isShow = !isMovie && !isEpisode && !isSeason;
+	// An episode or Season whose numbers the API left out. `id` is its show's, so
+	// the card offers no actions and no progress: both would be the show's.
+	const isIncomplete =
+		mediaType === "episode"
+			? !isEpisode
+			: mediaType === "season" && seasonNumber === undefined;
+	const interactive = interactiveProp && !isIncomplete;
+	const name = isSeason ? `${title} Season ${seasonNumber}` : title;
 
-	const { isInWatchlist, isInFavorites, otherLists } = useListItemStatus({
+	const { listsForItem, otherLists } = useListItemStatus({
 		mediaType: type,
 		mediaId: String(id),
 		seasonNumber,
 		episodeNumber,
 	});
 
-	const isInAnyList = isInWatchlist || isInFavorites || otherLists.length > 0;
+	// Undefined until the read answers, so the card does not claim either way.
+	const isInAnyList = listsForItem && otherLists.length > 0;
 
 	const watchActions = useWatchActions(
 		isMovie
@@ -118,16 +146,29 @@ export default function ActionableMediaCard({
 		movieWatchCount,
 		episodeWatchCount,
 	} = useMediaWatchStatus(watchStatusOptions);
-	const progressQuery = useShowProgressForShow(mediaId, !isMovie && !isEpisode);
-	const showProgress = progressQuery.data?.items.find(
+	const progressQuery = useShowProgressForShow(
+		mediaId,
+		!isMovie && !isEpisode && !isIncomplete,
+	);
+	const wholeShowProgress = progressQuery.data?.items.find(
 		(item) => item.showId === mediaId,
 	);
+	// What this card stands for: the show, or its one Season.
+	const showProgress = isSeason
+		? wholeShowProgress?.seasons.find(
+				(season) => season.seasonNumber === seasonNumber,
+			)
+		: wholeShowProgress;
+	// Progress has no entry for the specials (Season 0). Without one the state
+	// would be a guess, so the card only links to the Season page.
+	const canToggleWatched =
+		interactive && !(isSeason && !progressQuery.isLoading && !showProgress);
 	const isPartialShow =
 		!isMovie && !isEpisode && showProgress?.state === "partial";
 	const isCompleteShow =
 		!isMovie && !isEpisode && showProgress?.state === "complete";
 	const isProgressUnavailable =
-		progressQuery.isError || showProgress?.state === "unavailable";
+		isShow && (progressQuery.isError || showProgress?.state === "unavailable");
 
 	const episodeCount = isEpisode
 		? episodeWatchCount(seasonNumber, episodeNumber)
@@ -141,15 +182,17 @@ export default function ActionableMediaCard({
 					? episodeCount > 0
 					: isCompleteShow;
 
-	// How many Watch records unmarking would delete. For a whole show that's
-	// every episode Watch behind the card, which is what the confirm dialog
-	// needs to say.
-	const confirmEntryCount = isMovie ? movieWatchCount || 0 : episodeCount;
+	// How many Watch records unmarking would delete. Unknown for a whole show:
+	// progress counts distinct episodes, not rewatches, so the dialog always asks.
+	const confirmEntryCount = isMovie
+		? movieWatchCount || 0
+		: isEpisode
+			? episodeCount
+			: undefined;
 	// What the badge states. Only movies and episodes are Watched; a show is
 	// tracked through its episodes, so "watched N times" is not a quantity it
-	// has — `confirmEntryCount` there counts episodes, a different thing.
-	const resolvedWatchCount =
-		watchCount ?? (isMovie || isEpisode ? confirmEntryCount : undefined);
+	// has.
+	const resolvedWatchCount = watchCount ?? confirmEntryCount;
 
 	const handleMarkWatched = () => {
 		if (isMovie) {
@@ -163,17 +206,22 @@ export default function ActionableMediaCard({
 		} else if (isPartialShow) {
 			setConfirmRemainingOpen(true);
 		} else {
-			watchActions.markShowWatched();
+			markAllEpisodes();
 		}
 	};
 
+	const markAllEpisodes = () => {
+		if (isSeason) watchActions.markSeasonWatched(seasonNumber);
+		else watchActions.markShowWatched();
+	};
+
 	const handleConfirmRemaining = () => {
-		watchActions.markShowWatched();
+		markAllEpisodes();
 		setConfirmRemainingOpen(false);
 	};
 
 	const handleUnmarkWatched = () => {
-		if (confirmEntryCount > 1) {
+		if (confirmEntryCount === undefined || confirmEntryCount > 1) {
 			setConfirmRemoveOpen(true);
 			return;
 		}
@@ -186,8 +234,6 @@ export default function ActionableMediaCard({
 			episodeNumber !== undefined
 		) {
 			watchActions.unmarkEpisodeWatched(seasonNumber, episodeNumber);
-		} else {
-			watchActions.unmarkShowWatched();
 		}
 	};
 
@@ -200,6 +246,8 @@ export default function ActionableMediaCard({
 			episodeNumber !== undefined
 		) {
 			watchActions.unmarkEpisodeWatched(seasonNumber, episodeNumber, "all");
+		} else if (isSeason) {
+			watchActions.unmarkSeasonWatched(seasonNumber);
 		} else {
 			watchActions.unmarkShowWatched();
 		}
@@ -245,9 +293,9 @@ export default function ActionableMediaCard({
 						: undefined
 				}
 				isProgressLoading={!isMovie && !isEpisode && progressQuery.isLoading}
-				isProgressUnavailable={!isMovie && !isEpisode && isProgressUnavailable}
-				onMarkWatched={interactive ? handleMarkWatched : undefined}
-				onUnmarkWatched={interactive ? handleUnmarkWatched : undefined}
+				isProgressUnavailable={isProgressUnavailable}
+				onMarkWatched={canToggleWatched ? handleMarkWatched : undefined}
+				onUnmarkWatched={canToggleWatched ? handleUnmarkWatched : undefined}
 				onManageLists={
 					interactive && !onRemove ? () => setListDialogOpen(true) : undefined
 				}
@@ -258,7 +306,9 @@ export default function ActionableMediaCard({
 						? watchActions.isMarkMoviePending
 						: isEpisode
 							? watchActions.isMarkEpisodePending
-							: watchActions.isMarkShowPending
+							: isSeason
+								? watchActions.isMarkSeasonPending
+								: watchActions.isMarkShowPending
 				}
 				isUnmarkWatchedPending={
 					isMovie
@@ -269,7 +319,7 @@ export default function ActionableMediaCard({
 				}
 				isInAnyList={isInAnyList}
 			/>
-			{interactive && (
+			{interactive && mountListDialog && (
 				<ManageListsDialog
 					mediaType={type}
 					mediaId={mediaId}
@@ -278,29 +328,33 @@ export default function ActionableMediaCard({
 					open={listDialogOpen}
 					onOpenChange={setListDialogOpen}
 					title={
-						isInAnyList
-							? `Manage lists for "${title}"`
-							: `Add "${title}" to lists`
+						isInAnyList === false
+							? `Add "${name}" to lists`
+							: `Manage lists for "${name}"`
 					}
 				/>
 			)}
-			{interactive && (
+			{interactive && mountConfirmRemaining && (
 				<ConfirmDialog
 					open={confirmRemainingOpen}
 					onOpenChange={setConfirmRemainingOpen}
 					title="Mark remaining episodes watched?"
-					description={`This will add Watches for the ${showProgress?.remainingEpisodes ?? 0} remaining aired episodes of ${displayTitle || title}.`}
+					description={`This will add Watches for the ${showProgress?.remainingEpisodes ?? 0} remaining aired episodes of ${displayTitle || name}.`}
 					confirmLabel="Mark remaining"
 					onConfirm={handleConfirmRemaining}
-					isPending={watchActions.isMarkShowPending}
+					isPending={
+						isSeason
+							? watchActions.isMarkSeasonPending
+							: watchActions.isMarkShowPending
+					}
 					variant="default"
 				/>
 			)}
-			{interactive && (
+			{interactive && mountConfirmRemove && (
 				<ConfirmRemoveDialog
 					open={confirmRemoveOpen}
 					onOpenChange={setConfirmRemoveOpen}
-					title={displayTitle || title}
+					title={displayTitle || name}
 					entryCount={confirmEntryCount}
 					onConfirm={handleConfirmRemove}
 					isPending={

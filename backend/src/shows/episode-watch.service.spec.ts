@@ -51,9 +51,10 @@ vi.mock("../lexicons/xyz/opnshelf/episode", () => ({
 	$nsid: "xyz.opnshelf.episode",
 }));
 
-import { ColorExtractionService } from "../movies/color-extraction.service";
+import { PosterColorsService } from "../movies/poster-colors.service";
 import { Prisma } from "../generated/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { isBackground, runInBackground } from "../tmdb/tmdb-pacer";
 import { EpisodeWatchService } from "./episode-watch.service";
 import { ShowCatalogueService } from "./show-catalogue.service";
 import { ShowsTmdbService } from "./shows-tmdb.service";
@@ -97,8 +98,8 @@ describe("EpisodeWatchService", () => {
 		}),
 	});
 
-	const mockColorExtractionService = {
-		extractColorsFromPoster: vi.fn(),
+	const mockPosterColors = {
+		refresh: vi.fn(),
 	};
 
 	beforeEach(async () => {
@@ -120,8 +121,8 @@ describe("EpisodeWatchService", () => {
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: BackendEnv, useValue: mockBackendEnv },
 				{
-					provide: ColorExtractionService,
-					useValue: mockColorExtractionService,
+					provide: PosterColorsService,
+					useValue: mockPosterColors,
 				},
 			],
 		}).compile();
@@ -276,9 +277,6 @@ describe("EpisodeWatchService", () => {
 					}),
 			});
 			mockPrismaService.show.upsert.mockResolvedValue({ showId: "123" });
-			mockColorExtractionService.extractColorsFromPoster.mockResolvedValue(
-				null,
-			);
 			mockPrismaService.trackedEpisode.createMany.mockResolvedValue({
 				count: episodeCount,
 			});
@@ -486,13 +484,55 @@ describe("EpisodeWatchService", () => {
 					1,
 				);
 
-				// A second save joins the stalled refresh instead of starting another.
+				// A second save is not held longer either. The catalogue service makes
+				// it join the stalled sync instead of starting another.
 				const again = save();
 				await vi.advanceTimersByTimeAsync(3_100);
 				await again;
-				expect(sync).toHaveBeenCalledTimes(1);
 			},
 		);
+
+		it("does not leave a save waiting on a sync run's background refresh", async () => {
+			const lanes: boolean[] = [];
+			vi.spyOn(
+				ShowCatalogueService.prototype,
+				"syncShowMetadata",
+			).mockImplementation(() => {
+				lanes.push(isBackground());
+				return isBackground() ? new Promise(() => {}) : Promise.resolve();
+			});
+			void runInBackground(() => service.markShowWatched(did, session, "123"));
+			await vi.advanceTimersByTimeAsync(100);
+			const done = vi.fn();
+			void service.markShowWatched(did, session, "123").then(done);
+			await vi.advanceTimersByTimeAsync(100);
+
+			expect(lanes).toEqual([true, false]);
+			expect(done).toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(3_100);
+		});
+
+		it("does not make a save join the background sync of the same Show", async () => {
+			const readShow = ShowsTmdbService.prototype.getShowDetails;
+			const stalled = vi.fn();
+			vi.spyOn(ShowsTmdbService.prototype, "getShowDetails").mockImplementation(
+				function (this: ShowsTmdbService, id, options) {
+					if (!isBackground() || !options?.fresh)
+						return readShow.call(this, id, options);
+					stalled();
+					return new Promise(() => {});
+				},
+			);
+			void runInBackground(() => service.markShowWatched(did, session, "123"));
+			await vi.advanceTimersByTimeAsync(100);
+			expect(stalled).toHaveBeenCalledTimes(1);
+
+			const done = vi.fn();
+			void service.markShowWatched(did, session, "123").then(done);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(done).toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(3_100);
+		});
 
 		it("waits for a healthy refresh so progress is current", async () => {
 			let finish!: () => void;
@@ -630,6 +670,7 @@ describe("EpisodeWatchService", () => {
 					{ rkey: "private-c" },
 				]);
 				const error = new Error("private upstream body");
+				mockApplyWrites.mockRejectedValueOnce(error);
 				mockDeleteRecord
 					.mockResolvedValueOnce({})
 					.mockRejectedValueOnce({ error: "RecordNotFound" })
@@ -684,7 +725,7 @@ describe("EpisodeWatchService", () => {
 				rkey: "rk1",
 			});
 			expect(mockPrismaService.trackedEpisode.deleteMany).toHaveBeenCalledWith({
-				where: { userDid: "did:plc:abc123", rkey: "rk1" },
+				where: { userDid: "did:plc:abc123", rkey: { in: ["rk1"] } },
 			});
 		});
 
@@ -702,11 +743,183 @@ describe("EpisodeWatchService", () => {
 				"all",
 			);
 
-			expect(mockDeleteRecord).toHaveBeenCalledTimes(2);
-			expect(mockPrismaService.trackedEpisode.deleteMany).toHaveBeenCalledTimes(
-				2,
-			);
+			expect(mockApplyWrites).toHaveBeenCalledExactlyOnceWith({
+				repo: "did:plc:abc123",
+				writes: ["rk1", "rk2"].map((rkey) => ({
+					$type: "com.atproto.repo.applyWrites#delete",
+					collection: "xyz.opnshelf.episode",
+					rkey,
+				})),
+			});
+			expect(mockDeleteRecord).not.toHaveBeenCalled();
+			expect(
+				mockPrismaService.trackedEpisode.deleteMany,
+			).toHaveBeenCalledExactlyOnceWith({
+				where: { userDid: "did:plc:abc123", rkey: { in: ["rk1", "rk2"] } },
+			});
 			expect(result).toEqual({ showId: "123", mode: "all", deletedCount: 2 });
+		});
+
+		describe("with a repository that applies a batch whole or not at all", () => {
+			const did = "did:plc:abc123";
+			const keys = (count: number) =>
+				Array.from({ length: count }, (_, i) => `rk${i}`);
+			let records: Set<string>;
+			let rows: Set<string>;
+
+			function start(indexed: string[], missing: string[] = []) {
+				rows = new Set(indexed);
+				records = new Set(indexed.filter((rkey) => !missing.includes(rkey)));
+				mockPrismaService.trackedEpisode.findMany.mockResolvedValue(
+					indexed.map((rkey) => ({ rkey })),
+				);
+				mockPrismaService.trackedEpisode.deleteMany.mockImplementation(
+					async ({ where }: { where: { rkey: { in: string[] } } }) => {
+						for (const rkey of where.rkey.in) rows.delete(rkey);
+					},
+				);
+				mockApplyWrites.mockImplementation(applyBatch);
+				mockDeleteRecord.mockImplementation(
+					async ({ rkey }: { rkey: string }) => {
+						records.delete(rkey);
+					},
+				);
+			}
+			async function applyBatch({ writes }: { writes: { rkey: string }[] }) {
+				if (writes.some(({ rkey }) => !records.has(rkey))) {
+					throw Object.assign(
+						new Error("Delete target record does not exist"),
+						{ status: 400, error: "InvalidRequest" },
+					);
+				}
+				for (const { rkey } of writes) records.delete(rkey);
+			}
+			const remove = () =>
+				service.unmarkEpisodeWatched(did, { did }, "123", "all");
+
+			afterEach(() => {
+				mockApplyWrites.mockReset();
+				mockDeleteRecord.mockReset();
+				mockPrismaService.trackedEpisode.deleteMany.mockReset();
+			});
+
+			it("removes 450 Watches in three batches, each with one local delete", async () => {
+				start(keys(450));
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 450 });
+				expect(
+					mockApplyWrites.mock.calls.map(([call]) => call.writes.length),
+				).toEqual([200, 200, 50]);
+				expect(mockDeleteRecord).not.toHaveBeenCalled();
+				expect(
+					mockPrismaService.trackedEpisode.deleteMany,
+				).toHaveBeenCalledTimes(3);
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+			});
+
+			it("does not treat a batch rejected for one missing record as deleted", async () => {
+				start(keys(200), ["rk45"]);
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 200 });
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+				// Only the part holding the missing record is deleted one by one.
+				expect(mockApplyWrites).toHaveBeenCalledTimes(11);
+				expect(mockDeleteRecord).toHaveBeenCalledTimes(20);
+			});
+
+			it("settles a batch whose reply was lost after it was applied", async () => {
+				start(keys(30));
+				mockApplyWrites.mockImplementationOnce(async (input) => {
+					await applyBatch(input);
+					throw new Error("socket closed");
+				});
+				await expect(remove()).resolves.toMatchObject({ deletedCount: 30 });
+				expect(records.size).toBe(0);
+				expect(rows.size).toBe(0);
+			});
+
+			it("keeps only the Watches that fail and still removes later batches", async () => {
+				start(keys(250));
+				const failure = new Error("network unavailable");
+				mockApplyWrites.mockImplementation(async (input) => {
+					if (input.writes.some((w: { rkey: string }) => w.rkey === "rk7"))
+						throw failure;
+					return applyBatch(input);
+				});
+				mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+					if (rkey === "rk7") throw failure;
+					records.delete(rkey);
+				});
+				await expect(remove()).rejects.toBe(failure);
+				expect([...records]).toEqual(["rk7"]);
+				expect([...rows]).toEqual(["rk7"]);
+			});
+
+			it("stops at a rate limit, keeps the rest and says so", async () => {
+				start(keys(450));
+				let writes = 0;
+				const limited = async (apply: () => Promise<void>) => {
+					if (++writes > 1)
+						throw { status: 429, headers: { "retry-after": "90" } };
+					await apply();
+				};
+				mockApplyWrites.mockImplementation((input) =>
+					limited(() => applyBatch(input)),
+				);
+				mockDeleteRecord.mockImplementation(() => limited(async () => {}));
+				await expect(remove()).rejects.toMatchObject({
+					status: 429,
+					retrySeconds: 90,
+					response: { code: "PDS_WRITE_RATE_LIMITED" },
+				});
+				expect(writes).toBe(2);
+				expect(records.size).toBe(250);
+				expect(rows).toEqual(records);
+			});
+
+			it("stops at a rate limit halfway through the smaller parts", async () => {
+				start(keys(450), ["rk3"]);
+				mockDeleteRecord.mockImplementation(async ({ rkey }) => {
+					if (rkey === "rk5") throw { status: 429 };
+					records.delete(rkey);
+				});
+				await expect(remove()).rejects.toMatchObject({ status: 429 });
+				expect(mockApplyWrites).toHaveBeenCalledTimes(2);
+				expect(mockDeleteRecord).toHaveBeenCalledTimes(6);
+				expect(rows.size).toBe(445);
+				expect(rows).toEqual(records);
+			});
+
+			it("deletes only Episode Watches from the User's own repository", async () => {
+				start(keys(250), ["rk0"]);
+				await remove();
+				for (const [call] of mockApplyWrites.mock.calls) {
+					expect(call.repo).toBe(did);
+					for (const write of call.writes)
+						expect(write).toEqual({
+							$type: "com.atproto.repo.applyWrites#delete",
+							collection: "xyz.opnshelf.episode",
+							rkey: expect.stringMatching(/^rk\d+$/),
+						});
+				}
+				mockApplyWrites.mockClear();
+				await expect(
+					service.unmarkEpisodeWatched("did:plc:other", { did }, "123", "all"),
+				).rejects.toThrow("owner does not match");
+				expect(mockApplyWrites).not.toHaveBeenCalled();
+			});
+
+			it("leaves a Watch marked during the removal alone", async () => {
+				start(keys(3));
+				mockApplyWrites.mockImplementationOnce(async (input) => {
+					records.add("new");
+					rows.add("new");
+					return applyBatch(input);
+				});
+				await remove();
+				expect([...records]).toEqual(["new"]);
+				expect([...rows]).toEqual(["new"]);
+			});
 		});
 
 		it("attempts the full batch but preserves rows for transient failures", async () => {
@@ -716,6 +929,7 @@ describe("EpisodeWatchService", () => {
 				{ id: "2", rkey: "missing" },
 				{ id: "3", rkey: "transient" },
 			]);
+			mockApplyWrites.mockRejectedValueOnce(transient);
 			mockDeleteRecord
 				.mockResolvedValueOnce({})
 				.mockRejectedValueOnce({ error: "RecordNotFound" })
@@ -732,8 +946,14 @@ describe("EpisodeWatchService", () => {
 
 			expect(mockDeleteRecord).toHaveBeenCalledTimes(3);
 			expect(mockPrismaService.trackedEpisode.deleteMany.mock.calls).toEqual([
-				[{ where: { userDid: "did:plc:abc123", rkey: "success" } }],
-				[{ where: { userDid: "did:plc:abc123", rkey: "missing" } }],
+				[
+					{
+						where: {
+							userDid: "did:plc:abc123",
+							rkey: { in: ["success", "missing"] },
+						},
+					},
+				],
 			]);
 		});
 

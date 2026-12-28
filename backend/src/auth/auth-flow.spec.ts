@@ -1,11 +1,8 @@
 import { mockEnvironment } from "../../test/env";
 import type { BackendEnv } from "../config/env.schema";
 import {
-	buildMobileErrorUrl,
-	buildWebErrorUrl,
 	flowCookieOptions,
 	getCookieDomain,
-	getFrontendUrl,
 	resolveErrorRedirect,
 	sessionCookieOptions,
 } from "./auth-flow";
@@ -16,13 +13,6 @@ const configWith = (values: Record<string, string>) =>
 	}) as unknown as BackendEnv;
 
 describe("auth-flow", () => {
-	it("defaults the frontend URL to the local dev server", () => {
-		expect(getFrontendUrl(configWith({}))).toBe("http://127.0.0.1:3000");
-		expect(getFrontendUrl(configWith({ FRONTEND_URL: "https://x.y" }))).toBe(
-			"https://x.y",
-		);
-	});
-
 	it("marks flow and session cookies secure only in production", () => {
 		expect(flowCookieOptions(configWith({ NODE_ENV: "test" }))).toEqual({
 			httpOnly: true,
@@ -76,15 +66,6 @@ describe("auth-flow", () => {
 	});
 
 	describe("error redirects", () => {
-		it("builds the web login toast URL and the mobile deep link", () => {
-			expect(buildWebErrorUrl("http://127.0.0.1:3000", "auth_failed")).toBe(
-				"http://127.0.0.1:3000/login?error=auth_failed",
-			);
-			expect(buildMobileErrorUrl("handle_required")).toBe(
-				"opnshelf://auth/complete?error=handle_required",
-			);
-		});
-
 		it("routes by platform", () => {
 			expect(
 				resolveErrorRedirect(

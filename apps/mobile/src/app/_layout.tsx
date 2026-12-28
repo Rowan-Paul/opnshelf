@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import { AccountDeletionGate } from "@/components/AccountDeletionGate";
 import { AppHeader } from "@/components/AppHeader";
+import { AchievementUnlocks } from "@/components/achievements/AchievementUnlocks";
 import {
 	DockClearFrame,
 	WatchingDockLayout,
@@ -185,6 +186,11 @@ export default function RootLayout() {
 						options={{ headerShown: true }}
 					/>
 					<Stack.Screen
+						name="profile/[handle]/achievements"
+						options={{ headerShown: true }}
+					/>
+					<Stack.Screen name="profile/[handle]/year/[year]" />
+					<Stack.Screen
 						name="profile/[handle]/reviews"
 						options={{ headerShown: true }}
 					/>
@@ -207,6 +213,7 @@ export default function RootLayout() {
 					<Stack.Screen name="shows/[id]/[name]/seasons/[seasonNumber]/episodes/[episodeNumber]/index" />
 				</Stack>
 			</WatchingDockLayout>
+			<AchievementUnlocks />
 			<AccountDeletionGate />
 			{/* Above the tabs: the tour walks the user across them and has to
 			    survive each navigation (ADR 0024). */}

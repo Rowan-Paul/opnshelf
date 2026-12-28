@@ -1,6 +1,7 @@
 import {
 	getErrorMessage,
 	getHttpStatus,
+	isMutationCurrent,
 	type ListMembershipDto,
 	type ListSummaryDto,
 	listsControllerAddItemToListMutation,
@@ -8,8 +9,11 @@ import {
 	listsControllerGetPublicUserListsQueryKey,
 	listsControllerGetUserListsQueryKey,
 	listsControllerRemoveItemFromListMutation,
+	patchQueryForMutation,
 	readListAddRetryOffer,
+	settlePatch,
 	useListAddRetry,
+	withWriteDeadline,
 } from "@opnshelf/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -80,26 +84,26 @@ export function useListActions({
 
 	// Every card reads the one memberships cache, so an add or remove shows on
 	// every poster of this item at once, then settles with a refetch.
-	const applyOptimistic = async (slug: string, isInList: boolean) => {
-		await queryClient.cancelQueries({ queryKey: membershipsKey });
-		const previous =
-			queryClient.getQueryData<ListMembershipDto[]>(membershipsKey);
-		const listId = queryClient
-			.getQueryData<ListSummaryDto[]>(userListsKey)
-			?.find((list) => list.slug === slug)?.id;
-		if (previous && listId) {
-			queryClient.setQueryData(
-				membershipsKey,
-				withMembership(previous, item, listId, isInList),
-			);
-		}
-		return { previous };
-	};
-	const rollback = (context?: { previous?: ListMembershipDto[] }) => {
-		if (context?.previous) {
-			queryClient.setQueryData(membershipsKey, context.previous);
-		}
-	};
+	const applyOptimistic = (
+		variables: { path: { slug: string } },
+		isInList: boolean,
+	) =>
+		// The key does not name the User. Signing out clears every mutation, and one
+		// that was cleared no longer patches. Another tab can change the User without
+		// that, so the patch and its restore also leave newer memberships alone.
+		patchQueryForMutation<ListMembershipDto[]>(
+			queryClient,
+			membershipsKey,
+			variables,
+			(memberships) => {
+				const listId = queryClient
+					.getQueryData<ListSummaryDto[]>(userListsKey)
+					?.find((list) => list.slug === variables.path.slug)?.id;
+				return listId
+					? withMembership(memberships, item, listId, isInList)
+					: memberships;
+			},
+		);
 
 	// The profile pages read from the PUBLIC list queries, which are keyed by the
 	// owner's did and are separate from the authenticated `getUserLists` cache.
@@ -135,10 +139,11 @@ export function useListActions({
 		targetId: string,
 	) => {
 		try {
-			await retry.cancel({
+			const outcome = await retry.cancel({
 				path: { slug },
 				body: { mediaType, mediaId: targetId, token },
 			});
+			if (outcome === "signed-out") return;
 			toast.success("Pending add cancelled");
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Could not cancel the pending add"));
@@ -150,16 +155,20 @@ export function useListActions({
 			void cancelRetry(slug, pending.token, pending.mediaType, pending.mediaId);
 	};
 
+	// Signing out clears a running change. Its outcome is then no news for
+	// whoever uses the app next, so every callback stops there.
 	const addToListMutation = useMutation({
 		mutationKey: ["lists", "addItem", resolvedMediaType, mediaId],
-		...listsControllerAddItemToListMutation(),
-		onMutate: (variables) => applyOptimistic(variables.path.slug, true),
+		...withWriteDeadline(listsControllerAddItemToListMutation()),
+		onMutate: (variables) => applyOptimistic(variables, true),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "added", resolvedMediaType);
 			toast.success("Added to list");
 		},
 		onError: (error, variables, context) => {
-			rollback(context);
+			if (!isMutationCurrent(queryClient, variables)) return;
+			context?.restore();
 			const offer = readListAddRetryOffer(error);
 			const { slug } = variables.path;
 			const { mediaType, mediaId: targetId } = variables.body;
@@ -168,16 +177,20 @@ export function useListActions({
 					action: {
 						label: "Try later",
 						onClick: () => {
+							// The message can outlive the session it was shown in.
+							if (!isMutationCurrent(queryClient, variables)) return;
 							void (async () => {
 								try {
-									await retry.accept({
+									const outcome = await retry.accept({
 										path: { slug },
 										body: { mediaType, mediaId: targetId, token: offer.token },
 									});
+									if (outcome === "signed-out") return;
 									toast("Add queued. It is not saved yet.", {
 										action: {
 											label: "Cancel",
 											onClick: () => {
+												if (!isMutationCurrent(queryClient, variables)) return;
 												void cancelRetry(
 													slug,
 													offer.token,
@@ -203,30 +216,36 @@ export function useListActions({
 			);
 		},
 		onSettled: (_data, _error, variables) => {
-			queryClient.invalidateQueries({ queryKey: membershipsKey });
+			if (!isMutationCurrent(queryClient, variables)) return;
+			// Memberships are read again after the last overlapping change. A read
+			// before that answers without the others and takes them off the screen.
+			settlePatch(queryClient, membershipsKey, variables);
 			queryClient.invalidateQueries({ queryKey: userListsKey });
-			invalidatePublicLists(variables?.path?.slug);
+			invalidatePublicLists(variables.path.slug);
 		},
 	});
 
 	const removeFromListMutation = useMutation({
 		mutationKey: ["lists", "removeItem", resolvedMediaType, mediaId],
-		...listsControllerRemoveItemFromListMutation(),
-		onMutate: (variables) => applyOptimistic(variables.path.slug, false),
+		...withWriteDeadline(listsControllerRemoveItemFromListMutation()),
+		onMutate: (variables) => applyOptimistic(variables, false),
 		onSuccess: (_data, variables) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
 			captureListChange(variables.path.slug, "removed", resolvedMediaType);
 			toast.success("Removed from list");
 		},
-		onError: (error, _variables, context) => {
-			rollback(context);
+		onError: (error, variables, context) => {
+			if (!isMutationCurrent(queryClient, variables)) return;
+			context?.restore();
 			toast.error(
 				error instanceof Error ? error.message : "Failed to remove from list",
 			);
 		},
 		onSettled: (_data, _error, variables) => {
-			queryClient.invalidateQueries({ queryKey: membershipsKey });
+			if (!isMutationCurrent(queryClient, variables)) return;
+			settlePatch(queryClient, membershipsKey, variables);
 			queryClient.invalidateQueries({ queryKey: userListsKey });
-			invalidatePublicLists(variables?.path?.slug);
+			invalidatePublicLists(variables.path.slug);
 		},
 	});
 

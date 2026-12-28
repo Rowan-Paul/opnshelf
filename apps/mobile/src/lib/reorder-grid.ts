@@ -78,3 +78,24 @@ export function slotOffset(
 			metrics.cellHeight,
 	};
 }
+
+/**
+ * Items whose row touches the span from `top` to `bottom`, measured from the
+ * top of the grid, as a `[start, end)` range.
+ */
+export function itemsBetween(
+	top: number,
+	bottom: number,
+	count: number,
+	metrics: GridMetrics,
+): { start: number; end: number } {
+	if (metrics.cellWidth <= 0 || metrics.cellHeight <= 0) {
+		return { start: 0, end: 0 };
+	}
+	const firstRow = Math.floor(top / metrics.cellHeight);
+	const endRow = Math.ceil(bottom / metrics.cellHeight);
+	return {
+		start: clamp(firstRow * metrics.columns, 0, count),
+		end: clamp(endRow * metrics.columns, 0, count),
+	};
+}

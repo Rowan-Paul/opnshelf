@@ -15,6 +15,7 @@ import {
 import {
 	TMDB_DETAIL_CACHE_TTL_MS,
 	TMDB_LIST_CACHE_TTL_MS,
+	type TmdbAppendableRead,
 	TmdbHttpClient,
 	tmdbErrorForResponse,
 } from "../tmdb/tmdb-http";
@@ -104,6 +105,10 @@ export interface TMDBSeason {
 	trailer?: TMDBTrailer;
 }
 
+type TMDBSeasonImages = {
+	posters: Array<{ file_path: string; iso_639_1: string | null }>;
+};
+
 type TMDBVideosResponse = {
 	results?: TMDBVideo[];
 };
@@ -139,6 +144,23 @@ export interface WatchProvidersResult {
 export interface WatchProvidersResponse {
 	id: number;
 	results: Record<string, WatchProvidersResult>;
+}
+
+function isSeasonImages(block: unknown): boolean {
+	return (
+		typeof block === "object" &&
+		block !== null &&
+		"posters" in block &&
+		Array.isArray(block.posters)
+	);
+}
+
+/** TMDB's default poster may be in any language when English is absent. */
+function pickSeasonPoster({ posters }: TMDBSeasonImages): string | undefined {
+	return (
+		posters.find((poster) => poster.iso_639_1 === "en") ??
+		posters.find((poster) => poster.iso_639_1 === null)
+	)?.file_path;
 }
 
 @Injectable()
@@ -253,21 +275,56 @@ export class ShowsTmdbService {
 		return similar.json<TMDBSearchResponse>();
 	}
 
+	private fetchShow(showId: string, fresh?: boolean) {
+		return this.http.fetchCached(
+			`${this.tmdbBaseUrl}/tv/${showId}?api_key=${this.tmdbApiKey}`,
+			`tv:detail:${showId}`,
+			TMDB_DETAIL_CACHE_TTL_MS,
+			{ fresh },
+		);
+	}
+
+	private fetchSeason(showId: string, seasonNumber: number, fresh?: boolean) {
+		return this.http.fetchCached(
+			`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}?api_key=${this.tmdbApiKey}`,
+			`tv:season:detail:${showId}:${seasonNumber}`,
+			TMDB_DETAIL_CACHE_TTL_MS,
+			{ fresh },
+		);
+	}
+
+	/**
+	 * The show as TMDB returns it, in one read: no trailer, and its Seasons keep
+	 * TMDB's default posters. For callers that go through many shows.
+	 */
+	async getShowSummary(showId: string): Promise<TMDBShow> {
+		const response = await this.fetchShow(showId);
+		if (!response.ok) throw tmdbErrorForResponse(response, "Show not found");
+		return response.json<TMDBShow>();
+	}
+
+	/** A Season's episodes in one read, without its trailer and poster. */
+	async getSeasonEpisodes(
+		showId: string,
+		seasonNumber: number,
+	): Promise<TMDBEpisode[]> {
+		const response = await this.fetchSeason(showId, seasonNumber);
+		if (!response.ok) throw tmdbErrorForResponse(response, "Season not found");
+		return (await response.json<TMDBSeason>()).episodes;
+	}
+
 	/**
 	 * `fresh` reads the show itself from TMDB instead of the cache; pass it
-	 * when the result is persisted (see `TmdbHttpClient.fetchCached`).
+	 * when the result is persisted (see `TmdbHttpClient.fetchCached`). A fresh
+	 * read also fails when a Season poster cannot be read, so the catalogue
+	 * never stores a stand-in; other readers get TMDB's default poster.
 	 */
 	async getShowDetails(
 		showId: string,
 		options: { fresh?: boolean } = {},
 	): Promise<TMDBShow> {
 		const [detailResponse, videosResponse] = await Promise.all([
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/tv/${showId}?api_key=${this.tmdbApiKey}`,
-				`tv:detail:${showId}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-				{ fresh: options.fresh },
-			),
+			this.fetchShow(showId, options.fresh),
 			this.http.fetchCached(
 				`${this.tmdbBaseUrl}/tv/${showId}/videos?api_key=${this.tmdbApiKey}`,
 				`tv:videos:${showId}`,
@@ -284,19 +341,18 @@ export class ShowsTmdbService {
 			? await videosResponse.json<TMDBVideosResponse>()
 			: undefined;
 
+		const posters = await this.getSeasonPosters(
+			showId,
+			(show.seasons ?? []).filter((season) => season.poster_path),
+			options.fresh,
+		);
+
 		return {
 			...show,
-			seasons: show.seasons
-				? await Promise.all(
-						show.seasons.map(async (season) => ({
-							...season,
-							poster_path:
-								(season.poster_path
-									? await this.getSeasonPoster(showId, season.season_number)
-									: undefined) ?? show.poster_path,
-						})),
-					)
-				: undefined,
+			seasons: show.seasons?.map((season) => ({
+				...season,
+				poster_path: posters.get(season.season_number) ?? show.poster_path,
+			})),
 			trailer: selectBestTMDBTrailer(videosData?.results, "show"),
 		};
 	}
@@ -372,26 +428,77 @@ export class ShowsTmdbService {
 		};
 	}
 
-	/** TMDB's default poster may be in any language when English is absent. */
+	/**
+	 * Suitable posters by Season number, read together. An unreadable one fails
+	 * the call when `strict`; otherwise that Season keeps TMDB's default.
+	 */
+	private async getSeasonPosters(
+		showId: string,
+		seasons: TMDBSeasonSummary[],
+		strict = false,
+	): Promise<Map<number, string | undefined>> {
+		const results = await this.http.fetchCachedAppended(
+			`${this.tmdbBaseUrl}/tv/${showId}?api_key=${this.tmdbApiKey}&include_image_language=en,null`,
+			seasons.map((season) =>
+				this.seasonImagesRead(showId, season.season_number),
+			),
+			TMDB_DETAIL_CACHE_TTL_MS,
+			{ isValid: isSeasonImages, notFoundValue: { posters: [] } },
+		);
+
+		const posters = new Map<number, string | undefined>();
+		const unread: number[] = [];
+		for (const [index, season] of seasons.entries()) {
+			const result = results[index];
+			if (result.status === "fulfilled" && result.value.ok) {
+				posters.set(
+					season.season_number,
+					pickSeasonPoster(await result.value.json<TMDBSeasonImages>()),
+				);
+				continue;
+			}
+			if (strict) {
+				throw result.status === "rejected"
+					? result.reason
+					: tmdbErrorForResponse(result.value, "Failed to fetch season images");
+			}
+			posters.set(season.season_number, season.poster_path);
+			unread.push(season.season_number);
+		}
+		if (unread.length > 0) {
+			this.logger.warn(
+				`Using TMDB's default poster for seasons ${unread.join(", ")} of show ${showId}: their images could not be read`,
+			);
+		}
+		return posters;
+	}
+
 	private async getSeasonPoster(
 		showId: string,
 		seasonNumber: number,
 	): Promise<string | undefined> {
+		const { url, cacheKey } = this.seasonImagesRead(showId, seasonNumber);
 		const response = await this.http.fetchCached(
-			`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}/images?api_key=${this.tmdbApiKey}&include_image_language=en,null`,
-			`tv:season:images:en:${showId}:${seasonNumber}`,
+			url,
+			cacheKey,
 			TMDB_DETAIL_CACHE_TTL_MS,
 			{ notFoundValue: { posters: [] } },
 		);
 		if (!response.ok)
 			throw tmdbErrorForResponse(response, "Failed to fetch season images");
-		const { posters } = await response.json<{
-			posters: Array<{ file_path: string; iso_639_1: string | null }>;
-		}>();
-		return (
-			posters.find((poster) => poster.iso_639_1 === "en") ??
-			posters.find((poster) => poster.iso_639_1 === null)
-		)?.file_path;
+		return pickSeasonPoster(await response.json<TMDBSeasonImages>());
+	}
+
+	private seasonImagesRead(
+		showId: string,
+		seasonNumber: number,
+	): TmdbAppendableRead {
+		const path = `season/${seasonNumber}/images`;
+		return {
+			path,
+			url: `${this.tmdbBaseUrl}/tv/${showId}/${path}?api_key=${this.tmdbApiKey}&include_image_language=en,null`,
+			cacheKey: `tv:season:images:en:${showId}:${seasonNumber}`,
+		};
 	}
 
 	/** `fresh` as in {@link getShowDetails}; covers the season and its episodes. */
@@ -401,12 +508,7 @@ export class ShowsTmdbService {
 		options: { fresh?: boolean } = {},
 	): Promise<TMDBSeason> {
 		const [detailResponse, videosResponse] = await Promise.all([
-			this.http.fetchCached(
-				`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}?api_key=${this.tmdbApiKey}`,
-				`tv:season:detail:${showId}:${seasonNumber}`,
-				TMDB_DETAIL_CACHE_TTL_MS,
-				{ fresh: options.fresh },
-			),
+			this.fetchSeason(showId, seasonNumber, options.fresh),
 			this.http.fetchCached(
 				`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}/videos?api_key=${this.tmdbApiKey}`,
 				`tv:season:videos:${showId}:${seasonNumber}`,
@@ -574,8 +676,16 @@ export class ShowsTmdbService {
 		return response.json<WatchProvidersResponse>();
 	}
 
-	/** Season data wins even when it has no flat-rate offers in this country. */
-	async getUpNextAvailability(showId: string, seasonNumber: number) {
+	/**
+	 * Season data wins even when it has no flat-rate offers in this country.
+	 * Once `stop` aborts, the show is not read either: the caller no longer uses
+	 * the answer, which is then the empty season.
+	 */
+	async getUpNextAvailability(
+		showId: string,
+		seasonNumber: number,
+		stop?: AbortSignal,
+	) {
 		const response = await this.http.fetchCached(
 			`${this.tmdbBaseUrl}/tv/${showId}/season/${seasonNumber}/watch/providers?api_key=${this.tmdbApiKey}`,
 			`tv:season:watchProviders:${showId}:${seasonNumber}`,
@@ -589,7 +699,7 @@ export class ShowsTmdbService {
 			);
 		}
 		const season = await response.json<WatchProvidersResponse>();
-		if (Object.keys(season.results).length > 0) return season;
+		if (Object.keys(season.results).length > 0 || stop?.aborted) return season;
 
 		const show = await this.getWatchProviders(showId);
 		if (!show) throw new Error("Failed to fetch show availability");

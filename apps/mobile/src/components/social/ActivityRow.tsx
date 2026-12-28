@@ -1,4 +1,8 @@
-import type { FollowedActivityItemDto } from "@opnshelf/api";
+import {
+	activityDayLabel,
+	type FollowedActivityItemDto,
+	latestActivityAt,
+} from "@opnshelf/api";
 import { formatInstant } from "@opnshelf/api/time";
 import { Image } from "expo-image";
 import { type Href, Link } from "expo-router";
@@ -12,8 +16,8 @@ import { backdropUrl, posterUrl } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
-/** Absolute date + time, mirroring web ("Jun 18, 3:42 PM"). */
-export function formatActivityDate(
+/** Time only: the day comes from the feed's heading or the row's day label. */
+export function formatActivityTime(
 	iso: string,
 	timeZone?: string,
 	timeFormat?: "12h" | "24h",
@@ -21,8 +25,6 @@ export function formatActivityDate(
 	return formatInstant(iso, undefined, {
 		timeZone,
 		...(timeFormat ? { hour12: timeFormat === "12h" } : {}),
-		month: "short",
-		day: "numeric",
 		hour: "numeric",
 		minute: "2-digit",
 	});
@@ -75,11 +77,18 @@ export function activityMediaHref(activity: FollowedActivityItemDto): Href {
  */
 export function ActivityRow({
 	activity,
+	episodes = [],
+	review = activity.type === "review" ? activity : undefined,
+	now,
 	userTimezone,
 	userTimeFormat,
 	containerClassName = "flex-row items-start gap-3 p-4",
 }: {
 	activity: FollowedActivityItemDto;
+	episodes?: FollowedActivityItemDto[];
+	/** The Review merged with this Watch. */
+	review?: FollowedActivityItemDto;
+	now: number;
 	userTimezone?: string;
 	userTimeFormat?: "12h" | "24h";
 	containerClassName?: string;
@@ -96,15 +105,17 @@ export function ActivityRow({
 			: undefined;
 	const name = displayName || activity.actor.handle;
 
-	const count = activity.episodeWatches?.length ?? 1;
+	const count = episodes.length || 1;
+	const watched = review ? "watched and reviewed" : "watched";
+	const activityAt = latestActivityAt(activity, review);
 	const verb =
 		activity.type === "movie"
-			? "watched"
+			? watched
 			: activity.type === "review"
 				? "reviewed"
 				: count > 1
 					? `watched ${count} episodes of`
-					: "watched episode";
+					: `${watched} episode`;
 	const mediaTitle =
 		activity.type === "episode" ? activity.showTitle : activity.title;
 	const isMovieish = !!activity.movieId;
@@ -114,13 +125,13 @@ export function ActivityRow({
 	const href = activityMediaHref(
 		count > 1
 			? { ...activity, seasonNumber: undefined, episodeNumber: undefined }
-			: activity,
+			: (review ?? activity),
 	);
 
 	const episodeLabel =
 		count === 1 && activity.type === "episode"
 			? [
-					activity.seasonNumber && activity.episodeNumber
+					activity.seasonNumber != null && activity.episodeNumber != null
 						? `S${activity.seasonNumber}E${activity.episodeNumber}`
 						: undefined,
 					activity.episodeName,
@@ -179,20 +190,18 @@ export function ActivityRow({
 						</Link>
 					) : null}
 
-					{activity.type === "review" && activity.rating ? (
+					{review?.rating ? (
 						<View className="mt-1">
-							<StarRating rating={activity.rating} size={14} />
+							<StarRating rating={review.rating} size={14} />
 						</View>
 					) : null}
 
 					<View className="mt-1 flex-row items-center gap-1.5">
 						<Clock color={colors.mutedForeground} size={12} />
 						<Text className="text-muted-foreground text-xs">
-							{formatActivityDate(
-								activity.activityAt,
-								userTimezone,
-								userTimeFormat,
-							)}
+							{activityDayLabel(userTimezone, now, "short")(activityAt).label}
+							{", "}
+							{formatActivityTime(activityAt, userTimezone, userTimeFormat)}
 						</Text>
 					</View>
 				</View>

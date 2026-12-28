@@ -27,7 +27,10 @@ const mocks = vi.hoisted(() => ({
 	next: vi.fn(),
 	busy: vi.fn(),
 }));
-vi.mock("@opnshelf/api", () => ({
+vi.mock("@opnshelf/api", async () => ({
+	ONBOARDING_NOTIFICATION_TOPICS: (
+		await import("../../../../../packages/api/src/onboarding-notifications")
+	).ONBOARDING_NOTIFICATION_TOPICS,
 	getErrorMessage: (error: { message?: string }, fallback: string) =>
 		error.message ?? fallback,
 	notificationsControllerSettingsOptions: () => ({
@@ -68,12 +71,14 @@ vi.mock("react-native", async () => {
 		View: host("view"),
 		Pressable: host("pressable"),
 		ScrollView: host("scroll"),
+		Switch: host("switch"),
 	};
 });
 vi.mock("lucide-react-native", () => ({
-	Bell: () => null,
-	Mail: () => null,
-	Check: () => null,
+	Bookmark: () => null,
+	CalendarDays: () => null,
+	ChartNoAxesColumn: () => null,
+	Tv: () => null,
 }));
 vi.mock("@/components/ui/text", async () => {
 	const { createElement } = await import("react");
@@ -135,18 +140,17 @@ function input(renderer: ReactTestRenderer, label: string, value: string) {
 			.props.onChangeText(value);
 	});
 }
-const mobileTopics = {
-	pushWatchlistReleases: true,
-	pushNewSeasons: true,
-	pushNewReleases: false,
-	pushStats: false,
-};
-const noEmail = {
-	emailWatchlistReleases: false,
-	emailNewSeasons: false,
-	emailNewReleases: false,
-	emailStats: false,
-};
+const topics = (channel: "push" | "email", on: boolean) => ({
+	[`${channel}WatchlistReleases`]: on,
+	[`${channel}NewSeasons`]: on,
+	[`${channel}NewReleases`]: on,
+	[`${channel}Stats`]: on,
+});
+function alerts(renderer: ReactTestRenderer) {
+	return renderer.root.findAll(
+		(node) => node.type === "text" && node.props.accessibilityRole === "alert",
+	);
+}
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -154,6 +158,8 @@ beforeEach(() => {
 	mocks.loadFailed = false;
 	mocks.settings.email = null;
 	mocks.settings.emailVerified = false;
+	mocks.settings.pushDeviceCount = 0;
+	mocks.settings.pushStats = false;
 	mocks.push.mockResolvedValue(true);
 	mocks.request.mockResolvedValue(undefined);
 	mocks.confirm.mockResolvedValue({});
@@ -173,126 +179,122 @@ describe("notification onboarding", () => {
 		expect(mocks.next).toHaveBeenCalledOnce();
 		expect(mocks.update).not.toHaveBeenCalled();
 	});
-	it("turns delivery off explicitly when no channel is selected", async () => {
+	it("turns on every topic for a new User with one tap", async () => {
 		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "On my mobile");
-		await press(renderer, "Continue without alerts");
-		expect(mocks.push).not.toHaveBeenCalled();
+		await press(renderer, "Turn on mobile alerts");
+		expect(mocks.push).toHaveBeenCalledOnce();
 		expect(mocks.update).toHaveBeenCalledWith({
-			body: {
-				...noEmail,
-				pushWatchlistReleases: false,
-				pushNewSeasons: false,
-				pushNewReleases: false,
-				pushStats: false,
-			},
+			body: { ...topics("push", true), ...topics("email", false) },
 		});
 		expect(mocks.next).toHaveBeenCalledOnce();
 	});
-
-	it("keeps checkbox choices local, then saves only chosen topics and channels", async () => {
+	it("keeps the choices of a User who already set up delivery", () => {
+		mocks.settings.pushDeviceCount = 1;
+		mocks.settings.pushStats = true;
+		const renderer = render();
+		const checked = (label: string) =>
+			button(renderer, label).props.accessibilityState.checked;
+		expect(checked("Your Watch Recap")).toBe(true);
+		expect(checked("New seasons")).toBe(false);
+	});
+	it("keeps topic choices local, then saves only the ones left on", async () => {
 		const renderer = render();
 		await press(renderer, "Weekly new releases");
 		expect(mocks.update).not.toHaveBeenCalled();
-		await press(renderer, "Choose delivery");
-		expect(renderer.root.findAllByType("input")).toHaveLength(0);
-		await press(renderer, "Continue with mobile");
-		expect(mocks.push).toHaveBeenCalledOnce();
+		await press(renderer, "Turn on mobile alerts");
 		expect(mocks.update).toHaveBeenCalledWith({
-			body: { ...mobileTopics, pushNewReleases: true, ...noEmail },
+			body: {
+				...topics("push", true),
+				pushNewReleases: false,
+				...topics("email", false),
+			},
+		});
+	});
+	it("turns delivery off without asking permission when no topic is left on", async () => {
+		const renderer = render();
+		for (const label of [
+			"Watchlist releases",
+			"New seasons",
+			"Weekly new releases",
+			"Your Watch Recap",
+		])
+			await press(renderer, label);
+		await press(renderer, "Continue without alerts");
+		expect(mocks.push).not.toHaveBeenCalled();
+		expect(mocks.update).toHaveBeenCalledWith({
+			body: { ...topics("push", false), ...topics("email", false) },
 		});
 		expect(mocks.next).toHaveBeenCalledOnce();
 	});
 	it("skips without registering, sending email or changing existing preferences", async () => {
 		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "In my inbox");
+		await press(renderer, "Use email instead");
 		await press(renderer, "Not now");
 		expect(mocks.next).toHaveBeenCalledOnce();
 		expect(mocks.push).not.toHaveBeenCalled();
 		expect(mocks.request).not.toHaveBeenCalled();
 		expect(mocks.update).not.toHaveBeenCalled();
 	});
-	it("confirms an unverified email before requesting mobile permission and saving both", async () => {
+	it("uses a confirmed address straight away", async () => {
+		mocks.settings.email = "viewer@example.com";
+		mocks.settings.emailVerified = true;
 		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "In my inbox");
-		expect(button(renderer, "Continue with both").props.disabled).toBe(true);
+		await press(renderer, "Use email instead");
+		expect(mocks.push).not.toHaveBeenCalled();
+		expect(mocks.request).not.toHaveBeenCalled();
+		expect(mocks.update).toHaveBeenCalledWith({
+			body: { ...topics("push", false), ...topics("email", true) },
+		});
+		expect(mocks.next).toHaveBeenCalledOnce();
+	});
+	it("confirms a new address before saving email delivery", async () => {
+		const renderer = render();
+		await press(renderer, "Use email instead");
+		expect(button(renderer, "Send code").props.disabled).toBe(true);
 		input(renderer, "Email address", " Viewer@Example.com ");
-		await press(renderer, "Continue with both");
+		await press(renderer, "Send code");
 		expect(mocks.request).toHaveBeenCalledWith({
 			body: { email: "viewer@example.com" },
 		});
-		expect(mocks.push).not.toHaveBeenCalled();
 		expect(mocks.update).not.toHaveBeenCalled();
 		input(renderer, "Six-digit code", "123456");
 		await press(renderer, "Confirm and continue");
 		expect(mocks.confirm).toHaveBeenCalledWith({ body: { code: "123456" } });
+		expect(mocks.push).not.toHaveBeenCalled();
 		expect(mocks.update).toHaveBeenCalledWith({
-			body: {
-				...mobileTopics,
-				...noEmail,
-				emailWatchlistReleases: true,
-				emailNewSeasons: true,
-			},
+			body: { ...topics("push", false), ...topics("email", true) },
 		});
 		expect(mocks.next).toHaveBeenCalledOnce();
 	});
-	it("uses a verified address without another confirmation and supports email alone", async () => {
-		mocks.settings.email = "viewer@example.com";
-		mocks.settings.emailVerified = true;
-		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "On my mobile");
-		await press(renderer, "In my inbox");
-		await press(renderer, "Continue with email");
-		expect(mocks.push).not.toHaveBeenCalled();
-		expect(mocks.request).not.toHaveBeenCalled();
-		expect(mocks.update).toHaveBeenCalledWith({
-			body: {
-				pushWatchlistReleases: false,
-				pushNewSeasons: false,
-				pushNewReleases: false,
-				pushStats: false,
-				emailWatchlistReleases: true,
-				emailNewSeasons: true,
-				emailNewReleases: true,
-				emailStats: true,
-			},
-		});
-	});
-	it("keeps delivery choices visible after denied permission and permits a retry", async () => {
+	it("offers email and a retry after denied permission", async () => {
 		mocks.push.mockResolvedValueOnce(false);
 		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "Continue with mobile");
-		expect(mocks.update).not.toHaveBeenCalled();
+		await press(renderer, "Turn on mobile alerts");
+		// Only the inactive channel is written; email stays as it was.
+		expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+			body: topics("push", true),
+		});
 		expect(mocks.next).not.toHaveBeenCalled();
-		expect(
-			renderer.root.findAll(
-				(node) =>
-					node.type === "text" && node.props.accessibilityRole === "alert",
-			),
-		).toHaveLength(1);
-		await press(renderer, "Continue with mobile");
+		expect(alerts(renderer)).toHaveLength(1);
+		expect(button(renderer, "Use email instead")).toBeDefined();
+		await press(renderer, "Turn on mobile alerts");
+		expect(alerts(renderer)).toHaveLength(0);
 		expect(mocks.next).toHaveBeenCalledOnce();
 	});
 	it("does not advance on invalid codes or failed saves", async () => {
 		mocks.confirm.mockRejectedValueOnce(new Error("Invalid code"));
-		mocks.update.mockRejectedValueOnce(new Error("Could not save"));
 		const renderer = render();
-		await press(renderer, "Choose delivery");
-		await press(renderer, "On my mobile");
-		await press(renderer, "In my inbox");
+		await press(renderer, "Use email instead");
 		input(renderer, "Email address", "viewer@example.com");
-		await press(renderer, "Continue with email");
+		await press(renderer, "Send code");
 		input(renderer, "Six-digit code", "123456");
 		await press(renderer, "Confirm and continue");
-		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.update).toHaveBeenCalledTimes(1);
+		mocks.update.mockResolvedValueOnce({});
+		mocks.update.mockRejectedValueOnce(new Error("Could not save"));
 		await press(renderer, "Confirm and continue");
 		expect(mocks.next).not.toHaveBeenCalled();
-		await press(renderer, "Continue with email");
+		await press(renderer, "Continue");
 		expect(mocks.confirm).toHaveBeenCalledTimes(2);
 		expect(mocks.request).toHaveBeenCalledOnce();
 		expect(mocks.next).toHaveBeenCalledOnce();
@@ -305,17 +307,57 @@ describe("notification onboarding", () => {
 			}),
 		);
 		const renderer = render();
-		await press(renderer, "Choose delivery");
 		await act(async () => {
-			const submit = button(renderer, "Continue with mobile").props.onPress;
+			const submit = button(renderer, "Turn on mobile alerts").props.onPress;
 			submit();
 			submit();
 		});
 		expect(mocks.push).toHaveBeenCalledOnce();
 		expect(button(renderer, "Not now").props.disabled).toBe(true);
+		expect(button(renderer, "Use email instead").props.disabled).toBe(true);
 		await act(async () => {
 			resolvePush(true);
 		});
-		expect(mocks.update).toHaveBeenCalledOnce();
+		expect(mocks.next).toHaveBeenCalledOnce();
+	});
+	it("does not start delivery when the choices cannot be saved first", async () => {
+		mocks.update.mockRejectedValue(new Error("Could not save"));
+		const renderer = render();
+		await press(renderer, "Turn on mobile alerts");
+		expect(mocks.push).not.toHaveBeenCalled();
+		await press(renderer, "Use email instead");
+		input(renderer, "Email address", "viewer@example.com");
+		await press(renderer, "Send code");
+		input(renderer, "Six-digit code", "123456");
+		await press(renderer, "Confirm and continue");
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		expect(mocks.next).not.toHaveBeenCalled();
+	});
+	it("only writes changed topics when channels already differ", async () => {
+		const before = { ...mocks.settings };
+		Object.assign(mocks.settings, {
+			email: "viewer@example.com",
+			emailVerified: true,
+			pushDeviceCount: 1,
+			...topics("push", false),
+			pushNewSeasons: true,
+			pushNewReleases: true,
+			...topics("email", false),
+			emailStats: true,
+			emailNewReleases: true,
+		});
+		const renderer = render();
+		await press(renderer, "Weekly new releases");
+		await press(renderer, "Turn on mobile alerts");
+		expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+			body: { pushNewReleases: false, emailNewReleases: false },
+		});
+		Object.assign(mocks.settings, before);
+	});
+	it("starts over when the User leaves halfway and comes back", async () => {
+		const renderer = render();
+		await press(renderer, "Use email instead");
+		await press(renderer, "Not now");
+		expect(button(renderer, "Turn on mobile alerts")).toBeDefined();
 	});
 });

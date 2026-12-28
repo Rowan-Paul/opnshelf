@@ -1,4 +1,5 @@
 import { isSyncBusy } from "../integrations/integration-error";
+import { TITLE_NOT_FOUND } from "../integrations/integration-sync.service";
 import { Logger } from "@nestjs/common";
 import { encodeContent, isContentRecord } from "../integrations/content-value";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
@@ -15,7 +16,7 @@ import {
 	vi,
 } from "vitest";
 import { parseEnvironment } from "../config/env.schema";
-import { PrismaClient } from "../generated/client";
+import { Prisma, PrismaClient } from "../generated/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import { TmdbNotFoundError } from "../tmdb/tmdb-http";
 import type { LocalSyncRecords } from "../integrations/local-records.service";
@@ -30,7 +31,7 @@ import {
 	isListRecord,
 	type SyncRecord,
 } from "../integrations/reconcile";
-import { type TraktSyncClient, TraktSyncError } from "./trakt-sync.client";
+import { TraktSyncClient, TraktSyncError } from "./trakt-sync.client";
 import { TraktSyncService } from "./trakt-sync.service";
 import {
 	deleteFixtureOwner,
@@ -2944,5 +2945,1052 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		} finally {
 			await db.user.delete({ where: { did: otherUser.did } });
 		}
+	});
+});
+
+// In this file, not its own: every suite's tick() runs any due Trakt connection
+// in the shared database, and separate files run in parallel.
+const HOUR = 60 * 60_000;
+const ago = (ms: number) => new Date(Date.now() - ms);
+/** History pages in a run that keeps the saved Watches: the newest and one older. */
+const REUSED = 2;
+type Row = {
+	id: number;
+	type: "movie";
+	watched_at: string;
+	movie: { title: string; ids: { trakt: number; tmdb: number } };
+};
+const row = (id: number, minute = id): Row => ({
+	id,
+	type: "movie",
+	watched_at: new Date(Date.UTC(2020, 0, 1, 0, minute)).toISOString(),
+	movie: { title: `Movie ${id}`, ids: { trakt: id, tmdb: id } },
+});
+
+/** Trakt at the HTTP boundary, so paging, pacing and errors use the real client. */
+class FakeTrakt {
+	history: Row[] = [];
+	ratings: { type: "movie"; rating: number; movie: Row["movie"] }[] = [];
+	watchedAt = "2020-06-01T00:00:00.000Z";
+	requests: string[] = [];
+	writes: { path: string; body: Record<string, unknown> }[] = [];
+	/** Runs before a request is answered; may change data, throw or answer it. */
+	intercept?: (path: string) => Response | undefined;
+	get historyPages() {
+		return this.requests.filter((path) => path.startsWith("/sync/history?"))
+			.length;
+	}
+	readonly fetch = async (
+		input: string | URL | Request,
+		init?: RequestInit,
+	) => {
+		const target = new URL(String(input));
+		const path = target.pathname + target.search;
+		if (target.hostname !== "api.trakt.tv")
+			throw new Error(`Unexpected request to ${target.hostname}`);
+		this.requests.push(path);
+		const answered = this.intercept?.(path);
+		if (answered) return answered;
+		if (init?.method === "POST") return this.write(path, String(init.body));
+		if (path === "/sync/last_activities")
+			return Response.json({
+				all: this.watchedAt,
+				movies: { watched_at: this.watchedAt },
+				episodes: { watched_at: "2020-06-01T00:00:00.000Z" },
+			});
+		const search = /^\/search\/tmdb\/(\d+)/.exec(path);
+		if (search)
+			return Response.json([{ type: "movie", movie: row(+search[1]).movie }]);
+		const title = /^\/sync\/history\/movies\/(\d+)/.exec(path);
+		const rows = title
+			? this.history.filter((r) => r.movie.ids.trakt === +title[1])
+			: path.startsWith("/sync/history?")
+				? this.history
+				: path.startsWith("/sync/ratings/movies")
+					? this.ratings
+					: [];
+		const page = Number(target.searchParams.get("page"));
+		return Response.json(rows.slice((page - 1) * 100, page * 100), {
+			headers: {
+				"x-pagination-item-count": String(rows.length),
+				"x-pagination-page-count": String(Math.ceil(rows.length / 100)),
+			},
+		});
+	};
+	private write(path: string, text: string) {
+		const body = JSON.parse(text);
+		this.writes.push({ path, body });
+		this.watchedAt = new Date().toISOString();
+		if (path === "/sync/history/remove")
+			this.history = this.history.filter((r) => !body.ids.includes(r.id));
+		else if (path === "/sync/history") {
+			const item = body.movies[0];
+			this.history.unshift({
+				...row(item.ids.trakt ?? item.ids.tmdb),
+				id: 9000 + this.writes.length,
+				watched_at: item.watched_at,
+			});
+		}
+		return Response.json({});
+	}
+}
+
+describe.skipIf(!url)("Trakt history reuse", () => {
+	const db = new PrismaClient({
+		adapter: new PrismaPg({ connectionString: url, max: 5 }),
+	});
+	const lockPool = new Pool({
+		connectionString: url,
+		max: 2,
+		query_timeout: 5000,
+		connectionTimeoutMillis: 5000,
+	});
+	const owner = fixtureOwner("trakt-history");
+	const userDid = owner.did;
+	const config = parseEnvironment({
+		NODE_ENV: "test",
+		TRAKT_API_KEY: "fixture-client",
+		BACKEND_PUBLIC_URL: "http://localhost",
+		FRONTEND_URL: "http://localhost:3000",
+		PROVIDER_STATE_SECRET: "local-fixture-key-not-an-actual-credential-123456",
+	});
+	let trakt: FakeTrakt;
+	let service: TraktSyncService;
+	let local: SyncRecord[];
+	let onLocalRead: (() => void | Promise<void>) | undefined;
+	let localReads = 0;
+	const localApi = {
+		snapshot: async (
+			_did: string,
+			_options: unknown,
+			kinds?: ReadonlySet<string>,
+		) => {
+			localReads++;
+			await onLocalRead?.();
+			return structuredClone(local.filter((r) => !kinds || kinds.has(r.kind)));
+		},
+		confirmDeleted: async () => undefined,
+		write: async (
+			_did: string,
+			_connection: string,
+			desired: SyncRecord | null,
+			previous: SyncRecord | null,
+		) => {
+			local = local.filter((r) => r.key !== previous?.key);
+			if (!desired) return null;
+			const record = {
+				...desired,
+				key: previous?.key ?? `movie:local-${desired.key}`,
+			};
+			local.push(record);
+			return record;
+		},
+	};
+	const watches = () => local.filter((r) => r.kind === "watch");
+	const connection = () =>
+		db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+	const update = (data: Record<string, unknown>) =>
+		db.integrationConnection.updateMany({ where: { userDid }, data });
+	const settings = {
+		direction: "both" as const,
+		historyScope: "all" as const,
+		watches: true,
+		ratings: true,
+		publicationConsent: true,
+	};
+	/** Run once, with the requests of only that run left in `trakt.requests`. */
+	async function run() {
+		trakt.requests = [];
+		await update({ nextRunAt: new Date(0) });
+		await service.tick();
+	}
+	/** Pretend the last complete history read, and the check after it, are older. */
+	async function age(ms: number, checked = 16 * 60_000) {
+		const c = await connection();
+		await update({
+			remoteFeed: {
+				...(c.remoteFeed as object),
+				readAt: ago(ms).toISOString(),
+			},
+			remoteReadAt: ago(checked),
+		});
+	}
+	function client() {
+		const api = new TraktSyncClient(config);
+		// Pacing has its own tests; without it these take seconds instead of minutes.
+		const { policy } = (
+			api as unknown as {
+				requests: { policy: { intervalMs: number; budgets: unknown[] } };
+			}
+		).requests;
+		policy.intervalMs = 0;
+		policy.budgets = [];
+		return api;
+	}
+	/** A new process: nothing in memory survives, including rate-limit cooldowns. */
+	function restart() {
+		service = new TraktSyncService(
+			db as unknown as PrismaService,
+			client(),
+			localApi as unknown as LocalSyncRecords,
+			config,
+			new WatchAccountLock(lockPool),
+		);
+		Object.assign(service, { credential: async () => "fixture-token" });
+	}
+
+	beforeEach(async () => {
+		await deleteFixtureOwner(db, userDid);
+		await db.user.create({ data: { did: userDid, handle: owner.handle } });
+		await db.integrationConnection.create({
+			data: {
+				userDid,
+				provider: "trakt",
+				accountId: `${owner.prefix}-account`,
+				username: "fixture",
+				accessToken: "fixture",
+				refreshToken: "fixture",
+			},
+		});
+		trakt = new FakeTrakt();
+		vi.stubGlobal("fetch", trakt.fetch);
+		onLocalRead = undefined;
+		// 250 linked Watches: three pages, so one page is visibly not a full read.
+		trakt.history = Array.from({ length: 250 }, (_, i) => row(250 - i));
+		local = trakt.history.map((r) => ({
+			key: `movie:${r.id}`,
+			kind: "watch",
+			mediaType: "movie",
+			mediaId: String(r.movie.ids.tmdb),
+			season: 0,
+			episode: 0,
+			title: r.movie.title,
+			value: r.watched_at,
+		}));
+		restart();
+		await service.configure(userDid, settings);
+		await run();
+		await run();
+		expect(trakt.writes).toEqual([]);
+		await age(HOUR);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+	afterAll(async () => {
+		await deleteFixtureOwner(db, userDid);
+		await db.$disconnect();
+		await lockPool.end();
+	});
+
+	it("keeps unchanged Watches and still reads Ratings", async () => {
+		// A Rating change that no activity date reports.
+		trakt.ratings = [{ type: "movie", rating: 8, movie: row(7).movie }];
+		await run();
+		expect(trakt.requests.map((path) => path.split("?")[0])).toEqual([
+			"/sync/last_activities",
+			"/sync/history",
+			"/sync/history",
+			"/sync/ratings/movies",
+			"/sync/ratings/shows",
+			"/sync/ratings/seasons",
+			"/sync/ratings/episodes",
+			"/sync/last_activities",
+		]);
+		expect(local.filter((r) => r.kind === "rating")).toMatchObject([
+			{ mediaId: "7", value: 8 },
+		]);
+		expect(watches()).toHaveLength(250);
+		// The reuse does not make the last complete read look newer.
+		await update({ remoteReadAt: ago(16 * 60_000) });
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+		await age(24 * HOUR);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+	});
+
+	it.each<[string, () => Promise<unknown>]>([
+		["a day", () => age(24 * HOUR)],
+		["saved settings", () => service.configure(userDid, settings)],
+		["Sync now", () => service.action(userDid, "sync")],
+		[
+			"a reconnect",
+			async () => {
+				// The OAuth callback leaves the connection paused; the User resumes it.
+				await update({ status: "paused" });
+				await service.action(userDid, "resume");
+			},
+		],
+		[
+			"a run whose process died",
+			() => update({ leaseId: "gone", leaseUntil: ago(60_000) }),
+		],
+		[
+			"a history change just before the last read",
+			async () => {
+				trakt.watchedAt = ago(60_000).toISOString();
+				await run();
+				await age(HOUR);
+			},
+		],
+		[
+			"missing activity dates",
+			async () => {
+				trakt.intercept = (path) =>
+					path === "/sync/last_activities"
+						? Response.json({ all: "2020-06-01T00:00:00.000Z" })
+						: undefined;
+			},
+		],
+	])("reads the whole history after %s", async (_name, prepare) => {
+		await prepare();
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect((await connection()).lastError).toBeNull();
+	});
+
+	it.each([
+		["reports", true],
+		["does not report", false],
+	])(
+		"removes a Watch removed on Trakt when its activity date %s it",
+		async (_name, reported) => {
+			trakt.history = trakt.history.filter((r) => r.id !== 3);
+			if (reported) trakt.watchedAt = "2020-07-01T00:00:00.000Z";
+			await run();
+			await run();
+			expect(watches().map((r) => r.mediaId)).not.toContain("3");
+			expect(watches()).toHaveLength(249);
+			expect(trakt.writes).toEqual([]);
+		},
+	);
+
+	it.each<[string, (old: Row[]) => Row[]]>([
+		[
+			"gets another date",
+			(old) => old.map((r) => (r.id === 3 ? row(3, 4) : r)),
+		],
+		[
+			"is replaced by another one",
+			(old) => old.map((r) => (r.id === 3 ? row(700, 3) : r)),
+		],
+	])(
+		"finds an old Watch that %s without any sign of it, also after a restart",
+		async (_name, change) => {
+			trakt.history = change(trakt.history);
+			const pages = () =>
+				trakt.requests
+					.map((path) => /^\/sync\/history\?page=(\d+)/.exec(path)?.[1])
+					.filter(Boolean);
+			await run();
+			expect(pages()).toEqual(["1", "2"]);
+			restart();
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			// Page 3 differs, so the same run reads everything.
+			expect(pages()).toEqual(["1", "3", "1", "2", "3"]);
+			const c = await connection();
+			expect(
+				(c.remoteSnapshot as SyncRecord[]).map((r) => [r.key, r.value]).sort(),
+			).toEqual(
+				trakt.history.map((r) => [`watch:${r.id}`, r.watched_at]).sort(),
+			);
+			expect(trakt.writes).toEqual([]);
+		},
+	);
+
+	it("keeps the saved Watches when an older page reports a stale total", async () => {
+		trakt.intercept = (path) =>
+			path.startsWith("/sync/history?page=2")
+				? Response.json(trakt.history.slice(100, 200), {
+						headers: {
+							"x-pagination-item-count": "249",
+							"x-pagination-page-count": "3",
+						},
+					})
+				: undefined;
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+	});
+
+	it("starts over with the second page after the last one", async () => {
+		const compared = [];
+		for (let i = 0; i < 3; i++) {
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			expect(trakt.historyPages).toBe(REUSED);
+			compared.push(trakt.requests[2]);
+		}
+		expect(compared).toEqual(
+			[2, 3, 2].map((page) => `/sync/history?page=${page}&limit=100`),
+		);
+	});
+
+	it("never writes a Watch to Trakt from a reused history", async () => {
+		// Trakt changed an old Watch without any sign of it, and the User edits the
+		// same Watch in Opnshelf while the saved history is being reused.
+		const old = trakt.history.find((r) => r.id === 3);
+		if (!old) throw new Error("Missing fixture");
+		old.watched_at = "2019-03-03T03:03:00.000Z";
+		let reads = 0;
+		onLocalRead = () => {
+			if (++reads === 2)
+				local = local.map((r) =>
+					r.mediaId === "3" ? { ...r, value: "2018-08-08T08:08:00.000Z" } : r,
+				);
+		};
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+		expect(trakt.writes).toEqual([]);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect(trakt.writes).toEqual([]);
+		expect(old.watched_at).toBe("2019-03-03T03:03:00.000Z");
+		const entry = await db.integrationEntry.findFirstOrThrow({
+			where: { connection: { userDid }, remoteKey: "watch:3" },
+		});
+		expect(entry.issue).toContain("Both services changed this Watch");
+	});
+
+	it.each([
+		["an hour", HOUR],
+		["five minutes", HOUR / 12],
+	])(
+		"sends a Watch added while reusing a history read %s ago once, after a complete read",
+		async (_n, readAgo) => {
+			await age(readAgo);
+			let reads = 0;
+			onLocalRead = () => {
+				if (++reads === 2)
+					local.push({
+						...local[0],
+						key: "movie:new",
+						mediaId: "777",
+						value: "2021-01-01T10:00:00.000Z",
+					});
+			};
+			await run();
+			expect(trakt.historyPages).toBe(REUSED);
+			expect(trakt.writes).toEqual([]);
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			expect(trakt.writes.map((w) => w.path)).toEqual(["/sync/history"]);
+			await run();
+			expect(trakt.writes).toHaveLength(1);
+			expect(watches()).toHaveLength(251);
+			expect(trakt.history).toHaveLength(251);
+		},
+	);
+
+	it.each([
+		["before", 1, 0],
+		["during", 2, 16 * 60_000],
+	])(
+		"never links a Watch added %s a run to one Trakt silently removed",
+		async (_when, addedAt, checked) => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			// An eligible Trakt Watch without an Opnshelf copy yet, as in a backlog.
+			const added = local.find((r) => r.mediaId === "3");
+			if (!added) throw new Error("Missing fixture");
+			local = local.filter((r) => r !== added);
+			await db.integrationEntry.deleteMany({
+				where: { connection: { userDid }, remoteKey: "watch:3" },
+			});
+			// Trakt swaps it for an equally old Watch; dates, total and newest page agree.
+			trakt.history = trakt.history.map((r) => (r.id === 3 ? row(903, 3) : r));
+			// "before" uses the cached snapshot without asking Trakt anything.
+			await age(HOUR, checked);
+			let reads = 0;
+			onLocalRead = () => {
+				if (++reads === addedAt)
+					local.push({ ...added, key: "movie:own", value: added.value });
+			};
+			await run();
+			for (let i = 0; i < 3; i++) {
+				await age(24 * HOUR);
+				await run();
+			}
+			expect(watches().map((r) => r.key)).toContain("movie:own");
+			expect(watches().map((r) => r.mediaId)).toContain("903");
+		},
+	);
+
+	describe("when the User deletes a Watch in Opnshelf", () => {
+		/** Trakt swaps Watch 3 for an equally old one; dates, total and newest page agree. */
+		const swapOnTrakt = () => {
+			trakt.history = trakt.history.map((r) => (r.id === 3 ? row(903, 3) : r));
+		};
+		const deleteLocally = () => {
+			local = local.filter((r) => r.mediaId !== "3");
+		};
+		const entry = { connection: { userDid }, remoteKey: "watch:3" };
+		const titles = () => watches().map((r) => r.mediaId);
+
+		it.each([
+			["inbound", "before a refresh", HOUR, 16 * 60_000, 1],
+			["inbound", "during a refresh", HOUR, 16 * 60_000, 2],
+			["inbound", "before a run that asks Trakt nothing", HOUR, 0, 1],
+			["both", "before a refresh", HOUR, 16 * 60_000, 1],
+			["both", "during a refresh", HOUR, 16 * 60_000, 2],
+			["both", "before a run that asks Trakt nothing", HOUR, 0, 1],
+			["outbound", "before a refresh", HOUR, 16 * 60_000, 1],
+			["outbound", "during a refresh", HOUR, 16 * 60_000, 2],
+		] as const)(
+			"never restores it from a reused history (%s, %s)",
+			async (direction, _when, readAgo, checked, deletedAt) => {
+				await service.configure(userDid, { ...settings, direction });
+				await run();
+				await run();
+				swapOnTrakt();
+				await age(readAgo, checked);
+				let reads = 0;
+				onLocalRead = () => {
+					if (++reads === deletedAt) deleteLocally();
+				};
+				for (let i = 0; i < 4; i++) {
+					await run();
+					expect(titles()).not.toContain("3");
+				}
+				// What Trakt added instead still arrives, except when only sending.
+				expect(titles().includes("903")).toBe(direction !== "outbound");
+				expect(trakt.history.map((r) => r.id)).toContain(903);
+				expect(trakt.writes).toEqual([]);
+			},
+		);
+
+		it.each<[string, object]>([
+			["was matched but never linked", { linked: false }],
+			["was linked without a saved local key", { localKey: null }],
+			[
+				"was being imported when the run died",
+				{
+					linked: false,
+					localKey: null,
+					localBase: Prisma.DbNull,
+					pending: true,
+				},
+			],
+			[
+				"was being imported and then failed on a title TMDB did not have",
+				{
+					linked: false,
+					localKey: null,
+					localBase: Prisma.DbNull,
+					pending: true,
+					issue: TITLE_NOT_FOUND,
+					updatedAt: ago(HOUR),
+				},
+			],
+		])("never restores one that %s", async (_name, data) => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			const { id, remoteBase } = await db.integrationEntry.findFirstOrThrow({
+				where: entry,
+			});
+			await db.integrationEntry.update({
+				where: { id },
+				data: {
+					...data,
+					...("pending" in data
+						? {
+								pending: {
+									direction: "pull",
+									desired: remoteBase,
+									previous: null,
+									source: remoteBase,
+								},
+							}
+						: {}),
+				},
+			});
+			swapOnTrakt();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			expect(trakt.historyPages).toBe(REUSED);
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			await run();
+			expect(titles()).not.toContain("3");
+		});
+
+		it("reads everything once when Trakt still has it, then settles", async () => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			expect(trakt.historyPages).toBe(REUSED);
+			expect(titles()).not.toContain("3");
+			// Trakt is the source here, so its complete history restores the Watch.
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			expect(titles()).toContain("3");
+			for (let i = 0; i < 3; i++) {
+				await age(HOUR);
+				await run();
+				expect(trakt.historyPages).toBe(REUSED);
+			}
+			expect((await connection()).remaining).toBe(0);
+		});
+
+		it("reads everything once when Trakt lost it too, then settles", async () => {
+			await service.configure(userDid, { ...settings, direction: "inbound" });
+			await run();
+			await run();
+			swapOnTrakt();
+			deleteLocally();
+			await age(HOUR);
+			await run();
+			await run();
+			expect(trakt.historyPages).toBe(3);
+			await run();
+			for (let i = 0; i < 3; i++) {
+				await age(HOUR);
+				await run();
+				expect(trakt.historyPages).toBe(REUSED);
+			}
+			expect((await connection()).remaining).toBe(0);
+		});
+	});
+
+	it("still imports a new Trakt Watch from a reused history", async () => {
+		await service.configure(userDid, { ...settings, direction: "inbound" });
+		await run();
+		await run();
+		local = local.filter((r) => r.mediaId !== "3");
+		await db.integrationEntry.updateMany({
+			where: { connection: { userDid }, remoteKey: "watch:3" },
+			data: { linked: false, localKey: null, localBase: Prisma.DbNull },
+		});
+		await age(HOUR);
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+		expect(watches().map((r) => r.mediaId)).toContain("3");
+	});
+
+	it("moves a link to a replaced Trakt ID only after a complete read", async () => {
+		const where = { connection: { userDid }, localKey: "movie:3" };
+		const linked = await db.integrationEntry.findFirstOrThrow({ where });
+		await db.integrationEntry.update({
+			where: { id: linked.id },
+			data: {
+				remoteKey: "watch:old",
+				remoteBase: { ...(linked.remoteBase as object), key: "watch:old" },
+			},
+		});
+		const link = async () =>
+			(await db.integrationEntry.findFirstOrThrow({ where })).remoteKey;
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+		expect(await link()).toBe("watch:old");
+		await age(24 * HOUR);
+		await run();
+		expect(await link()).toBe("watch:3");
+		expect(watches()).toHaveLength(250);
+		expect(trakt.writes).toEqual([]);
+	});
+
+	it("does not save a snapshot after another run took over the lease", async () => {
+		const saved = (await connection()).remoteSnapshot;
+		trakt.history.pop();
+		trakt.watchedAt = "2020-07-01T00:00:00.000Z";
+		const { saveSnapshot } = service as unknown as {
+			saveSnapshot: (...args: unknown[]) => Promise<void>;
+		};
+		Object.assign(service, {
+			saveSnapshot: async (...args: unknown[]) => {
+				await update({ leaseId: "newer-run" });
+				await saveSnapshot.apply(service, args);
+			},
+		});
+		await run();
+		const after = await connection();
+		expect(after.remoteSnapshot).toEqual(saved);
+		expect(after.leaseId).toBe("newer-run");
+		expect(watches()).toHaveLength(250);
+	});
+
+	it("reads everything after a run that yielded while reusing the history", async () => {
+		let reads = 0;
+		onLocalRead = () => {
+			// A User action asks for the lease just before the snapshot is saved.
+			if (++reads === 2)
+				(
+					service as unknown as { activeRun: { yieldRequested: boolean } }
+				).activeRun.yieldRequested = true;
+		};
+		await run();
+		expect(trakt.historyPages).toBe(REUSED);
+		onLocalRead = undefined;
+		await run();
+		expect(trakt.historyPages).toBe(3);
+	});
+
+	it("never deletes a Watch because an old saved history lacks it", async () => {
+		const c = await connection();
+		await update({
+			remoteSnapshot: (c.remoteSnapshot as SyncRecord[]).filter(
+				(r) => r.key !== "watch:3",
+			),
+			remoteReadAt: new Date(),
+		});
+		await run();
+		expect(trakt.requests).toEqual([]);
+		expect(watches()).toHaveLength(250);
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		expect(watches()).toHaveLength(250);
+		expect(trakt.writes).toEqual([]);
+	});
+
+	it.each<[string, (path: string) => Response | undefined]>([
+		[
+			"Trakt activity changes during it",
+			(path) => {
+				if (path.startsWith("/sync/ratings/shows"))
+					trakt.watchedAt = "2020-08-01T00:00:00.000Z";
+				return undefined;
+			},
+		],
+		[
+			"the connection drops",
+			(path) => {
+				if (path.startsWith("/sync/ratings/shows"))
+					throw new TypeError("fetch failed");
+				return undefined;
+			},
+		],
+		[
+			"the connection drops while comparing the newest page",
+			(path) => {
+				if (path.startsWith("/sync/history")) throw new TypeError("failed");
+				return undefined;
+			},
+		],
+		[
+			"Trakt answers 429",
+			(path) =>
+				path.startsWith("/sync/ratings/shows")
+					? new Response(null, {
+							status: 429,
+							headers: { "retry-after": "60" },
+						})
+					: undefined,
+		],
+	])("changes nothing and reads everything again when %s", async (_n, fail) => {
+		// This removal must wait for a read that completes.
+		trakt.history = trakt.history.filter((r) => r.id !== 3);
+		trakt.history.push(row(900, 1));
+		trakt.intercept = fail;
+		const saved = (await connection()).remoteSnapshot;
+		await run();
+		const failed = await connection();
+		expect(failed.lastError).not.toBeNull();
+		expect(failed.remoteSnapshot).toEqual(saved);
+		expect(failed.remoteFeed).toMatchObject({ settled: false });
+		expect(watches()).toHaveLength(250);
+		trakt.intercept = undefined;
+		restart();
+		await run();
+		expect(trakt.historyPages).toBe(3);
+		await run();
+		expect((await connection()).lastError).toBeNull();
+		expect(watches().map((r) => r.mediaId)).not.toContain("3");
+		expect(trakt.writes).toEqual([]);
+	});
+
+	it("does not reuse a history whose run failed after reading it", async () => {
+		await service.configure(userDid, settings);
+		let reads = 0;
+		onLocalRead = () => {
+			if (++reads === 2) throw new Error("database went away");
+		};
+		await run();
+		onLocalRead = undefined;
+		// Even if the error handler's own request for a complete read was lost.
+		await update({ remoteReadAt: ago(16 * 60_000) });
+		await run();
+		expect(trakt.historyPages).toBe(3);
+	});
+
+	describe("when nothing changed since the last run", () => {
+		const watchRow = (rkey: string) => ({
+			rkey,
+			uri: `at://${userDid}/xyz.opnshelf.movie/${rkey}`,
+			cid: "fixture",
+			userDid,
+			movieId: `${owner.prefix}-movie`,
+		});
+		const editRating = (tx: Pick<PrismaClient, "$executeRaw"> = db) =>
+			tx.$executeRaw`UPDATE "Rating" SET rating = rating + 1 WHERE "userDid" = ${userDid}`;
+		/** Run once more; true when it read the User's records instead of skipping. */
+		async function runReads() {
+			localReads = 0;
+			await run();
+			return localReads > 0;
+		}
+
+		beforeEach(async () => {
+			await db.movie.create({
+				data: { movieId: `${owner.prefix}-movie`, title: "Fixture" },
+			});
+			await db.trackedMovie.createMany({
+				data: [watchRow("one"), watchRow("two")],
+			});
+			await db.rating.create({
+				data: {
+					rkey: "rating",
+					uri: `at://${userDid}/xyz.opnshelf.rating/rating`,
+					cid: "fixture",
+					userDid,
+					mediaType: "movie",
+					mediaId: "7",
+					rating: 5,
+				},
+			});
+			await run();
+			await run();
+			expect(await runReads()).toBe(false);
+		});
+		afterEach(() =>
+			db.movie.deleteMany({ where: { movieId: `${owner.prefix}-movie` } }),
+		);
+
+		it("finishes the run without reading anything, exactly as a run that found nothing", async () => {
+			await update({ lastSuccessAt: ago(HOUR) });
+			expect(await runReads()).toBe(false);
+			expect(trakt.requests).toEqual([]);
+			const c = await connection();
+			expect(c).toMatchObject({
+				status: "active",
+				lastError: null,
+				remaining: 0,
+				leaseId: null,
+				leaseUntil: null,
+			});
+			expect(c.lastSuccessAt?.getTime()).toBeGreaterThan(Date.now() - 60_000);
+			const wait = c.nextRunAt.getTime() - Date.now();
+			expect(wait).toBeGreaterThan(60_000);
+			expect(wait).toBeLessThanOrEqual(2 * 60_000);
+		});
+
+		it.each<[string, () => Promise<unknown>]>([
+			[
+				"a new Watch",
+				() => db.trackedMovie.create({ data: watchRow("three") }),
+			],
+			[
+				"a deleted Watch",
+				() => db.trackedMovie.deleteMany({ where: { userDid, rkey: "one" } }),
+			],
+			[
+				"a Watch replaced by one with an older timestamp",
+				async () => {
+					await db.trackedMovie.deleteMany({ where: { userDid, rkey: "one" } });
+					await db.trackedMovie.create({
+						data: { ...watchRow("three"), updatedAt: ago(24 * HOUR) },
+					});
+				},
+			],
+			["an edit that leaves updatedAt alone", () => editRating()],
+			["another direction", () => update({ direction: "inbound" })],
+			["another username", () => update({ username: "renamed" })],
+			["new credentials", () => update({ accessToken: "reconnected" })],
+			["an earlier error", () => update({ lastError: "Trakt was down." })],
+			["Sync now", () => service.action(userDid, "sync")],
+			[
+				"a run whose process died",
+				() => update({ leaseId: "gone", leaseUntil: ago(60_000) }),
+			],
+			["a restart", async () => restart()],
+		])("reads everything after %s", async (_name, change) => {
+			await change();
+			expect(await runReads()).toBe(true);
+		});
+
+		it.each<[string, () => Promise<unknown>]>([
+			[
+				"the Shelf became private",
+				() =>
+					db.user.update({
+						where: { did: userDid },
+						data: { watchVisibility: "private" },
+					}),
+			],
+			[
+				"account deletion started",
+				() =>
+					db.backgroundJob.create({
+						data: { userDid, type: "account_deletion" },
+					}),
+			],
+		])("still stops when %s", async (_name, change) => {
+			await change();
+			await run();
+			expect((await connection()).lastError).not.toBeNull();
+		});
+
+		it.each([
+			["exactly 15 minutes ago", 15 * 60_000, true],
+			["in the future", -60_000, false],
+		])(
+			"reads everything when the last remote read is %s",
+			async (_when, ms, asksTrakt) => {
+				const readAt = (await connection()).remoteReadAt?.getTime();
+				if (!readAt) throw new Error("Missing remote read");
+				// Move the clock, not the saved time, which would differ by itself.
+				const clock = vi
+					.spyOn(Temporal.Now, "instant")
+					.mockReturnValue(Temporal.Instant.fromEpochMilliseconds(readAt + ms));
+				try {
+					expect(await runReads()).toBe(true);
+					expect(trakt.requests.length > 0).toBe(asksTrakt);
+				} finally {
+					clock.mockRestore();
+				}
+			},
+		);
+
+		it.each([
+			["needs attention", { issue: "Choose which watch date to keep." }],
+			["is ignored", { ignored: true }],
+		])("keeps reading while an item %s", async (_state, data) => {
+			await db.integrationEntry.updateMany({
+				where: ownedEntries(userDid, { remoteKey: "watch:1" }),
+				data,
+			});
+			// The first run sees the edit itself; the others only the item's state.
+			for (let i = 0; i < 3; i++) expect(await runReads()).toBe(true);
+		});
+
+		/** Run once, with a User action that needs the lease arriving during the check for changes. */
+		async function runInterrupted() {
+			const query = db.$queryRaw.bind(db) as (...args: unknown[]) => unknown;
+			let busy = false;
+			const check = vi.spyOn(db, "$queryRaw").mockImplementationOnce((async (
+				...args: unknown[]
+			) => {
+				await service.action(userDid, "pause").catch((error) => {
+					busy = isSyncBusy(error);
+				});
+				return query(...args);
+			}) as never);
+			try {
+				const reads = await runReads();
+				expect(busy).toBe(true);
+				return reads;
+			} finally {
+				check.mockRestore();
+			}
+		}
+
+		it("yields to a User action that arrives while it checks for changes", async () => {
+			await editRating();
+			expect(await runInterrupted()).toBe(false);
+			const c = await connection();
+			expect(c).toMatchObject({ leaseId: null, lastError: null });
+			const wait = c.nextRunAt.getTime() - Date.now();
+			expect(wait).toBeGreaterThan(0);
+			expect(wait).toBeLessThanOrEqual(5_000);
+			// The yield was for that action only: the next run is complete again.
+			expect(await runReads()).toBe(true);
+			await service.action(userDid, "pause");
+			expect((await connection()).status).toBe("paused");
+		});
+
+		it("keeps a yield from hiding that the previous run died", async () => {
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			await runInterrupted();
+			expect((await connection()).remoteFeed).toMatchObject({ settled: false });
+			expect(await runReads()).toBe(true);
+		});
+
+		it("tells other processes when a run that recovered from a crash yields", async () => {
+			// A recent complete read, which a yield alone does not invalidate, reused once.
+			await service.action(userDid, "sync");
+			await run();
+			await update({ remoteReadAt: ago(16 * 60_000) });
+			await run();
+			expect((await connection()).remoteFeed).toMatchObject({ nextPage: 3 });
+			expect(await runReads()).toBe(false);
+			const remembering = service;
+			await update({ leaseId: "gone", leaseUntil: ago(60_000) });
+			restart();
+			await runInterrupted();
+			service = remembering;
+			expect(await runReads()).toBe(true);
+			// Everything is read, so comparing older pages starts over.
+			expect(trakt.historyPages).toBe(3);
+			const c = await connection();
+			expect(c.remoteReadAt).not.toBeNull();
+			expect(c.remoteFeed).toMatchObject({ settled: true });
+			expect(c.remoteFeed).not.toHaveProperty("nextPage");
+		});
+
+		it("neither loses nor advances the next history page to compare", async () => {
+			const refreshed: string[] = [];
+			for (let i = 0; i < 3; i++) {
+				await update({ remoteReadAt: ago(16 * 60_000) });
+				expect(await runReads()).toBe(true);
+				expect(trakt.historyPages).toBe(REUSED);
+				refreshed.push(trakt.requests[2]);
+				const { remoteFeed } = await connection();
+				expect(remoteFeed).toHaveProperty("nextPage");
+				for (let skipped = 0; skipped < 3; skipped++) {
+					expect(await runReads()).toBe(false);
+					expect(trakt.requests).toEqual([]);
+				}
+				expect((await connection()).remoteFeed).toEqual(remoteFeed);
+			}
+			// Each refresh continues where the one before the skipped runs stopped.
+			const pages = refreshed.map((path) => /page=(\d+)/.exec(path)?.[1]);
+			expect(["2,3,2", "3,2,3"]).toContain(pages.join());
+		});
+
+		it("keeps reading while Lists, which are not in the database, are synced", async () => {
+			await service.configure(userDid, {
+				...settings,
+				lists: true,
+				listPublicationConsent: true,
+			});
+			for (let i = 0; i < 3; i++) await run();
+			expect((await connection()).lastError).toBeNull();
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(true);
+		});
+
+		it("notices an edit that was still uncommitted during the last run", async () => {
+			let reads: boolean[] = [];
+			await db.$transaction(async (tx) => {
+				await editRating(tx);
+				reads = [await runReads(), await runReads()];
+			});
+			expect(reads).toEqual([false, false]);
+			expect(await runReads()).toBe(true);
+		});
+
+		it("notices an edit made while a complete run was reading", async () => {
+			await update({ remoteReadAt: null });
+			onLocalRead = async () => {
+				onLocalRead = undefined;
+				await editRating();
+			};
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(true);
+			expect(await runReads()).toBe(false);
+		});
+
+		it("reads everything when the check for changes fails", async () => {
+			const query = vi
+				.spyOn(db, "$queryRaw")
+				.mockRejectedValueOnce(new Error("unsupported") as never);
+			expect(await runReads()).toBe(true);
+			expect((await connection()).lastError).toBeNull();
+			query.mockRestore();
+		});
 	});
 });

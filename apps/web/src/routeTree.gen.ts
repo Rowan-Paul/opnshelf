@@ -43,6 +43,7 @@ import { Route as DiscoverCollectionsIdRouteImport } from './routes/discover/col
 import { Route as IntegrationsProviderAttentionRouteImport } from './routes/integrations.$provider_.attention'
 import { Route as PeoplePersonIdPersonNameRouteImport } from './routes/people/$personId/$personName'
 import { Route as ProfileHandleIndexRouteImport } from './routes/profile.$handle/index'
+import { Route as ProfileHandleAchievementsRouteImport } from './routes/profile.$handle/achievements'
 import { Route as ProfileHandleConnectionsRouteImport } from './routes/profile.$handle/connections'
 import { Route as ProfileHandleLibraryRouteImport } from './routes/profile.$handle/library'
 import { Route as ProfileHandleListsRouteImport } from './routes/profile.$handle/lists'
@@ -58,6 +59,7 @@ import { Route as MoviesMovieIdMovieNameIndexRouteImport } from './routes/movies
 import { Route as MoviesMovieIdMovieNameCreditsRouteImport } from './routes/movies/$movieId/$movieName/credits'
 import { Route as ProfileHandleListsIndexRouteImport } from './routes/profile.$handle/lists.index'
 import { Route as ProfileHandleListsListSlugRouteImport } from './routes/profile.$handle/lists.$listSlug'
+import { Route as ProfileHandleYearYearRouteImport } from './routes/profile.$handle_.year.$year'
 import { Route as ShowsShowIdShowNameIndexRouteImport } from './routes/shows/$showId/$showName/index'
 import { Route as ShowsShowIdShowNameCreditsRouteImport } from './routes/shows/$showId/$showName/credits'
 import { Route as ShowsShowIdShowNameSeasonsSeasonNumberRouteImport } from './routes/shows/$showId/$showName/seasons.$seasonNumber'
@@ -236,6 +238,12 @@ const ProfileHandleIndexRoute = ProfileHandleIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProfileHandleRoute,
 } as any)
+const ProfileHandleAchievementsRoute =
+  ProfileHandleAchievementsRouteImport.update({
+    id: '/achievements',
+    path: '/achievements',
+    getParentRoute: () => ProfileHandleRoute,
+  } as any)
 const ProfileHandleConnectionsRoute =
   ProfileHandleConnectionsRouteImport.update({
     id: '/connections',
@@ -315,6 +323,11 @@ const ProfileHandleListsListSlugRoute =
     path: '/$listSlug',
     getParentRoute: () => ProfileHandleListsRoute,
   } as any)
+const ProfileHandleYearYearRoute = ProfileHandleYearYearRouteImport.update({
+  id: '/profile/$handle_/year/$year',
+  path: '/profile/$handle/year/$year',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShowsShowIdShowNameIndexRoute =
   ShowsShowIdShowNameIndexRouteImport.update({
     id: '/',
@@ -382,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/discover/collections/$id': typeof DiscoverCollectionsIdRoute
   '/integrations/$provider/attention': typeof IntegrationsProviderAttentionRoute
   '/people/$personId/$personName': typeof PeoplePersonIdPersonNameRoute
+  '/profile/$handle/achievements': typeof ProfileHandleAchievementsRoute
   '/profile/$handle/connections': typeof ProfileHandleConnectionsRoute
   '/profile/$handle/library': typeof ProfileHandleLibraryRoute
   '/profile/$handle/lists': typeof ProfileHandleListsRouteWithChildren
@@ -396,6 +410,7 @@ export interface FileRoutesByFullPath {
   '/social/circles/': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName/': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists/': typeof ProfileHandleListsIndexRoute
@@ -435,6 +450,7 @@ export interface FileRoutesByTo {
   '/discover/collections/$id': typeof DiscoverCollectionsIdRoute
   '/integrations/$provider/attention': typeof IntegrationsProviderAttentionRoute
   '/people/$personId/$personName': typeof PeoplePersonIdPersonNameRoute
+  '/profile/$handle/achievements': typeof ProfileHandleAchievementsRoute
   '/profile/$handle/connections': typeof ProfileHandleConnectionsRoute
   '/profile/$handle/library': typeof ProfileHandleLibraryRoute
   '/profile/$handle/notes': typeof ProfileHandleNotesRoute
@@ -447,6 +463,7 @@ export interface FileRoutesByTo {
   '/social/circles': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists': typeof ProfileHandleListsIndexRoute
@@ -489,6 +506,7 @@ export interface FileRoutesById {
   '/discover/collections/$id': typeof DiscoverCollectionsIdRoute
   '/integrations/$provider_/attention': typeof IntegrationsProviderAttentionRoute
   '/people/$personId/$personName': typeof PeoplePersonIdPersonNameRoute
+  '/profile/$handle/achievements': typeof ProfileHandleAchievementsRoute
   '/profile/$handle/connections': typeof ProfileHandleConnectionsRoute
   '/profile/$handle/library': typeof ProfileHandleLibraryRoute
   '/profile/$handle/lists': typeof ProfileHandleListsRouteWithChildren
@@ -503,6 +521,7 @@ export interface FileRoutesById {
   '/social/circles/': typeof SocialCirclesIndexRoute
   '/movies/$movieId/$movieName/credits': typeof MoviesMovieIdMovieNameCreditsRoute
   '/profile/$handle/lists/$listSlug': typeof ProfileHandleListsListSlugRoute
+  '/profile/$handle_/year/$year': typeof ProfileHandleYearYearRoute
   '/shows/$showId/$showName/credits': typeof ShowsShowIdShowNameCreditsRoute
   '/movies/$movieId/$movieName/': typeof MoviesMovieIdMovieNameIndexRoute
   '/profile/$handle/lists/': typeof ProfileHandleListsIndexRoute
@@ -547,6 +566,7 @@ export interface FileRouteTypes {
     | '/discover/collections/$id'
     | '/integrations/$provider/attention'
     | '/people/$personId/$personName'
+    | '/profile/$handle/achievements'
     | '/profile/$handle/connections'
     | '/profile/$handle/library'
     | '/profile/$handle/lists'
@@ -561,6 +581,7 @@ export interface FileRouteTypes {
     | '/social/circles/'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName/'
     | '/profile/$handle/lists/'
@@ -600,6 +621,7 @@ export interface FileRouteTypes {
     | '/discover/collections/$id'
     | '/integrations/$provider/attention'
     | '/people/$personId/$personName'
+    | '/profile/$handle/achievements'
     | '/profile/$handle/connections'
     | '/profile/$handle/library'
     | '/profile/$handle/notes'
@@ -612,6 +634,7 @@ export interface FileRouteTypes {
     | '/social/circles'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName'
     | '/profile/$handle/lists'
@@ -653,6 +676,7 @@ export interface FileRouteTypes {
     | '/discover/collections/$id'
     | '/integrations/$provider_/attention'
     | '/people/$personId/$personName'
+    | '/profile/$handle/achievements'
     | '/profile/$handle/connections'
     | '/profile/$handle/library'
     | '/profile/$handle/lists'
@@ -667,6 +691,7 @@ export interface FileRouteTypes {
     | '/social/circles/'
     | '/movies/$movieId/$movieName/credits'
     | '/profile/$handle/lists/$listSlug'
+    | '/profile/$handle_/year/$year'
     | '/shows/$showId/$showName/credits'
     | '/movies/$movieId/$movieName/'
     | '/profile/$handle/lists/'
@@ -708,6 +733,7 @@ export interface RootRouteChildren {
   ReviewsHandleRkeyRoute: typeof ReviewsHandleRkeyRoute
   ShowsShowIdShowNameRoute: typeof ShowsShowIdShowNameRouteWithChildren
   MoviesMovieIdMovieNameCreditsRoute: typeof MoviesMovieIdMovieNameCreditsRoute
+  ProfileHandleYearYearRoute: typeof ProfileHandleYearYearRoute
   MoviesMovieIdMovieNameIndexRoute: typeof MoviesMovieIdMovieNameIndexRoute
 }
 
@@ -951,6 +977,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileHandleIndexRouteImport
       parentRoute: typeof ProfileHandleRoute
     }
+    '/profile/$handle/achievements': {
+      id: '/profile/$handle/achievements'
+      path: '/achievements'
+      fullPath: '/profile/$handle/achievements'
+      preLoaderRoute: typeof ProfileHandleAchievementsRouteImport
+      parentRoute: typeof ProfileHandleRoute
+    }
     '/profile/$handle/connections': {
       id: '/profile/$handle/connections'
       path: '/connections'
@@ -1056,6 +1089,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileHandleListsListSlugRouteImport
       parentRoute: typeof ProfileHandleListsRoute
     }
+    '/profile/$handle_/year/$year': {
+      id: '/profile/$handle_/year/$year'
+      path: '/profile/$handle/year/$year'
+      fullPath: '/profile/$handle/year/$year'
+      preLoaderRoute: typeof ProfileHandleYearYearRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/shows/$showId/$showName/': {
       id: '/shows/$showId/$showName/'
       path: '/'
@@ -1151,6 +1191,7 @@ const ProfileHandleListsRouteWithChildren =
   ProfileHandleListsRoute._addFileChildren(ProfileHandleListsRouteChildren)
 
 interface ProfileHandleRouteChildren {
+  ProfileHandleAchievementsRoute: typeof ProfileHandleAchievementsRoute
   ProfileHandleConnectionsRoute: typeof ProfileHandleConnectionsRoute
   ProfileHandleLibraryRoute: typeof ProfileHandleLibraryRoute
   ProfileHandleListsRoute: typeof ProfileHandleListsRouteWithChildren
@@ -1162,6 +1203,7 @@ interface ProfileHandleRouteChildren {
 }
 
 const ProfileHandleRouteChildren: ProfileHandleRouteChildren = {
+  ProfileHandleAchievementsRoute: ProfileHandleAchievementsRoute,
   ProfileHandleConnectionsRoute: ProfileHandleConnectionsRoute,
   ProfileHandleLibraryRoute: ProfileHandleLibraryRoute,
   ProfileHandleListsRoute: ProfileHandleListsRouteWithChildren,
@@ -1242,6 +1284,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewsHandleRkeyRoute: ReviewsHandleRkeyRoute,
   ShowsShowIdShowNameRoute: ShowsShowIdShowNameRouteWithChildren,
   MoviesMovieIdMovieNameCreditsRoute: MoviesMovieIdMovieNameCreditsRoute,
+  ProfileHandleYearYearRoute: ProfileHandleYearYearRoute,
   MoviesMovieIdMovieNameIndexRoute: MoviesMovieIdMovieNameIndexRoute,
 }
 export const routeTree = rootRouteImport

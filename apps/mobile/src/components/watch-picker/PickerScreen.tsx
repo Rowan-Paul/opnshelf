@@ -6,6 +6,7 @@ import {
 	type PickerFilters,
 	pickerEpisodeLabel,
 	pickerServiceLabel,
+	pickFromNewSet,
 	restorePickerFilters,
 	slugifyName,
 	streamingServicesControllerListOptions,
@@ -22,8 +23,16 @@ import {
 	useRouter,
 } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { type ReactNode, useEffect, useState } from "react";
 import {
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	AccessibilityInfo,
 	Image,
 	Keyboard,
 	Linking,
@@ -249,13 +258,30 @@ function Picker({
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 	});
-	useEffect(() => {
-		if (query.data && !query.isFetching) {
-			setSkipped([]);
-			setSelection(choosePickerItem(query.data.items, []));
-			setLinkError(false);
-		}
-	}, [query.data, query.isFetching]);
+	// A pick on screen stays there while a refetch waits.
+	const waiting = query.fetchStatus === "paused" && !selection;
+	const settled = query.fetchStatus === "idle" && !query.isError;
+	const shownDataAt = useRef(0);
+	const showPick = useEffectEvent((items: WatchPickerItemDto[]) => {
+		// Identical answers keep the same object, so the time tells sets apart.
+		if (shownDataAt.current === query.dataUpdatedAt) return;
+		shownDataAt.current = query.dataUpdatedAt;
+		const next = pickFromNewSet(items, skipped);
+		setSkipped(next.skipped);
+		setSelection(next.selection);
+		setLinkError(false);
+		// With skips this set answers Look again, whose button is gone by now.
+		if (skipped.length && next.selection)
+			AccessibilityInfo.announceForAccessibility(
+				`Your pick: ${next.selection.title}.`,
+			);
+	});
+	// Before paint, so a new set never flashes the message about skipped picks.
+	// A failed or paused fetch keeps the previous data, which is not a new set.
+	useLayoutEffect(() => {
+		if (query.data && query.dataUpdatedAt && settled)
+			showPick(query.data.items);
+	}, [query.data, query.dataUpdatedAt, settled]);
 	const change = (next: PickerFilters) => {
 		if (JSON.stringify(next) === JSON.stringify(filters)) return;
 		setFilters(next);
@@ -404,7 +430,7 @@ function Picker({
 					}
 				/>
 			)}
-			{query.isError && (
+			{query.isError && !waiting && (
 				<View accessibilityRole="alert" className="gap-3">
 					<Text>Couldn't find suggestions. Try again.</Text>
 					<Button
@@ -414,7 +440,17 @@ function Picker({
 					/>
 				</View>
 			)}
-			{query.isFetching && !selection ? (
+			{waiting ? (
+				<View
+					accessibilityLiveRegion="polite"
+					className="gap-3 rounded-xl border border-border p-4"
+				>
+					<Text className="text-display-3">Waiting for your connection</Text>
+					<Text className="text-muted-foreground">
+						The search continues when you’re back online.
+					</Text>
+				</View>
+			) : query.isFetching && !selection ? (
 				<View
 					accessibilityLabel="Finding something to watch"
 					className="gap-4 rounded-xl border border-border p-4"
@@ -517,21 +553,23 @@ function Picker({
 				<View className="gap-3 rounded-xl border border-border p-4">
 					<Text className="text-display-3">
 						{skipped.length
-							? "You’ve tried every match"
+							? "You’ve skipped these picks"
 							: "No titles fit these filters"}
 					</Text>
 					<Text className="text-muted-foreground">
 						{skipped.length
-							? "Reset your skips or change the filters to try something else."
+							? "Look again to check for more titles, or change the filters. Skipped titles may come back."
 							: "Try more time or clear filters. Add titles to your watchlist if you need more choices. Titles without a usable runtime cannot fit a time budget."}
 					</Text>
 					{skipped.length > 0 && (
 						<Button
-							label="Reset skips"
+							label="Look again"
 							variant="secondary"
 							onPress={() => {
-								setSkipped([]);
-								setSelection(choosePickerItem(query.data?.items ?? [], []));
+								AccessibilityInfo.announceForAccessibility(
+									"Looking for more titles.",
+								);
+								void query.refetch({ cancelRefetch: false });
 							}}
 						/>
 					)}

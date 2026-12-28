@@ -36,13 +36,13 @@ import CountrySelector from "#/components/CountrySelector";
 import Logo from "#/components/Logo";
 import { FollowSuggestionsStep } from "#/components/onboarding/FollowSuggestionsStep";
 import { IntegrationsStep } from "#/components/onboarding/IntegrationsStep";
+import { NotificationsStep } from "#/components/onboarding/NotificationsStep";
 import { WatchedSwipeStep } from "#/components/onboarding/WatchedSwipeStep";
 import { WelcomeStep } from "#/components/onboarding/WelcomeStep";
 import StreamingServicePicker, {
 	sameServices,
 	toggleService,
 } from "#/components/StreamingServicePicker";
-import { NotificationEmailSection } from "#/components/settings/NotificationEmailSection";
 import { PrivacySection } from "#/components/settings/PrivacySection";
 import { usePermissionChangeResult } from "#/components/settings/use-settings-mutations";
 import TimezoneSelector from "#/components/TimezoneSelector";
@@ -196,16 +196,7 @@ function OnboardingPage() {
 						)}
 						{step === "services" && <ServicesStep onNext={goToNextStep} />}
 						{step === "notifications" && (
-							<div className="card space-y-6 p-5 sm:p-7">
-								<NotificationEmailSection onboarding />
-								<button
-									type="button"
-									className="btn btn-primary w-full"
-									onClick={goToNextStep}
-								>
-									Continue
-								</button>
-							</div>
+							<NotificationsStep onNext={goToNextStep} />
 						)}
 						{step === "integrations" && (
 							<IntegrationsStep

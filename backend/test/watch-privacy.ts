@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { PrismaService } from "../src/prisma/prisma.service";
+import type { AccountWriteGate } from "../src/privacy/account-write-gate";
 import type { WatchPrivacyCoordinator } from "../src/privacy/watch-privacy-coordinator";
 import type { WatchVisibility } from "../src/privacy/watch-record-migration";
 /** Service tests mock coordination; real lock/transaction semantics are covered
@@ -32,4 +33,12 @@ export function mockWatchCoordinator(prisma?: PrismaService) {
 			) => prisma?.$transaction(() => operation(prisma)),
 		),
 	} as unknown as WatchPrivacyCoordinator;
+}
+
+/** A gate for an account that is not being deleted. */
+export function openAccountWriteGate() {
+	return {
+		run: vi.fn((_did: string, write: () => Promise<unknown>) => write()),
+		hasWrites: vi.fn().mockReturnValue(false),
+	} as unknown as AccountWriteGate;
 }

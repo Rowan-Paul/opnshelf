@@ -1,4 +1,3 @@
-import { requestLocalLock } from "@atproto/oauth-client-node";
 import {
 	NodeOAuthClient,
 	type NodeSavedSession,
@@ -8,8 +7,10 @@ import {
 	type OAuthClientMetadataInput,
 } from "@atproto/oauth-client-node";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { createPublicHostFetch } from "../common/safe-fetch";
 import { BackendEnv } from "../config/env.schema";
 import { PrismaService } from "../prisma/prisma.service";
+import { OAuthMetadataCache } from "./oauth-metadata-cache";
 import { declaredOAuthScope } from "./oauth-scopes";
 import { dbDateFromNow, dbNow } from "../common/time";
 
@@ -44,17 +45,31 @@ export class OAuthClientFactory implements OnModuleInit {
 	 */
 	private baseClient: NodeOAuthClient | null = null;
 
+	private readonly metadataCache: OAuthMetadataCache;
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly configService: BackendEnv,
-	) {}
+	) {
+		// Anyone can start a login, and the handle, DID document and server
+		// metadata they name decide which hosts the client asks. A local backend
+		// may use a PDS and PLC directory on localhost.
+		this.metadataCache = new OAuthMetadataCache(
+			this.getOAuthClientConfig().allowHttp
+				? undefined
+				: createPublicHostFetch(),
+		);
+	}
 
 	onModuleInit() {
 		// Fail fast at boot if the OAuth config is broken, and pre-build the
 		// shared state store + login client.
 		this.stateStore = this.buildStateStore();
 		try {
-			this.baseClient = this.buildClient(this.buildNoopSessionStore());
+			this.baseClient = this.buildClient(
+				this.buildNoopSessionStore(),
+				this.metadataCache.forLogin,
+			);
 		} catch (error) {
 			this.logger.error("Failed to initialize OAuth client", error);
 			throw error;
@@ -100,8 +115,11 @@ export class OAuthClientFactory implements OnModuleInit {
 		};
 	}
 
-	/** Build a client over the given session store, sharing the state store. */
-	buildClient(sessionStore: NodeSavedSessionStore): NodeOAuthClient {
+	/** Build a client over the given session store, sharing state and metadata. */
+	buildClient(
+		sessionStore: NodeSavedSessionStore,
+		authorizationServerMetadataCache = this.metadataCache.forSessions,
+	): NodeOAuthClient {
 		if (!this.stateStore) {
 			this.stateStore = this.buildStateStore();
 		}
@@ -116,7 +134,9 @@ export class OAuthClientFactory implements OnModuleInit {
 			clientMetadata,
 			stateStore: this.stateStore,
 			sessionStore,
-			requestLock: requestLocalLock,
+			requestLock: this.metadataCache.requestLock,
+			authorizationServerMetadataCache,
+			fetch: this.metadataCache.fetch,
 			allowHttp: oauthClientConfig.allowHttp,
 			...(this.configService.HANDLE_RESOLVER_URL && {
 				handleResolver: this.configService.HANDLE_RESOLVER_URL,
@@ -125,6 +145,11 @@ export class OAuthClientFactory implements OnModuleInit {
 				plcDirectoryUrl: this.configService.PLC_DIRECTORY_URL,
 			}),
 		});
+	}
+
+	/** Complete a login without metadata from the cache. */
+	withoutMetadataCache<T>(callback: () => T): T {
+		return this.metadataCache.withoutCache(callback);
 	}
 
 	/** Client for starting the login flow (authorize). Writes no session. */

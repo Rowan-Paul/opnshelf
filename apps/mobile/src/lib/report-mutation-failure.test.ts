@@ -129,7 +129,7 @@ describe("shared QueryClient mutation failure reporting", () => {
 				(request as Request).headers.get("X-Opnshelf-Client-Request-ID"),
 			).toBe(uuidAvailable ? id : null);
 			const [error, properties] = mocks.captureException.mock.calls[0];
-			expect(error.message).toBe("shows/123/markShowWatched failed");
+			expect(error.message).toBe("shows/markShowWatched failed");
 			expect(properties).toMatchObject({
 				api_operation: "POST /shows/show/watched",
 				request_created: true,

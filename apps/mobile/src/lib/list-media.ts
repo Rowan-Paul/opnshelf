@@ -56,6 +56,11 @@ export function listItemToMediaCardItem(item: MediaInListDto): MediaCardItem {
 		year: getMediaYear(media),
 		rating: getMediaRating(media),
 	};
+	const isIncomplete =
+		item.mediaType === "episode"
+			? item.seasonNumber == null || item.episodeNumber == null
+			: item.mediaType === "season" && item.seasonNumber == null;
+	if (isIncomplete) return { ...base, isIncomplete };
 	if (item.seasonNumber != null && item.episodeNumber != null) {
 		return {
 			...base,
@@ -79,6 +84,7 @@ export function listItemToMediaCardItem(item: MediaInListDto): MediaCardItem {
 		return {
 			...base,
 			href: showHref(item.mediaId, showTitle, item.seasonNumber),
+			seasonNumber: item.seasonNumber,
 			label: `Season ${item.seasonNumber}`,
 		};
 	}

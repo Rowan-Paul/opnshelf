@@ -10,7 +10,7 @@ Lists are two routes on both clients. `/profile/$handle/lists` is an overview of
 
 Each List on the overview is a card carrying a cover, not a row carrying a name. The cover is the List's first item in manual (`position`) order: the artwork fills the card blurred, a scrim darkens it toward the text, the crisp poster keeps its 2:3 shape at the leading edge and overhangs into the body, and the List's name sits on the artwork. A List with no items keeps a plain coloured card, because there is no first item to borrow art from and a grey blur reads as broken.
 
-The cover ships on `ListSummaryDto` as `coverPosterPath`, populated by a `take: 1` relation inside the existing `getUserLists` query. The overview therefore costs one request no matter how many Lists a user has. Putting the poster behind a per-List request would have turned one query into N.
+The cover ships on `ListSummaryDto` as `coverPosterPath`, read by `getUserLists` with one SQL query that picks the first item of every List. (This first used a Prisma `take: 1` relation, which read every item of every List and trimmed in Node.) The overview therefore costs one request no matter how many Lists a user has. Putting the poster behind a per-List request would have turned one query into N.
 
 The detail route owns the affordances that act on one List: search, filter, sort, reorder, and — for the owner — edit and delete. The overview owns the affordances that act on the set: sort, and create.
 

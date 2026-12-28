@@ -12,7 +12,10 @@ The reference server and its OAuth implementation are unmodified. The check runs
 PAR, loads the consent page, signs in through its CSRF-protected provider API,
 verifies declined consent, exchanges a PKCE code, and uses DPoP-bound access tokens
 for Public → Private → Public operations across all six collections. Production
-capability parsing must accept the actual issued owner-qualified scopes. Tokens
+capability parsing must accept the actual issued owner-qualified scopes. It also
+deletes 200 Episode Watches in one `applyWrites`, public and private, and confirms
+that one missing record rejects the whole batch without deleting any, and moves a
+List with nine items five records at a time in both directions. Tokens
 and signing keys remain in memory/stdin and are never printed. Containers and
 synthetic storage are removed on completion or interruption. No personal account,
 public relay, hosted database or production namespace is used.
@@ -22,6 +25,32 @@ result in CI result. Browser/native presentation still needs separate client
 verification through [local scenarios](development-sessions.md) and the
 [real local stack](spaces-local-trial.md): the synthetic provider API check does
 not demonstrate native system-browser presentation.
+
+## The same check against Tranquil
+
+Production runs the Tranquil PDS, not the reference server. Run
+`pnpm test:privacy-tranquil` with Docker running to repeat the OAuth, batch,
+concurrent-move and six-collection checks against its published image. It starts
+that image (`linux/amd64`, emulated on ARM), PostgreSQL and the synthetic PLC
+resolver on `127.0.0.1:3223`, with generated secrets and one synthetic account,
+and removes them afterwards. The pinned digest is in `scripts/privacy-tranquil.mjs`;
+pass another image to check it before production switches to it:
+
+```sh
+pnpm test:privacy-tranquil rowanpaul/tranquil-pds@sha256:<digest>
+```
+
+It is a manual check, not a CI gate. Run it when batch writes, the privacy move
+or OAuth scopes change, and before a PDS image change. It differs from
+production: file storage for blobs, no email verification, no relay, and the Core
+permission set is requested as its separate scopes because nothing resolves it
+offline. It does not measure Tranquil's write limits.
+
+Verified 2026-12-26 at digest
+`sha256:0a9466b7f5cf69c02f9369874700df6b6d0633fe4e2b99e74045562fc5ee6dc8`. That
+image writes the default Space actions out in the scopes it issues
+(`action=create&action=delete&action=read&action=update`); the app accepts exactly
+that full set as the default.
 
 ## Standalone account-session wire check
 

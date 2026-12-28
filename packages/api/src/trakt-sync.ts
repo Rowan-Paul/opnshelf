@@ -130,7 +130,6 @@ export function traktHistoryProgress(
 	heading: string;
 	detail: string;
 	remaining?: string;
-	review?: string;
 	percentage?: number;
 	elapsed?: string;
 } | null {
@@ -163,10 +162,6 @@ export function traktHistoryProgress(
 			remaining > 0
 				? `${remaining.toLocaleString("en")} ${remaining === 1 ? "item" : "items"} left to sync`
 				: undefined,
-		review:
-			needsAttention > 0
-				? `${needsAttention.toLocaleString("en")} ${needsAttention === 1 ? "item needs" : "items need"} attention`
-				: undefined,
 	};
 
 	if (status.syncState === "waiting") {
@@ -194,7 +189,8 @@ export function traktHistoryProgress(
 		return {
 			...counts,
 			heading: "Syncing Trakt history",
-			detail: "New Watches are added from most recent to oldest.",
+			detail:
+				"New Watches are added from most recent to oldest. You can keep using Opnshelf.",
 		};
 	}
 	if (

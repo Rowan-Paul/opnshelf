@@ -18,7 +18,7 @@
     "format": "biome format",
     "lint": "biome lint",
     "check": "biome check",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node ../node_modules/typescript-7/bin/tsc --noEmit -p tsconfig.json --rootDir ..",
     "verify:apple": "node -e \"require('ts-node').register({ project: 'tsconfig.json', experimentalResolver: true }); require('./scripts/verify-apple-config.ts')\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -35,7 +35,7 @@
     "@atproto/common": "^0.5.16",
     "@atproto/identity": "^0.4.12",
     "@atproto/lex": "^0.0.14",
-    "@atproto/oauth-client-node": "^0.3.17",
+    "@atproto/oauth-client-node": "^0.4.9",
     "@atproto/tap": "^0.2.15",
     "@nestjs/common": "^11.2.7",
     "@nestjs/core": "^11.2.7",
@@ -84,6 +84,5 @@
     "typescript": "^5.9.3",
     "unplugin-swc": "^1.6.0",
     "vitest": "^5.1.2"
-  },
-  "packageManager": "pnpm@10.28.2"
+  }
 }

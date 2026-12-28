@@ -7,6 +7,7 @@ import {
 	Bell,
 	ChevronRight,
 	CircleHelp,
+	LogOut,
 	type LucideIcon,
 	PlugZap,
 	ShieldCheck,
@@ -15,8 +16,8 @@ import {
 	UserRound,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { Button } from "@/components/ui/button";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useDialog } from "@/components/ui/dialog";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
@@ -44,15 +45,15 @@ export function formatVersionLine(): string {
 	return parts.join(" · ");
 }
 
-/** Sign out is reversible, so it stays a neutral outline button. */
-export function SignOutButton() {
+/** A settings row for use inside a card. Sign out is reversible, so the row and
+ * its dialog stay neutral. It has no chevron because it opens no page. */
+export function SignOutRow() {
 	const { signOut } = useAuth();
+	const { showDialog } = useDialog();
+	const colors = useThemeColors();
 	const [isSigningOut, setIsSigningOut] = useState(false);
 
 	const handleSignOut = async () => {
-		if (isSigningOut) {
-			return;
-		}
 		setIsSigningOut(true);
 		try {
 			await signOut();
@@ -61,13 +62,30 @@ export function SignOutButton() {
 		}
 	};
 
+	const confirmSignOut = () =>
+		showDialog({
+			title: "Sign out of Opnshelf?",
+			description: "You will need to sign in again on this device.",
+			actions: [
+				{ label: "Cancel" },
+				{ label: "Sign out", onPress: () => void handleSignOut() },
+			],
+		});
+
 	return (
-		<Button
-			label="Sign out"
-			variant="secondary"
-			loading={isSigningOut}
-			onPress={handleSignOut}
-		/>
+		<Pressable
+			accessibilityRole="button"
+			accessibilityState={{ disabled: isSigningOut, busy: isSigningOut }}
+			disabled={isSigningOut}
+			onPress={confirmSignOut}
+			className="flex-row items-center gap-3 p-4"
+		>
+			<LogOut color={colors.mutedForeground} size={20} />
+			<Text className="flex-1 font-medium text-foreground">Sign out</Text>
+			{isSigningOut && (
+				<ActivityIndicator size="small" color={colors.mutedForeground} />
+			)}
+		</Pressable>
 	);
 }
 
@@ -237,12 +255,12 @@ export function SettingsNavigation({ active }: { active?: string }) {
 					})}
 				</View>
 				{/* Sign out sits on the Settings index so it is one tap from the
-				    list, not buried under Account (#769). The Account pane already
-				    shows it, so the wide layout skips this copy there. A guest who
-				    deep-links here has no session to end. */}
-				{user && active !== SETTINGS_TITLES.account && (
-					<View className="pt-5">
-						<SignOutButton />
+				    list, not buried under Account (#769). It stays put when the wide
+				    layout shows Account beside it, so it never jumps between panes.
+				    A guest who deep-links here has no session to end. */}
+				{user && (
+					<View className="mt-5 overflow-hidden rounded-xl border border-border bg-card">
+						<SignOutRow />
 					</View>
 				)}
 				<Text

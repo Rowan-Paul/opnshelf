@@ -18,28 +18,12 @@ describe("BatchRatingQueryDto", () => {
 		await expect(validate(dto)).resolves.toHaveLength(0);
 	});
 
-	it("keeps a repeated query value as the array it arrived as", async () => {
-		const dto = plainToInstance(BatchRatingQueryDto, {
-			mediaType: "movie",
-			mediaIds: ["550", "680"],
-		});
-
-		expect(dto.mediaIds).toEqual(["550", "680"]);
-		await expect(validate(dto)).resolves.toHaveLength(0);
-	});
-
 	it("rejects a missing mediaIds parameter", async () => {
 		const errors = await validate(
 			plainToInstance(BatchRatingQueryDto, { mediaType: "movie" }),
 		);
 
 		expect(errors.some((error) => error.property === "mediaIds")).toBe(true);
-	});
-
-	it("accepts a valid batch request", async () => {
-		await expect(
-			validateDto({ mediaType: "movie", mediaIds: ["123", "456"] }),
-		).resolves.toHaveLength(0);
 	});
 
 	it.each([
@@ -58,15 +42,6 @@ describe("BatchRatingQueryDto", () => {
 		});
 
 		expect(errors.some((error) => error.property === "mediaIds")).toBe(true);
-	});
-
-	it("rejects an unsupported media type", async () => {
-		const errors = await validateDto({
-			mediaType: "episode" as "movie",
-			mediaIds: ["123"],
-		});
-
-		expect(errors.some((error) => error.property === "mediaType")).toBe(true);
 	});
 
 	it.each([

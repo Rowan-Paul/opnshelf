@@ -5,9 +5,10 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common";
+import { userByHandleOrDid } from "../common/user-identifier";
 import { PrismaService } from "../prisma/prisma.service";
-import { safeFetch } from "../common/safe-fetch";
 import { Prisma } from "../generated/client";
+import { BlueskyFollowsService } from "./bluesky-follows.service";
 import type {
 	FollowedWatcherActorDto,
 	PaginatedSocialUsersDto,
@@ -23,7 +24,6 @@ import {
 } from "../common/pagination";
 
 const SEARCH_CANDIDATE_LIMIT = 500;
-const BLUESKY_FOLLOWS_MAX_PAGES = 100;
 
 export type SocialUserRecord = {
 	did: string;
@@ -47,7 +47,10 @@ type RankedSocialUserRow = Omit<SocialUserRecord, "_count"> & {
  */
 @Injectable()
 export class SocialUsersService {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly blueskyFollows: BlueskyFollowsService,
+	) {}
 
 	async getSuggestions(
 		viewerDid: string,
@@ -73,7 +76,7 @@ export class SocialUsersService {
 			blueskyMatchDids.length > 0
 				? await this.prisma.user.findMany({
 						where: { did: { in: blueskyMatchDids } },
-						select: socialUserSelect,
+						select: socialUserSelect(blueskyMatchDids),
 						take: safeLimit,
 					})
 				: [];
@@ -103,9 +106,10 @@ export class SocialUsersService {
    WHERE u.did NOT IN (${Prisma.join([...excludeDids])})
    ORDER BY (SELECT COUNT(*) FROM "TrackedMovie" tm WHERE tm."userDid" = u.did
     AND ${publicWatchOwnerSql(Prisma.sql`u.did`)}) DESC, u.did ASC LIMIT ${safeLimit}`);
+		const rankedDids = ranked.map((row) => row.did);
 		const selected = await this.prisma.user.findMany({
-			where: { did: { in: ranked.map((row) => row.did) } },
-			select: socialUserSelect,
+			where: { did: { in: rankedDids } },
+			select: socialUserSelect(rankedDids),
 		});
 		const byDid = new Map(selected.map((user) => [user.did, user]));
 		const activeUsers = ranked.flatMap((row) => {
@@ -207,10 +211,9 @@ export class SocialUsersService {
 		}
 	}
 
-	async findUserByHandle(handle: string) {
-		const normalizedHandle = normalizeHandle(handle);
+	async findUserByHandle(handleOrDid: string) {
 		const user = await this.prisma.user.findUnique({
-			where: { handle: normalizedHandle },
+			where: userByHandleOrDid(handleOrDid),
 			select: { did: true, handle: true },
 		});
 
@@ -237,7 +240,7 @@ export class SocialUsersService {
 				(
 					await this.prisma.user.findMany({
 						where: { did: { in: uniqueUserDids } },
-						select: socialUserSelect,
+						select: socialUserSelect(uniqueUserDids),
 					})
 				).map((user) => [user.did, user]),
 			);
@@ -309,7 +312,7 @@ export class SocialUsersService {
 
 		const users = await this.prisma.user.findMany({
 			where: { did: { in: uniqueUserDids } },
-			select: socialUserSelect,
+			select: socialUserSelect(uniqueUserDids),
 		});
 
 		return new Map(
@@ -353,84 +356,49 @@ export class SocialUsersService {
 		);
 	}
 
+	/** Opnshelf Users the viewer follows on Bluesky, newest Bluesky follow first. */
 	private async fetchBlueskyOpnshelfMatches(
 		did: string,
 		excludeDids: Set<string>,
 		limit: number,
 	): Promise<string[]> {
-		const matchedDids: string[] = [];
-		let cursor: string | undefined;
-		let pageCount = 0;
-		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), 30_000);
+		const matchedDids = new Set<string>();
 
-		try {
-			do {
-				pageCount += 1;
-				let pageDids: string[];
-				let nextCursor: string | undefined;
-
-				try {
-					const params = new URLSearchParams({
-						actor: did,
-						limit: "100",
-						...(cursor ? { cursor } : {}),
-					});
-					const response = await safeFetch(
-						`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?${params}`,
-						{
-							headers: { Accept: "application/json" },
-							signal: controller.signal,
-						},
-					);
-					if (!response.ok) break;
-					const data = (await response.json()) as {
-						follows?: { did?: string }[];
-						cursor?: string;
-					};
-					pageDids = (data.follows ?? [])
-						.map((f) => f.did)
-						.filter((d): d is string => typeof d === "string" && d.length > 0);
-					nextCursor = data.cursor;
-				} catch {
-					break;
+		for await (const followDids of this.blueskyFollows.batches(did)) {
+			const candidates = followDids.filter((d) => !excludeDids.has(d));
+			if (candidates.length > 0) {
+				// One array parameter: a cached batch can hold 10,000 DIDs.
+				const found = await this.prisma.$queryRaw<{ did: string }[]>(
+					Prisma.sql`SELECT did FROM "User" WHERE did = ANY(${candidates})`,
+				);
+				const foundDids = new Set(found.map((user) => user.did));
+				for (const candidate of candidates) {
+					if (foundDids.has(candidate)) matchedDids.add(candidate);
 				}
-
-				const candidates = pageDids.filter((d) => !excludeDids.has(d));
-				if (candidates.length > 0) {
-					const found = await this.prisma.user.findMany({
-						where: { did: { in: candidates } },
-						select: { did: true },
-					});
-					matchedDids.push(...found.map((u) => u.did));
-				}
-
-				cursor = nextCursor;
-			} while (
-				cursor !== undefined &&
-				matchedDids.length < limit &&
-				pageCount < BLUESKY_FOLLOWS_MAX_PAGES
-			);
-		} finally {
-			clearTimeout(timeout);
+			}
+			if (matchedDids.size >= limit) break;
 		}
 
-		return matchedDids;
+		return [...matchedDids].slice(0, limit);
 	}
 }
 
-export const socialUserSelect = {
-	did: true,
-	handle: true,
-	displayName: true,
-	avatar: true,
-	_count: {
-		select: {
-			followers: true,
-			following: true,
+/** Pass the DIDs the query selects. Prisma counts a relation by grouping its
+ * whole table, for every User, unless the count itself is filtered. */
+function socialUserSelect(dids: string[]) {
+	return {
+		did: true,
+		handle: true,
+		displayName: true,
+		avatar: true,
+		_count: {
+			select: {
+				followers: { where: { followingDid: { in: dids } } },
+				following: { where: { followerDid: { in: dids } } },
+			},
 		},
-	},
-} as const;
+	} as const;
+}
 
 const watcherUserSelect = {
 	did: true,
@@ -438,10 +406,6 @@ const watcherUserSelect = {
 	displayName: true,
 	avatar: true,
 } as const;
-
-export function normalizeHandle(handle: string) {
-	return handle.trim().replace(/^@/, "").toLowerCase();
-}
 
 export function normalizeSearchQuery(query: string) {
 	return query.trim().replace(/^@/, "").toLowerCase();

@@ -1,4 +1,5 @@
 import {
+	defaultReviewYear,
 	listsControllerGetPublicUserListOptions,
 	listsControllerGetPublicUserListsOptions,
 	shelfControllerGetUserShelfOptions,
@@ -8,8 +9,9 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronRight } from "lucide-react";
 import ActionableMediaCard from "#/components/ActionableMediaCard";
+import { RecentAchievements } from "#/components/achievements/RecentAchievements";
 import { ProfileContentCard } from "#/components/ProfileContentCard";
 import { PrivateNotice } from "#/components/profile/PrivateNotice";
 import { ReviewAuthorRating } from "#/components/ReviewAuthorRating";
@@ -29,6 +31,8 @@ const SCROLL_SKELETON =
 // Both Recent rows use 16:9 backdrops so the two columns line up.
 const BACKDROP_SKELETON =
 	"aspect-video w-[260px] shrink-0 animate-pulse rounded-lg bg-(--background-subtle) sm:w-[300px]";
+
+const LIST_PREVIEW_SIZE = 4;
 
 export const Route = createFileRoute("/profile/$handle/")({
 	loader: async ({ context, params }) => {
@@ -119,6 +123,11 @@ function ProfileOverviewPage() {
 	const watchlist = listsData?.find((l) => l.slug === "watchlist");
 	const favorites = listsData?.find((l) => l.slug === "favorites");
 
+	// A Private Shelf still shows the ones for Reviews and Ratings.
+	const achievements = profile && (
+		<RecentAchievements handle={profile.handle} isOwner={isOwner} />
+	);
+
 	return (
 		<div className="space-y-6">
 			{canReadWatches ? (
@@ -132,6 +141,9 @@ function ProfileOverviewPage() {
 						reviewsCount={profile?.reviewsCount ?? 0}
 						isLoading={!profile && !!handle}
 					/>
+
+					<YearInReviewLink handle={handle} />
+					{achievements}
 
 					{/* Last Movies & Episodes */}
 					<div className="grid gap-6 lg:grid-cols-2">
@@ -270,7 +282,10 @@ function ProfileOverviewPage() {
 					</div>
 				</>
 			) : profile ? (
-				<PrivateNotice message="Watches are private." />
+				<>
+					<PrivateNotice message="Watches are private." />
+					{achievements}
+				</>
 			) : null}
 			{/* Lists Preview */}
 			<div className="grid gap-6 lg:grid-cols-2">
@@ -332,6 +347,26 @@ function ProfileOverviewPage() {
 				)}
 			</section>
 		</div>
+	);
+}
+
+function YearInReviewLink({ handle }: { handle: string }) {
+	const year = defaultReviewYear();
+	return (
+		<Link
+			to="/profile/$handle/year/$year"
+			params={{ handle, year: String(year) }}
+			className="card card-interactive flex items-center gap-3 p-4"
+		>
+			<CalendarDays aria-hidden className="size-5 text-(--accent)" />
+			<span className="min-w-0 flex-1">
+				<span className="block font-semibold">{year} in Review</span>
+				<span className="block text-(--foreground-muted) text-sm">
+					Top titles, streaks and the year month by month
+				</span>
+			</span>
+			<ChevronRight aria-hidden className="size-4 text-(--foreground-muted)" />
+		</Link>
 	);
 }
 
@@ -405,11 +440,12 @@ function ListPreview({
 	const { data: listDetails, isLoading: itemsLoading } = useQuery({
 		...listsControllerGetPublicUserListOptions({
 			path: { userDid, slug: list?.slug || "" },
+			query: { page: 1, pageSize: LIST_PREVIEW_SIZE },
 		}),
 		enabled: !!list && list.itemCount > 0,
 	});
 
-	const items = listDetails?.items?.slice(0, 4) ?? [];
+	const items = listDetails?.items ?? [];
 
 	return (
 		<section className="min-w-0">
@@ -442,9 +478,7 @@ function ListPreview({
 					showIds={items
 						.filter(
 							(item) =>
-								item.mediaType === "show" &&
-								item.seasonNumber == null &&
-								item.episodeNumber == null,
+								item.mediaType === "show" || item.mediaType === "season",
 						)
 						.map((item) => item.mediaId)}
 				>
@@ -476,7 +510,8 @@ function ListPreview({
 												? `https://image.tmdb.org/t/p/w500${posterPath}`
 												: ""
 										}
-										type={item.mediaType as "movie" | "show"}
+										type={item.mediaType === "movie" ? "movie" : "show"}
+										mediaType={item.mediaType}
 										interactive={isOwner}
 										watchCount={item.watchCount}
 									/>

@@ -11,11 +11,14 @@ import { deleteFixtureOwner } from "./db-fixtures";
  * Excluded on purpose: FeaturedContent is one global selection with a cap of
  * five, so its suite owns that table outright (see featured.integration.spec). */
 const databaseUrls = [
+	"CATALOGUE_TEST_DATABASE_URL",
 	"TRAKT_SYNC_TEST_DATABASE_URL",
 	"WATCH_PRIVACY_TEST_DATABASE_URL",
 	"SOCIAL_TEST_DATABASE_URL",
 	"FEATURED_TEST_DATABASE_URL",
 	"LISTS_TEST_DATABASE_URL",
+	"FIRST_WATCH_TEST_DATABASE_URL",
+	"SHOWS_TEST_DATABASE_URL",
 ];
 const FOREIGN = "did:plc:foreign-fixture";
 const foreignDids = [`${FOREIGN}-a`, `${FOREIGN}-b`];

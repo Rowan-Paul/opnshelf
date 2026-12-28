@@ -340,6 +340,10 @@ function SeasonDetailPage() {
 				title={`${show.name} — ${season.name}`}
 				backdropUrl={backdropUrl}
 				posterUrl={posterUrl}
+				posterLink={{
+					label: show.name,
+					to: buildShowUrl(showId, show.name),
+				}}
 				progress={
 					isAuthenticated && seasonProgress?.state !== "unavailable"
 						? seasonProgress
@@ -396,6 +400,7 @@ function SeasonDetailPage() {
 								{getContinueButtonText()}
 							</Link>
 							<ProgressShelfButton
+								title={`Season ${seasonNum}`}
 								episodesWatched={episodesWatched}
 								episodesTotal={totalEpisodes}
 								markLabel={

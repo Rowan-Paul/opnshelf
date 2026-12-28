@@ -5,6 +5,9 @@ import { BackendEnv } from "../config/env.schema";
 const CLOUDFLARE_SEND_URL = (accountId: string) =>
 	`https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`;
 
+/** The provider certainly did not send this message, so a retry cannot duplicate it. */
+export class EmailNotSentError extends Error {}
+
 @Injectable()
 export class EmailService {
 	private readonly apiToken?: string;
@@ -23,7 +26,7 @@ export class EmailService {
 		html?: string;
 	}): Promise<void> {
 		if (!this.apiToken || !this.accountId) {
-			throw new Error("Cloudflare Email Sending is not configured");
+			throw new EmailNotSentError("Cloudflare Email Sending is not configured");
 		}
 		const response = await fetch(CLOUDFLARE_SEND_URL(this.accountId), {
 			method: "POST",
@@ -41,7 +44,11 @@ export class EmailService {
 			signal: AbortSignal.timeout(15_000),
 		});
 		if (!response.ok) {
-			throw new Error(`Notification email failed (HTTP ${response.status})`);
+			const message = `Notification email failed (HTTP ${response.status})`;
+			// A 5xx can follow an accepted message; a 4xx is a refusal.
+			throw response.status < 500
+				? new EmailNotSentError(message)
+				: new Error(message);
 		}
 	}
 }

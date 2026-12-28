@@ -7,6 +7,9 @@ import { currentUserQueryOptions, fetchCurrentUser } from "#/lib/auth-query";
 export const Route = createFileRoute("/integrations/$provider_/attention")({
 	// Only the browser receives the API's host-only session cookie.
 	ssr: false,
+	validateSearch: (search: Record<string, unknown>): { view?: "ignored" } => ({
+		view: search.view === "ignored" ? "ignored" : undefined,
+	}),
 	beforeLoad: async ({ context, params }) => {
 		const integration = findIntegration(params.provider);
 		if (!integration) throw notFound();
@@ -26,6 +29,7 @@ export const Route = createFileRoute("/integrations/$provider_/attention")({
 });
 function AttentionPage() {
 	const { provider } = Route.useParams();
+	const { view } = Route.useSearch();
 	const integration = findIntegration(provider);
 	if (!integration) return null;
 	return (
@@ -34,6 +38,7 @@ function AttentionPage() {
 				key={integration.id}
 				integration={integration}
 				issuesOnly
+				showIgnored={view === "ignored"}
 			/>
 		</div>
 	);

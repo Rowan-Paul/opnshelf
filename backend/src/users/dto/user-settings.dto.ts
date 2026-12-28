@@ -61,6 +61,14 @@ export class UpdateUserSettingsDto {
 
 	@ApiPropertyOptional({
 		description:
+			"Post new check-ins to Bluesky while Cross-posts are connected",
+	})
+	@IsOptional()
+	@IsBoolean()
+	blueskyCheckInPosts?: boolean;
+
+	@ApiPropertyOptional({
+		description:
 			"AT URI of the site.standard.publication that new reviews should point at. Must be one of the user's own publications. Pass null to revert to the opnshelf default.",
 		nullable: true,
 		type: String,
@@ -198,6 +206,14 @@ export class UserSettingsDto {
 
 	@ApiProperty({
 		description:
+			"Whether new check-ins are posted to Bluesky, or null when the user has not been asked yet",
+		nullable: true,
+		type: Boolean,
+	})
+	blueskyCheckInPosts!: boolean | null;
+
+	@ApiProperty({
+		description:
 			"Welcome Tour version the Web App has finished; 0 means it has never run",
 	})
 	welcomeTourWebVersion!: number;
@@ -233,6 +249,14 @@ export class UpdateUserProfileDto {
 	@IsBoolean()
 	@IsOptional()
 	showTangledOnProfile?: boolean;
+
+	@ApiProperty({
+		description: "Whether to show the user's Atmochi on public profile",
+		required: false,
+	})
+	@IsBoolean()
+	@IsOptional()
+	showAtmochiOnProfile?: boolean;
 }
 
 export class UserProfileDto {
@@ -273,6 +297,11 @@ export class UserProfileDto {
 		description: "Whether Tangled link is shown on public profile",
 	})
 	showTangledOnProfile!: boolean;
+
+	@ApiProperty({
+		description: "Whether the user's Atmochi is shown on public profile",
+	})
+	showAtmochiOnProfile!: boolean;
 }
 
 export class ProfileActivityDayDto {
@@ -310,6 +339,31 @@ export class MostWatchedShowDto {
 			"Number of logged episode watches for this show in the past 30 days (rewatches included)",
 	})
 	episodeWatchCount!: number;
+}
+
+export class AtmochiDto {
+	@ApiProperty({ description: "The pet's name" })
+	name!: string;
+
+	@ApiProperty({ description: "The owner's page on atmochi.pet" })
+	url!: string;
+
+	@ApiProperty({
+		description:
+			"The pet as a PNG data URI, or null when it has no usable sprite sheet yet. Always 72×96: 3 columns of walk frames by 4 rows (down, left, right, up) of 24×24 frames. Column 1 stands still.",
+		nullable: true,
+		type: String,
+	})
+	spriteSheet!: string | null;
+}
+
+export class ProfileAtmochiDto {
+	@ApiProperty({
+		description: "Null when the user has no Atmochi or does not show it",
+		nullable: true,
+		type: AtmochiDto,
+	})
+	atmochi!: AtmochiDto | null;
 }
 
 export class PublicUserProfileDto {
@@ -366,6 +420,11 @@ export class PublicUserProfileDto {
 		description: "Whether Tangled link is shown on public profile",
 	})
 	showTangledOnProfile!: boolean;
+
+	@ApiProperty({
+		description: "Whether the user's Atmochi is shown on public profile",
+	})
+	showAtmochiOnProfile!: boolean;
 
 	@ApiProperty({
 		description: "Public follower count",

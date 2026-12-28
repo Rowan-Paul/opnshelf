@@ -10,7 +10,7 @@ import {
 	StickyNote,
 	X,
 } from "lucide-react-native";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { Pressable, Share, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { AddToLibrarySheet } from "@/components/library/AddToLibrarySheet";
@@ -24,6 +24,7 @@ import { posthog } from "@/lib/posthog";
 import { useLibraryOwnership } from "@/lib/use-library";
 import { useListMembership } from "@/lib/use-lists";
 import { useNote } from "@/lib/use-note";
+import { useOwnedState } from "@/lib/use-owned-state";
 import { useThemeColors } from "@/theme/colors";
 
 type Target = {
@@ -52,16 +53,33 @@ export function MoreActionsButton({
 	addWithDate?: () => void;
 }) {
 	const colors = useThemeColors();
-	const { isAuthenticated } = useAuth();
-	const [sheet, setSheet] = useState<
+	const { isAuthenticated, user } = useAuth();
+	// Whose sheets these are: a sign-out must not leave one open for the next User.
+	const owner = [
+		user?.did,
+		target.mediaType,
+		target.mediaId,
+		target.seasonNumber,
+		target.episodeNumber,
+	].join(":");
+	const [sheet, setSheet] = useOwnedState<
 		"more" | "note" | "library" | "lists" | null
-	>(null);
+	>(owner, null);
 	const lists = useListMembership({
 		...target,
 		observePendingAdds: sheet === "lists",
 	});
 	const library = useLibraryOwnership(target);
-	const { note, saveNote, deleteNote, isSaving, isDeleting } = useNote(target);
+	const {
+		note,
+		isKnown: isNoteKnown,
+		isError: isNoteError,
+		refetch: refetchNote,
+		saveNote,
+		deleteNote,
+		isSaving,
+		isDeleting,
+	} = useNote(target);
 	useDetailLayoutLock(sheet === "more");
 	// Runs once the More sheet has closed: another sheet or the share sheet
 	// presented while it is still closing would be dismissed with it on iOS.
@@ -151,8 +169,15 @@ export function MoreActionsButton({
 							iconColor={isInFavorites ? colors.destructive : undefined}
 							filled={isInFavorites}
 							label={
-								isInFavorites ? "Remove from Favorites" : "Add to Favorites"
+								!lists.isKnown
+									? "Favorites"
+									: isInFavorites
+										? "Remove from Favorites"
+										: "Add to Favorites"
 							}
+							loading={!lists.isKnown}
+							loadError="Couldn’t load Favorites"
+							onRetry={lists.isLoadError ? lists.refetch : undefined}
 							disabled={lists.isPending}
 							first={!addWithDate}
 							onPress={() => lists.toggle("favorites", isInFavorites)}
@@ -160,7 +185,14 @@ export function MoreActionsButton({
 						<SheetRow
 							icon={StickyNote}
 							filled={hasNote}
-							label={hasNote ? "Edit note" : "Add note"}
+							label={!isNoteKnown ? "Note" : hasNote ? "Edit note" : "Add note"}
+							loading={!isNoteKnown}
+							loadError="Couldn’t load your note"
+							onRetry={
+								!isNoteKnown && isNoteError
+									? () => void refetchNote()
+									: undefined
+							}
 							opensSheet
 							onPress={() => closeMoreThen(() => setSheet("note"))}
 						/>
@@ -168,7 +200,11 @@ export function MoreActionsButton({
 							icon={Disc}
 							active={ownedCount > 0}
 							label={
-								ownedCount > 0 ? `Owned · ${ownedCount}` : "Add to library"
+								!library.isKnown
+									? "Library"
+									: ownedCount > 0
+										? `Owned · ${ownedCount}`
+										: "Add to library"
 							}
 							opensSheet
 							onPress={() => closeMoreThen(() => setSheet("library"))}
@@ -176,7 +212,13 @@ export function MoreActionsButton({
 						<SheetRow
 							icon={ListPlus}
 							active={listCount > 0}
-							label={listCount > 0 ? `Lists · ${listCount}` : "Add to a list"}
+							label={
+								!lists.isKnown
+									? "Lists"
+									: listCount > 0
+										? `Lists · ${listCount}`
+										: "Add to a list"
+							}
 							opensSheet
 							onPress={() => closeMoreThen(() => setSheet("lists"))}
 						/>
@@ -191,15 +233,14 @@ export function MoreActionsButton({
 				</View>
 			</BottomSheetModal>
 
+			{/* Keyed, so a sheet still sliding away can't write to the next owner. */}
 			<NoteEditorSheet
+				key={`note:${owner}`}
 				visible={sheet === "note"}
 				onDismiss={close}
 				isEditing={hasNote}
 				initialContent={note?.content ?? ""}
-				onSave={(content) => {
-					saveNote(content);
-					close();
-				}}
+				onSave={saveNote}
 				onDelete={
 					note?.id
 						? () => {
@@ -212,17 +253,23 @@ export function MoreActionsButton({
 				isDeleting={isDeleting}
 			/>
 			<AddToLibrarySheet
+				key={`library:${owner}`}
 				visible={sheet === "library"}
 				onDismiss={close}
 				ownedFormats={library.ownedFormats}
-				isLoading={library.isLoading}
+				isLoading={!library.isKnown}
+				isLoadError={library.isLoadError}
+				onRetry={() => void library.refetch()}
 				onToggle={library.toggle}
 			/>
 			<AddToListSheet
+				key={`lists:${owner}`}
 				visible={sheet === "lists"}
 				onDismiss={close}
 				memberships={lists.memberships}
 				isLoading={lists.isLoading}
+				isLoadError={lists.isLoadError}
+				onRetry={lists.refetch}
 				onToggle={lists.toggle}
 				pendingRetry={lists.pendingRetry}
 				cancelPendingAdd={lists.cancelPendingAdd}
@@ -261,6 +308,9 @@ function SheetRow({
 	iconColor,
 	opensSheet = false,
 	disabled = false,
+	loading = false,
+	loadError,
+	onRetry,
 	first = false,
 }: {
 	icon: LucideIcon;
@@ -274,25 +324,42 @@ function SheetRow({
 	/** Shows a chevron: the row opens another sheet. */
 	opensSheet?: boolean;
 	disabled?: boolean;
+	/** The value this row changes is still being read. */
+	loading?: boolean;
+	/** What to say when that read failed; shown while `onRetry` is set. */
+	loadError?: string;
+	onRetry?: () => void;
 	/** The top row, which has no divider above it. */
 	first?: boolean;
 }) {
 	const colors = useThemeColors();
 	const color = iconColor ?? (active ? colors.accent : colors.mutedForeground);
+	const waiting = loading && !onRetry;
+	const blocked = disabled || waiting;
 	return (
 		<Pressable
 			accessibilityRole="button"
-			onPress={onPress}
-			disabled={disabled}
+			accessibilityLabel={onRetry ? `${loadError}. Try again` : undefined}
+			accessibilityState={{ disabled: blocked, busy: waiting }}
+			onPress={onRetry ?? onPress}
+			disabled={blocked}
 			className={cn(
 				"flex-row items-center gap-3 py-3",
 				!first && "border-border border-t",
 			)}
-			style={{ opacity: disabled ? 0.6 : 1 }}
+			style={{ opacity: blocked ? 0.6 : 1 }}
 		>
 			<Icon color={color} fill={filled ? color : "transparent"} size={20} />
-			<Text className="flex-1 font-medium text-foreground">{label}</Text>
-			{opensSheet ? (
+			<Text className="flex-1 font-medium text-foreground">
+				{onRetry ? loadError : label}
+			</Text>
+			{onRetry ? (
+				<Text className="font-semibold text-accent-text text-sm">
+					Try again
+				</Text>
+			) : waiting ? (
+				<Text className="text-muted-foreground text-xs">Loading…</Text>
+			) : opensSheet ? (
 				<ChevronRight color={colors.mutedForeground} size={18} />
 			) : null}
 		</Pressable>

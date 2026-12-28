@@ -1,9 +1,10 @@
 import { captureProductEvent } from "../analytics/capture";
 import { Agent } from "@atproto/api";
-import { IdResolver, MemoryCache } from "@atproto/identity";
+import { type DidResolver, MemoryCache } from "@atproto/identity";
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import type { AuthService } from "../auth/auth.service";
+import { createSafeDidResolver } from "../common/safe-did-resolver";
 import { safeFetch } from "../common/safe-fetch";
 import { BackendEnv } from "../config/env.schema";
 import type { IntegrationConnection } from "../generated/client";
@@ -47,7 +48,7 @@ export class PopfeedSyncService extends IntegrationSyncService<PopfeedCredential
 		directions: ["inbound", "outbound", "both"],
 	} as const;
 	protected readonly remote: PopfeedSyncClient;
-	private readonly identity: IdResolver;
+	private readonly didResolver: DidResolver;
 	constructor(
 		prisma: PrismaService,
 		api: PopfeedSyncClient,
@@ -59,8 +60,7 @@ export class PopfeedSyncService extends IntegrationSyncService<PopfeedCredential
 	) {
 		super(prisma, local, config, watchLocks);
 		this.remote = api;
-		this.identity = new IdResolver({
-			plcUrl: config.PLC_DIRECTORY_URL,
+		this.didResolver = createSafeDidResolver(config.PLC_DIRECTORY_URL, {
 			didCache: new MemoryCache(DID_STALE_MS, DID_MAX_MS),
 		});
 	}
@@ -75,7 +75,7 @@ export class PopfeedSyncService extends IntegrationSyncService<PopfeedCredential
 				where: { did: c.userDid },
 				select: { timezone: true, popfeedWriteEnabled: true },
 			}),
-			this.identity.did.resolveAtprotoData(c.userDid).catch(() => null),
+			this.didResolver.resolveAtprotoData(c.userDid).catch(() => null),
 		]);
 		if (!data?.pds)
 			throw new IntegrationError(

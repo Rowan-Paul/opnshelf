@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
 	issues: false,
 	uncertain: false,
 	candidate: false,
+	unmatched: false,
 	syncState: "idle",
 }));
 vi.mock("@opnshelf/api", async (original) => ({
@@ -71,6 +72,7 @@ vi.mock("@tanstack/react-query", () => ({
 												issue: "Possible duplicate",
 												remote: {
 													title: "Fixture",
+													mediaId: mocks.unmatched ? null : "1",
 													mediaType: "episode",
 													season: 2,
 													episode: 3,
@@ -149,6 +151,7 @@ vi.mock("expo-router", () => ({ Link: "link" }));
 vi.mock("expo-image", () => ({ Image: "image" }));
 vi.mock("expo-web-browser", () => ({}));
 vi.mock("lucide-react-native", () => ({
+	AlertTriangle: "icon",
 	ArrowLeft: "icon",
 	ArrowRight: "icon",
 	ArrowLeftRight: "icon",
@@ -165,6 +168,7 @@ const requestPermission = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("@/components/settings/permission-request", () => ({
 	usePermissionRequest: () => requestPermission,
 }));
+vi.mock("@/components/MatchPicker", () => ({ MatchPicker: "matchpicker" }));
 vi.mock("@/components/integrations/IntegrationMark", () => ({
 	IntegrationMark: "icon",
 }));
@@ -174,6 +178,7 @@ beforeEach(() => {
 	mocks.disconnected = false;
 	mocks.uncertain = false;
 	mocks.candidate = false;
+	mocks.unmatched = false;
 	mocks.issues = false;
 	mocks.syncState = "idle";
 });
@@ -497,6 +502,44 @@ it("keeps retained attention visible after disconnecting", () => {
 	).toHaveLength(1);
 });
 
+it("opens ignored items straight away when asked to", () => {
+	act(() => {
+		renderer = create(
+			<IntegrationSyncManager
+				integration={TRAKT_INTEGRATION}
+				issuesOnly
+				showIgnored
+			/>,
+		);
+	});
+	expect(
+		renderer.root.findAllByType(Modal).filter((node) => node.props.visible),
+	).toHaveLength(1);
+	expect(JSON.stringify(renderer.toJSON())).toContain("Restore item");
+});
+
+it("puts items to review above the sync details and hides the card when there are none", () => {
+	mocks.active = true;
+	mocks.issues = true;
+	mount(false);
+	const headers = () =>
+		renderer.root
+			.findAll(
+				(node) =>
+					node.type === "text" && node.props.accessibilityRole === "header",
+			)
+			.map((node) => node.props.children);
+	expect(headers().indexOf("Needs attention")).toBeGreaterThan(-1);
+	expect(headers().indexOf("Needs attention")).toBeLessThan(
+		headers().indexOf("What syncs"),
+	);
+	act(() => renderer.unmount());
+	mocks.issues = false;
+	mount(false);
+	expect(headers()).not.toContain("Needs attention");
+	expect(headers()).toContain("What syncs");
+});
+
 it("shows candidate details above a short link action", () => {
 	mocks.candidate = true;
 	mocks.issues = true;
@@ -514,6 +557,38 @@ it("shows candidate details above a short link action", () => {
 	expect(mocks.mutate).toHaveBeenCalledWith({
 		action: "link",
 		candidateKey: "existing",
+	});
+});
+
+it("names the provider's title and the chosen title before confirming a match", () => {
+	mocks.candidate = true;
+	mocks.unmatched = true;
+	mocks.issues = true;
+	mount(true, true);
+	press("Find the matching title");
+	const picker = renderer.root.find(
+		(node) => (node.type as unknown) === "matchpicker",
+	);
+	act(() =>
+		picker.props.onPick({
+			tmdbId: "121",
+			mediaType: "show",
+			title: "Chosen fixture",
+			year: 2002,
+		}),
+	);
+	const sheet = renderer.root
+		.findAllByType(Modal)
+		.find((node) => node.props.visible);
+	const text = sheet
+		?.findAll((node) => (node.type as unknown) === "text")
+		.map((node) => node.props.children);
+	expect(text).toContain("Fixture · S2E3");
+	expect(text).toContain("Chosen fixture (2002)");
+	press("Confirm choice");
+	expect(mocks.mutate).toHaveBeenCalledWith({
+		action: "match",
+		mediaId: "121",
 	});
 });
 

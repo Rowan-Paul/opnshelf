@@ -85,6 +85,7 @@ import { SocialService } from "../social/social.service";
 import { ShowsService } from "../shows/shows.service";
 import { ProfileService } from "../users/profile.service";
 import { UsersService } from "../users/users.service";
+import { runInBackground } from "../tmdb/tmdb-pacer";
 import { dbDateOf, dbNow } from "../common/time";
 
 /**
@@ -247,7 +248,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 		//    debug) so we ack and move on instead of looping forever.
 		// Either way the channel loop stays alive.
 		indexer.record(async (evt: RecordEvent) => {
-			await this.processRecordEventWithRetry(evt);
+			await runInBackground(() => this.processRecordEventWithRetry(evt));
 		});
 
 		// Handle identity events
@@ -794,7 +795,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 				}
 			}
 			await this.showsService
-				.syncShowMetadata(showId)
+				.syncShowMetadata(showId, { episodes: [episodeRecord] })
 				.catch((err) =>
 					this.logger.warn(
 						`Failed to sync metadata for show ${showId}: ${err instanceof Error ? err.message : String(err)}`,

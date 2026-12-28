@@ -1,6 +1,6 @@
 import { mockEnvironment } from "../../test/env";
 import type { Mock, Mocked } from "vitest";
-import { BadRequestException, UnauthorizedException } from "@nestjs/common";
+import { UnauthorizedException } from "@nestjs/common";
 import { BackendEnv } from "../config/env.schema";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { Response } from "express";
@@ -29,14 +29,12 @@ describe("AuthController", () => {
 	let controller: AuthController;
 
 	const mockAuthService: {
-		getClientMetadata: Mock;
 		authorize: Mock;
 		authorizeWithPds: Mock;
 		getUser: Mock;
 		hasBlueskyProfile: Mock;
 		revokeBySessionId: Mock;
 	} = {
-		getClientMetadata: vi.fn(),
 		authorize: vi.fn(),
 		authorizeWithPds: vi.fn(),
 		getUser: vi.fn(),
@@ -54,6 +52,7 @@ describe("AuthController", () => {
 
 	const mockUsersService = {
 		initializeProfileForNewUser: vi.fn().mockResolvedValue(undefined),
+		getCurrentDeletionJob: vi.fn().mockResolvedValue(null),
 	};
 
 	const mockBackendEnv = mockEnvironment({
@@ -106,22 +105,6 @@ describe("AuthController", () => {
 		}).compile();
 
 		controller = module.get<AuthController>(AuthController);
-	});
-
-	describe("getClientMetadata", () => {
-		it("should return client metadata from auth service", () => {
-			const mockMetadata = {
-				client_id:
-					"http://127.0.0.1:3001/.well-known/oauth-client-metadata.json",
-				client_name: "Opnshelf",
-			};
-			mockAuthService.getClientMetadata.mockReturnValue(mockMetadata);
-
-			const result = controller.getClientMetadata();
-
-			expect(result).toEqual(mockMetadata);
-			expect(mockAuthService.getClientMetadata).toHaveBeenCalled();
-		});
 	});
 
 	describe("login", () => {
@@ -372,6 +355,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			};
 			mockAuthService.getUser.mockResolvedValue(mockUser);
 
@@ -396,9 +380,68 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
+				accountDeletion: null,
 			});
 			expect(mockAuthService.getUser).toHaveBeenCalledWith("did:plc:abc123");
 			expect(mockAuthService.hasBlueskyProfile).not.toHaveBeenCalled();
+		});
+
+		it("says that the account is being deleted, without the job's internal data", async () => {
+			mockAuthService.getUser.mockResolvedValue({
+				did: "did:plc:abc123",
+				handle: "user.bsky.social",
+			});
+			mockUsersService.getCurrentDeletionJob.mockResolvedValueOnce({
+				id: "job-1",
+				type: "account_deletion",
+				userDid: "did:plc:abc123",
+				status: "waiting_retry",
+				data: {
+					deletePdsData: true,
+					totalRecords: 20,
+					deletedRecords: 3,
+					currentStep: "episodes",
+					refused: ["xyz.opnshelf.notes/private"],
+				},
+				lastError: "Your data store is rate limiting deletion.",
+				createdAt: new Date("2026-12-01T00:00:00.000Z"),
+			});
+
+			const result = await controller.me(
+				createMockRequest({
+					user: { did: "did:plc:abc123", session: {} },
+				} as unknown as import("express").Request) as unknown as import("../auth/types").AuthenticatedRequest,
+			);
+
+			expect(mockUsersService.getCurrentDeletionJob).toHaveBeenCalledWith(
+				"did:plc:abc123",
+			);
+			expect(result.accountDeletion).toEqual({
+				id: "job-1",
+				status: "waiting_retry",
+				totalRecords: 20,
+				deletedRecords: 3,
+				currentStep: "episodes",
+				lastError: "Your data store is rate limiting deletion.",
+				createdAt: "2026-12-01T00:00:00.000Z",
+			});
+		});
+
+		it("keeps the session when the deletion state cannot be read", async () => {
+			mockAuthService.getUser.mockResolvedValue({ did: "did:plc:abc123" });
+			mockUsersService.getCurrentDeletionJob.mockRejectedValueOnce(
+				new Error("connection timed out"),
+			);
+
+			const result = await controller.me(
+				createMockRequest({
+					user: { did: "did:plc:abc123", session: {} },
+				} as unknown as import("express").Request) as unknown as import("../auth/types").AuthenticatedRequest,
+			);
+
+			expect(result.did).toBe("did:plc:abc123");
+			expect(result.accountDeletion).toBeUndefined();
 		});
 
 		it("gates a native account whose email is not yet verified", async () => {
@@ -414,6 +457,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			});
 
 			const result = await controller.me(
@@ -438,6 +482,7 @@ describe("AuthController", () => {
 				tangledProfileUrl: null,
 				showBlueskyOnProfile: true,
 				showTangledOnProfile: true,
+				showAtmochiOnProfile: false,
 			});
 
 			const result = await controller.me(
@@ -447,16 +492,6 @@ describe("AuthController", () => {
 			);
 
 			expect(result.needsEmailVerification).toBe(false);
-		});
-
-		it("should throw BadRequestException when no user in request", async () => {
-			const req = createMockRequest();
-
-			await expect(
-				controller.me(
-					req as unknown as import("../auth/types").AuthenticatedRequest,
-				),
-			).rejects.toThrow(BadRequestException);
 		});
 
 		it("should throw UnauthorizedException when user not found in DB", async () => {
@@ -471,35 +506,6 @@ describe("AuthController", () => {
 					req as unknown as import("../auth/types").AuthenticatedRequest,
 				),
 			).rejects.toThrow(UnauthorizedException);
-		});
-	});
-
-	describe("blueskyProfileStatus", () => {
-		it("should return Bluesky profile status when authenticated", async () => {
-			mockAuthService.hasBlueskyProfile.mockResolvedValue(true);
-
-			const session = { did: "did:plc:abc123" };
-			const req = createMockRequest({
-				user: { did: "did:plc:abc123", session },
-			} as unknown as import("express").Request);
-
-			const result = await controller.blueskyProfileStatus(
-				req as unknown as import("../auth/types").AuthenticatedRequest,
-			);
-
-			expect(result).toEqual({ hasBlueskyProfile: true });
-			// Reuses the session the guard already restored (no re-restore).
-			expect(mockAuthService.hasBlueskyProfile).toHaveBeenCalledWith(session);
-		});
-
-		it("should throw BadRequestException when no user in request", async () => {
-			const req = createMockRequest();
-
-			await expect(
-				controller.blueskyProfileStatus(
-					req as unknown as import("../auth/types").AuthenticatedRequest,
-				),
-			).rejects.toThrow(BadRequestException);
 		});
 	});
 

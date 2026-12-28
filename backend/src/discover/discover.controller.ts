@@ -2,6 +2,7 @@ import { Controller, Get, Req, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "../auth/auth.guard";
 import type { AuthenticatedRequest } from "../auth/types";
+import { LocalRead } from "../auth/local-read";
 import {
 	BecauseYouWatchedResponseDto,
 	DiscoverSectionResponseDto,
@@ -15,6 +16,7 @@ export class DiscoverController {
 	constructor(private readonly discoverService: DiscoverService) {}
 
 	@Get("popular-on-your-services")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({
 		summary: "Popular movies and shows on your Streaming Services",
@@ -39,6 +41,7 @@ export class DiscoverController {
 	}
 
 	@Get("from-follows")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({
 		summary: "Titles the people you follow watched or rated highly",
@@ -49,6 +52,7 @@ export class DiscoverController {
 	}
 
 	@Get("because-you-watched")
+	@LocalRead()
 	@UseGuards(AuthGuard)
 	@ApiOperation({
 		summary: "Recommendation rows seeded from your recent watches",

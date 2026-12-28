@@ -68,3 +68,10 @@ export function rateLimitExhausted(headers: Headers) {
 		rateLimitMetadata(headers)?.remaining === 0
 	);
 }
+
+/** Less than a fifth of the advertised allowance is left. */
+export function rateLimitLow(headers: Headers) {
+	const limit = Number(headers.get("ratelimit-limit") || Number.NaN);
+	const remaining = Number(headers.get("ratelimit-remaining") || Number.NaN);
+	return limit > 0 && remaining < limit / 5;
+}

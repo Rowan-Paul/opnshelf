@@ -1,14 +1,17 @@
-import type {
-	FollowedActivityItemDto,
-	WatchingCheckInDto,
+import {
+	type FollowedActivityItemDto,
+	groupActivities,
+	type WatchingCheckInDto,
 } from "@opnshelf/api";
-import { epochMs, nowMs } from "@opnshelf/api/time";
+import { epochMs } from "@opnshelf/api/time";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Users } from "lucide-react";
 import { WatchingActivity } from "#/components/WatchingActivity";
+import { useNow } from "#/hooks/useNow";
 import { MiniActivityCard } from "./MiniActivityCard";
 
 const MAX_AGE_DAYS = 30;
+export const PREVIEW_COUNT = 6;
 
 interface FriendsActivitySectionProps {
 	items: FollowedActivityItemDto[];
@@ -26,10 +29,13 @@ export function FriendsActivitySection({
 	userTimezone,
 	userTimeFormat,
 }: FriendsActivitySectionProps) {
-	const cutoff = nowMs() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-	const recentItems = items.filter(
-		(item) => epochMs(item.activityAt) >= cutoff,
-	);
+	const now = useNow();
+	const cutoff = now - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+	const recentGroups = groupActivities(
+		items.filter((item) => epochMs(item.activityAt) >= cutoff),
+		userTimezone,
+		now,
+	).slice(0, PREVIEW_COUNT);
 
 	return (
 		<section>
@@ -58,12 +64,15 @@ export function FriendsActivitySection({
 						))}
 					</div>
 				</div>
-			) : recentItems.length > 0 ? (
+			) : recentGroups.length > 0 ? (
 				<div className="card divide-y divide-(--border)">
-					{recentItems.map((item: FollowedActivityItemDto) => (
+					{recentGroups.map((group) => (
 						<MiniActivityCard
-							key={item.id}
-							activity={item}
+							key={group.id}
+							activity={group.items[0]}
+							episodes={group.items}
+							review={group.review}
+							now={now}
 							userTimezone={userTimezone}
 							userTimeFormat={userTimeFormat}
 						/>
