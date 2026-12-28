@@ -1,9 +1,9 @@
 import {
+	type Changelog,
+	changelogDate,
 	RELEASE_PLATFORM_NAMES,
 	RELEASE_PLATFORMS,
-	type ReleaseNote,
 	releaseAvailabilityLabel,
-	releaseNoteDate,
 } from "@opnshelf/api";
 import { Link, Stack, useFocusEffect } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -13,10 +13,10 @@ import { Markdown } from "@/components/ui/Markdown";
 import { Screen } from "@/components/ui/screen";
 import { ErrorState, StaleDataNotice } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { useReleaseNotes } from "@/lib/use-release-notes";
+import { useChangelogs } from "@/lib/use-changelogs";
 import { useThemeColors } from "@/theme/colors";
 
-function Availability({ entry }: { entry: ReleaseNote }) {
+function Availability({ entry }: { entry: Changelog }) {
 	return (
 		<View className="gap-3 rounded-xl border border-border bg-card p-4">
 			{RELEASE_PLATFORMS.map((platform) => (
@@ -32,7 +32,7 @@ function Availability({ entry }: { entry: ReleaseNote }) {
 		</View>
 	);
 }
-export function ReleaseNotesScreen({ slug }: { slug?: string }) {
+export function ChangelogsScreen({ slug }: { slug?: string }) {
 	const colors = useThemeColors();
 	const [focused, setFocused] = useState(false);
 	useFocusEffect(
@@ -41,11 +41,14 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 			return () => setFocused(false);
 		}, []),
 	);
-	const notes = useReleaseNotes({ history: !slug && focused });
+	const notes = useChangelogs({
+		history: !slug && focused,
+		slug: focused ? slug : undefined,
+	});
 	const entry = notes.data?.find((item) => item.slug === slug);
 	return (
 		<>
-			<Stack.Screen options={{ title: "What’s new", headerShown: true }} />
+			<Stack.Screen options={{ title: "Changelogs", headerShown: true }} />
 			<Screen topInset={false}>
 				<ScrollView
 					contentContainerClassName="gap-6 py-6"
@@ -55,17 +58,17 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 						<View className="gap-3">
 							<Text selectable className="text-display-1 text-foreground">
 								{entry?.title ??
-									(!notes.data ? "Release notes" : "Release note not found")}
+									(!notes.data ? "Changelogs" : "Changelog not found")}
 							</Text>
 							{entry && (
 								<Text selectable className="text-muted-foreground text-sm">
-									{releaseNoteDate(entry.publishedAt)}
+									{changelogDate(entry.publishedAt)}
 								</Text>
 							)}
 						</View>
 					)}
 					{notes.isPending && !notes.data && (
-						<View accessibilityLabel="Loading release notes" className="gap-8">
+						<View accessibilityLabel="Loading changelogs" className="gap-8">
 							{[0, 1, 2].map((i) => (
 								<View key={i} className="gap-4">
 									<View className="h-3 w-28 rounded bg-background-subtle" />
@@ -79,12 +82,12 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 					{notes.isError &&
 						(notes.data ? (
 							<StaleDataNotice
-								message="Couldn’t refresh release notes. Showing the last loaded version."
+								message="Couldn’t refresh changelogs. Showing the last loaded version."
 								onRetry={() => void notes.refetch()}
 							/>
 						) : (
 							<ErrorState
-								title="Couldn’t load release notes"
+								title="Couldn’t load changelogs"
 								onRetry={() => void notes.refetch()}
 							/>
 						))}
@@ -99,16 +102,23 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 							<View className="gap-6">
 								<Availability entry={entry} />
 								<Markdown value={entry.markdown} />
+								<Link href="/changelogs" dismissTo asChild>
+									<Pressable accessibilityRole="link" hitSlop={8}>
+										<Text className="text-accent-text text-sm">
+											All changelogs
+										</Text>
+									</Pressable>
+								</Link>
 							</View>
 						) : (
 							notes.data && (
 								<View className="gap-3">
 									<Text className="text-muted-foreground">
-										This release note isn’t available.
+										This changelog isn’t available.
 									</Text>
-									<Link href="/whats-new" dismissTo>
+									<Link href="/changelogs" dismissTo>
 										<Text className="text-accent-text text-sm">
-											Browse all release notes
+											Browse all changelogs
 										</Text>
 									</Link>
 								</View>
@@ -122,7 +132,7 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 										The next chapter starts here
 									</Text>
 									<Text className="text-muted-foreground text-sm">
-										Our next release notes will appear here. Check back for the
+										Our next changelogs will appear here. Check back for the
 										latest improvements.
 									</Text>
 								</View>
@@ -133,11 +143,11 @@ export function ReleaseNotesScreen({ slug }: { slug?: string }) {
 									className="gap-2 border-border border-b pb-5"
 								>
 									<Text className="text-muted-foreground text-xs">
-										{releaseNoteDate(note.publishedAt)}
+										{changelogDate(note.publishedAt)}
 									</Text>
 									<Link
 										href={{
-											pathname: "/whats-new/[slug]",
+											pathname: "/changelogs/[slug]",
 											params: { slug: note.slug },
 										}}
 										asChild

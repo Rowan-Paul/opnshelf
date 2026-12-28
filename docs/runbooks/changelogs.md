@@ -1,7 +1,8 @@
-# Publishing Release Notes
+# Publishing Changelogs
 
-Release Notes live in `apps/web/content/release-notes/*.md`. Both clients use
-`/whats-new` and `/whats-new/<slug>`. The public JSON feed is served by Web at
+Changelogs live in `apps/web/content/changelogs/*.md`. Both clients use
+`/changelogs` and `/changelogs/<slug>`; on Web these open a dialog over Home
+([ADR 0068](../adr/0068-changelogs-open-in-a-dialog-after-a-release.md)). The public JSON feed is served by Web at
 `/api/release-notes`; Mobile reads it from its existing `EXPO_PUBLIC_SITE_URL`.
 Markdown bodies support headings, lists, links, and HTTPS screenshot URLs.
 Use absolute HTTPS links and image URLs so they work on both clients.
@@ -43,14 +44,14 @@ Use absolute HTTPS links and image URLs so they work on both clients.
    on a platform, name where it is available and defer the announcement if
    the platform labels would be misleading.
 
-   Only the Mobile dashboard prompt checks the installed bundle. The public
+   Only the Mobile announcement on Home checks the installed bundle. The public
    history and shared links can reach older clients, so avoid claims about
    what a reader has installed.
 
-   For a Mobile release with a dashboard announcement, set
-   `INSTALLED_RELEASE_NOTE` in `apps/mobile/src/components/home/release-note-prompt.tsx`
-   to the new slug in the Mobile update containing those changes. The card only
-   appears when the latest published note matches the installed bundle; update
+   For a Mobile release that should open its Changelog on Home, set
+   `INSTALLED_CHANGELOG` in `apps/mobile/src/components/home/changelog-announcement.tsx`
+   to the new slug in the Mobile update containing those changes. It only
+   opens when the latest published note matches the installed bundle; update
    the slug again for each subsequent Mobile announcement.
 4. Preview locally and run `pnpm --filter web run test`. The content tests validate
    drafts too. Temporarily change status locally to preview a draft, then restore
@@ -78,14 +79,14 @@ Apply migrations only with operator approval on shared databases.
 
 The Mobile change is JavaScript-only and leaves `app.config.ts` version unchanged:
 it can ship by OTA to a compatible runtime, with operator approval. Installations
-without the Release Notes UI need that first update; thereafter notes themselves
+without the Changelogs UI need that first update; thereafter notes themselves
 arrive from Web without another Mobile update.
 
 ## Link behavior and environment previews
 
 Bluesky HTTPS links open the public Web App. The matching Mobile routes support
 in-app navigation, but this OTA does not add Android App Links or iOS Universal
-Links for Release Notes. Add both platforms together in a future store release
+Links for Changelogs. Add both platforms together in a future store release
 (ADR 0022), with operator approval for the native release switch.
 
 Staging intentionally serves an empty feed, including to Staging Mobile. It must

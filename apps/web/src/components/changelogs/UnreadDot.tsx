@@ -3,7 +3,7 @@ export function UnreadDot() {
 		<span
 			className="inline-block size-2 shrink-0 rounded-full bg-(--accent)"
 			role="img"
-			aria-label="Unread release notes"
+			aria-label="Unread changelogs"
 		/>
 	);
 }

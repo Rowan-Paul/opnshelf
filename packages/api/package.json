@@ -11,7 +11,7 @@
     },
     "./time": "./src/time.ts",
     "./integration-banner-react": "./src/use-integration-banner.ts",
-    "./release-notes-react": "./src/use-release-notes.ts",
+    "./changelogs-react": "./src/use-changelogs.ts",
     "./analytics-react": "./src/use-search-analytics.ts"
   },
   "dependencies": {

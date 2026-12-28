@@ -113,7 +113,7 @@ export {
 	usePrivacyProgress,
 } from "./privacy";
 export { formatRelativeTime } from "./relative-time";
-export * from "./release-notes";
+export * from "./changelogs";
 export {
 	getYouTubeEmbedUrl,
 	getYouTubeThumbnailUrl,

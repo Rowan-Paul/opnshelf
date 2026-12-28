@@ -252,7 +252,7 @@ it("does not consume the top inset twice with an OTA banner or remount the stack
 		...insets,
 		top: 0,
 	});
-	state.pathname = "/whats-new";
+	state.pathname = "/changelogs";
 	render();
 	expect(root.findAll(isHost("pressable"))).toHaveLength(1);
 	expect(root.find(isHost("screen")).props.insets).toEqual({

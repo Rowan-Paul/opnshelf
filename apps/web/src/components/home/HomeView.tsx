@@ -13,6 +13,7 @@ import { Calendar, ChevronRight, Clock, Film, Loader2, Tv } from "lucide-react";
 import { useEffect } from "react";
 import { Temporal } from "temporal-polyfill";
 import { AtStoreReviewPrompt } from "#/components/atstore/AtStoreReviewPrompt";
+import { ChangelogAnnouncement } from "#/components/changelogs/ChangelogAnnouncement";
 import DashboardMediaCard from "#/components/DashboardMediaCard";
 import {
 	FriendsActivitySection,
@@ -22,7 +23,6 @@ import LoadingState from "#/components/LoadingState";
 import { MobileAppPrompt } from "#/components/MobileAppPrompt";
 import { NotificationPrompt } from "#/components/NotificationPrompt";
 import { PromptSlot } from "#/components/PromptSlot";
-import { ReleaseNotePrompt } from "#/components/release-notes/ReleaseNotePrompt";
 import { StatsStrip } from "#/components/StatsStrip";
 import { useFollowingWatchingActivity } from "#/components/WatchingActivity";
 import { useAuth } from "#/lib/auth-context";
@@ -297,9 +297,8 @@ export function HomeView() {
 				/>
 			</div>
 
-			{/* Announcements lead the optional Home prompts. */}
+			<ChangelogAnnouncement />
 			<PromptSlot>
-				<ReleaseNotePrompt />
 				<NotificationPrompt />
 				<MobileAppPrompt />
 				<AtStoreReviewPrompt />

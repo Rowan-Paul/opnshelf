@@ -6,7 +6,7 @@ export type ReleaseAvailability = {
 	minimumVersion?: string;
 	note?: string;
 };
-export type ReleaseNote = {
+export type Changelog = {
 	slug: string;
 	title: string;
 	publishedAt: string;
@@ -29,7 +29,7 @@ export function releaseAvailabilityLabel(value: ReleaseAvailability): string {
 	}[value.status];
 	return `${label}${value.minimumVersion ? ` · v${value.minimumVersion}+` : ""}${value.note ? ` · ${value.note}` : ""}`;
 }
-export function releaseNoteDate(value: string): string {
+export function changelogDate(value: string): string {
 	return formatInstant(value, "en-US", {
 		year: "numeric",
 		month: "long",
@@ -41,8 +41,8 @@ export function releaseNoteDate(value: string): string {
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
-export function parseReleaseNotes(value: unknown): ReleaseNote[] {
-	if (!Array.isArray(value)) throw new Error("Invalid Release Notes feed");
+export function parseChangelogs(value: unknown): Changelog[] {
+	if (!Array.isArray(value)) throw new Error("Invalid Changelogs feed");
 	const slugs = new Set<string>();
 	const dates = new Set<string>();
 	return value
@@ -62,10 +62,10 @@ export function parseReleaseNotes(value: unknown): ReleaseNote[] {
 				isoFromMs(epochMs(entry.publishedAt)) !== entry.publishedAt ||
 				!isRecord(entry.platforms)
 			)
-				throw new Error("Invalid Release Notes entry");
+				throw new Error("Invalid Changelogs entry");
 			if (slugs.has(entry.slug) || dates.has(entry.publishedAt))
 				throw new Error(
-					"Release Notes need unique slugs and publication timestamps",
+					"Changelogs need unique slugs and publication timestamps",
 				);
 			slugs.add(entry.slug);
 			dates.add(entry.publishedAt);
@@ -103,14 +103,14 @@ export function parseReleaseNotes(value: unknown): ReleaseNote[] {
 		.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
-export async function fetchReleaseNotes(
+export async function fetchChangelogs(
 	origin: string,
 	signal?: AbortSignal,
-): Promise<ReleaseNote[]> {
+): Promise<Changelog[]> {
 	const response = await fetch(
 		`${origin.replace(/\/$/, "")}/api/release-notes`,
 		{ signal, credentials: "omit" },
 	);
-	if (!response.ok) throw new Error("Could not load Release Notes");
-	return parseReleaseNotes(await response.json());
+	if (!response.ok) throw new Error("Could not load Changelogs");
+	return parseChangelogs(await response.json());
 }

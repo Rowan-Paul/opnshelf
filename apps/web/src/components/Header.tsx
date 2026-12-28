@@ -17,13 +17,13 @@ import {
 	X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
+import { useChangelogsLink } from "#/components/changelogs/ChangelogsDialog";
 import { useAuth } from "#/lib/auth-context";
 import { useSearchDialog } from "#/lib/search-dialog-context";
-import { useReleaseNotes } from "#/lib/use-release-notes";
+import { useChangelogs } from "#/lib/use-changelogs";
+import { UnreadDot } from "./changelogs/UnreadDot";
 import { UserAvatar } from "./following/UserAvatar";
 import Logo from "./Logo";
-import { UnreadDot } from "./release-notes/UnreadDot";
 import SearchCommand from "./SearchCommand";
 import ThemeToggle from "./ThemeToggle";
 import { UserMenuButton } from "./UserMenuButton";
@@ -45,14 +45,14 @@ const profileNavigation = [
 export type ProfileNavigation = typeof profileNavigation;
 
 export default function Header() {
-	const openNotes = useReleaseNotesLink();
+	const openNotes = useChangelogsLink();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const [scrolled, setScrolled] = useState(false);
 	const [menuWanted, setMenuWanted] = useState(false);
 	const router = useRouterState();
 	const currentPath = router.location.pathname;
 	const { user, isAuthenticated, isLoading, logout } = useAuth();
-	const { unread } = useReleaseNotes({ enabled: Boolean(user) });
+	const { unread } = useChangelogs({ enabled: Boolean(user) });
 	// Forget the press on sign-out, so the next sign-in doesn't mount the menu
 	// already open.
 	if (!user && menuWanted) setMenuWanted(false);
@@ -213,7 +213,7 @@ export default function Header() {
 							type="button"
 							className="relative flex h-9 w-9 items-center justify-center rounded-md border border-(--border) bg-(--background-elevated) text-(--foreground-muted) transition-colors hover:bg-(--background-subtle) hover:text-(--foreground) md:hidden"
 							onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-							aria-label={`${mobileMenuOpen ? "Close menu" : "Open menu"}${unread ? ", unread release notes" : ""}`}
+							aria-label={`${mobileMenuOpen ? "Close menu" : "Open menu"}${unread ? ", unread changelogs" : ""}`}
 							aria-expanded={mobileMenuOpen}
 							aria-controls="mobile-navigation"
 						>
@@ -287,20 +287,15 @@ export default function Header() {
 											);
 										})}
 										<Link
-											to="/whats-new"
+											to="/changelogs"
 											onClick={(event) => {
 												setMobileMenuOpen(false);
 												openNotes(event);
 											}}
-											className={`flex items-center gap-3 rounded-md px-3 py-3 font-medium text-sm transition-colors ${
-												currentPath === "/whats-new" ||
-												currentPath.startsWith("/whats-new/")
-													? "bg-(--accent-subtle) text-(--accent-text)"
-													: "text-(--foreground-muted) hover:bg-(--background-subtle) hover:text-(--foreground)"
-											}`}
+											className="flex items-center gap-3 rounded-md px-3 py-3 font-medium text-(--foreground-muted) text-sm transition-colors hover:bg-(--background-subtle) hover:text-(--foreground)"
 										>
 											<Newspaper className="size-5" />
-											What’s new {unread && <UnreadDot />}
+											Changelogs {unread && <UnreadDot />}
 										</Link>
 										<Link
 											to="/settings"

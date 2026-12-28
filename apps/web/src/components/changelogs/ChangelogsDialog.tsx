@@ -1,4 +1,4 @@
-import { CatchBoundary } from "@tanstack/react-router";
+import { CatchBoundary, useNavigate } from "@tanstack/react-router";
 import {
 	createContext,
 	lazy,
@@ -6,25 +6,29 @@ import {
 	type ReactNode,
 	Suspense,
 	useContext,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { Dialog, DialogContent, DialogTitle } from "#/components/ui/dialog";
 
 const Content = lazy(async () => ({
-	default: (await import("./ReleaseNotes")).ReleaseNotesPage,
+	default: (await import("./Changelogs")).ChangelogsContent,
 }));
-const OpenNotes = createContext<((slug?: string) => void) | null>(null);
+const OpenNotes = createContext<{
+	open: (slug?: string) => void;
+	isOpen: boolean;
+} | null>(null);
 
-export function useOpenReleaseNotes() {
+export function useChangelogsDialog() {
 	return useContext(OpenNotes);
 }
 
-export function useReleaseNotesLink() {
-	const open = useOpenReleaseNotes();
+export function useChangelogsLink() {
+	const dialog = useChangelogsDialog();
 	return (event: MouseEvent, slug?: string) => {
 		if (
-			!open ||
+			!dialog ||
 			event.button !== 0 ||
 			event.metaKey ||
 			event.ctrlKey ||
@@ -33,19 +37,22 @@ export function useReleaseNotesLink() {
 		)
 			return;
 		event.preventDefault();
-		open(slug);
+		dialog.open(slug);
 	};
 }
 
-export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
+export function ChangelogsProvider({ children }: { children: ReactNode }) {
 	const trigger = useRef<HTMLElement | null>(null);
 	const [view, setView] = useState<{ slug?: string } | null>(null);
 	return (
 		<OpenNotes.Provider
-			value={(slug) => {
-				if (!view && document.activeElement instanceof HTMLElement)
-					trigger.current = document.activeElement;
-				setView({ slug });
+			value={{
+				isOpen: !!view,
+				open: (slug) => {
+					if (!view && document.activeElement instanceof HTMLElement)
+						trigger.current = document.activeElement;
+					setView({ slug });
+				},
 			}}
 		>
 			{children}
@@ -70,7 +77,7 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 					className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
 				>
 					<DialogTitle className="border-(--border) border-b px-6 py-4 pr-12">
-						What’s new
+						Changelogs
 					</DialogTitle>
 					<div
 						key={view?.slug}
@@ -78,10 +85,10 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 					>
 						<CatchBoundary
 							getResetKey={() => 0}
-							errorComponent={ReleaseNotesLoadError}
+							errorComponent={ChangelogsLoadError}
 						>
-							<Suspense fallback={<output>Loading release notes…</output>}>
-								{view && <Content slug={view.slug} embedded />}
+							<Suspense fallback={<output>Loading changelogs…</output>}>
+								{view && <Content slug={view.slug} />}
 							</Suspense>
 						</CatchBoundary>
 					</div>
@@ -91,10 +98,24 @@ export function ReleaseNotesProvider({ children }: { children: ReactNode }) {
 	);
 }
 
-function ReleaseNotesLoadError() {
+/** What a shared Changelog link renders: Home, with the dialog open over it. */
+export function OpenChangelogs({ slug }: { slug?: string }) {
+	const dialog = useChangelogsDialog();
+	const navigate = useNavigate();
+	const opened = useRef(false);
+	useEffect(() => {
+		if (!dialog || opened.current) return;
+		opened.current = true;
+		dialog.open(slug);
+		void navigate({ to: "/", replace: true });
+	}, [dialog, navigate, slug]);
+	return <div className="min-h-dvh" />;
+}
+
+function ChangelogsLoadError() {
 	return (
 		<div role="alert" className="space-y-3">
-			<p>Couldn’t load release notes.</p>
+			<p>Couldn’t load changelogs.</p>
 			<button
 				type="button"
 				className="btn btn-primary"
