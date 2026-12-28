@@ -1,4 +1,6 @@
 import {
+	acceptMissingItemsCopy,
+	acceptMissingItemsLabel,
 	authControllerPermissions,
 	BULK_IGNORE_WARNING,
 	BULK_RATING_WARNING,
@@ -1155,6 +1157,21 @@ function SyncIssue({
 											)}
 								</button>
 							))}
+					{connected && item.missingItems && (
+						<button
+							type="button"
+							className="btn btn-secondary max-w-full whitespace-normal"
+							disabled={mutation.isPending}
+							onClick={() =>
+								setChoice({
+									action: "acceptMissing",
+									listVersion: item.listVersion,
+								})
+							}
+						>
+							{acceptMissingItemsLabel(item.missingItems)}
+						</button>
+					)}
 					{connected && (
 						<button
 							type="button"
@@ -1295,13 +1312,26 @@ function SyncIssue({
 										? item.kind === "watch"
 											? `Use this title for this ${name} media identity and its Watch dates?`
 											: `Use this title for this ${name} item?`
-										: integrationResolutionLabel(
-												choice.action,
-												Boolean(item[choice.action as "remote" | "opnshelf"]),
-												name,
-											)}
+										: choice.action === "acceptMissing" && item.missingItems
+											? acceptMissingItemsCopy(item.missingItems, name)
+											: integrationResolutionLabel(
+													choice.action,
+													Boolean(item[choice.action as "remote" | "opnshelf"]),
+													name,
+												)}
 							</p>
 						)}
+						{choice.action === "acceptMissing" &&
+							Boolean(item.removals?.length) && (
+								<div>
+									<p>This removes from the List in Opnshelf:</p>
+									<ul className="mt-2 list-disc pl-5">
+										{item.removals?.map((title) => (
+											<li key={title}>{title}</li>
+										))}
+									</ul>
+								</div>
+							)}
 						{choice.action === "match" && chosenTitle && (
 							<dl className="grid grid-cols-2 gap-3">
 								{[

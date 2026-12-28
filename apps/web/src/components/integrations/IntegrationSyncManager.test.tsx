@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
 	status: "paused",
 	consent: false,
 	syncState: "idle",
+	missing: false,
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: React.ReactNode }) => (
@@ -81,6 +82,13 @@ const issues = async (query: { view?: string; page?: number }) => {
 							episode: 2,
 							displayValue: "2020-01-01",
 						},
+						...(mocks.missing && {
+							kind: "list",
+							recovery: "retry",
+							missingItems: 1,
+							listVersion: "reviewed",
+							removals: ["Heat"],
+						}),
 						...(mocks.unmatched && {
 							opnshelf: undefined,
 							remote: {
@@ -159,6 +167,7 @@ beforeEach(() => {
 	mocks.unmatched = false;
 	mocks.ignored = false;
 	mocks.uncertain = false;
+	mocks.missing = false;
 	mocks.status = "paused";
 	mocks.consent = false;
 	mocks.syncState = "idle";
@@ -404,6 +413,31 @@ it("does not offer another Sync now request while the worker is running", async 
 		screen.queryByRole("button", { name: "Syncing with Trakt…" }),
 	).toBeNull();
 	expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+});
+
+it("syncs an incomplete List after naming what it removes", async () => {
+	mocks.issue = true;
+	mocks.missing = true;
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", {
+			name: "Sync without the missing item",
+		}),
+	);
+	const dialog = await screen.findByRole("dialog");
+	expect(dialog.textContent).toContain("Trakt counts one more item");
+	expect(dialog.textContent).toContain("Heat");
+	expect(mocks.resolve).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
+	await waitFor(() =>
+		expect(mocks.resolve).toHaveBeenCalledWith(
+			{
+				path: { id: "one" },
+				body: { action: "acceptMissing", listVersion: "reviewed" },
+			},
+			expect.anything(),
+		),
+	);
 });
 
 it("checks an uncertain transfer without offering a deletion choice", async () => {

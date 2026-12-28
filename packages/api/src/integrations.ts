@@ -304,6 +304,16 @@ export function integrationResolutionLabel(
 	return `Use ${action === "remote" ? name : "Opnshelf"}${sourceExists ? " (keep or restore this version)" : " (delete the other version)"}`;
 }
 
+export function acceptMissingItemsLabel(missingItems: number) {
+	return missingItems === 1
+		? "Sync without the missing item"
+		: `Sync without the ${missingItems} missing items`;
+}
+
+export function acceptMissingItemsCopy(missingItems: number, name: string) {
+	return `${name} counts ${missingItems === 1 ? "one more item" : `${missingItems} more items`} in this List than it returns, and doesn’t say which. This List will sync with the items ${name} does return. If the number of missing items changes, it comes back to Needs attention.`;
+}
+
 /** Older servers omit structured recovery fields; keep uncertain writes safe during rollout. */
 export function integrationIssueRecovery(
 	item: IntegrationIssueDto,

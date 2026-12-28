@@ -381,6 +381,189 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect((await service.status(userDid)).needsAttention).toBe(0);
 		},
 	);
+	const short = (missingItems: number, members: string[]): SyncRecord => ({
+		...curated("list:22", members),
+		remoteId: 22,
+		unreadable: true,
+		missingItems,
+		problem: "Trakt returned an incomplete List.",
+	});
+	const memberIds = (list: SyncRecord) =>
+		listValue(list).items.map((i) => i.mediaId);
+	const accept = (issue: { id: string; listVersion?: string }) =>
+		service.resolveIssue(userDid, issue.id, {
+			action: "acceptMissing",
+			listVersion: issue.listVersion,
+		});
+	const issueWithGap = async () => {
+		const issue = (await service.listIssues(userDid, {})).items.find(
+			(i) => i.missingItems,
+		);
+		if (!issue) throw new Error("Missing issue");
+		return issue;
+	};
+	async function linkThree() {
+		const all = ["12", "13", "14"];
+		localRecords = [curated("list:local", all)];
+		remoteRecords = [{ ...curated("list:22", all), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+	}
+	it("asks again when the List changed between the review and the sync", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12", "13"])];
+		await tick();
+		const reviewed = await issueWithGap();
+		expect(reviewed.removals).toEqual([expect.stringContaining("14")]);
+		await accept(reviewed);
+		// The same gap, but now another title would go.
+		remoteRecords = [short(1, ["12", "14"])];
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		const again = await issueWithGap();
+		expect(again.removals).toEqual([expect.stringContaining("13")]);
+		await accept(again);
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("previews what an interrupted pull would still remove", async () => {
+		await linkThree();
+		const entry = await db.integrationEntry.findFirstOrThrow({
+			where: { connection: { userDid }, remoteKey: "list:22" },
+		});
+		// Both sides changed, the User chose Trakt, and that pull was interrupted.
+		localRecords = [curated("list:local", ["12", "13", "14", "15"])];
+		const source = { ...curated("list:22", ["12", "13"]), remoteId: 22 };
+		await db.integrationEntry.update({
+			where: { id: entry.id },
+			data: {
+				pending: {
+					direction: "pull",
+					desired: source,
+					previous: localRecords[0],
+					source,
+				},
+			},
+		});
+		remoteRecords = [short(1, ["12", "13"])];
+		await tick();
+		const issue = await issueWithGap();
+		expect(issue.removals).toEqual([
+			expect.stringContaining("14"),
+			expect.stringContaining("15"),
+		]);
+		await accept(issue);
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+	});
+	it("ends an acceptance on a complete read while the List is ignored", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12", "13", "14"])];
+		await tick();
+		const issue = await issueWithGap();
+		await accept(issue);
+		await tick();
+		await db.integrationEntry.update({
+			where: { id: issue.id },
+			data: { ignored: true },
+		});
+		remoteRecords = [
+			{ ...curated("list:22", ["12", "13", "14"]), remoteId: 22 },
+		];
+		await tick();
+		remoteRecords = [short(1, ["12", "13"])];
+		await service.resolveIssue(userDid, issue.id, { action: "undo" });
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(1);
+	});
+	it("does not pair an Opnshelf List that matches two short Lists", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [
+			short(1, ["12", "13"]),
+			{ ...short(1, ["14"]), key: "list:23", remoteId: 23 },
+		];
+		await configureLists("inbound");
+		await tick();
+		await expect(accept(await issueWithGap())).rejects.toThrow("ambiguous");
+		expect(memberIds(localRecords[0])).toEqual(["12"]);
+	});
+	it("syncs a List without the items Trakt never returns once the User accepts that gap", async () => {
+		localRecords = [curated("list:local", ["12", "13"])];
+		remoteRecords = [{ ...curated("list:22", ["12", "13"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue).toMatchObject({
+			missingItems: 1,
+			removals: [expect.stringContaining("13")],
+			recovery: "retry",
+		});
+		// Nothing is removed before the User accepts, or for another gap.
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+		await expect(
+			service.resolveIssue(userDid, issue.id, {
+				action: "acceptMissing",
+				listVersion: "another version",
+			}),
+		).rejects.toThrow("changed on Trakt");
+		await accept(issue);
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+		// The same gap keeps syncing, in both directions.
+		remoteRecords = [short(1, ["12", "14"])];
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
+		localRecords = [{ ...localRecords[0], ...curated("list:local", ["14"]) }];
+		await tick();
+		expect(memberIds(remoteRecords[0])).toEqual(["14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+		// Another gap may be a bad read, so it is held again.
+		remoteRecords = [short(2, [])];
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(1);
+	});
+	it("asks again after Trakt returned the whole List", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.removals).toEqual([]);
+		await accept(issue);
+		await tick();
+		remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+		await tick();
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+		remoteRecords = [short(1, [])];
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12"]);
+		expect((await service.status(userDid)).needsAttention).toBe(1);
+	});
+	it("pairs a List that was short from the start instead of copying it", async () => {
+		localRecords = [curated("list:local", ["12", "13"])];
+		remoteRecords = [short(1, ["12", "14"])];
+		await configureLists("inbound");
+		await tick();
+		const issue = (await service.listIssues(userDid, {})).items.find(
+			(i) => i.missingItems,
+		);
+		if (!issue) throw new Error("Missing issue");
+		expect(issue.removals).toEqual([]);
+		await accept(issue);
+		await tick();
+		expect(localRecords).toHaveLength(1);
+		// The first one-way sync keeps what only Opnshelf had.
+		expect(memberIds(localRecords[0])).toEqual(["12", "14", "13"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
 	it("retains a pending List transfer while its destination is unreadable", async () => {
 		const previous = { ...curated("list:22", ["12"]), remoteId: 22 };
 		localRecords = [curated("list:local", ["12"])];

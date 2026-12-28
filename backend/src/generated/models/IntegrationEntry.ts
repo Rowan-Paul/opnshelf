@@ -20,8 +20,18 @@ export type IntegrationEntryModel = runtime.Types.Result.DefaultSelection<Prisma
 
 export type AggregateIntegrationEntry = {
   _count: IntegrationEntryCountAggregateOutputType | null
+  _avg: IntegrationEntryAvgAggregateOutputType | null
+  _sum: IntegrationEntrySumAggregateOutputType | null
   _min: IntegrationEntryMinAggregateOutputType | null
   _max: IntegrationEntryMaxAggregateOutputType | null
+}
+
+export type IntegrationEntryAvgAggregateOutputType = {
+  acceptedMissingItems: number | null
+}
+
+export type IntegrationEntrySumAggregateOutputType = {
+  acceptedMissingItems: number | null
 }
 
 export type IntegrationEntryMinAggregateOutputType = {
@@ -33,6 +43,8 @@ export type IntegrationEntryMinAggregateOutputType = {
   linked: boolean | null
   eligible: boolean | null
   ignored: boolean | null
+  acceptedMissingItems: number | null
+  acceptedListVersion: string | null
   issue: string | null
   resolution: string | null
   createdAt: Date | null
@@ -48,6 +60,8 @@ export type IntegrationEntryMaxAggregateOutputType = {
   linked: boolean | null
   eligible: boolean | null
   ignored: boolean | null
+  acceptedMissingItems: number | null
+  acceptedListVersion: string | null
   issue: string | null
   resolution: string | null
   createdAt: Date | null
@@ -65,6 +79,8 @@ export type IntegrationEntryCountAggregateOutputType = {
   linked: number
   eligible: number
   ignored: number
+  acceptedMissingItems: number
+  acceptedListVersion: number
   issue: number
   resolution: number
   pending: number
@@ -73,6 +89,14 @@ export type IntegrationEntryCountAggregateOutputType = {
   _all: number
 }
 
+
+export type IntegrationEntryAvgAggregateInputType = {
+  acceptedMissingItems?: true
+}
+
+export type IntegrationEntrySumAggregateInputType = {
+  acceptedMissingItems?: true
+}
 
 export type IntegrationEntryMinAggregateInputType = {
   id?: true
@@ -83,6 +107,8 @@ export type IntegrationEntryMinAggregateInputType = {
   linked?: true
   eligible?: true
   ignored?: true
+  acceptedMissingItems?: true
+  acceptedListVersion?: true
   issue?: true
   resolution?: true
   createdAt?: true
@@ -98,6 +124,8 @@ export type IntegrationEntryMaxAggregateInputType = {
   linked?: true
   eligible?: true
   ignored?: true
+  acceptedMissingItems?: true
+  acceptedListVersion?: true
   issue?: true
   resolution?: true
   createdAt?: true
@@ -115,6 +143,8 @@ export type IntegrationEntryCountAggregateInputType = {
   linked?: true
   eligible?: true
   ignored?: true
+  acceptedMissingItems?: true
+  acceptedListVersion?: true
   issue?: true
   resolution?: true
   pending?: true
@@ -161,6 +191,18 @@ export type IntegrationEntryAggregateArgs<ExtArgs extends runtime.Types.Extensio
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: IntegrationEntryAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: IntegrationEntrySumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: IntegrationEntryMinAggregateInputType
@@ -191,6 +233,8 @@ export type IntegrationEntryGroupByArgs<ExtArgs extends runtime.Types.Extensions
   take?: number
   skip?: number
   _count?: IntegrationEntryCountAggregateInputType | true
+  _avg?: IntegrationEntryAvgAggregateInputType
+  _sum?: IntegrationEntrySumAggregateInputType
   _min?: IntegrationEntryMinAggregateInputType
   _max?: IntegrationEntryMaxAggregateInputType
 }
@@ -206,12 +250,16 @@ export type IntegrationEntryGroupByOutputType = {
   linked: boolean
   eligible: boolean
   ignored: boolean
+  acceptedMissingItems: number | null
+  acceptedListVersion: string | null
   issue: string | null
   resolution: string | null
   pending: runtime.JsonValue | null
   createdAt: Date
   updatedAt: Date
   _count: IntegrationEntryCountAggregateOutputType | null
+  _avg: IntegrationEntryAvgAggregateOutputType | null
+  _sum: IntegrationEntrySumAggregateOutputType | null
   _min: IntegrationEntryMinAggregateOutputType | null
   _max: IntegrationEntryMaxAggregateOutputType | null
 }
@@ -245,6 +293,8 @@ export type IntegrationEntryWhereInput = {
   linked?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   eligible?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   ignored?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
+  acceptedMissingItems?: Prisma.IntNullableFilter<"IntegrationEntry"> | number | null
+  acceptedListVersion?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   issue?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   resolution?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   pending?: Prisma.JsonNullableFilter<"IntegrationEntry">
@@ -264,6 +314,8 @@ export type IntegrationEntryOrderByWithRelationInput = {
   linked?: Prisma.SortOrder
   eligible?: Prisma.SortOrder
   ignored?: Prisma.SortOrder
+  acceptedMissingItems?: Prisma.SortOrderInput | Prisma.SortOrder
+  acceptedListVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   issue?: Prisma.SortOrderInput | Prisma.SortOrder
   resolution?: Prisma.SortOrderInput | Prisma.SortOrder
   pending?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -288,6 +340,8 @@ export type IntegrationEntryWhereUniqueInput = Prisma.AtLeast<{
   linked?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   eligible?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   ignored?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
+  acceptedMissingItems?: Prisma.IntNullableFilter<"IntegrationEntry"> | number | null
+  acceptedListVersion?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   issue?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   resolution?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   pending?: Prisma.JsonNullableFilter<"IntegrationEntry">
@@ -307,14 +361,18 @@ export type IntegrationEntryOrderByWithAggregationInput = {
   linked?: Prisma.SortOrder
   eligible?: Prisma.SortOrder
   ignored?: Prisma.SortOrder
+  acceptedMissingItems?: Prisma.SortOrderInput | Prisma.SortOrder
+  acceptedListVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   issue?: Prisma.SortOrderInput | Prisma.SortOrder
   resolution?: Prisma.SortOrderInput | Prisma.SortOrder
   pending?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.IntegrationEntryCountOrderByAggregateInput
+  _avg?: Prisma.IntegrationEntryAvgOrderByAggregateInput
   _max?: Prisma.IntegrationEntryMaxOrderByAggregateInput
   _min?: Prisma.IntegrationEntryMinOrderByAggregateInput
+  _sum?: Prisma.IntegrationEntrySumOrderByAggregateInput
 }
 
 export type IntegrationEntryScalarWhereWithAggregatesInput = {
@@ -331,6 +389,8 @@ export type IntegrationEntryScalarWhereWithAggregatesInput = {
   linked?: Prisma.BoolWithAggregatesFilter<"IntegrationEntry"> | boolean
   eligible?: Prisma.BoolWithAggregatesFilter<"IntegrationEntry"> | boolean
   ignored?: Prisma.BoolWithAggregatesFilter<"IntegrationEntry"> | boolean
+  acceptedMissingItems?: Prisma.IntNullableWithAggregatesFilter<"IntegrationEntry"> | number | null
+  acceptedListVersion?: Prisma.StringNullableWithAggregatesFilter<"IntegrationEntry"> | string | null
   issue?: Prisma.StringNullableWithAggregatesFilter<"IntegrationEntry"> | string | null
   resolution?: Prisma.StringNullableWithAggregatesFilter<"IntegrationEntry"> | string | null
   pending?: Prisma.JsonNullableWithAggregatesFilter<"IntegrationEntry">
@@ -348,6 +408,8 @@ export type IntegrationEntryCreateInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -367,6 +429,8 @@ export type IntegrationEntryUncheckedCreateInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -384,6 +448,8 @@ export type IntegrationEntryUpdateInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -403,6 +469,8 @@ export type IntegrationEntryUncheckedUpdateInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -421,6 +489,8 @@ export type IntegrationEntryCreateManyInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -438,6 +508,8 @@ export type IntegrationEntryUpdateManyMutationInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -456,6 +528,8 @@ export type IntegrationEntryUncheckedUpdateManyInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -494,11 +568,17 @@ export type IntegrationEntryCountOrderByAggregateInput = {
   linked?: Prisma.SortOrder
   eligible?: Prisma.SortOrder
   ignored?: Prisma.SortOrder
+  acceptedMissingItems?: Prisma.SortOrder
+  acceptedListVersion?: Prisma.SortOrder
   issue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
   pending?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type IntegrationEntryAvgOrderByAggregateInput = {
+  acceptedMissingItems?: Prisma.SortOrder
 }
 
 export type IntegrationEntryMaxOrderByAggregateInput = {
@@ -510,6 +590,8 @@ export type IntegrationEntryMaxOrderByAggregateInput = {
   linked?: Prisma.SortOrder
   eligible?: Prisma.SortOrder
   ignored?: Prisma.SortOrder
+  acceptedMissingItems?: Prisma.SortOrder
+  acceptedListVersion?: Prisma.SortOrder
   issue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -525,10 +607,16 @@ export type IntegrationEntryMinOrderByAggregateInput = {
   linked?: Prisma.SortOrder
   eligible?: Prisma.SortOrder
   ignored?: Prisma.SortOrder
+  acceptedMissingItems?: Prisma.SortOrder
+  acceptedListVersion?: Prisma.SortOrder
   issue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type IntegrationEntrySumOrderByAggregateInput = {
+  acceptedMissingItems?: Prisma.SortOrder
 }
 
 export type IntegrationEntryCreateNestedManyWithoutConnectionInput = {
@@ -573,6 +661,14 @@ export type IntegrationEntryUncheckedUpdateManyWithoutConnectionNestedInput = {
   deleteMany?: Prisma.IntegrationEntryScalarWhereInput | Prisma.IntegrationEntryScalarWhereInput[]
 }
 
+export type NullableIntFieldUpdateOperationsInput = {
+  set?: number | null
+  increment?: number
+  decrement?: number
+  multiply?: number
+  divide?: number
+}
+
 export type IntegrationEntryCreateWithoutConnectionInput = {
   id?: string
   kind: string
@@ -583,6 +679,8 @@ export type IntegrationEntryCreateWithoutConnectionInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -600,6 +698,8 @@ export type IntegrationEntryUncheckedCreateWithoutConnectionInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -647,6 +747,8 @@ export type IntegrationEntryScalarWhereInput = {
   linked?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   eligible?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
   ignored?: Prisma.BoolFilter<"IntegrationEntry"> | boolean
+  acceptedMissingItems?: Prisma.IntNullableFilter<"IntegrationEntry"> | number | null
+  acceptedListVersion?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   issue?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   resolution?: Prisma.StringNullableFilter<"IntegrationEntry"> | string | null
   pending?: Prisma.JsonNullableFilter<"IntegrationEntry">
@@ -664,6 +766,8 @@ export type IntegrationEntryCreateManyConnectionInput = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: number | null
+  acceptedListVersion?: string | null
   issue?: string | null
   resolution?: string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -681,6 +785,8 @@ export type IntegrationEntryUpdateWithoutConnectionInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -698,6 +804,8 @@ export type IntegrationEntryUncheckedUpdateWithoutConnectionInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -715,6 +823,8 @@ export type IntegrationEntryUncheckedUpdateManyWithoutConnectionInput = {
   linked?: Prisma.BoolFieldUpdateOperationsInput | boolean
   eligible?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ignored?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  acceptedMissingItems?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  acceptedListVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   issue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   pending?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
@@ -735,6 +845,8 @@ export type IntegrationEntrySelect<ExtArgs extends runtime.Types.Extensions.Inte
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: boolean
+  acceptedListVersion?: boolean
   issue?: boolean
   resolution?: boolean
   pending?: boolean
@@ -754,6 +866,8 @@ export type IntegrationEntrySelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: boolean
+  acceptedListVersion?: boolean
   issue?: boolean
   resolution?: boolean
   pending?: boolean
@@ -773,6 +887,8 @@ export type IntegrationEntrySelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: boolean
+  acceptedListVersion?: boolean
   issue?: boolean
   resolution?: boolean
   pending?: boolean
@@ -792,6 +908,8 @@ export type IntegrationEntrySelectScalar = {
   linked?: boolean
   eligible?: boolean
   ignored?: boolean
+  acceptedMissingItems?: boolean
+  acceptedListVersion?: boolean
   issue?: boolean
   resolution?: boolean
   pending?: boolean
@@ -799,7 +917,7 @@ export type IntegrationEntrySelectScalar = {
   updatedAt?: boolean
 }
 
-export type IntegrationEntryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "connectionId" | "kind" | "localKey" | "remoteKey" | "localBase" | "remoteBase" | "linked" | "eligible" | "ignored" | "issue" | "resolution" | "pending" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationEntry"]>
+export type IntegrationEntryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "connectionId" | "kind" | "localKey" | "remoteKey" | "localBase" | "remoteBase" | "linked" | "eligible" | "ignored" | "acceptedMissingItems" | "acceptedListVersion" | "issue" | "resolution" | "pending" | "createdAt" | "updatedAt", ExtArgs["result"]["integrationEntry"]>
 export type IntegrationEntryInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   connection?: boolean | Prisma.IntegrationConnectionDefaultArgs<ExtArgs>
 }
@@ -826,6 +944,8 @@ export type $IntegrationEntryPayload<ExtArgs extends runtime.Types.Extensions.In
     linked: boolean
     eligible: boolean
     ignored: boolean
+    acceptedMissingItems: number | null
+    acceptedListVersion: string | null
     issue: string | null
     resolution: string | null
     pending: runtime.JsonValue | null
@@ -1265,6 +1385,8 @@ export interface IntegrationEntryFieldRefs {
   readonly linked: Prisma.FieldRef<"IntegrationEntry", 'Boolean'>
   readonly eligible: Prisma.FieldRef<"IntegrationEntry", 'Boolean'>
   readonly ignored: Prisma.FieldRef<"IntegrationEntry", 'Boolean'>
+  readonly acceptedMissingItems: Prisma.FieldRef<"IntegrationEntry", 'Int'>
+  readonly acceptedListVersion: Prisma.FieldRef<"IntegrationEntry", 'String'>
   readonly issue: Prisma.FieldRef<"IntegrationEntry", 'String'>
   readonly resolution: Prisma.FieldRef<"IntegrationEntry", 'String'>
   readonly pending: Prisma.FieldRef<"IntegrationEntry", 'Json'>

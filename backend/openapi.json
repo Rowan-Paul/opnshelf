@@ -14244,6 +14244,21 @@
           "ignored": {
             "type": "boolean"
           },
+          "missingItems": {
+            "type": "number",
+            "description": "How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them."
+          },
+          "listVersion": {
+            "type": "string",
+            "description": "Identifies the reviewed List. Send it back with acceptMissing."
+          },
+          "removals": {
+            "description": "Titles that acceptMissing would remove from the Opnshelf List.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "opnshelf": {
             "$ref": "#/components/schemas/SyncRecordDto"
           },
@@ -14323,7 +14338,8 @@
               "retry",
               "link",
               "match",
-              "separate"
+              "separate",
+              "acceptMissing"
             ]
           },
           "candidateKey": {
@@ -14342,6 +14358,10 @@
           "confirmedRemoteMissing": {
             "type": "boolean",
             "description": "The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version."
+          },
+          "listVersion": {
+            "type": "string",
+            "description": "With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since."
           }
         },
         "required": [
