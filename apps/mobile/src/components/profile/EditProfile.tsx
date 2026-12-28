@@ -12,6 +12,8 @@ import {
 	Switch,
 	View,
 } from "react-native";
+import { BlueskyMark } from "@/components/marks/BlueskyMark";
+import { TangledMark } from "@/components/marks/TangledMark";
 import { AtmochiSprite } from "@/components/profile/Atmochi";
 import { AvatarEditor } from "@/components/profile/AvatarEditor";
 import { Button } from "@/components/ui/button";
@@ -138,6 +140,7 @@ export function EditProfile({ user }: { user: UserDto }) {
 
 				<SocialLinkRow
 					name="Bluesky"
+					icon={<BlueskyMark />}
 					profileUrl={user.blueskyProfileUrl}
 					value={showBluesky}
 					disabled={updateProfile.isPending || !user.blueskyProfileUrl}
@@ -149,6 +152,7 @@ export function EditProfile({ user }: { user: UserDto }) {
 
 				<SocialLinkRow
 					name="Tangled"
+					icon={<TangledMark />}
 					profileUrl={user.tangledProfileUrl}
 					value={showTangled}
 					disabled={updateProfile.isPending || !user.tangledProfileUrl}
@@ -217,7 +221,7 @@ function SocialLinkRow({
 	const colors = useThemeColors();
 	return (
 		<View className="flex-row items-center justify-between rounded-lg border border-border p-3">
-			{icon ? <View className="mr-3">{icon}</View> : null}
+			{icon ? <View className="mr-3 w-6 items-center">{icon}</View> : null}
 			<View className="flex-1 gap-0.5">
 				<Text className="font-medium text-foreground text-sm">{name}</Text>
 				{profileUrl ? (
