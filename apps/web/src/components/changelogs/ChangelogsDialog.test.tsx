@@ -8,20 +8,25 @@ import {
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-	ReleaseNotesProvider,
-	useReleaseNotesLink,
-} from "./ReleaseNotesDialog";
+	ChangelogsProvider,
+	OpenChangelogs,
+	useChangelogsLink,
+} from "./ChangelogsDialog";
 
-const state = vi.hoisted(() => ({ fail: false }));
-vi.mock("./ReleaseNotes", () => ({
-	ReleaseNotesPage: ({ slug }: { slug?: string }) => {
+const state = vi.hoisted(() => ({ fail: false, navigate: vi.fn() }));
+vi.mock("@tanstack/react-router", async (original) => ({
+	...(await original<object>()),
+	useNavigate: () => state.navigate,
+}));
+vi.mock("./Changelogs", () => ({
+	ChangelogsContent: ({ slug }: { slug?: string }) => {
 		if (state.fail) throw new Error("Load failed");
 		return <p>{slug ?? "History"}</p>;
 	},
 }));
 
 function Trigger() {
-	const open = useReleaseNotesLink();
+	const open = useChangelogsLink();
 	return (
 		<button type="button" onClick={(event) => open(event, "latest")}>
 			Read announcement
@@ -36,14 +41,14 @@ afterEach(() => {
 
 it("opens a specific announcement over the current screen and dismisses it with Escape", async () => {
 	render(
-		<ReleaseNotesProvider>
+		<ChangelogsProvider>
 			<Trigger />
-		</ReleaseNotesProvider>,
+		</ChangelogsProvider>,
 	);
 	const trigger = screen.getByRole("button");
 	trigger.focus();
 	fireEvent.click(trigger);
-	expect(screen.getByRole("dialog", { name: "What’s new" })).toBeTruthy();
+	expect(screen.getByRole("dialog", { name: "Changelogs" })).toBeTruthy();
 	expect(await screen.findByText("latest")).toBeTruthy();
 	fireEvent.keyDown(document, { key: "Escape" });
 	expect(screen.queryByRole("dialog")).toBeNull();
@@ -52,9 +57,9 @@ it("opens a specific announcement over the current screen and dismisses it with 
 
 it("leaves modified clicks to the browser", () => {
 	render(
-		<ReleaseNotesProvider>
+		<ChangelogsProvider>
 			<Trigger />
-		</ReleaseNotesProvider>,
+		</ChangelogsProvider>,
 	);
 	expect(fireEvent.click(screen.getByRole("button"), { metaKey: true })).toBe(
 		true,
@@ -64,7 +69,7 @@ it("leaves modified clicks to the browser", () => {
 
 function Announcement() {
 	const [visible, setVisible] = useState(true);
-	const open = useReleaseNotesLink();
+	const open = useChangelogsLink();
 	return (
 		<main tabIndex={-1}>
 			{visible && (
@@ -84,9 +89,9 @@ function Announcement() {
 
 it("returns focus to main when the announcement disappears", async () => {
 	render(
-		<ReleaseNotesProvider>
+		<ChangelogsProvider>
 			<Announcement />
-		</ReleaseNotesProvider>,
+		</ChangelogsProvider>,
 	);
 	const trigger = screen.getByRole("button");
 	trigger.focus();
@@ -102,9 +107,9 @@ it("keeps a failed release view inside a dismissible dialog", async () => {
 	state.fail = true;
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	render(
-		<ReleaseNotesProvider>
+		<ChangelogsProvider>
 			<Trigger />
-		</ReleaseNotesProvider>,
+		</ChangelogsProvider>,
 	);
 	fireEvent.click(screen.getByRole("button"));
 	expect(await screen.findByRole("alert")).toBeTruthy();
@@ -113,4 +118,17 @@ it("keeps a failed release view inside a dismissible dialog", async () => {
 	expect(
 		screen.getByRole("button", { name: "Read announcement" }),
 	).toBeTruthy();
+});
+
+it("opens a shared link's Changelog and moves to Home", async () => {
+	render(
+		<ChangelogsProvider>
+			<OpenChangelogs slug="shared" />
+		</ChangelogsProvider>,
+	);
+	expect(await screen.findByText("shared")).toBeTruthy();
+	expect(state.navigate).toHaveBeenCalledExactlyOnceWith({
+		to: "/",
+		replace: true,
+	});
 });

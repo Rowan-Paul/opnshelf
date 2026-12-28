@@ -23,7 +23,13 @@ import { useThemeColors } from "@/theme/colors";
 export function HeaderBackButton({ onPress }: { onPress: () => void }) {
 	const colors = useThemeColors();
 	return (
-		<Pressable hitSlop={12} onPress={onPress} className="-ml-2 p-1">
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel="Back"
+			hitSlop={12}
+			onPress={onPress}
+			className="-ml-2 p-1"
+		>
 			<ChevronLeft color={colors.mutedForeground} size={30} />
 		</Pressable>
 	);

@@ -2,7 +2,7 @@ import type { UserDto } from "@opnshelf/api";
 import { Link } from "@tanstack/react-router";
 import { LogOut, Newspaper, Settings } from "lucide-react";
 import { useState } from "react";
-import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
+import { useChangelogsLink } from "#/components/changelogs/ChangelogsDialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -10,9 +10,9 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { UnreadDot } from "./changelogs/UnreadDot";
 import { UserAvatar } from "./following/UserAvatar";
 import type { ProfileNavigation } from "./Header";
-import { UnreadDot } from "./release-notes/UnreadDot";
 import { UserMenuButton } from "./UserMenuButton";
 
 interface UserMenuProps {
@@ -30,7 +30,7 @@ export default function UserMenu({
 	profileNavigation,
 }: UserMenuProps) {
 	const [open, setOpen] = useState(true);
-	const openNotes = useReleaseNotesLink();
+	const openNotes = useChangelogsLink();
 	return (
 		<DropdownMenu open={open} onOpenChange={setOpen}>
 			<DropdownMenuTrigger asChild>
@@ -72,7 +72,7 @@ export default function UserMenu({
 				<DropdownMenuSeparator />
 				<DropdownMenuItem asChild>
 					<Link
-						to="/whats-new"
+						to="/changelogs"
 						className="cursor-pointer"
 						onClick={(event) => {
 							setOpen(false);
@@ -80,7 +80,7 @@ export default function UserMenu({
 						}}
 					>
 						<Newspaper />
-						What’s new {unread && <UnreadDot />}
+						Changelogs {unread && <UnreadDot />}
 					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>

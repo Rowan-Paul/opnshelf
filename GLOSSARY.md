@@ -21,9 +21,9 @@ Retired by ADR 0048; ordinary timezone and time-format preferences remain.
 **Space**:
 An AT Protocol access-control and synchronization boundary. Each author has a separate repository inside it. Privacy Alpha uses owner-only Spaces: one for each category and a separate Space for each private List. A Space is a protocol boundary, not an Opnshelf Circle or List.
 
-**Release Notes**:
-Opnshelf's user-facing announcements explaining product changes, available in the Web App and Mobile App. They are the complete version of the shorter release announcements published on Bluesky.
-_Avoid_: Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review or Watching Check-in announcement)
+**Changelog**:
+Opnshelf's user-facing announcement explaining what changed in a release, available in the Web App and Mobile App. The list of them is labelled **Changelogs**. The newest unread one opens over **Home** after a release. A Changelog is the complete version of the shorter announcement published on Bluesky. The feed URL, API and database keep the former `release-notes` name.
+_Avoid_: Release Notes and What's new (the former names), Notification (reserved for media, sync health and Watch Recap delivery), Bluesky Cross-post (reserved for a User's Review or Watching Check-in announcement)
 
 **Rating**:
 A user's numeric 1–10 score for a specific media item, with no text. Its own first-class entity. Each user has at most one Rating per media item. A Rating can exist with no Review and a Review with no Rating — the two are independent.
@@ -272,7 +272,7 @@ The personal landing surface (dashboard): your shelf summary, up-next, and a sho
 _Avoid_: Dashboard (retired as a label — the canonical word is Home)
 
 **Prompt**:
-A dismissible card on **Home** that asks for one optional action and renders nothing when it does not apply. Examples include reading new **Release Notes** and leaving an **AT Store Review**.
+A dismissible card on **Home** that asks for one optional action and renders nothing when it does not apply. Examples include turning on notifications and leaving an **AT Store Review**.
 _Avoid_: CTA (names a button, and every button on the site is one), Banner (that is the site-wide strip), notification, nag
 
 **Banner**:

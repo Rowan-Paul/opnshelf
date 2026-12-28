@@ -19,6 +19,7 @@ import { env } from "@/lib/env";
 import { PickForMeIntentBridge } from "@/lib/pick-for-me-intent-bridge";
 import { PushNotificationBridge } from "@/lib/push-notification-bridge";
 import { useScreenTracking } from "@/lib/screen-tracking";
+import { settingsPaneScreen } from "@/lib/settings-pane-screen";
 import { useTheme } from "@/lib/theme-context";
 import { setWidgetApiUrl } from "../../modules/widget-bridge";
 
@@ -92,34 +93,16 @@ export default function RootLayout() {
 					<Stack.Screen name="signup" />
 					<Stack.Screen name="verify-email" />
 					<Stack.Screen name="onboarding" />
-					<Stack.Screen name="whats-new" options={{ presentation: "modal" }} />
+					<Stack.Screen name="changelogs" options={{ presentation: "modal" }} />
 					<Stack.Screen name="settings" options={{ headerShown: true }} />
-					<Stack.Screen
-						name="settings/privacy"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/preferences"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/notifications"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/connections"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/integrations"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen
-						name="settings/account"
-						options={{ headerShown: true }}
-					/>
-					<Stack.Screen name="settings/help" options={{ headerShown: true }} />
-					<Stack.Screen name="edit-profile" options={{ headerShown: true }} />
+					<Stack.Screen name="settings/privacy" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/preferences" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/notifications" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/connections" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/integrations" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/account" {...settingsPaneScreen} />
+					<Stack.Screen name="settings/help" {...settingsPaneScreen} />
+					<Stack.Screen name="edit-profile" {...settingsPaneScreen} />
 					<Stack.Screen name="calendar" options={{ headerShown: true }} />
 					<Stack.Screen
 						name="pick-for-me/index"

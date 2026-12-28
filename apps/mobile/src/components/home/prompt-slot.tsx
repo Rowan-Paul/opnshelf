@@ -20,11 +20,7 @@ import { useThemeColors } from "@/theme/colors";
  * the slot, exactly like the Web App's `PromptSlot`, which keeps the first
  * eligible child in DOM order and hides the rest.
  */
-export const PROMPT_PRIORITY = [
-	"release-note",
-	"notification",
-	"atstore-review",
-] as const;
+export const PROMPT_PRIORITY = ["notification", "atstore-review"] as const;
 export type PromptId = (typeof PROMPT_PRIORITY)[number];
 
 /** Same window as the Web App's `startPromptCooldown`. */

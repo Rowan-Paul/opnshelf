@@ -111,15 +111,19 @@ async function main() {
 		const page = await browser.newPage();
 		const open = async (viewport) => {
 			await page.setViewport({ ...viewports[viewport], deviceScaleFactor: 1 });
-			// Release Notes poll every minute, so the network never goes idle for good.
+			// Changelogs poll every minute, so the network never goes idle for good.
 			await page.goto(`${webBase}/`, { waitUntil: "load", timeout: 90_000 });
 			await page.waitForFunction(
 				() =>
-					[...document.querySelectorAll('header [aria-label="Unread release notes"]')].some(
+					[...document.querySelectorAll('header [aria-label="Unread changelogs"]')].some(
 						(dot) => dot.checkVisibility(),
 					),
 				{ timeout: 30_000 },
 			);
+			// The fixture account always has an unread Changelog, which opens over Home.
+			await page.waitForSelector('[role="dialog"]', { visible: true, timeout: 30_000 });
+			await page.keyboard.press("Escape");
+			await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), { timeout: 5_000 });
 			await page.waitForNetworkIdle({ idleTime: 500, timeout: 5_000 }).catch(() => {});
 		};
 
@@ -131,7 +135,7 @@ async function main() {
 				console.log(`     saved ${file}`);
 			}
 			const dots = await page.evaluate(() =>
-				[...document.querySelectorAll('header [aria-label="Unread release notes"]')]
+				[...document.querySelectorAll('header [aria-label="Unread changelogs"]')]
 					.filter(
 						(dot) =>
 							dot.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
