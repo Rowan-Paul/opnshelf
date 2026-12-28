@@ -582,6 +582,82 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(memberIds(localRecords[0])).toEqual(["12"]);
 		expect((await service.status(userDid)).needsAttention).toBe(0);
 	});
+	it("keeps checking an accepted gap when another screen retries it", async () => {
+		await linkThree();
+		remoteRecords = [short(1, ["12"])];
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const outdated = await issueWithGap();
+		await accept(outdated);
+		await service.resolveIssue(userDid, outdated.id, { action: "retry" });
+		await tick();
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+		expect((await issueWithGap()).removals).toHaveLength(2);
+	});
+	it("checks a choice again when the run stopped before applying it", async () => {
+		const other = (key: string, members: string[]) => ({
+			...curated(key, members),
+			title: "Other",
+			value: encodeList({
+				...listValue(curated(key, members)),
+				name: "Other",
+			}),
+		});
+		localRecords = [curated("list:local", ["12"]), other("list:two", ["12"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["14"]), remoteId: 22 },
+			{ ...other("list:23", ["14"]), remoteId: 23 },
+		];
+		await configureLists("both");
+		await tick();
+		const shown = (await service.listIssues(userDid, {})).items;
+		expect(shown).toHaveLength(2);
+		// Sending one List ends the batch, so the other choice waits.
+		for (const [index, issue] of shown.entries())
+			await service.resolveIssue(userDid, issue.id, {
+				action: index ? "remote" : "opnshelf",
+				opnshelfVersion: issue.opnshelfVersion,
+			});
+		const waiting = shown[1].opnshelf?.key;
+		await tick();
+		localRecords = localRecords.map((r) =>
+			r.key === waiting
+				? {
+						...r,
+						value: encodeList({
+							...listValue(r),
+							items: listValue(curated("list:any", ["12", "13"])).items,
+						}),
+					}
+				: r,
+		);
+		await tick();
+		const kept = localRecords.find((r) => r.key === waiting);
+		expect(kept && memberIds(kept)).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ id: shown[1].id, issue: LOCAL_CHANGED },
+		]);
+	});
+	it("still knows an unconfirmed creation after a choice on an outdated version", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		await configureLists("outbound");
+		remoteApi.write.mockRejectedValueOnce(new Error("Acknowledgement lost"));
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.recovery).toBe("verify");
+		localRecords = [curated("list:local", ["12", "13"])];
+		await service.resolveIssue(userDid, shown.id, {
+			action: "remote",
+			confirmedRemoteMissing: true,
+			opnshelfVersion: shown.opnshelfVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "13"]);
+		expect((await service.listIssues(userDid, {})).items).toMatchObject([
+			{ issue: LOCAL_CHANGED, recovery: "verify" },
+		]);
+	});
 	it("shows a settled private List from the index as private", async () => {
 		await db.list.create({
 			data: {
@@ -841,11 +917,13 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await tick();
 	}
 	it.each([
-		["is still there", false],
-		["was already deleted", true],
+		["is still there", "same"],
+		["was already deleted", "deleted"],
+		["was edited", "edited"],
+		["got another title", "renamed"],
 	])(
 		"keeps the Trakt Review when the linked Opnshelf Review %s",
-		async (_when, deleted) => {
+		async (_when, now) => {
 			localRecords = [
 				content("review", "review:one"),
 				content("review", "review:two"),
@@ -860,21 +938,33 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			);
 			expect(issue?.candidates.map((c) => c.key)).toContain("review:one");
 			if (!issue) throw new Error("Missing issue");
-			if (deleted)
-				localRecords = localRecords.filter((r) => r.key !== "review:one");
+			const edited = content(
+				"review",
+				"review:one",
+				"edited ".repeat(200).trim(),
+			);
+			localRecords = localRecords.flatMap((r) =>
+				r.key !== "review:one" || now === "same"
+					? [r]
+					: now === "deleted"
+						? []
+						: [now === "edited" ? edited : { ...r, title: "My own title" }],
+			);
 			await service.resolveIssue(userDid, issue.id, {
 				action: "link",
 				candidateKey: "review:one",
 			});
 			await tick();
 			await tick();
-			expect(remoteRecords.map((r) => r.key)).toContain("review:42");
+			expect(remoteRecords.find((r) => r.key === "review:42")?.value).toBe(
+				content("review", "review:42").value,
+			);
 			expect(
 				await db.integrationEntry.findUniqueOrThrow({
 					where: { id: issue.id },
 				}),
 			).toMatchObject(
-				deleted
+				now !== "same"
 					? { linked: false, localKey: null, issue: LOCAL_CHANGED }
 					: { linked: true, localKey: "review:one", issue: null },
 			);

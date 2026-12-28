@@ -1573,12 +1573,17 @@ export abstract class IntegrationSyncService<Credential>
 									: isContentRecord(l)
 										? "Choose which version to keep."
 										: WATCH_DATE_CONFLICT,
-							resolution: isContentRecord(l) ? `link${UNCHECKED}` : null,
+							// The records were compared as last synced, so that is what must still hold.
+							resolution: isContentRecord(l)
+								? `link${UNCHECKED}${shownVersion(l)}`
+								: null,
 							pending: Prisma.DbNull,
 						},
 					});
 				});
 			} else {
+				const versioned = isListRecord(entry) || isContentRecord(entry);
+				const unchecked = entry.resolution?.includes(UNCHECKED);
 				await this.prisma.integrationEntry.updateMany({
 					where: dto.applyToAll
 						? {
@@ -1614,20 +1619,37 @@ export abstract class IntegrationSyncService<Credential>
 								: {
 										issue: null,
 										...(dto.action === "remote" || dto.action === "opnshelf"
-											? { pending: Prisma.DbNull, acceptedListVersion: null }
+											? {
+													acceptedListVersion: null,
+													// checkChoices() drops it once the version is checked.
+													...(versioned ? {} : { pending: Prisma.DbNull }),
+												}
+											: {}),
+										// An acceptance that failed before its transfer was recorded
+										// has lost its version, so only a new review can revive it.
+										...(entry.acceptedListVersion &&
+										!entry.pending &&
+										!unchecked &&
+										dto.action === "retry"
+											? {
+													acceptedMissingItems: null,
+													acceptedListVersion: null,
+												}
 											: {}),
 										ignored: false,
 										eligible: true,
 										resolution: bulkWatchDates
 											? `bulk-${dto.action}`
-											: ["remote", "opnshelf"].includes(dto.action) &&
-													(isListRecord(entry) || isContentRecord(entry))
-												? `${dto.action}${UNCHECKED}${dto.opnshelfVersion ?? ""}`
-												: ["remote", "opnshelf", "separate"].includes(
-															dto.action,
-														)
-													? dto.action
-													: null,
+											: ["remote", "opnshelf"].includes(dto.action)
+												? versioned
+													? `${dto.action}${UNCHECKED}${dto.opnshelfVersion ?? ""}`
+													: dto.action
+												: // Another screen may retry before this choice was checked.
+													unchecked
+													? entry.resolution
+													: dto.action === "separate"
+														? dto.action
+														: null,
 									},
 				});
 			}
@@ -2509,7 +2531,7 @@ export abstract class IntegrationSyncService<Credential>
 					await this.prisma.integrationEntry.update({
 						select: { id: true },
 						where: { id: entry.id },
-						data: { acceptedListVersion: null },
+						data: { acceptedListVersion: null, resolution: null },
 					});
 				if (
 					entry.eligible &&
@@ -2785,8 +2807,8 @@ export abstract class IntegrationSyncService<Credential>
 	/**
 	 * Needs attention shows Lists and content from the index, which can trail the
 	 * repository. Apply a choice only if the repository still holds the version
-	 * the User saw; otherwise ask again. A checked choice loses its version, so an
-	 * interrupted transfer resumes without another check.
+	 * the User saw; otherwise ask again. The stored choice keeps that version until
+	 * its transfer is recorded, so a run that stops first checks it again.
 	 */
 	private async checkChoices(
 		c: IntegrationConnection,
@@ -2801,9 +2823,7 @@ export abstract class IntegrationSyncService<Credential>
 				: [];
 		});
 		// Older clients do not send a version. Compare with the index instead.
-		const unversioned = chosen.filter(
-			({ action, seen }) => !seen && action !== "link",
-		);
+		const unversioned = chosen.filter(({ seen }) => !seen);
 		const kinds = new Set(
 			unversioned.map(({ entry }) => entry.kind as SyncRecord["kind"]),
 		);
@@ -2829,37 +2849,68 @@ export abstract class IntegrationSyncService<Credential>
 			const key = entry.localKey ?? "";
 			const current = localByKey.get(key) ?? null;
 			const unchanged =
-				action === "link"
-					? current !== null
-					: shownVersion(current) ===
-						(seen || shownVersion(indexed.get(key) ?? null));
-			const data = unchanged
-				? {
-						resolution:
-							action === "remote" || action === "opnshelf" ? action : null,
-					}
-				: {
-						issue: LOCAL_CHANGED,
-						resolution: null,
-						acceptedMissingItems: null,
-						acceptedListVersion: null,
-						// The interrupted transfer belongs to the version nobody reviewed.
-						...(unconfirmedCreate(entry) ? {} : { pending: null }),
-						// A link to a deleted record would delete the other one as well.
-						...(action === "link"
-							? { linked: false, localKey: null, localBase: null }
-							: {}),
-					};
-			await this.prisma.integrationEntry.update({
-				select: { id: true },
-				where: { id: entry.id },
-				data: {
-					...data,
-					...("pending" in data ? { pending: Prisma.DbNull } : {}),
-					...("localBase" in data ? { localBase: Prisma.DbNull } : {}),
-				} as Prisma.IntegrationEntryUpdateInput,
+				shownVersion(current) ===
+				(seen || shownVersion(indexed.get(key) ?? null));
+			if (unchanged) {
+				entry.resolution =
+					action === "remote" || action === "opnshelf" ? action : null;
+				const replaced = entry.resolution && entry.pending;
+				// An unconfirmed creation stays known until this choice is under way.
+				const forget = replaced && !unconfirmedCreate(entry);
+				if (replaced) entry.pending = null;
+				if (action === "link" || forget)
+					await this.prisma.integrationEntry.update({
+						select: { id: true },
+						where: { id: entry.id },
+						data: {
+							...(action === "link" ? { resolution: null } : {}),
+							...(forget ? { pending: Prisma.DbNull } : {}),
+						},
+					});
+				continue;
+			}
+			// The interrupted transfer belongs to a version nobody reviewed.
+			const forget = !unconfirmedCreate(entry);
+			// Linking a deleted record would delete the other one as well, and linking
+			// an edited one would overwrite it.
+			const unlink = action === "link";
+			const data = {
+				issue: LOCAL_CHANGED,
+				resolution: null,
+				acceptedMissingItems: null,
+				acceptedListVersion: null,
+				...(unlink ? { linked: false, localKey: null } : {}),
+			};
+			await this.prisma.$transaction(async (tx) => {
+				await tx.integrationEntry.update({
+					select: { id: true },
+					where: { id: entry.id },
+					data: {
+						...data,
+						...(forget ? { pending: Prisma.DbNull } : {}),
+						...(unlink ? { localBase: Prisma.DbNull } : {}),
+					},
+				});
+				// Linking absorbed the Opnshelf half; it needs a choice again too.
+				if (unlink && current)
+					await tx.integrationEntry.create({
+						select: { id: true },
+						data: {
+							connectionId: entry.connectionId,
+							kind: entry.kind,
+							localKey: current.key,
+							localBase: json(current),
+							eligible: true,
+							issue: LOCAL_CHANGED,
+						},
+					});
 			});
-			Object.assign(entry, data);
+			Object.assign(
+				entry,
+				data,
+				forget ? { pending: null } : {},
+				unlink ? { localBase: null } : {},
+			);
 		}
 	}
 	protected issue(id: string, issue: string) {
@@ -2994,19 +3045,25 @@ export abstract class IntegrationSyncService<Credential>
 			validateList(value);
 			this.validateOutboundList(value);
 		}
-		if (!pending)
-			await this.prisma.integrationEntry.update({
-				select: { id: true },
-				where: { id: entry.id },
-				data: {
-					pending: {
-						direction,
-						desired,
-						previous,
-						source,
-					} as unknown as Prisma.InputJsonValue,
-				},
-			});
+		// From here on the choice belongs to this transfer, which may leave the
+		// destination half written. Checking its version again would only fail.
+		await this.prisma.integrationEntry.update({
+			select: { id: true },
+			where: { id: entry.id },
+			data: {
+				resolution: entry.resolution,
+				...(pending
+					? {}
+					: {
+							pending: {
+								direction,
+								desired,
+								previous,
+								source,
+							} as unknown as Prisma.InputJsonValue,
+						}),
+			},
+		});
 		if (direction === "pull") {
 			if (
 				!(isContentRecord(desired ?? previous ?? { kind: "watch" })

@@ -73,7 +73,10 @@ export function listVersion(record: SyncRecord): string {
 
 /** Identify the Opnshelf version of an item, so a choice covers only what the User saw. */
 export function shownVersion(record: SyncRecord | null): string {
-	return createHash("sha256").update(fingerprint(record)).digest("hex");
+	// The title of a Review is the User's own, and no part of its fingerprint.
+	return createHash("sha256")
+		.update(JSON.stringify([fingerprint(record), record?.title]))
+		.digest("hex");
 }
 
 /** Read a List as complete when the User accepted exactly the gap it reports. */
