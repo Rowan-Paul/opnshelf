@@ -21,6 +21,7 @@ import { useDialog } from "@/components/ui/dialog";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
+import { PANE_SWITCH_PARAMS } from "@/lib/settings-pane-screen";
 import { usePaneWidth, useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
 
@@ -248,7 +249,14 @@ export function SettingsNavigation({ active }: { active?: string }) {
 						return profileSelected ? (
 							row
 						) : (
-							<Link key={href} href={href} replace={!!active} asChild>
+							<Link
+								key={href}
+								href={
+									active ? { pathname: href, params: PANE_SWITCH_PARAMS } : href
+								}
+								replace={!!active}
+								asChild
+							>
 								{row}
 							</Link>
 						);
