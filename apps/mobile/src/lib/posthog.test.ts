@@ -238,3 +238,17 @@ it("tags product events and strips inherited URL fields", async () => {
 		properties: { provider: "popfeed", platform: "mobile" },
 	});
 });
+
+it("strips the link the app was opened with", async () => {
+	await import("./posthog");
+	const beforeSend = mocks.PostHog.mock.calls[0][1].before_send;
+	expect(
+		beforeSend({
+			event: "Application Opened",
+			properties: {
+				from_background: false,
+				url: "opnshelf://auth/complete?code=private",
+			},
+		}).properties,
+	).toEqual({ from_background: false, platform: "mobile" });
+});

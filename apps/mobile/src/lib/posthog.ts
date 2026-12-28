@@ -33,9 +33,8 @@ export const posthog =
 				before_send: (event) => {
 					if (event?.properties) {
 						event.properties.platform = "mobile";
-						delete event.properties.$current_url;
-						delete event.properties.$pathname;
-						delete event.properties.$referrer;
+						// "Application Opened" carries the full link the app was opened with.
+						delete event.properties.url;
 					}
 					return preparePostHogEvent(event);
 				},

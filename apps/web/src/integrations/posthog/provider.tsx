@@ -41,18 +41,15 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 				before_send: (event) => {
 					if (!event) return event;
 					event.properties.platform = "web";
-					// The root route supplies only the origin and route section for
-					// pageviews. Other events can inherit sensitive browser URLs.
-					if (event.event !== "$pageview") {
-						delete event.properties.$current_url;
-						delete event.properties.$pathname;
-					} else if (typeof event.properties.resolved_page_title === "string") {
-						// The SDK reads document.title at capture time, which can be
-						// a different page when queued calls are replayed.
-						event.properties.title = event.properties.resolved_page_title;
-						delete event.properties.resolved_page_title;
+					if (event.event === "$pageview") {
+						// The SDK adds document.title, which can name a person, a List
+						// or a search. The tracker supplies the only title we keep.
+						const { resolved_page_title, title: _, ...rest } = event.properties;
+						event.properties =
+							typeof resolved_page_title === "string"
+								? { ...rest, title: resolved_page_title }
+								: rest;
 					}
-					delete event.properties.$referrer;
 					return preparePostHogEvent(event);
 				},
 			});
