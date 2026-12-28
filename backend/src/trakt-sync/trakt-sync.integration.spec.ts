@@ -564,6 +564,196 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(memberIds(localRecords[0])).toEqual(["12", "14", "13"]);
 		expect((await service.status(userDid)).needsAttention).toBe(0);
 	});
+	describe("Lists that need no choice", () => {
+		const issues = async () => (await service.listIssues(userDid, {})).items;
+		const entries = () =>
+			db.integrationEntry.findMany({ where: { connection: { userDid } } });
+		it.each(["watchlist", "favorites"] as const)(
+			"fills an empty %s from the other side in two-way sync",
+			async (kind) => {
+				for (const filled of ["remote", "local"] as const) {
+					await deleteFixtureOwner(db, userDid);
+					await db.user.create({
+						data: { did: userDid, handle: owner.handle },
+					});
+					await connect();
+					localRecords = [
+						curated(`${kind}:local`, filled === "local" ? ["12"] : [], kind),
+					];
+					remoteRecords = [
+						{
+							...curated(
+								`${kind}:trakt`,
+								filled === "remote" ? ["12"] : [],
+								kind,
+							),
+							remoteId: 1,
+						},
+					];
+					await configureLists("both", kind);
+					await tick();
+					expect(memberIds(localRecords[0])).toEqual(["12"]);
+					expect(memberIds(remoteRecords[0])).toEqual(["12"]);
+					expect(await issues()).toEqual([]);
+				}
+			},
+		);
+		it("still asks when both sides of a List have items or it is a custom List", async () => {
+			localRecords = [curated("list:local", [])];
+			remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual([]);
+			expect(await issues()).toHaveLength(1);
+		});
+		it("never treats a watchlist emptied after it synced as unfilled", async () => {
+			localRecords = [curated("watchlist:local", ["12"], "watchlist")];
+			remoteRecords = [
+				{ ...curated("watchlist:trakt", ["12"], "watchlist"), remoteId: 1 },
+			];
+			await configureLists("both", "watchlist");
+			await tick();
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			await tick();
+			expect(memberIds(remoteRecords[0])).toEqual([]);
+			expect(memberIds(localRecords[0])).toEqual([]);
+		});
+		it("settles a conflict saved before an empty watchlist could be filled", async () => {
+			localRecords = [curated("watchlist:local", ["13"], "watchlist")];
+			remoteRecords = [
+				{ ...curated("watchlist:trakt", ["12"], "watchlist"), remoteId: 1 },
+			];
+			await configureLists("both", "watchlist");
+			await tick();
+			expect(await issues()).toHaveLength(1);
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12"]);
+			expect(await issues()).toEqual([]);
+		});
+		const unmatched = {
+			...curated("watchlist:trakt", ["12"], "watchlist"),
+			remoteId: 1,
+			problem: "This List contains a title without a TMDB match.",
+		};
+		it("reports one problem for a watchlist Sync cannot represent", async () => {
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			remoteRecords = [unmatched];
+			await configureLists("both", "watchlist");
+			await tick();
+			expect(await issues()).toMatchObject([{ issue: unmatched.problem }]);
+			const { problem: _problem, ...matched } = unmatched;
+			remoteRecords = [matched];
+			await service.resolveIssue(userDid, (await issues())[0].id, {
+				action: "retry",
+			});
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12"]);
+			expect(await issues()).toEqual([]);
+		});
+		it("joins the two problems an older sync saved for one watchlist", async () => {
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			remoteRecords = [unmatched];
+			await configureLists("both", "watchlist");
+			const [entry] = await entries();
+			await db.integrationEntry.update({
+				where: { id: entry.id },
+				data: { localKey: null, localBase: Prisma.DbNull },
+			});
+			await db.integrationEntry.create({
+				data: {
+					connectionId: entry.connectionId,
+					kind: "watchlist",
+					localKey: "watchlist:local",
+					localBase: localRecords[0] as never,
+					eligible: true,
+					issue:
+						"List pairing is ambiguous. Rename the Lists to distinguish them, then retry.",
+				},
+			});
+			expect(await issues()).toHaveLength(2);
+			await tick();
+			expect(await issues()).toMatchObject([
+				{ id: entry.id, issue: unmatched.problem },
+			]);
+		});
+		it("imports a short List Opnshelf lacks, and asks only before a removal", async () => {
+			remoteRecords = [short(1, ["12", "13"])];
+			await configureLists("both");
+			await tick();
+			await tick();
+			expect(localRecords.map(memberIds)).toEqual([["12", "13"]]);
+			expect(await issues()).toEqual([]);
+			remoteRecords = [short(1, ["12", "13", "14"])];
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+			expect(await issues()).toEqual([]);
+			remoteRecords = [short(1, ["12", "14"])];
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12", "13", "14"]);
+			const issue = await issueWithGap();
+			expect(issue.removals).toEqual([expect.stringContaining("13")]);
+			await accept(issue);
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
+			expect(await issues()).toEqual([]);
+		});
+		it("sends an edit to a List imported short without asking", async () => {
+			remoteRecords = [short(1, ["12", "13"])];
+			await configureLists("both");
+			await tick();
+			localRecords = [
+				{ ...localRecords[0], value: curated("list:22", ["12"]).value },
+			];
+			await tick();
+			expect(memberIds(remoteRecords[0])).toEqual(["12"]);
+			await tick();
+			expect(await issues()).toEqual([]);
+		});
+		it("imports a List that an older sync held as short into an empty one", async () => {
+			localRecords = [curated("list:local", [])];
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("inbound");
+			const [entry] = await entries();
+			await db.integrationEntry.deleteMany({
+				where: { connectionId: entry.connectionId },
+			});
+			const halves = {
+				connectionId: entry.connectionId,
+				kind: "list",
+				eligible: true,
+			};
+			await db.integrationEntry.createMany({
+				data: [
+					{
+						...halves,
+						remoteKey: "list:22",
+						remoteBase: remoteRecords[0] as never,
+						issue: "Trakt returned an incomplete List (1 of 2 items).",
+					},
+					{
+						...halves,
+						localKey: "list:local",
+						localBase: localRecords[0] as never,
+						issue:
+							"List pairing is ambiguous. Rename the Lists to distinguish them, then retry.",
+					},
+				],
+			});
+			await tick();
+			expect(localRecords.map(memberIds)).toEqual([["12"]]);
+			expect(localRecords[0].key).toBe("list:local");
+			expect(await issues()).toEqual([]);
+		});
+		it("holds a short List when the Opnshelf one has other items", async () => {
+			localRecords = [curated("list:local", ["13"])];
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("both");
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["13"]);
+			expect((await issues()).some((i) => i.missingItems)).toBe(true);
+		});
+	});
 	it("retains a pending List transfer while its destination is unreadable", async () => {
 		const previous = { ...curated("list:22", ["12"]), remoteId: 22 };
 		localRecords = [curated("list:local", ["12"])];
@@ -756,6 +946,49 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			(await db.integrationEntry.findUniqueOrThrow({ where: { id: issue.id } }))
 				.pending,
 		).toBeNull();
+	});
+	const comment = (): SyncRecord => ({
+		...content("review", "review:22", "Loved it"),
+		noCounterpart: true,
+		problem: "This is a short Trakt comment, not a Review.",
+	});
+	it.each(["inbound", "outbound", "both"] as const)(
+		"does not ask about a short Trakt comment that never synced (%s)",
+		async (direction) => {
+			remoteRecords = [comment()];
+			await configureContent(direction, "review");
+			await tick();
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			// An older sync saved it as a problem.
+			await db.integrationEntry.updateMany({
+				where: ownedEntries(userDid),
+				data: { issue: comment().problem },
+			});
+			await tick();
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(localRecords).toEqual([]);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+		},
+	);
+	it("imports a short comment once Trakt counts it as a Review", async () => {
+		remoteRecords = [comment()];
+		await configureContent("inbound", "review");
+		await tick();
+		remoteRecords = [content("review", "review:22")];
+		await tick();
+		expect(localRecords).toHaveLength(1);
+	});
+	it("asks about a synced Review that Trakt turned into a short comment", async () => {
+		remoteRecords = [content("review", "review:22")];
+		await configureContent("inbound", "review");
+		await tick();
+		expect(localRecords).toHaveLength(1);
+		remoteRecords = [comment()];
+		await tick();
+		expect(localRecords).toHaveLength(1);
+		expect(
+			(await service.listIssues(userDid, { view: "attention" })).items,
+		).toMatchObject([{ issue: comment().problem }]);
 	});
 	it("repairs legacy short-Review intents instead of asking for a missing version", async () => {
 		localRecords = [content("review", "review:short", "A short review")];

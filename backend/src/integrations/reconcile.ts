@@ -45,6 +45,9 @@ export type SyncRecord = {
 	// `value` then holds the returned ones, and the List stays unreadable until
 	// the User accepts exactly this gap.
 	missingItems?: number;
+	// A provider record Opnshelf has no counterpart for, such as a short Trakt
+	// comment. Its `problem` only matters if the record synced before.
+	noCounterpart?: boolean;
 	visibility?: "public" | "private";
 	createdAt?: string;
 };
@@ -53,6 +56,8 @@ export type Baseline = {
 	eligible: boolean;
 	localBase: SyncRecord | null;
 	remoteBase: SyncRecord | null;
+	// Let the first two-way sync fill an empty List from the other side.
+	fillEmpty?: boolean;
 };
 export type Decision = "none" | "push" | "pull" | "conflict";
 
@@ -79,6 +84,66 @@ export function acceptMissingItems(
 	if (!record.missingItems || record.missingItems !== accepted) return record;
 	const { unreadable: _unreadable, problem: _problem, ...readable } = record;
 	return readable;
+}
+
+const listItems = (record: SyncRecord) =>
+	record.unreadable ? null : listValue(record).items;
+
+/** Whether replacing this List with the other one loses nothing the User entered. */
+export function isBlankList(record: SyncRecord, other: SyncRecord): boolean {
+	if (listItems(record)?.length !== 0) return false;
+	if (record.kind !== "list") return true;
+	const { description } = listValue(record);
+	return !description || description === listValue(other).description;
+}
+
+/** The side to copy when a first two-way sync meets one empty List. */
+function fillDirection(local: SyncRecord, remote: SyncRecord) {
+	if (!isListRecord(local)) return null;
+	const byRole = local.kind !== "list";
+	if (
+		(byRole || remote.missingItems) &&
+		listItems(remote)?.length &&
+		isBlankList(local, remote)
+	)
+		return "pull";
+	// A remote that counts items it never returned is not proven empty.
+	if (
+		byRole &&
+		!remote.missingItems &&
+		listItems(local)?.length &&
+		isBlankList(remote, local)
+	)
+		return "push";
+	return null;
+}
+
+/**
+ * Whether reading a short List as complete continues what already synced with the
+ * same gap, without removing anything. Only removals need the User's acceptance.
+ */
+export function keepsSyncedGap(
+	entry: { linked: boolean; remoteBase: unknown; pending: unknown },
+	record: SyncRecord,
+): boolean {
+	if (!record.missingItems) return false;
+	const readable = acceptMissingItems(record, record.missingItems);
+	const intent = entry.pending as {
+		direction?: string;
+		source?: unknown;
+	} | null;
+	const source = intent?.direction === "pull" && readRecord(intent.source);
+	if (source)
+		return (
+			source.missingItems === record.missingItems &&
+			fingerprint(source) === fingerprint(readable)
+		);
+	const base = entry.linked ? readRecord(entry.remoteBase) : null;
+	if (!base || base.missingItems !== record.missingItems) return false;
+	const returned = new Set(listItems(readable)?.map(memberKey));
+	return Boolean(
+		listItems(base)?.every((item) => returned.has(memberKey(item))),
+	);
 }
 
 export function mediaKey(record: SyncRecord): string {
@@ -151,7 +216,8 @@ export function decide(
 	if (direction === "inbound") return remote || base.linked ? "pull" : "none";
 	if (direction === "outbound") return local || base.linked ? "push" : "none";
 	if (!base.linked) {
-		if (local && remote) return "conflict";
+		if (local && remote)
+			return (base.fillEmpty && fillDirection(local, remote)) || "conflict";
 		return local ? "push" : remote ? "pull" : "none";
 	}
 	if (localChanged && remoteChanged) return "conflict";

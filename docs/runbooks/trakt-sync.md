@@ -48,6 +48,11 @@ contents until their first sync, so a List that changes in between asks again. A
 complete read clears the acceptance. A List that also has unsupported or
 unmatched items does not offer it.
 
+A short List that Opnshelf lacks, or has only as an empty List, is imported without
+asking (`applyFirstImports`). The link's `remoteBase` then records the gap, and
+`keepsSyncedGap` lets later versions through while the gap is the same and nothing
+synced before is missing. Nothing is saved in `acceptedMissingItems` for this.
+
 Saving settings queues an initial comparison. The UI reports that comparison is in progress and can be closed. Future changes only begins after that comparison finishes, based on record additions/changes rather than watch dates. Previously linked records remain linked across scope changes, pauses, and reconnection.
 
 A database lease serializes each account's operations, with a two-minute expiry and a thirty-second heartbeat. The worker checks due accounts every five seconds. A run reads nothing when nothing changed since a run that had nothing to do; [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#a-run-with-nothing-to-do-is-not-repeated-2026-12-26) lists when that applies. Each run holds the lease, which pausing, resuming, disconnecting and resolving Needs attention items also need, so an account is not run again for two minutes after a run that changed nothing; while a backlog drains, or right after a transfer, the next batch follows within five seconds. It ordinarily refreshes Trakt at fifteen-minute intervals and reads fresh remote state before potential outbound changes. The refresh keeps the saved Watches while Trakt reports no Watch activity; see [Unchanged Watch history](#unchanged-watch-history-december-26). Complete pagination and unchanged activity markers are required before using a remote snapshot. An incomplete read never proves deletion. Trakt request pacing and rate-limit responses can delay work.
@@ -197,7 +202,7 @@ and response contracts disagree about collection metadata; live-account payload
 verification remains a rollout prerequisite for format fidelity.
 
 Only authored top-level Reviews transfer. Replies are excluded. Short comments
-are unsupported, and outgoing Reviews must meet Trakt's 200-word and English
+(`noCounterpart`) are reported only if they synced as a Review before, and outgoing Reviews must meet Trakt's 200-word and English
 rules. No translation, text padding or truncation is performed. Review titles
 remain local; imports use the media title. Imported Reviews disable Blog Mirrors
 and never create Bluesky Cross-posts. Incoming edits/deletion of an existing Review

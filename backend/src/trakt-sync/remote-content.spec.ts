@@ -126,6 +126,7 @@ describe("Trakt content adapters", () => {
 		expect(reviews).toHaveLength(2);
 		expect(contentValue(reviews[0]).spoiler).toBe(true);
 		expect(reviews[1].problem).toContain("short Trakt comment");
+		expect(reviews.map((r) => r.noCounterpart)).toEqual([undefined, true]);
 	});
 	it("does not guess Digital ownership when collection format metadata is absent", async () => {
 		const request = vi.fn(async (path: string) =>

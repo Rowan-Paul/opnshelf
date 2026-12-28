@@ -182,6 +182,7 @@ export async function snapshotContent(
 				}),
 				visibility: "public",
 				createdAt: c.created_at,
+				...(c.review ? {} : { noCounterpart: true }),
 				problem:
 					record.problem ??
 					(!c.review
