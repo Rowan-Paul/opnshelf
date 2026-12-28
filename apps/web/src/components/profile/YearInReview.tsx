@@ -176,6 +176,7 @@ export function YearInReview({
 					/>
 					<Habits
 						who={who}
+						look={look}
 						byMonth={yearInReviewMonthChart(review)}
 						byWeekday={yearInReviewWeekdayChart(review)}
 						byHour={hours && yearInReviewHourChart(hours, timeFormat)}
@@ -517,6 +518,34 @@ function Display({
 	);
 }
 
+function BarTooltip({
+	label,
+	look,
+	children,
+}: {
+	label: string;
+	look: YearInReviewLook;
+	children: ReactNode;
+}) {
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>{children}</TooltipTrigger>
+			<TooltipContent
+				sideOffset={4}
+				// Rendered outside the page, so it needs the year's colours again.
+				style={
+					{
+						"--primary": look.ink,
+						"--primary-foreground": look.wall,
+					} as CSSProperties
+				}
+			>
+				{label}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
 /** A bar per month. Pointing at one says how much of the show it stands for. */
 function MonthBars({
 	show,
@@ -567,21 +596,9 @@ function MonthBars({
 					);
 					if (!watches) return <Fragment key={month}>{bar}</Fragment>;
 					return (
-						<Tooltip key={month}>
-							<TooltipTrigger asChild>{bar}</TooltipTrigger>
-							<TooltipContent
-								sideOffset={4}
-								// Rendered outside the page, so it needs the year's colours again.
-								style={
-									{
-										"--primary": look.ink,
-										"--primary-foreground": look.wall,
-									} as CSSProperties
-								}
-							>
-								{label}
-							</TooltipContent>
-						</Tooltip>
+						<BarTooltip key={month} label={label} look={look}>
+							{bar}
+						</BarTooltip>
 					);
 				})}
 			</div>
@@ -592,11 +609,13 @@ function MonthBars({
 /** When the Watches happened. Months and weekdays share one bar width. */
 function Habits({
 	who,
+	look,
 	byMonth,
 	byWeekday,
 	byHour,
 }: {
 	who: YearInReviewWho;
+	look: YearInReviewLook;
 	byMonth?: YearInReviewChart;
 	byWeekday?: YearInReviewChart;
 	byHour?: YearInReviewChart;
@@ -607,11 +626,11 @@ function Habits({
 				When {who.inline} watched
 			</h2>
 			<div className="grid gap-x-12 gap-y-14 lg:grid-cols-[12fr_7fr]">
-				{byMonth && <Chart chart={byMonth} />}
-				{byWeekday && <Chart chart={byWeekday} />}
+				{byMonth && <Chart chart={byMonth} look={look} />}
+				{byWeekday && <Chart chart={byWeekday} look={look} />}
 				{byHour && (
 					<div className="lg:col-span-2">
-						<Chart chart={byHour} isDense />
+						<Chart chart={byHour} look={look} isDense />
 					</div>
 				)}
 			</div>
@@ -619,12 +638,17 @@ function Habits({
 	);
 }
 
-/** Bars on a plank under what they add up to; the highest one stands out. */
+/**
+ * Bars on a plank under what they add up to; the highest one stands out, until
+ * the pointer picks another.
+ */
 function Chart({
 	chart: { headline, detail, summary, bars },
+	look,
 	isDense = false,
 }: {
 	chart: YearInReviewChart;
+	look: YearInReviewLook;
 	/** Many narrow bars: a phone has no room for their numbers. */
 	isDense?: boolean;
 }) {
@@ -638,23 +662,33 @@ function Chart({
 			</p>
 			<p className="sr-only">{summary}</p>
 			<div aria-hidden className="mt-auto pt-8">
-				<div className="flex h-44 items-end border-(--plank) border-b-[3px] sm:h-56">
+				<div className="group/bars flex h-44 items-end border-(--plank) border-b-[3px] sm:h-56">
 					{bars.map(({ label, watches, share }) => (
 						<div
 							key={label}
-							className={`flex h-full min-w-0 flex-1 flex-col justify-end text-center text-sm tabular-nums ${isDense ? "px-px sm:px-0.5" : "px-0.5 sm:px-1"}`}
+							className={`relative flex h-full min-w-0 flex-1 flex-col justify-end text-center text-sm tabular-nums ${isDense ? "px-px sm:px-0.5" : "px-0.5 sm:px-1"}`}
 						>
 							{watches > 0 && (
-								<>
-									<span className={isDense ? "max-sm:hidden" : ""}>
-										{watches}
-									</span>
-									<span
-										className={`mt-1 min-h-0.5 rounded-t-[2px] bg-(--foreground) ${share === 1 ? "" : "opacity-50"}`}
-										// Leaves the number's line free above the highest bar.
-										style={{ height: `calc((100% - 1.5rem) * ${share})` }}
-									/>
-								</>
+								<BarTooltip
+									label={`${label}: ${watches} ${watches === 1 ? "Watch" : "Watches"}`}
+									look={look}
+								>
+									<div
+										// The tooltip sits on the bar, but the whole column answers the pointer.
+										className="group/bar flex min-h-6.5 flex-col before:absolute before:inset-0"
+										// 1.5rem is the number's line above the bar.
+										style={{
+											height: `calc((100% - 1.5rem) * ${share} + 1.5rem)`,
+										}}
+									>
+										<span className={isDense ? "max-sm:invisible" : ""}>
+											{watches}
+										</span>
+										<span
+											className={`mt-1 flex-1 rounded-t-[2px] bg-(--foreground) transition-opacity duration-150 group-hover/bar:opacity-100! ${share === 1 ? "group-has-[[data-slot=tooltip-trigger]:hover]/bars:opacity-50" : "opacity-50"}`}
+										/>
+									</div>
+								</BarTooltip>
 							)}
 						</div>
 					))}

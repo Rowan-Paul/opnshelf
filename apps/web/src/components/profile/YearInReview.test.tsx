@@ -1,5 +1,5 @@
 import type { YearInReviewDto, YearOnOpnshelfDto } from "@opnshelf/api";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YearInReview } from "./YearInReview";
 
@@ -25,7 +25,10 @@ vi.mock("@tanstack/react-router", () => ({
 		</a>
 	),
 }));
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 const show = {
 	mediaId: "9",
@@ -186,6 +189,29 @@ describe("YearInReview", () => {
 		expect(
 			screen.getByRole("heading", { name: "20:00 to 21:00" }),
 		).toBeTruthy();
+	});
+
+	it("names the bar the pointer is on", async () => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		const { container } = render(
+			<YearInReview isOwner={false} review={review} owner={owner} canShare />,
+		);
+		const bars = container.querySelectorAll(
+			".group\\/bars [data-slot=tooltip-trigger]",
+		);
+		// One month and two weekdays have Watches; an empty bar has nothing to say.
+		expect(bars).toHaveLength(3);
+		fireEvent.pointerMove(bars[2] as Element);
+		expect((await screen.findByRole("tooltip")).textContent).toBe(
+			"Thursday: 1 Watch",
+		);
 	});
 
 	it("sets the year beside everyone's, without counting private Watches", () => {
