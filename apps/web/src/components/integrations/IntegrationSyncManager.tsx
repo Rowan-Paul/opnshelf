@@ -1060,6 +1060,7 @@ function SyncIssue({
 	const rootKey = integrationKey(integration);
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
+	const [saved, setSaved] = useState(false);
 	const [matching, setMatching] = useState(false);
 	const [chosenTitle, setChosenTitle] =
 		useState<IntegrationMatchCandidateDto | null>(null);
@@ -1068,7 +1069,7 @@ function SyncIssue({
 		mutationFn: (body: IntegrationResolveDto) =>
 			integration.api.resolve(item.id, body),
 		...integrationSyncBusyRetry,
-		onSuccess: (_data, choice) => {
+		onSuccess: async (_data, choice) => {
 			posthog.capture("integration_issue_action_completed", {
 				provider: integration.id,
 				platform: "web",
@@ -1077,9 +1078,20 @@ function SyncIssue({
 				all_ratings: choice.allRatings ?? false,
 			});
 			setChoice(null);
-			void client.invalidateQueries({ queryKey: rootKey });
+			// Stay pending until the refreshed items arrive. Otherwise this item
+			// looks untouched, and the same choice can be sent again.
+			setSaved(true);
+			await client.invalidateQueries({ queryKey: rootKey });
+			setSaved(false);
 		},
 	});
+	const progress = !mutation.isPending
+		? null
+		: saved
+			? "Saved. Refreshing items…"
+			: isIntegrationSyncBusy(mutation.failureReason)
+				? "Waiting for the current sync to finish…"
+				: "Saving…";
 	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
 	return (
 		<article className="px-5 pb-5" aria-busy={mutation.isPending}>
@@ -1088,6 +1100,9 @@ function SyncIssue({
 					traktRecordTitle(item.remote) ??
 					"Removed record"}
 			</h3>
+			{progress && (
+				<output className="mt-2 block font-medium text-sm">{progress}</output>
+			)}
 			<p className="mt-2 text-(--foreground-muted) text-sm">
 				{integrationIssueRecovery(item) === "verify"
 					? `Saved in Opnshelf. We couldn’t confirm whether ${name} received it. Check again, or check your ${name} account before choosing a version.`
@@ -1416,7 +1431,8 @@ function SyncIssue({
 								className="btn btn-secondary max-w-full whitespace-normal"
 								onClick={() => setChoice(null)}
 							>
-								Cancel
+								{/* Closing does not stop a choice that is being saved. */}
+								{mutation.isPending ? "Close" : "Cancel"}
 							</button>
 							<button
 								type="button"
@@ -1436,11 +1452,6 @@ function SyncIssue({
 						</div>
 					</DialogContent>
 				</Dialog>
-			)}
-			{mutation.isPending && isIntegrationSyncBusy(mutation.failureReason) && (
-				<output className="mt-3 block text-(--foreground-muted) text-sm">
-					Waiting for the current sync to finish…
-				</output>
 			)}
 			{Boolean(mutation.error) && (
 				<p className="mt-3" role="alert">

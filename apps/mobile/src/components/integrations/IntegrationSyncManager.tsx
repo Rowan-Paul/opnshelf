@@ -1159,6 +1159,7 @@ function SyncIssue({
 	const insets = useSafeAreaInsets();
 	const client = useQueryClient();
 	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
+	const [saved, setSaved] = useState(false);
 	const [matching, setMatching] = useState(false);
 	const [chosenTitle, setChosenTitle] =
 		useState<IntegrationMatchCandidateDto | null>(null);
@@ -1167,7 +1168,7 @@ function SyncIssue({
 		mutationFn: (body: IntegrationResolveDto) =>
 			integration.api.resolve(item.id, body),
 		...integrationSyncBusyRetry,
-		onSuccess: (_data, choice) => {
+		onSuccess: async (_data, choice) => {
 			posthog?.capture("integration_issue_action_completed", {
 				provider: integration.id,
 				platform: "mobile",
@@ -1176,9 +1177,20 @@ function SyncIssue({
 				all_ratings: choice.allRatings ?? false,
 			});
 			setChoice(null);
-			void client.invalidateQueries({ queryKey: rootKey });
+			// Stay pending until the refreshed items arrive. Otherwise this item
+			// looks untouched, and the same choice can be sent again.
+			setSaved(true);
+			await client.invalidateQueries({ queryKey: rootKey });
+			setSaved(false);
 		},
 	});
+	const progress = !mutation.isPending
+		? null
+		: saved
+			? "Saved. Refreshing items…"
+			: isIntegrationSyncBusy(mutation.failureReason)
+				? "Waiting for the current sync to finish…"
+				: "Saving…";
 	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
 	return (
 		<View className={card}>
@@ -1187,6 +1199,14 @@ function SyncIssue({
 					traktRecordTitle(item.remote) ??
 					"Removed record"}
 			</Text>
+			{progress && (
+				<Text
+					accessibilityLiveRegion="polite"
+					className="font-medium text-foreground text-sm leading-5"
+				>
+					{progress}
+				</Text>
+			)}
 			<Text selectable className={copy}>
 				{integrationIssueRecovery(item) === "verify"
 					? `Saved in Opnshelf. We couldn’t confirm whether ${name} received it. Check again, or check your ${name} account before choosing a version.`
@@ -1493,7 +1513,11 @@ function SyncIssue({
 										{traktError(mutation.error)}
 									</Text>
 								)}
-								<Action label="Cancel" onPress={() => setChoice(null)} />
+								{/* Closing does not stop a choice that is being saved. */}
+								<Action
+									label={mutation.isPending ? "Close" : "Cancel"}
+									onPress={() => setChoice(null)}
+								/>
 								<Action
 									primary
 									label={
@@ -1513,11 +1537,6 @@ function SyncIssue({
 						</View>
 					</View>
 				</BottomSheetModal>
-			)}
-			{mutation.isPending && isIntegrationSyncBusy(mutation.failureReason) && (
-				<Text accessibilityLiveRegion="polite" className={copy}>
-					Waiting for the current sync to finish…
-				</Text>
 			)}
 			{Boolean(mutation.error) && (
 				<Text selectable accessibilityRole="alert" className={copy}>

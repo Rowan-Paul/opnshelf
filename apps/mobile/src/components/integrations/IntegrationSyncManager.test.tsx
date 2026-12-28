@@ -36,6 +36,11 @@ const mocks = vi.hoisted(() => ({
 	syncState: "idle",
 	missing: false,
 	loadingNext: false,
+	pending: false,
+	resolved: undefined as
+		| ((data: unknown, choice: unknown) => Promise<void>)
+		| undefined,
+	invalidate: vi.fn(async () => {}),
 }));
 vi.mock("@opnshelf/api", async (original) => ({
 	...(await original<typeof import("@opnshelf/api")>()),
@@ -143,8 +148,15 @@ vi.mock("@tanstack/react-query", () => ({
 						ignored: 0,
 					},
 				},
-	useMutation: () => ({ mutate: mocks.mutate, isPending: false }),
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useMutation: (options: {
+		mutationKey?: string[];
+		onSuccess?: typeof mocks.resolved;
+	}) => {
+		const resolves = options.mutationKey?.at(-1) === "resolve";
+		if (resolves) mocks.resolved = options.onSuccess;
+		return { mutate: mocks.mutate, isPending: resolves && mocks.pending };
+	},
+	useQueryClient: () => ({ invalidateQueries: mocks.invalidate }),
 }));
 vi.mock("react-native", () => ({
 	View: "view",
@@ -189,6 +201,7 @@ beforeEach(() => {
 	mocks.uncertain = false;
 	mocks.missing = false;
 	mocks.loadingNext = false;
+	mocks.pending = false;
 	mocks.candidate = false;
 	mocks.unmatched = false;
 	mocks.issues = false;
@@ -720,4 +733,30 @@ it("shows that the next review item is loading and disables the current one", ()
 		pointerEvents: "none",
 		accessibilityElementsHidden: true,
 	});
+});
+
+it("says a choice is saved until the review items refresh", async () => {
+	mocks.active = true;
+	mocks.uncertain = true;
+	mocks.pending = true;
+	mount(false, true);
+	const output = () => JSON.stringify(renderer.toJSON());
+	expect(output()).toContain("Saving…");
+	let finishRefresh = () => {};
+	mocks.invalidate.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve) => {
+				finishRefresh = resolve;
+			}),
+	);
+	let done: Promise<void> | undefined;
+	act(() => {
+		done = mocks.resolved?.({}, { action: "retry" });
+	});
+	expect(output()).toContain("Saved. Refreshing items…");
+	await act(async () => {
+		finishRefresh();
+		await done;
+	});
+	expect(output()).not.toContain("Saved. Refreshing items…");
 });

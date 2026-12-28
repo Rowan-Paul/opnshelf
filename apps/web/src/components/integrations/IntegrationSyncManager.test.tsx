@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
 	issueRead: vi.fn(),
 	issuePages: 1,
 	nextPage: undefined as Promise<void> | undefined,
+	refetch: undefined as Promise<void> | undefined,
 	ignored: false,
 	uncertain: false,
 	status: "paused",
@@ -64,6 +65,7 @@ const issues = async (query: { view?: string; page?: number }) => {
 	mocks.issueRead(query);
 	const page = query.page ?? 1;
 	if (page > 1) await mocks.nextPage;
+	await mocks.refetch;
 	return {
 		items: (query.view === "ignored" ? mocks.ignored : mocks.issue)
 			? [
@@ -163,6 +165,7 @@ beforeEach(() => {
 	mocks.issue = false;
 	mocks.issuePages = 1;
 	mocks.nextPage = undefined;
+	mocks.refetch = undefined;
 	mocks.candidate = false;
 	mocks.unmatched = false;
 	mocks.ignored = false;
@@ -632,6 +635,51 @@ it("names the provider's title and the chosen title before confirming a match", 
 			expect.anything(),
 		),
 	);
+});
+
+it("says a choice is saved and blocks a second one until items refresh", async () => {
+	mocks.issue = true;
+	mount(false, false, true);
+	const ignore = await screen.findByRole("button", {
+		name: "Ignore this item",
+	});
+	let finishRefetch = () => {};
+	mocks.refetch = new Promise<void>((resolve) => {
+		finishRefetch = resolve;
+	});
+	fireEvent.click(ignore);
+	await screen.findByText("Saved. Refreshing items…");
+	expect(ignore.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(ignore);
+	expect(mocks.resolve).toHaveBeenCalledTimes(1);
+	finishRefetch();
+	// The same item can come back, and must be usable again.
+	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
+	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
+});
+
+it("keeps showing progress on the item after its sheet is closed", async () => {
+	mocks.issue = true;
+	mocks.candidate = true;
+	let finishSave = () => {};
+	mocks.resolve.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finishSave = () => resolve({} as SyncStatusDto);
+			}),
+	);
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Link this Watch" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
+	const dialog = screen.getByRole("dialog");
+	await waitFor(() => expect(within(dialog).queryByText("Cancel")).toBeNull());
+	fireEvent.click(within(dialog).getAllByText("Close")[0]);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(screen.getByText("Saving…")).toBeTruthy();
+	finishSave();
+	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
 });
 
 it("dims and disables the current review item while the next page loads", async () => {
