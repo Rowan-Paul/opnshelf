@@ -83,7 +83,13 @@ import {
 	type SyncRecord,
 } from "./reconcile";
 import { runInBackground } from "../tmdb/tmdb-pacer";
-import { dbDateFromMs, dbDateFromNow, dbNow, nowMs } from "../common/time";
+import {
+	dbDateFromMs,
+	dbDateFromNow,
+	dbNow,
+	epochMs,
+	nowMs,
+} from "../common/time";
 
 export type IntegrationSettings = SyncRecordTypes & {
 	direction: Direction;
@@ -1110,13 +1116,23 @@ export abstract class IntegrationSyncService<Credential>
 				)
 					continue;
 				const near = candidates(l, remoteByMedia.get(mediaKey(l)) ?? []);
+				// Sync did not see private Lists before 2026-12-28. One that is older
+				// than the connection is history, not a List added since.
+				const history =
+					c.historyScope === "future" &&
+					isListRecord(l) &&
+					l.visibility === "private" &&
+					l.createdAt !== undefined &&
+					epochMs(l.createdAt) < c.createdAt.getTime();
 				creations.push({
 					connectionId: c.id,
 					kind: l.kind,
 					localKey: l.key,
 					localBase: json(l),
 					eligible:
-						enabled(c, l) && (c.initialised || c.historyScope === "all"),
+						enabled(c, l) &&
+						!history &&
+						(c.initialised || c.historyScope === "all"),
 					issue:
 						near.length &&
 						(l.kind === "watch" || isListRecord(l) || isContentRecord(l))

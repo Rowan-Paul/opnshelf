@@ -45,6 +45,20 @@ const desired: SyncRecord = {
 		],
 	}),
 };
+type StatusFilter = {
+	status?: null | { not: string };
+	OR?: StatusFilter[];
+};
+/** Filters like PostgreSQL, where NULL <> 'deleted' does not match. */
+function matchesStatus(
+	{ status: wanted, OR }: StatusFilter,
+	status: string | null,
+): boolean {
+	if (OR) return OR.some((filter) => matchesStatus(filter, status));
+	if (wanted === undefined) return true;
+	if (wanted === null) return status === null;
+	return status !== null && status !== wanted.not;
+}
 function fixture(visibility: "public" | "private") {
 	const records = new Map<
 		string,
@@ -56,7 +70,12 @@ function fixture(visibility: "public" | "private") {
 		}
 	>();
 	const positions = new Map<string, number>();
-	let scopes: object[] = [];
+	let scopes: {
+		listRkey: string;
+		visibility: string;
+		targetVisibility: string | null;
+		status: string | null;
+	}[] = [];
 	let serial = 0;
 	const calls: { method: string; body: Record<string, unknown> }[] = [];
 	const session = {
@@ -87,7 +106,11 @@ function fixture(visibility: "public" | "private") {
 			if (method.endsWith("listRecords"))
 				return reply({
 					records: [...records.values()]
-						.filter((r) => r.collection === body.collection)
+						.filter(
+							(r) =>
+								r.collection === body.collection &&
+								method.includes(".space.") === (visibility === "private"),
+						)
 						.map((r) => ({
 							...r,
 							uri: `at://${did}/${r.collection}/${r.rkey}`,
@@ -137,7 +160,9 @@ function fixture(visibility: "public" | "private") {
 			),
 		},
 		privacyScope: {
-			findMany: vi.fn(async () => scopes),
+			findMany: vi.fn(async ({ where }: { where: StatusFilter }) =>
+				scopes.filter((scope) => matchesStatus(where, scope.status)),
+			),
 			updateMany: vi.fn(async () => ({ count: 1 })),
 		},
 		listItem: {
@@ -183,7 +208,10 @@ function fixture(visibility: "public" | "private") {
 		prepareNewList: vi.fn(),
 		activateNewList: vi.fn(async () => {
 			if (visibility === "private")
-				scopes = [{ listRkey: rkey, visibility, targetVisibility: null }];
+				scopes = [
+					// The status of a scope whose privacy change is finished.
+					{ listRkey: rkey, visibility, targetVisibility: null, status: null },
+				];
 		}),
 	};
 	const local = new LocalSyncLists(
@@ -281,6 +309,14 @@ describe("List PDS transfers", () => {
 			});
 		},
 	);
+	it("does not take a settled private List for a deleted one", async () => {
+		const f = fixture("private");
+		const list = await f.local.write(did, desired, null, rkey);
+		if (!list) throw new Error("Missing fixture List");
+		await expect(f.local.confirmDeleted(did, list)).rejects.toThrow(
+			"The PDS still has this List",
+		);
+	});
 	it.each(["public", "private"] as const)(
 		"reads the same %s List from the index without repository requests",
 		async (visibility) => {
@@ -317,7 +353,8 @@ describe("List PDS transfers", () => {
 			] as never);
 			const requests = f.calls.length;
 			expect(await f.local.indexed(did, { lists: true }, [rkey])).toEqual([
-				expected,
+				// The index keeps its own date, which never decides what to sync.
+				{ ...expected, createdAt: createdAt.toISOString() },
 			]);
 			expect(f.calls).toHaveLength(requests);
 		},

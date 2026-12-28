@@ -332,6 +332,14 @@ describe("Popfeed Lists", () => {
 		).rejects.toThrow("no notes");
 		expect(repo.create).not.toHaveBeenCalled();
 	});
+	it("never publishes a private List or watchlist", async () => {
+		for (const kind of ["list", "watchlist"] as const)
+			await expect(
+				writer.write({ ...list([member("1")]), kind, visibility: "private" }),
+			).rejects.toThrow("private List is not sent");
+		expect(repo.create).not.toHaveBeenCalled();
+		expect(repo.put).not.toHaveBeenCalled();
+	});
 	it("keeps the movie watchlist in step and refuses shows", async () => {
 		const watchlist = (items: ReturnType<typeof member>[]) =>
 			({

@@ -99,6 +99,10 @@ export class PopfeedWriter {
 		previous?: SyncRecord | null,
 		onCreated?: (record: SyncRecord) => Promise<void>,
 	): Promise<void> {
+		if (!remove && record.visibility === "private")
+			throw unrepresentable(
+				"Popfeed records are public, so this private List is not sent. Make it public in Opnshelf to sync it.",
+			);
 		const repo = await this.repo.read();
 		if (record.kind === "watch")
 			return record.mediaType === "episode"

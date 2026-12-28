@@ -1,9 +1,12 @@
+import { cidForCbor } from "@atproto/common";
 import { isSyncBusy } from "../integrations/integration-error";
 import {
 	LOCAL_CHANGED,
 	TITLE_NOT_FOUND,
 } from "../integrations/integration-sync.service";
 import { LocalSyncLists } from "../integrations/local-lists.service";
+import { syncPdsRequests } from "../integrations/sync-pds";
+import { privacyRepositoryConfig } from "../privacy/privacy-category";
 import { Logger } from "@nestjs/common";
 import { encodeContent, isContentRecord } from "../integrations/content-value";
 import { WatchAccountLock } from "../privacy/watch-account-lock";
@@ -308,6 +311,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	async function configureLists(
 		direction: "inbound" | "outbound" | "both",
 		kind: "list" | "watchlist" | "favorites" = "list",
+		historyScope: "all" | "future" = "all",
 	) {
 		await service.configure(userDid, {
 			direction,
@@ -318,10 +322,136 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			favorites: kind === "favorites",
 			listPublicationConsent: true,
 			publicationConsent: false,
-			historyScope: "all",
+			historyScope,
 		});
 		await tick();
 	}
+	it("leaves private Lists older than a future-only connection out of sync until they change", async () => {
+		await configureLists("both", "list", "future");
+		await tick();
+		const privateList = (key: string, title: string, createdAt: string) => ({
+			...curated(key, []),
+			title,
+			value: encodeList({ name: title, description: "", items: [] }),
+			createdAt,
+		});
+		localRecords = [
+			privateList("list:old", "Old", "2020-01-01T00:00:00.000Z"),
+			privateList("list:new", "New", "2999-01-01T00:00:00.000Z"),
+		];
+		await tick();
+		await tick();
+		expect(remoteRecords.map((r) => r.title)).toEqual(["New"]);
+		localRecords[0] = privateList(
+			"list:old",
+			"Old, renamed",
+			"2020-01-01T00:00:00.000Z",
+		);
+		await tick();
+		await tick();
+		expect(remoteRecords.map((r) => r.title).sort()).toEqual([
+			"New",
+			"Old, renamed",
+		]);
+	});
+	it("keeps the Trakt List when its Opnshelf List becomes private", async () => {
+		const rkey = "3m5esn73w2s2j";
+		const uri = `at://${userDid}/xyz.opnshelf.list/${rkey}`;
+		const createdAt = "2026-01-01T00:00:00.000Z";
+		const cid = (await cidForCbor({ rkey })).toString();
+		const stored = [
+			{
+				uri,
+				cid,
+				value: {
+					$type: "xyz.opnshelf.list",
+					name: "Weekend",
+					slug: "weekend",
+					isDefault: false,
+					createdAt,
+				},
+			},
+		];
+		let visibility = "public";
+		const session = {
+			did: userDid,
+			getTokenInfo: async () => ({
+				scope: privacyRepositoryConfig("lists", rkey).scope,
+			}),
+			fetchHandler: async (path: string) => {
+				const url = new URL(path, "http://fixture.test");
+				const method = url.pathname.split("/").at(-1) ?? "";
+				const reply = (value: unknown) => Response.json(value);
+				if (method.endsWith("getSpace"))
+					return reply({
+						policy: { $type: "com.atproto.personalspace.policy" },
+					});
+				if (method.endsWith("listMembers")) return reply({ members: [] });
+				if (!method.endsWith("listRecords"))
+					throw new Error(`Unexpected fixture method: ${method}`);
+				const here =
+					method.includes(".space.") === (visibility === "private") &&
+					url.searchParams.get("collection") === "xyz.opnshelf.list";
+				return reply({
+					records: here
+						? stored.map((r) => ({
+								...r,
+								collection: "xyz.opnshelf.list",
+								rkey,
+							}))
+						: [],
+				});
+			},
+		};
+		vi.spyOn(syncPdsRequests, "run").mockImplementation(async (_did, request) =>
+			request(),
+		);
+		const lists = new LocalSyncLists(
+			db as unknown as PrismaService,
+			{} as never,
+			{} as never,
+			{ restore: async () => session } as never,
+		);
+		localApi.snapshot.mockImplementation(async (_did, options) =>
+			lists.snapshot(userDid, options as { lists?: boolean }),
+		);
+		localApi.confirmDeleted.mockImplementation((async (
+			_did: string,
+			previous: SyncRecord,
+		) => lists.confirmDeleted(userDid, previous)) as never);
+		try {
+			await db.list.create({
+				data: { userDid, rkey, uri, cid, name: "Weekend", slug: "weekend" },
+			});
+			remoteRecords = [{ ...curated("list:22", []), remoteId: 22 }];
+			await configureLists("both");
+			await tick();
+			expect(
+				await db.integrationEntry.findFirstOrThrow({
+					where: ownedEntries(userDid),
+				}),
+			).toMatchObject({ linked: true, localKey: `list:${rkey}` });
+			visibility = "private";
+			await db.privacyScope.create({
+				data: {
+					userDid,
+					key: `lists:${rkey}`,
+					category: "lists",
+					listRkey: rkey,
+					visibility,
+				},
+			});
+			await tick();
+			await tick();
+			expect(remoteRecords).toHaveLength(1);
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+		} finally {
+			localApi.snapshot.mockImplementation(async () =>
+				structuredClone(localRecords),
+			);
+			localApi.confirmDeleted.mockImplementation(async () => undefined);
+		}
+	});
 	it.each(["inbound", "outbound", "both"] as const)(
 		"preserves an unreadable linked List and syncs a healthy List (%s)",
 		async (direction) => {
