@@ -8,19 +8,22 @@ import { useEffect, useRef } from "react";
 import { releaseNotesControllerMarkReadMutation } from "./generated/@tanstack/react-query.gen";
 import { releaseNotesControllerGetReadState } from "./generated/sdk.gen";
 import type { ReleaseNotesReadStateDto } from "./generated/types.gen";
-import type { ReleaseNote } from "./release-notes";
+import type { Changelog } from "./changelogs";
 
-export type ReleaseNotesOptions = { history?: boolean; enabled?: boolean };
+export type ChangelogsOptions = {
+	history?: boolean;
+	slug?: string;
+	enabled?: boolean;
+};
 
-/** Shared account acknowledgement behavior; clients supply their feed transport. */
-export function useReleaseNotesState(
+export function useChangelogsState(
 	userDid: string | undefined,
-	feedOptions: UseQueryOptions<ReleaseNote[], Error, ReleaseNote[], string[]>,
-	{ history = false, enabled = true }: ReleaseNotesOptions = {},
+	feedOptions: UseQueryOptions<Changelog[], Error, Changelog[], string[]>,
+	{ history = false, slug, enabled = true }: ChangelogsOptions = {},
 ) {
 	const client = useQueryClient();
 	const feed = useQuery({ ...feedOptions, enabled });
-	const readKey = ["release-notes-read", userDid];
+	const readKey = ["changelogs-read", userDid];
 	const read = useQuery({
 		queryFn: async ({ signal }) => {
 			const { data } = await releaseNotesControllerGetReadState({
@@ -35,12 +38,14 @@ export function useReleaseNotesState(
 		refetchInterval: 60_000,
 	});
 	const newest = feed.data?.[0]?.publishedAt;
+	const showsNewest =
+		history || (slug !== undefined && slug === feed.data?.[0]?.slug);
 	const unread = Boolean(
 		userDid && newest && read.data && newest > read.data.readThrough,
 	);
 	const mark = useMutation({
 		...releaseNotesControllerMarkReadMutation(),
-		mutationKey: ["release-notes", "mark-read"],
+		mutationKey: ["changelogs", "mark-read"],
 		onMutate: () => ({ readKey }),
 		onSuccess: (data, _variables, context) => {
 			client.setQueryData<ReleaseNotesReadStateDto>(context.readKey, (old) =>
@@ -53,7 +58,7 @@ export function useReleaseNotesState(
 	useEffect(() => {
 		const key = `${userDid}:${newest}`;
 		if (
-			!history ||
+			!showsNewest ||
 			!unread ||
 			!newest ||
 			!feed.isSuccess ||
@@ -62,7 +67,7 @@ export function useReleaseNotesState(
 			return;
 		attempted.current = key;
 		mutate({ body: { readThrough: newest } });
-	}, [history, unread, newest, feed.isSuccess, userDid, mutate]);
+	}, [showsNewest, unread, newest, feed.isSuccess, userDid, mutate]);
 	return {
 		...feed,
 		unread,
@@ -72,4 +77,34 @@ export function useReleaseNotesState(
 			if (newest) mutate({ body: { readThrough: newest } });
 		},
 	};
+}
+
+const decided = new Set<string>();
+
+export function useChangelogAnnouncement({
+	userDid,
+	changelogs,
+	tourSeen,
+	installedSlug,
+	open,
+}: {
+	userDid: string | undefined;
+	changelogs: Pick<
+		ReturnType<typeof useChangelogsState>,
+		"data" | "unread" | "readPending"
+	>;
+	tourSeen: boolean | undefined;
+	installedSlug?: string;
+	open: (slug: string) => void;
+}) {
+	const { data, unread, readPending } = changelogs;
+	useEffect(() => {
+		if (!userDid || !data || readPending || tourSeen === undefined) return;
+		if (decided.has(userDid)) return;
+		decided.add(userDid);
+		const newest = data[0];
+		if (!newest || !unread || !tourSeen) return;
+		if (installedSlug !== undefined && newest.slug !== installedSlug) return;
+		open(newest.slug);
+	}, [userDid, data, unread, readPending, tourSeen, installedSlug, open]);
 }

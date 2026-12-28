@@ -61,7 +61,7 @@ Numbering notes:
 | [0041-redis-caches-tmdb-reads-across-restarts.md](0041-redis-caches-tmdb-reads-across-restarts.md) | 0041 | Redis caches TMDB reads across restarts | Accepted and implemented; supersedes the reasoning that closed issue #67 |
 | [0042-watch-date-corrections-preserve-identity.md](0042-watch-date-corrections-preserve-identity.md) | 0042 | Watch date corrections preserve identity | Accepted; implemented |
 | [0043-featured-content-is-service-owned.md](0043-featured-content-is-service-owned.md) | 0043 | Featured Content is owned by the service | Accepted and implemented |
-| [0044-release-notes-use-web-content-and-private-read-state.md](0044-release-notes-use-web-content-and-private-read-state.md) | 0044 | Release Notes use Web content and private account read state | Accepted; implemented |
+| [0044-release-notes-use-web-content-and-private-read-state.md](0044-release-notes-use-web-content-and-private-read-state.md) | 0044 | Release Notes use Web content and private account read state | Accepted; implemented; amended by 0068 |
 | [0045-private-settings-use-an-opt-in-space.md](0045-private-settings-use-an-opt-in-space.md) | 0045 | Private Settings use an opt-in Space | Superseded by 0048; Settings experiment retired |
 | [0046-privacy-is-chosen-by-data-category.md](0046-privacy-is-chosen-by-data-category.md) | 0046 | Privacy is chosen by data category | Partially superseded by 0048; category privacy retained |
 | [0047-watch-privacy-uses-authoritative-repository-sync.md](0047-watch-privacy-uses-authoritative-repository-sync.md) | 0047 | Watch privacy uses authoritative repository sync | Partially superseded by 0048; authoritative sync retained |
@@ -85,3 +85,4 @@ Numbering notes:
 | [0065-mobile-launch-keeps-the-session-until-a-401.md](0065-mobile-launch-keeps-the-session-until-a-401.md) | 0065 | The Mobile App keeps a session until a 401, and starts with the saved user | Accepted |
 | [0066-local-reads-do-not-wait-for-a-token-refresh.md](0066-local-reads-do-not-wait-for-a-token-refresh.md) | 0066 | Local reads do not wait for a token refresh | Accepted |
 | [0067-shared-links-name-users-by-did.md](0067-shared-links-name-users-by-did.md) | 0067 | Shared links name Users by DID | Accepted; extends 0013 and 0023 |
+| [0068-changelogs-open-in-a-dialog-after-a-release.md](0068-changelogs-open-in-a-dialog-after-a-release.md) | 0068 | Changelogs open in a dialog after a release | Accepted; amends 0044 |

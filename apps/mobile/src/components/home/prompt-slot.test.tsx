@@ -88,26 +88,26 @@ describe("PromptSlot", () => {
 	it("hands the slot to the next Prompt when the winner stops applying", async () => {
 		const renderer = await render(
 			<>
-				<PromptSlotItem id="release-note">
-					<Card name="release-note" />
-				</PromptSlotItem>
 				<PromptSlotItem id="notification">
 					<Card name="notification" />
 				</PromptSlotItem>
+				<PromptSlotItem id="atstore-review">
+					<Card name="atstore-review" />
+				</PromptSlotItem>
 			</>,
 		);
-		expect(shown(renderer)).toEqual(["release-note"]);
+		expect(shown(renderer)).toEqual(["notification"]);
 
 		await act(async () => {
 			renderer.update(
 				<PromptSlot>
-					<PromptSlotItem id="notification">
-						<Card name="notification" />
+					<PromptSlotItem id="atstore-review">
+						<Card name="atstore-review" />
 					</PromptSlotItem>
 				</PromptSlot>,
 			);
 		});
-		expect(shown(renderer)).toEqual(["notification"]);
+		expect(shown(renderer)).toEqual(["atstore-review"]);
 	});
 
 	it("goes quiet for a few days after any dismissal", async () => {
@@ -180,8 +180,8 @@ describe("PromptSlot", () => {
 		const onShown = vi.fn();
 		const renderer = await render(
 			<>
-				<PromptSlotItem id="release-note">
-					<Card name="release-note" />
+				<PromptSlotItem id="notification">
+					<Card name="notification" />
 				</PromptSlotItem>
 				<PromptSlotItem id="atstore-review" onShown={onShown}>
 					<Card name="atstore-review" />

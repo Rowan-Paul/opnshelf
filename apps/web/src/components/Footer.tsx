@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Temporal } from "temporal-polyfill";
-import { useReleaseNotesLink } from "#/components/release-notes/ReleaseNotesDialog";
+import { useChangelogsLink } from "#/components/changelogs/ChangelogsDialog";
 import Logo from "./Logo";
 
 // Bluesky icon component using local SVG
@@ -45,7 +45,7 @@ const footerLinks = {
 };
 
 export default function Footer() {
-	const openNotes = useReleaseNotesLink();
+	const openNotes = useChangelogsLink();
 	const year = Temporal.Now.plainDateISO().year;
 
 	return (
@@ -93,11 +93,11 @@ export default function Footer() {
 					</p>
 					<div className="flex flex-wrap items-center justify-center gap-4">
 						<Link
-							to="/whats-new"
+							to="/changelogs"
 							onClick={(event) => openNotes(event)}
 							className="text-(--foreground-subtle) text-xs hover:text-(--foreground)"
 						>
-							What’s new
+							Changelogs
 						</Link>
 						<Link
 							to="/tos"

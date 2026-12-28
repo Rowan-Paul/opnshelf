@@ -1,12 +1,15 @@
 # ADR 0044: Release Notes use Web content and private account read state
 
-Status: Accepted; implemented in PR #439.
+Status: Accepted; implemented in PR #439. Amended by
+[ADR 0068](0068-changelogs-open-in-a-dialog-after-a-release.md): Release Notes are
+now Changelogs, live in `apps/web/content/changelogs/` and at `/changelogs`, open
+by themselves after a release, and are read once the newest one is shown.
 
 Release announcements previously lived in manual Bluesky posts. In the design
 conversation for issue #321, the operator agreed to in-app Release Notes, one
 history across clients, account-wide unread state, explicit platform availability,
 and publication beginning with the next release. Leaflet publishing was deferred.
-The [product brief](../prd/release-notes.md) records that agreement; the original
+The [product brief](../prd/changelogs.md) records that agreement; the original
 issue body alone is not the full specification.
 
 ## Decision
@@ -50,5 +53,5 @@ Opening a detail URL or editing existing copy does not acknowledge the history.
 - Apply the Backend migration before clients. This feature leaves the Mobile
   native version unchanged; deployments and OTA publication need operator approval.
 
-See the [authoring runbook](../runbooks/release-notes.md) for local preview and
+See the [authoring runbook](../runbooks/changelogs.md) for local preview and
 publication procedures.

@@ -2,6 +2,11 @@
 
 Issue: [#321](https://github.com/Rowan-Paul/opnshelf/issues/321)
 
+Amended by [ADR 0068](../adr/0068-changelogs-open-in-a-dialog-after-a-release.md):
+Release Notes are now **Changelogs**, the newest unread one opens over Home after a
+release instead of a card, and `/whats-new` became `/changelogs`. The text below is
+the original brief.
+
 Status: Design confirmed by the operator on 2026-10-03. Implemented and visually
 verified on Web and Android (Pixel 10, Android 17): Profile unread dot, Settings
 row, history, detail, and clearing the dot after reading. Verification used local

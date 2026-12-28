@@ -1,23 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import {
-	ReleaseNotesPage,
-	ReleaseNotesSkeleton,
-} from "#/components/release-notes/ReleaseNotes";
-import { getPageMeta } from "#/lib/media-meta";
-import { releaseNotesOptions } from "#/lib/release-notes-query";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
+/** The Changelogs' former URL. */
 export const Route = createFileRoute("/whats-new/")({
-	loader: ({ context }) =>
-		context.queryClient.ensureQueryData(releaseNotesOptions()),
-	head: ({ match }) => ({
-		meta: getPageMeta(
-			{
-				title: "What’s new | Opnshelf",
-				description: "The latest Opnshelf improvements and how to use them.",
-			},
-			match.pathname,
-		),
-	}),
-	pendingComponent: ReleaseNotesSkeleton,
-	errorComponent: () => <ReleaseNotesPage />,
-	component: () => <ReleaseNotesPage />,
+	beforeLoad: () => {
+		throw redirect({ to: "/changelogs", replace: true, statusCode: 301 });
+	},
 });

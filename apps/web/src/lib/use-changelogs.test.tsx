@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useReleaseNotes } from "./use-release-notes";
+import { useChangelogs } from "./use-changelogs";
 
 const mocks = vi.hoisted(() => ({
 	user: { did: "reader" } as { did: string } | null,
@@ -11,9 +11,9 @@ const mocks = vi.hoisted(() => ({
 	mark: vi.fn(),
 }));
 vi.mock("./auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock("./release-notes-query", () => ({
-	releaseNotesOptions: () => ({
-		queryKey: ["release-notes"],
+vi.mock("./changelogs-query", () => ({
+	changelogsOptions: () => ({
+		queryKey: ["changelogs"],
 		queryFn: mocks.fetch,
 		retry: false,
 	}),
@@ -49,17 +49,26 @@ afterEach(() => {
 	cleanup();
 	client.clear();
 });
-describe("Release Notes read behavior", () => {
-	it("shows unread on direct links without writing read state", async () => {
-		const { result } = renderHook(() => useReleaseNotes(), { wrapper });
+describe("Changelogs read behavior", () => {
+	it("leaves an older Changelog's reader unread", async () => {
+		const { result } = renderHook(() => useChangelogs({ slug: "older" }), {
+			wrapper,
+		});
 		await waitFor(() => expect(result.current.unread).toBe(true));
 		expect(mocks.mark).not.toHaveBeenCalled();
+	});
+	it("marks the newest Changelog read when it is shown on its own", async () => {
+		const { result } = renderHook(() => useChangelogs({ slug: "new" }), {
+			wrapper,
+		});
+		await waitFor(() => expect(mocks.mark).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(result.current.unread).toBe(false));
 	});
 	it("marks only the newest displayed entry, and clears all observers", async () => {
 		const { result } = renderHook(
 			() => ({
-				history: useReleaseNotes({ history: true }),
-				badge: useReleaseNotes(),
+				history: useChangelogs({ history: true }),
+				badge: useChangelogs(),
 			}),
 			{ wrapper },
 		);
@@ -71,7 +80,7 @@ describe("Release Notes read behavior", () => {
 	});
 	it("does not mark an unsuccessful history load", async () => {
 		mocks.fetch.mockRejectedValue(new Error("offline"));
-		const { result } = renderHook(() => useReleaseNotes({ history: true }), {
+		const { result } = renderHook(() => useChangelogs({ history: true }), {
 			wrapper,
 		});
 		await waitFor(() => expect(result.current.isError).toBe(true));
@@ -79,7 +88,7 @@ describe("Release Notes read behavior", () => {
 	});
 	it("keeps signed-out readers and caught-up accounts free of unread state", async () => {
 		mocks.user = null;
-		const { result } = renderHook(() => useReleaseNotes({ history: true }), {
+		const { result } = renderHook(() => useChangelogs({ history: true }), {
 			wrapper,
 		});
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -89,7 +98,7 @@ describe("Release Notes read behavior", () => {
 	});
 	it("retains the unread dot after a failed write and offers an explicit retry", async () => {
 		mocks.mark.mockRejectedValueOnce(new Error("offline"));
-		const { result } = renderHook(() => useReleaseNotes({ history: true }), {
+		const { result } = renderHook(() => useChangelogs({ history: true }), {
 			wrapper,
 		});
 		await waitFor(() => expect(result.current.markError).toBe(true));
@@ -107,7 +116,7 @@ describe("Release Notes read behavior", () => {
 				}),
 		);
 		const { rerender } = renderHook(
-			({ history }) => useReleaseNotes({ history }),
+			({ history }) => useChangelogs({ history }),
 			{ wrapper, initialProps: { history: true } },
 		);
 		await waitFor(() => expect(mocks.mark).toHaveBeenCalledTimes(1));
@@ -115,17 +124,17 @@ describe("Release Notes read behavior", () => {
 		rerender({ history: false });
 		await waitFor(() =>
 			expect(
-				client.getQueryData(["release-notes-read", "another-reader"]),
+				client.getQueryData(["changelogs-read", "another-reader"]),
 			).toBeDefined(),
 		);
 		act(() => resolve({ readThrough: latest }));
 		await waitFor(() =>
-			expect(client.getQueryData(["release-notes-read", "reader"])).toEqual({
+			expect(client.getQueryData(["changelogs-read", "reader"])).toEqual({
 				readThrough: latest,
 			}),
 		);
-		expect(
-			client.getQueryData(["release-notes-read", "another-reader"]),
-		).toEqual({ readThrough: "2026-09-01T00:00:00.000Z" });
+		expect(client.getQueryData(["changelogs-read", "another-reader"])).toEqual({
+			readThrough: "2026-09-01T00:00:00.000Z",
+		});
 	});
 });

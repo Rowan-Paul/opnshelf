@@ -26,6 +26,8 @@ import { Route as AdminFeaturedRouteImport } from './routes/admin.featured'
 import { Route as ApiOgRouteImport } from './routes/api.og'
 import { Route as ApiReleaseNotesRouteImport } from './routes/api.release-notes'
 import { Route as AuthCompleteRouteImport } from './routes/auth/complete'
+import { Route as ChangelogsIndexRouteImport } from './routes/changelogs.index'
+import { Route as ChangelogsSlugRouteImport } from './routes/changelogs.$slug'
 import { Route as EmbedReviewEditorRouteImport } from './routes/embed.review-editor'
 import { Route as IntegrationsProviderRouteImport } from './routes/integrations.$provider'
 import { Route as PickForMeResultRouteImport } from './routes/pick-for-me.result'
@@ -149,6 +151,16 @@ const ApiReleaseNotesRoute = ApiReleaseNotesRouteImport.update({
 const AuthCompleteRoute = AuthCompleteRouteImport.update({
   id: '/auth/complete',
   path: '/auth/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogsIndexRoute = ChangelogsIndexRouteImport.update({
+  id: '/changelogs/',
+  path: '/changelogs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogsSlugRoute = ChangelogsSlugRouteImport.update({
+  id: '/changelogs/$slug',
+  path: '/changelogs/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmbedReviewEditorRoute = EmbedReviewEditorRouteImport.update({
@@ -379,6 +391,7 @@ export interface FileRoutesByFullPath {
   '/api/og': typeof ApiOgRoute
   '/api/release-notes': typeof ApiReleaseNotesRoute
   '/auth/complete': typeof AuthCompleteRoute
+  '/changelogs/$slug': typeof ChangelogsSlugRoute
   '/embed/review-editor': typeof EmbedReviewEditorRoute
   '/integrations/$provider': typeof IntegrationsProviderRoute
   '/pick-for-me/result': typeof PickForMeResultRoute
@@ -389,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/social/find': typeof SocialFindRoute
   '/trakt-sync/attention': typeof TraktSyncAttentionRoute
   '/whats-new/$slug': typeof WhatsNewSlugRoute
+  '/changelogs/': typeof ChangelogsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/social/': typeof SocialIndexRoute
   '/whats-new/': typeof WhatsNewIndexRoute
@@ -435,6 +449,7 @@ export interface FileRoutesByTo {
   '/api/og': typeof ApiOgRoute
   '/api/release-notes': typeof ApiReleaseNotesRoute
   '/auth/complete': typeof AuthCompleteRoute
+  '/changelogs/$slug': typeof ChangelogsSlugRoute
   '/embed/review-editor': typeof EmbedReviewEditorRoute
   '/integrations/$provider': typeof IntegrationsProviderRoute
   '/pick-for-me/result': typeof PickForMeResultRoute
@@ -444,6 +459,7 @@ export interface FileRoutesByTo {
   '/social/find': typeof SocialFindRoute
   '/trakt-sync/attention': typeof TraktSyncAttentionRoute
   '/whats-new/$slug': typeof WhatsNewSlugRoute
+  '/changelogs': typeof ChangelogsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/social': typeof SocialIndexRoute
   '/whats-new': typeof WhatsNewIndexRoute
@@ -490,6 +506,7 @@ export interface FileRoutesById {
   '/api/og': typeof ApiOgRoute
   '/api/release-notes': typeof ApiReleaseNotesRoute
   '/auth/complete': typeof AuthCompleteRoute
+  '/changelogs/$slug': typeof ChangelogsSlugRoute
   '/embed/review-editor': typeof EmbedReviewEditorRoute
   '/integrations/$provider': typeof IntegrationsProviderRoute
   '/pick-for-me/result': typeof PickForMeResultRoute
@@ -500,6 +517,7 @@ export interface FileRoutesById {
   '/social/find': typeof SocialFindRoute
   '/trakt-sync_/attention': typeof TraktSyncAttentionRoute
   '/whats-new/$slug': typeof WhatsNewSlugRoute
+  '/changelogs/': typeof ChangelogsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/social/': typeof SocialIndexRoute
   '/whats-new/': typeof WhatsNewIndexRoute
@@ -550,6 +568,7 @@ export interface FileRouteTypes {
     | '/api/og'
     | '/api/release-notes'
     | '/auth/complete'
+    | '/changelogs/$slug'
     | '/embed/review-editor'
     | '/integrations/$provider'
     | '/pick-for-me/result'
@@ -560,6 +579,7 @@ export interface FileRouteTypes {
     | '/social/find'
     | '/trakt-sync/attention'
     | '/whats-new/$slug'
+    | '/changelogs/'
     | '/settings/'
     | '/social/'
     | '/whats-new/'
@@ -606,6 +626,7 @@ export interface FileRouteTypes {
     | '/api/og'
     | '/api/release-notes'
     | '/auth/complete'
+    | '/changelogs/$slug'
     | '/embed/review-editor'
     | '/integrations/$provider'
     | '/pick-for-me/result'
@@ -615,6 +636,7 @@ export interface FileRouteTypes {
     | '/social/find'
     | '/trakt-sync/attention'
     | '/whats-new/$slug'
+    | '/changelogs'
     | '/settings'
     | '/social'
     | '/whats-new'
@@ -660,6 +682,7 @@ export interface FileRouteTypes {
     | '/api/og'
     | '/api/release-notes'
     | '/auth/complete'
+    | '/changelogs/$slug'
     | '/embed/review-editor'
     | '/integrations/$provider'
     | '/pick-for-me/result'
@@ -670,6 +693,7 @@ export interface FileRouteTypes {
     | '/social/find'
     | '/trakt-sync_/attention'
     | '/whats-new/$slug'
+    | '/changelogs/'
     | '/settings/'
     | '/social/'
     | '/whats-new/'
@@ -719,6 +743,7 @@ export interface RootRouteChildren {
   ApiOgRoute: typeof ApiOgRoute
   ApiReleaseNotesRoute: typeof ApiReleaseNotesRoute
   AuthCompleteRoute: typeof AuthCompleteRoute
+  ChangelogsSlugRoute: typeof ChangelogsSlugRoute
   EmbedReviewEditorRoute: typeof EmbedReviewEditorRoute
   IntegrationsProviderRoute: typeof IntegrationsProviderRoute
   ProfileHandleRoute: typeof ProfileHandleRouteWithChildren
@@ -726,6 +751,7 @@ export interface RootRouteChildren {
   SignupGoogleRoute: typeof SignupGoogleRoute
   TraktSyncAttentionRoute: typeof TraktSyncAttentionRoute
   WhatsNewSlugRoute: typeof WhatsNewSlugRoute
+  ChangelogsIndexRoute: typeof ChangelogsIndexRoute
   WhatsNewIndexRoute: typeof WhatsNewIndexRoute
   DiscoverCollectionsIdRoute: typeof DiscoverCollectionsIdRoute
   IntegrationsProviderAttentionRoute: typeof IntegrationsProviderAttentionRoute
@@ -856,6 +882,20 @@ declare module '@tanstack/react-router' {
       path: '/auth/complete'
       fullPath: '/auth/complete'
       preLoaderRoute: typeof AuthCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelogs/': {
+      id: '/changelogs/'
+      path: '/changelogs'
+      fullPath: '/changelogs/'
+      preLoaderRoute: typeof ChangelogsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelogs/$slug': {
+      id: '/changelogs/$slug'
+      path: '/changelogs/$slug'
+      fullPath: '/changelogs/$slug'
+      preLoaderRoute: typeof ChangelogsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/embed/review-editor': {
@@ -1270,6 +1310,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOgRoute: ApiOgRoute,
   ApiReleaseNotesRoute: ApiReleaseNotesRoute,
   AuthCompleteRoute: AuthCompleteRoute,
+  ChangelogsSlugRoute: ChangelogsSlugRoute,
   EmbedReviewEditorRoute: EmbedReviewEditorRoute,
   IntegrationsProviderRoute: IntegrationsProviderRoute,
   ProfileHandleRoute: ProfileHandleRouteWithChildren,
@@ -1277,6 +1318,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupGoogleRoute: SignupGoogleRoute,
   TraktSyncAttentionRoute: TraktSyncAttentionRoute,
   WhatsNewSlugRoute: WhatsNewSlugRoute,
+  ChangelogsIndexRoute: ChangelogsIndexRoute,
   WhatsNewIndexRoute: WhatsNewIndexRoute,
   DiscoverCollectionsIdRoute: DiscoverCollectionsIdRoute,
   IntegrationsProviderAttentionRoute: IntegrationsProviderAttentionRoute,

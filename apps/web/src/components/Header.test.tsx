@@ -29,8 +29,8 @@ vi.mock("#/lib/auth-context", () => ({
 		logout: vi.fn(),
 	}),
 }));
-vi.mock("#/lib/use-release-notes", () => ({
-	useReleaseNotes: () => ({ unread: true }),
+vi.mock("#/lib/use-changelogs", () => ({
+	useChangelogs: () => ({ unread: true }),
 }));
 vi.mock("#/lib/search-dialog-context", () => ({
 	useSearchDialog: () => ({ open: false, setOpen: vi.fn() }),
@@ -78,7 +78,7 @@ describe("Header menus across the desktop breakpoint", () => {
 		desktop = true;
 		render(<Header />);
 		fireEvent.click(
-			screen.getByRole("button", { name: "User menu, unread release notes" }),
+			screen.getByRole("button", { name: "User menu, unread changelogs" }),
 		);
 		expect(await screen.findByRole("menu")).toBeTruthy();
 
@@ -91,7 +91,7 @@ describe("Header menus across the desktop breakpoint", () => {
 		desktop = false;
 		render(<Header />);
 		fireEvent.click(
-			screen.getByRole("button", { name: "Open menu, unread release notes" }),
+			screen.getByRole("button", { name: "Open menu, unread changelogs" }),
 		);
 		expect(screen.getByRole("navigation", { name: "Menu" })).toBeTruthy();
 
@@ -100,7 +100,7 @@ describe("Header menus across the desktop breakpoint", () => {
 		expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
 		expect(
 			screen
-				.getByRole("button", { name: "Open menu, unread release notes" })
+				.getByRole("button", { name: "Open menu, unread changelogs" })
 				.getAttribute("aria-expanded"),
 		).toBe("false");
 	});

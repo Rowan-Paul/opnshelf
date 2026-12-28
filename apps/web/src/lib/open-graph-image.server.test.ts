@@ -2,8 +2,8 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openGraphImageResponse } from "./open-graph-image.server";
 
-vi.mock("./release-notes.server", () => ({
-	publishedReleaseNotes: () => [
+vi.mock("./changelogs.server", () => ({
+	publishedChangelogs: () => [
 		{
 			slug: "public-update",
 			title: "A new update",
@@ -190,7 +190,7 @@ describe("Open Graph image endpoint", () => {
 		).toBe(200);
 	});
 
-	it("renders only published Release Notes", async () => {
+	it("renders only published Changelogs", async () => {
 		expect(
 			(
 				await openGraphImageResponse(
