@@ -1,9 +1,9 @@
 ---
 {
-  "status": "draft",
+  "status": "published",
   "slug": "achievements-and-your-year-in-review",
   "title": "Achievements and your Year in Review",
-  "publishedAt": "2026-12-28T18:00:00.000Z",
+  "publishedAt": "2026-12-28T17:43:11.000Z",
   "summary": "Collect Achievements for what you watch, share your year, and post your check-ins to Bluesky.",
   "platforms": {
     "web": { "status": "available" },
