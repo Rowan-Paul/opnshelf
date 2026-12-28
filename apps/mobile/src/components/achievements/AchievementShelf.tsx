@@ -7,14 +7,10 @@ import {
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
-import { type Ref, useCallback, useRef, useState } from "react";
-import {
-	Pressable,
-	Text as RNText,
-	View,
-	type ViewInstance,
-} from "react-native";
-import { ErrorState } from "@/components/ui/states";
+import { Disc } from "lucide-react-native";
+import { useCallback, useRef, useState } from "react";
+import { Pressable, Text as RNText, View } from "react-native";
+import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
@@ -32,29 +28,23 @@ const LINK_DELAY_MS = 1000;
 
 /**
  * A profile's Achievements as a shelf of disc cases, one per tier. Owners see
- * all of them, empty until unlocked; other people see only unlocked cases, and
- * no section at all when there are none.
+ * all of them, empty until unlocked; other people see only unlocked cases.
  */
 export function AchievementShelf({
 	handle,
 	did,
-	isOwner,
 	openTier,
 	onClose,
-	ref,
 }: {
 	handle: string;
 	/** Shared links name the User by DID (ADR 0067). */
 	did: string;
-	isOwner: boolean;
 	/** Tier key from a shared link, opened once it is on the shelf. */
 	openTier?: string;
 	onClose?: () => void;
-	/** The section itself, for a screen that scrolls to it. */
-	ref?: Ref<ViewInstance>;
 }) {
 	const columnWidth = useWideLayout() ? "33.33%" : "50%";
-	const { data, isPending, isError, isFetchedAfterMount, refetch } = useQuery(
+	const { data, isPending, isFetchedAfterMount, refetch } = useQuery(
 		achievementsControllerGetAchievementsOptions({ path: { handle } }),
 	);
 	const [selectedKey, setSelectedKey] = useState<string>();
@@ -84,40 +74,33 @@ export function AchievementShelf({
 
 	if (!data) {
 		if (isPending)
-			return <AchievementShelfSkeleton ref={ref} columnWidth={columnWidth} />;
-		if (!isError || !isOwner) return null;
+			return <AchievementShelfSkeleton columnWidth={columnWidth} />;
 		return (
-			<View ref={ref}>
-				<Text className="mb-3 text-display-3 text-foreground">
-					Achievements
-				</Text>
-				<ErrorState
-					title="Couldn't load your achievements"
-					onRetry={() => void refetch()}
-				/>
-			</View>
+			<ErrorState
+				title="Couldn't load achievements"
+				onRetry={() => void refetch()}
+			/>
 		);
 	}
 
 	const shelf = achievementShelf(data.items);
-	if (shelf.tracks.length === 0) return null;
+	if (shelf.tracks.length === 0)
+		return (
+			<EmptyState
+				variant="card"
+				icon={Disc}
+				message="No achievements unlocked yet."
+			/>
+		);
 	const openTrack = shelf.tracks.find(({ cases }) =>
 		cases.some(({ tier }) => tier.key === selectedKey),
 	);
 
 	return (
-		<View ref={ref}>
-			<View className="mb-4 flex-row flex-wrap items-baseline justify-between gap-x-3">
-				<Text
-					accessibilityRole="header"
-					className="text-display-3 text-foreground"
-				>
-					Achievements
-				</Text>
-				<Text className="text-muted-foreground text-sm">
-					{shelf.unlocked} of {shelf.total} unlocked
-				</Text>
-			</View>
+		<View>
+			<Text className="mb-4 text-muted-foreground text-sm">
+				{shelf.unlocked} of {shelf.total} unlocked
+			</Text>
 			<View className="flex-row flex-wrap gap-y-6">
 				{shelf.tracks.map(({ achievement, cases, unlocked, caption }) => (
 					<View key={achievement.key} style={{ width: columnWidth }}>
@@ -277,14 +260,12 @@ function Spine({
 
 function AchievementShelfSkeleton({
 	columnWidth,
-	ref,
 }: {
-	ref?: Ref<ViewInstance>;
 	columnWidth: "33.33%" | "50%";
 }) {
 	return (
-		<View ref={ref} accessibilityLabel="Loading achievements">
-			<View className="mb-4 h-7 w-40 rounded bg-background-subtle" />
+		<View accessibilityLabel="Loading achievements">
+			<View className="mb-4 h-5 w-32 rounded bg-background-subtle" />
 			<View className="flex-row flex-wrap gap-y-6">
 				{["a", "b", "c", "d", "e", "f"].map((key) => (
 					<View key={key} style={{ width: columnWidth }}>

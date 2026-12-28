@@ -56,12 +56,7 @@ function show(props: Partial<Parameters<typeof AchievementShelf>[0]> = {}) {
 				new QueryClient({ defaultOptions: { queries: { retry: false } } })
 			}
 		>
-			<AchievementShelf
-				handle="rowan.test"
-				did="did:plc:rowan"
-				isOwner
-				{...props}
-			/>
+			<AchievementShelf handle="rowan.test" did="did:plc:rowan" {...props} />
 		</QueryClientProvider>,
 	);
 }
@@ -104,21 +99,21 @@ it("explains why a Private Shelf unlock cannot be shared", async () => {
 
 it("does not open a locked tier from a link for someone else", async () => {
 	api.load = async () => ({ items: [movies(false)] });
-	show({ isOwner: false, openTier: "regular" });
+	show({ openTier: "regular" });
 	await screen.findByRole("button", { name: "Opening Night, unlocked" });
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.queryByText(/Regular/)).toBeNull();
 });
 
-it("offers the owner a retry and hides a failure from others", async () => {
+it("offers a retry after a failure and says when nothing is unlocked", async () => {
 	api.load = async () => {
 		throw new Error("down");
 	};
-	const own = show();
-	expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
-	own.unmount();
-	const { container } = show({ isOwner: false });
-	await waitFor(() => expect(container.innerHTML).toBe(""));
+	show();
+	const retry = await screen.findByRole("button", { name: "Try again" });
+	api.load = async () => ({ items: [] });
+	fireEvent.click(retry);
+	expect(await screen.findByText("No achievements unlocked yet.")).toBeTruthy();
 });
 
 it("closes a linked case when Back removes it from the address", async () => {
@@ -129,7 +124,6 @@ it("closes a linked case when Back removes it from the address", async () => {
 			<AchievementShelf
 				handle="rowan.test"
 				did="did:plc:rowan"
-				isOwner
 				openTier={openTier}
 			/>
 		</QueryClientProvider>

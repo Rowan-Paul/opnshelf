@@ -92,12 +92,12 @@ it("opens the unlocked case, and shares its link", async () => {
 	shareButtons()[0].props.onPress();
 	expect(mocks.share).toHaveBeenCalledWith(
 		expect.objectContaining({
-			path: "/profile/did:plc:a?achievement=pilot",
+			path: "/profile/did:plc:a/achievements?achievement=pilot",
 		}),
 	);
 	await act(async () => message().props.onPress());
 	expect(mocks.push).toHaveBeenCalledWith(
-		"/profile/rowan.test?achievement=pilot",
+		"/profile/rowan.test/achievements?achievement=pilot",
 	);
 	expect(view.toJSON()).toBeNull();
 });
@@ -115,14 +115,14 @@ it("shows batches one after another and lets each time out", async () => {
 	expect(view.toJSON()).toBeNull();
 });
 
-it("opens the Achievements section for several unlocks or earlier history", async () => {
+it("opens all Achievements for several unlocks or earlier history", async () => {
 	await announce(unlock("critic"), unlock("byline"));
 	await act(async () => message().props.onPress());
 	await announce(unlock("pilot", { unlockedAt: null }));
 	await act(async () => message().props.onPress());
 	expect(mocks.push.mock.calls).toEqual([
-		["/profile/rowan.test#achievements"],
-		["/profile/rowan.test#achievements"],
+		["/profile/rowan.test/achievements"],
+		["/profile/rowan.test/achievements"],
 	]);
 });
 

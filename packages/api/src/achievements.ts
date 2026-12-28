@@ -217,6 +217,22 @@ export function achievementShelf(items: AchievementDto[]) {
 	};
 }
 
+const RECENT_COUNT = 4;
+
+export function recentAchievements(items: AchievementDto[]): AchievementCase[] {
+	return items
+		.flatMap((achievement) =>
+			achievement.tiers.map((tier, index) => ({ achievement, tier, index })),
+		)
+		.filter(({ tier }) => tier.unlocked)
+		.sort(
+			(a, b) =>
+				(b.tier.unlockedAt ?? "").localeCompare(a.tier.unlockedAt ?? "") ||
+				b.index - a.index,
+		)
+		.slice(0, RECENT_COUNT);
+}
+
 export function achievementProgress(
 	achievement: Pick<AchievementDto, "value">,
 	tier: Pick<AchievementTierDto, "threshold">,
@@ -249,5 +265,8 @@ export function achievementNews(unlocks: AchievementUnlockDto[]) {
 	};
 }
 
+export const achievementsPath = (handleOrDid: string) =>
+	`/profile/${userSegment(handleOrDid)}/achievements`;
+
 export const achievementPath = (handleOrDid: string, tierKey: string) =>
-	`/profile/${userSegment(handleOrDid)}?achievement=${encodeURIComponent(tierKey)}`;
+	`${achievementsPath(handleOrDid)}?achievement=${encodeURIComponent(tierKey)}`;

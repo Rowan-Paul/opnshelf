@@ -26,6 +26,7 @@ async function open(url: string) {
 	const router = createRouter({
 		routeTree: root.addChildren([
 			user("/profile/$handle"),
+			user("/profile/$handle/achievements"),
 			user("/profile/$handle/lists/$listSlug"),
 			user("/reviews/$handle/$rkey"),
 		]),
@@ -39,8 +40,8 @@ it.each([
 	["/profile/did:plc:abc", "/profile/alice.test"],
 	["/profile/did%3Aplc%3Aabc", "/profile/alice.test"],
 	[
-		"/profile/did:plc:abc?achievement=pilot#achievements",
-		"/profile/alice.test?achievement=pilot#achievements",
+		"/profile/did:plc:abc/achievements?achievement=pilot",
+		"/profile/alice.test/achievements?achievement=pilot",
 	],
 	[
 		"/profile/did:plc:abc/lists/did:plc:abc",

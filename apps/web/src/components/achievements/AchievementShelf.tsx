@@ -14,25 +14,22 @@ const GRID = "grid grid-cols-2 gap-y-6 lg:grid-cols-3";
 
 /**
  * A profile's Achievements as a shelf of disc cases, one per tier. Owners see
- * all of them, empty until unlocked; other people see only unlocked cases, and
- * no section at all when there are none.
+ * all of them, empty until unlocked; other people see only unlocked cases.
  */
 export function AchievementShelf({
 	handle,
 	did,
-	isOwner,
 	openTier,
 	onClose,
 }: {
 	handle: string;
 	/** Shared links name the User by DID (ADR 0067). */
 	did: string;
-	isOwner: boolean;
 	/** Tier key from a shared link, opened once it is on the shelf. */
 	openTier?: string;
 	onClose?: () => void;
 }) {
-	const { data, isPending, isError, refetch } = useQuery({
+	const { data, isPending, refetch } = useQuery({
 		...achievementsControllerGetAchievementsOptions({ path: { handle } }),
 		// SSR reads a shared link signed out, without the owner's progress.
 		refetchOnMount: "always",
@@ -43,13 +40,12 @@ export function AchievementShelf({
 
 	if (!data) {
 		if (isPending) return <AchievementShelfSkeleton />;
-		if (!isError || !isOwner) return null;
 		return (
-			<section id="achievements" className="scroll-mt-20">
+			<section>
 				<h2 className="mb-3 text-display-3">Achievements</h2>
 				<div className="card flex flex-col items-center gap-3 p-6 text-center">
 					<p className="text-(--foreground-muted)">
-						Couldn't load your achievements.
+						Couldn't load achievements.
 					</p>
 					<button
 						type="button"
@@ -64,13 +60,23 @@ export function AchievementShelf({
 	}
 
 	const shelf = achievementShelf(data.items);
-	if (shelf.tracks.length === 0) return null;
+	if (shelf.tracks.length === 0)
+		return (
+			<section>
+				<h2 className="mb-3 text-display-3">Achievements</h2>
+				<div className="card p-6 text-center">
+					<p className="text-(--foreground-muted)">
+						No achievements unlocked yet.
+					</p>
+				</div>
+			</section>
+		);
 	const openTrack = shelf.tracks.find(({ cases }) =>
 		cases.some(({ tier }) => tier.key === selectedKey),
 	);
 
 	return (
-		<section id="achievements" className="scroll-mt-20">
+		<section>
 			<div className="mb-4 flex items-baseline justify-between gap-3">
 				<h2 className="text-display-3">Achievements</h2>
 				<span className="text-(--foreground-muted) text-sm">
@@ -149,12 +155,7 @@ function Spine({
 
 function AchievementShelfSkeleton() {
 	return (
-		<section
-			id="achievements"
-			className="scroll-mt-20"
-			aria-busy="true"
-			aria-label="Achievements"
-		>
+		<section aria-busy="true" aria-label="Achievements">
 			<div className="mb-4 h-7 w-40 animate-pulse rounded bg-(--background-subtle)" />
 			<div className={GRID}>
 				{["a", "b", "c", "d", "e", "f"].map((key) => (

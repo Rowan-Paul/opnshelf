@@ -17,7 +17,11 @@ vi.mock("expo-router", () => ({
 		m.focus = effect;
 	},
 }));
-vi.mock("@/components/ui/states", () => ({ ErrorState: "error" }));
+vi.mock("lucide-react-native", () => ({ Disc: "disc" }));
+vi.mock("@/components/ui/states", () => ({
+	EmptyState: "empty",
+	ErrorState: "error",
+}));
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/lib/use-wide-layout", () => ({ useWideLayout: () => false }));
 vi.mock("@/theme/colors", () => ({ useThemeColors: () => ({}) }));
@@ -68,7 +72,6 @@ function openLink() {
 				<AchievementShelf
 					handle="alex.test"
 					did="did:plc:alex"
-					isOwner={false}
 					openTier="regular"
 				/>
 			</QueryClientProvider>,

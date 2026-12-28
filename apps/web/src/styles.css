@@ -826,6 +826,12 @@ body {
   }
 }
 
+.achievement-set-still .achievement-front,
+.achievement-set-still .achievement-disc {
+  animation: none;
+  transform: none;
+}
+
 /* ==========================================================================
    Scrollbar
    ========================================================================== */
