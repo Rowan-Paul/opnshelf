@@ -1136,6 +1136,14 @@ export abstract class IntegrationSyncService<Credential>
 		const local = await this.local.snapshot(
 			userDid,
 			{
+				indexed: {
+					// A local List key is its kind and record key.
+					listRkeys: entries.flatMap((e) =>
+						isListRecord(e) && e.localKey
+							? [e.localKey.slice(e.localKey.indexOf(":") + 1)]
+							: [],
+					),
+				},
 				lists: c.lists && kinds.has("list"),
 				watchlist: c.watchlist && kinds.has("watchlist"),
 				favorites: c.favorites && kinds.has("favorites"),
