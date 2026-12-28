@@ -36,7 +36,6 @@ import {
 	Switch,
 	View,
 } from "react-native";
-import { BlueskyMark } from "@/components/marks/BlueskyMark";
 import { ConfettiSetting } from "@/components/settings/confetti-setting";
 import { IntegrationsSection } from "@/components/settings/IntegrationsSection";
 import { IntegrationPermissionRow } from "@/components/settings/integration-permission-row";
@@ -854,7 +853,6 @@ export function SettingsCategoryScreen({
 
 							<SettingsSection
 								title="Bluesky Cross-posts"
-								icon={<BlueskyMark size={20} />}
 								description="Connect once, then choose which Reviews should also appear on Bluesky, and whether your check-ins do."
 							>
 								<IntegrationPermissionRow
