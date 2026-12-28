@@ -71,6 +71,11 @@ export function listVersion(record: SyncRecord): string {
 		.digest("hex");
 }
 
+/** Identify the Opnshelf version of an item, so a choice covers only what the User saw. */
+export function shownVersion(record: SyncRecord | null): string {
+	return createHash("sha256").update(fingerprint(record)).digest("hex");
+}
+
 /** Read a List as complete when the User accepted exactly the gap it reports. */
 export function acceptMissingItems(
 	record: SyncRecord,

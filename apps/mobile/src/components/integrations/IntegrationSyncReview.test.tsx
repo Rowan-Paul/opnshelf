@@ -1,6 +1,8 @@
 import {
 	type IntegrationDefinition,
+	type IntegrationIssueDto,
 	type IntegrationIssuesDto,
+	integrationChoiceState,
 	type SyncStatusDto,
 	TRAKT_INTEGRATION,
 } from "@opnshelf/api";
@@ -185,4 +187,53 @@ it("keeps a saved choice blocked until a refresh succeeds", async () => {
 	await press("Try again");
 	expect(output()).not.toContain("Saved. Refreshing items…");
 	expect(button("Ignore this item").props.disabled).toBe(false);
+});
+
+it("ignores a page that was requested before the choice was saved", async () => {
+	const save = held<SyncStatusDto>();
+	resolve.mockImplementationOnce(() => save.promise);
+	await press("Ignore this item");
+	await press("Next");
+	const early = held<IntegrationIssuesDto>();
+	const fresh = held<IntegrationIssuesDto>();
+	issues
+		.mockImplementationOnce(() => early.promise)
+		.mockImplementationOnce(() => fresh.promise);
+	await press("Previous");
+	await settled(() => save.resolve({} as SyncStatusDto));
+	await settled(() => early.resolve(page(1)));
+	expect(item().props.pointerEvents).toBe("none");
+	await settled(() => fresh.resolve(page(1)));
+	expect(output()).toContain("Item 1 of 2");
+	expect(button("Ignore this item").props.disabled).toBe(false);
+});
+
+it("only marks items that a choice for several items covers", () => {
+	const rating = {
+		id: "rating",
+		kind: "rating",
+		ignored: false,
+		issue: "Both services have different Ratings. Choose which to use.",
+	} as IntegrationIssueDto;
+	const choices = [
+		{
+			status: "pending",
+			variables: { id: "list", body: { action: "remote" as const } },
+		},
+		{
+			status: "success",
+			data: 1,
+			variables: {
+				id: "other",
+				body: { action: "remote" as const, allRatings: true },
+			},
+		},
+	];
+	const progress = (item: Partial<IntegrationIssueDto>) =>
+		integrationChoiceState(choices, { ...rating, ...item }, 0).progress;
+	expect(progress({})).toBe("Saved. Refreshing items…");
+	expect(progress({ ignored: true })).toBeNull();
+	expect(progress({ kind: "list", id: "unrelated" })).toBeNull();
+	// A newer choice for all Ratings does not hide the one still being saved.
+	expect(progress({ kind: "list", id: "list" })).toBe("Saving…");
 });

@@ -2796,6 +2796,10 @@ export type IntegrationIssueDto = {
      * Titles that acceptMissing would remove from the Opnshelf List.
      */
     removals?: Array<string>;
+    /**
+     * Identifies the shown Opnshelf version. Send it back with a choice.
+     */
+    opnshelfVersion?: string;
     opnshelf?: SyncRecordDto;
     remote?: SyncRecordDto;
     candidates: Array<SyncRecordDto>;
@@ -2849,6 +2853,10 @@ export type IntegrationResolveDto = {
      * With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since.
      */
     listVersion?: string;
+    /**
+     * With remote, opnshelf or acceptMissing: the issue's opnshelfVersion the User saw. Sync asks again when the item in Opnshelf is no longer that version.
+     */
+    opnshelfVersion?: string;
 };
 
 export type IntegrationMatchCandidateDto = {

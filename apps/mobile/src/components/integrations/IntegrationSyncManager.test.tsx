@@ -143,7 +143,10 @@ vi.mock("@tanstack/react-query", () => ({
 				},
 	useMutation: () => ({ mutate: mocks.mutate, isPending: false }),
 	useMutationState: () => [],
-	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useQueryClient: () => ({
+		invalidateQueries: vi.fn(),
+		cancelQueries: vi.fn(),
+	}),
 }));
 vi.mock("react-native", () => ({
 	AccessibilityInfo: { announceForAccessibility: vi.fn() },

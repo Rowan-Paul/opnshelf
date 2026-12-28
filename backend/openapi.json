@@ -14259,6 +14259,10 @@
               "type": "string"
             }
           },
+          "opnshelfVersion": {
+            "type": "string",
+            "description": "Identifies the shown Opnshelf version. Send it back with a choice."
+          },
           "opnshelf": {
             "$ref": "#/components/schemas/SyncRecordDto"
           },
@@ -14362,6 +14366,10 @@
           "listVersion": {
             "type": "string",
             "description": "With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since."
+          },
+          "opnshelfVersion": {
+            "type": "string",
+            "description": "With remote, opnshelf or acceptMissing: the issue's opnshelfVersion the User saw. Sync asks again when the item in Opnshelf is no longer that version."
           }
         },
         "required": [

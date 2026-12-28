@@ -695,33 +695,41 @@ export function integrationChoiceState(
 		error?: unknown;
 		failureReason?: unknown;
 	}[],
-	id: string,
+	item: IntegrationIssueDto,
 	refreshedAt: number,
 ): { progress: string | null; error: unknown } {
-	const choice = choices
-		.filter(
-			({ variables }) =>
-				variables?.id === id ||
-				variables?.body.applyToAll ||
-				variables?.body.allRatings,
-		)
-		.at(-1);
-	if (choice?.status === "pending")
+	const own = choices.filter(({ variables }) => variables?.id === item.id);
+	const relevant = choices.filter(({ variables }) => {
+		if (!variables) return false;
+		const { id, body } = variables;
+		return (
+			id === item.id ||
+			(!item.ignored &&
+				((body.allRatings &&
+					item.kind === "rating" &&
+					item.issue ===
+						"Both services have different Ratings. Choose which to use.") ||
+					(body.applyToAll &&
+						(body.action === "ignore" ||
+							canApplyWatchDateChoiceToAll(item, body.action)))))
+		);
+	});
+	const pending = relevant.filter(({ status }) => status === "pending").at(-1);
+	if (pending)
 		return {
-			progress: isIntegrationSyncBusy(choice.failureReason)
+			progress: isIntegrationSyncBusy(pending.failureReason)
 				? "Waiting for the current sync to finish…"
 				: "Saving…",
 			error: null,
 		};
-	if (choice?.status === "success" && refreshedAt < (choice.data ?? 0))
+	if (
+		relevant.some(
+			({ status, data }) => status === "success" && refreshedAt < (data ?? 0),
+		)
+	)
 		return { progress: "Saved. Refreshing items…", error: null };
-	return {
-		progress: null,
-		error:
-			choice?.status === "error" && choice.variables?.id === id
-				? choice.error
-				: null,
-	};
+	const last = own.at(-1);
+	return { progress: null, error: last?.status === "error" ? last.error : null };
 }
 
 /** Retries a request the sync lease rejected (SYNC_BUSY) with thirty two-second

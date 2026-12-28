@@ -1115,7 +1115,7 @@ function SyncIssue({
 			return nowMs();
 		},
 		...integrationSyncBusyRetry,
-		onSuccess: (_savedAt, { body }) => {
+		onSuccess: async (_savedAt, { body }) => {
 			posthog.capture("integration_issue_action_completed", {
 				provider: integration.id,
 				platform: "web",
@@ -1124,6 +1124,9 @@ function SyncIssue({
 				all_ratings: body.allRatings ?? false,
 			});
 			setChoice(null);
+			// A page requested before the save can still arrive with old items, and
+			// invalidating does not replace a first request that is under way.
+			await client.cancelQueries({ queryKey: [...rootKey, "issues"] });
 			void client.invalidateQueries({ queryKey: rootKey });
 		},
 	});
@@ -1136,7 +1139,7 @@ function SyncIssue({
 	// untouched, and the same choice could be sent again.
 	const { progress, error } = integrationChoiceState(
 		choices,
-		item.id,
+		item,
 		refreshedAt,
 	);
 	const busy = progress !== null;
@@ -1205,6 +1208,7 @@ function SyncIssue({
 									onClick={() =>
 										setChoice({
 											action,
+											opnshelfVersion: item.opnshelfVersion,
 											...(integrationIssueRecovery(item) === "verify"
 												? { confirmedRemoteMissing: false }
 												: {}),
@@ -1231,6 +1235,7 @@ function SyncIssue({
 								setChoice({
 									action: "acceptMissing",
 									listVersion: item.listVersion,
+									opnshelfVersion: item.opnshelfVersion,
 								})
 							}
 						>
