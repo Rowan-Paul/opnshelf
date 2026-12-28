@@ -43,7 +43,7 @@ function note(slug: string, publishedAt: string): Changelog {
 
 // This is the announcement shipped with this bundle, not the newest server note.
 const installed = note(
-	"trakt-lists-with-missing-items",
+	"achievements-and-your-year-in-review",
 	"2026-12-14T18:30:45.714Z",
 );
 let renderer: ReactTestRenderer;
