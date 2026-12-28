@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	type IdentityEvent,
 	type RecordEvent,
@@ -174,6 +175,11 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 	private static readonly INDEX_BACKOFF_BASE_MS = 200;
 	private tab: Tap | null = null;
 	private channel: ReturnType<Tap["channel"]> | null = null;
+	/** Wait before the first reconnect to Tab; doubles while they keep failing. */
+	private static readonly RECONNECT_BASE_MS = 1_000;
+	/** Longest wait, and how long a connection must last to reset the backoff. */
+	private static readonly RECONNECT_MAX_MS = 30_000;
+	private readonly stopping = new AbortController();
 	private readonly tabUrl: string;
 	private readonly tabAdminPassword: string | undefined;
 	/**
@@ -238,7 +244,7 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 		// Handle record events (create, update, delete).
 		//
 		// Durability contract with Tab: SimpleIndexer acks an event only after
-		// this handler resolves. If the handler throws, TapChannel does NOT ack
+		// this handler resolves, on the connection that delivered it. If the handler throws, TapChannel does NOT ack
 		// and Tab will redeliver the event later. We exploit that here:
 		//  - Transient/infra failures (DB down, timeouts) are retried a few times
 		//    in-handler; if still failing we RETHROW so the event is not acked and
@@ -289,21 +295,62 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 			this.logger.error("Tab indexer error", err);
 		});
 
-		// Create WebSocket channel
-		this.channel = this.tab.channel(indexer);
+		// Runs in the background until shutdown (non-blocking)
+		void this.keepChannelOpen(this.tab, indexer);
+	}
 
-		// Start the channel in the background (non-blocking)
-		void this.channel
-			.start()
-			.then(() => {
-				this.logger.log("Tab ingester connected and ready");
-			})
-			.catch((err) => {
-				this.logger.error("Failed to start Tab channel", err);
+	/**
+	 * Keep one channel to Tab open until shutdown, with a new TapChannel for every
+	 * connection.
+	 *
+	 * TapChannel can redial by itself, but it then sends the acks it could not
+	 * deliver on the old connection to the new one. Tab reuses event ids after a
+	 * restart, so such an ack can remove a record we never received. Dropping
+	 * those acks with their channel is safe: Tab redelivers what was not acked,
+	 * and indexing a record twice has the same result as once.
+	 *
+	 * TapChannel also ends for good on an ordinary close or a refused upgrade,
+	 * which happen when Tab or a proxy in front of it restarts.
+	 */
+	private async keepChannelOpen(
+		tab: Tap,
+		indexer: SimpleIndexer,
+	): Promise<void> {
+		const { signal } = this.stopping;
+		let backoff = IngesterService.RECONNECT_BASE_MS;
+
+		while (!signal.aborted) {
+			let reason: unknown = "Tab closed the connection";
+			const startedAt = performance.now();
+			const channel = tab.channel(indexer, {
+				// Called before TapChannel redials: end this channel instead.
+				onReconnectError: (error) => {
+					reason = error;
+					void channel.destroy();
+				},
 			});
+			this.channel = channel;
+			try {
+				await channel.start();
+			} catch (error) {
+				reason = error;
+			}
+			if (signal.aborted) return;
+
+			if (performance.now() - startedAt >= IngesterService.RECONNECT_MAX_MS) {
+				backoff = IngesterService.RECONNECT_BASE_MS;
+			}
+			this.logger.warn(
+				`Lost the connection to Tab, reconnecting in ${backoff}ms: ${reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason)}`,
+			);
+			// Rejects only when shutdown aborts the wait.
+			await delay(backoff, undefined, { signal }).catch(() => {});
+			backoff = Math.min(backoff * 2, IngesterService.RECONNECT_MAX_MS);
+		}
 	}
 
 	private async stopIngester() {
+		this.stopping.abort();
 		if (this.channel) {
 			await this.channel.destroy();
 			this.channel = null;

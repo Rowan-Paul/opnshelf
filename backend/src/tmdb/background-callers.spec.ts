@@ -66,6 +66,7 @@ it("indexes Tab events in the TMDB background lane", async () => {
 	service["processRecordEventWithRetry"] = async () => {
 		lanes.push(isBackground());
 	};
+	service["keepChannelOpen"] = async () => {};
 	service["startIngester"]();
 
 	await tap.onRecord?.({});
