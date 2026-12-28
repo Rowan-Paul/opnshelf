@@ -1,3 +1,5 @@
+import { captureProductEvent } from "../analytics/capture";
+import { BackendEnv } from "../config/env.schema";
 import { TID } from "@atproto/common";
 import {
 	ConflictException,
@@ -40,6 +42,7 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 		private readonly privacy: ContentPrivacyCoordinator,
 		private readonly lists: ListsService,
 		private readonly store: ListAddRetryStore,
+		private readonly config: BackendEnv,
 	) {}
 
 	onModuleInit() {
@@ -281,6 +284,10 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 					}
 				},
 				(job, data) => this.retry(job.userDid, data, job.createdAt),
+				(did, outcome) =>
+					captureProductEvent(this.config, did, "list_add_retry_finished", {
+						outcome,
+					}),
 			);
 		} catch (error) {
 			if (

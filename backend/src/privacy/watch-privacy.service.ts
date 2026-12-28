@@ -7,6 +7,11 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import {
+	captureProductEvent,
+	isProductAnalyticsEnabled,
+} from "../analytics/capture";
+import { BackendEnv } from "../config/env.schema";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import type { AuthService } from "../auth/auth.service";
 import { includesWatchSpaceGrant } from "../auth/oauth-scopes";
@@ -52,6 +57,7 @@ export class WatchPrivacyService {
 		@Inject(AUTH_SERVICE) private readonly auth: Pick<AuthService, "restore">,
 		private readonly movies: MoviesService,
 		private readonly shows: ShowsService,
+		private readonly config: BackendEnv,
 	) {}
 
 	async status(did: string, session: unknown) {
@@ -287,6 +293,33 @@ export class WatchPrivacyService {
 		await this.syncNext();
 	}
 	async runMigration(migration: { userDid: string; jobId: string }) {
+		try {
+			await this.migrate(migration);
+		} catch (error) {
+			if (isProductAnalyticsEnabled(this.config)) {
+				const job = await this.prisma.backgroundJob
+					.findUnique({
+						where: { id: migration.jobId },
+						select: { status: true },
+					})
+					.catch(() => null);
+				// A busy account leaves the job waiting, which is no failure.
+				if (job?.status === "failed")
+					captureProductEvent(
+						this.config,
+						migration.userDid,
+						"data_visibility_change_failed",
+						{
+							category: "watches",
+							reason:
+								error instanceof WatchMigrationConflict ? "conflict" : "error",
+						},
+					);
+			}
+			throw error;
+		}
+	}
+	private async migrate(migration: { userDid: string; jobId: string }) {
 		const did = migration.userDid;
 		let ready = false;
 		await this.coordinator.batch(
@@ -370,12 +403,14 @@ export class WatchPrivacyService {
 		);
 		if (ready) {
 			let verifiedRecords: Snapshot = [];
+			let visibility: WatchVisibility | null = null;
 			try {
 				await this.coordinator.finish(
 					did,
 					migration.jobId,
 					async (tx) => this.reconcile(tx, did, verifiedRecords),
 					async (target, signal) => {
+						visibility = target;
 						const pds = new WatchMigrationPds(
 							did,
 							requireWatchSession(await this.auth.restore(did)),
@@ -421,6 +456,12 @@ export class WatchPrivacyService {
 						await pds.assertExistingPrivate();
 						verifiedRecords = records;
 					},
+				);
+				captureProductEvent(
+					this.config,
+					did,
+					"data_visibility_change_completed",
+					{ category: "watches", visibility },
 				);
 			} catch (error) {
 				if (!busy(error))

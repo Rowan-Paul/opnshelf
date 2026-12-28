@@ -30,7 +30,20 @@ All events have `platform=web|mobile|backend`. Existing `source` fields remain
 for compatibility; new code uses `surface` for UI location and `provider` for
 Trakt/Popfeed. Backend `distinct_id` is the same User DID identified by both clients.
 No raw content, usernames, emails, filled-in routes, tokens or request/response
-bodies are added. The HTTP success interceptor has an explicit controller/handler
+bodies are added.
+
+Every client event also carries `page`: the route it happened on without its
+identifiers, such as `/profile/*/achievements` or `/settings/privacy`. Web and Mobile
+write the same name for the same page (`analyticsPage` in `packages/api`). Group by
+`page` to see where a follow, like or card click came from; the older `source` values
+mix client names and places. A `$pageview` or `$screen` is sent for each new `page`.
+Before the December 2026 change it was sent for each section, so counts from before
+and after do not compare.
+
+"The December 2026 change" below was written on 28 December 2026. It is live on Web
+and Backend from the first release after that date, and on Mobile from its OTA update.
+
+The HTTP success interceptor has an explicit controller/handler
 allowlist and copies only categorical values. Add tests when extending that list.
 
 | Event | Owner | Meaning and useful properties |
@@ -45,7 +58,7 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `integration_action_completed` | Clients | API accepted an action: `sync`, `pause`, `resume` or `disconnect`; does not assert a finished run. |
 | `integration_issue_action_completed` | Clients | API accepted a choice/retry; `provider`, `action`, `record_type`, `all_ratings`. Does not assert successful retry. |
 | `integration_sync_prepared` | Backend core | Initial comparison persisted, before transfer batches. |
-| `integration_sync_completed` | Backend core | Meaningful completed batch: transfers, backlog, attention change or recovery. `transferred_count`, `remaining_count`, `needs_attention_count`, `duration_ms`, `direction`, `caught_up`. Idle healthy checks are excluded. |
+| `integration_sync_completed` | Backend core | A batch that transferred something, emptied the backlog, changed the attention count or recovered. `transferred_count`, `remaining_count`, `needs_attention_count`, `duration_ms`, `direction`, `caught_up`. Idle checks and checks of an unchanged backlog are excluded; until the December 2026 change the latter were about half of these events. |
 | `integration_sync_failed` | Backend core | Start of a failure episode; categorical error type and HTTP status only. Lock contention is deferred without a failure event. |
 | `integration_reconnect_required` | Backend core | Transition requiring reauthorization, including escalation from an existing failure. |
 | `integration_sync_recovered` | Backend core | First successful transfer/check batch after a run error; not a promise that every item is resolved. |
@@ -53,13 +66,36 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `show_page_not_found` | Web show-page 404 | The API returned 404 for a numeric public TMDB ID and the 404 page was rendered. Includes `http_status: 404`. `show_url` is rebuilt from the ID and a fixed placeholder slug. The incoming URL, slug, query and fragment are never copied. This is not an exception. |
 | `$exception` (Web route boundary) | Web page error | Includes the static `route_template` and `http_status` when the error has one. On Movie detail, Movie credits and Show detail routes, `page_url` is rebuilt from the numeric catalogue ID and a fixed placeholder slug. Other routes, incoming slugs, queries and fragments are not copied. |
 | `search_performed` | Shared React hook | First completed first-page result for a query/tab visit. Ignores placeholders, refetches and page appends. Only query length leaves the client. |
-| `watch_saved` | Backend HTTP success, check-in completion | A User logged a Watch in either client, including the Onboarding step and a completed Check-in; `watch_scope` is `movie`, `episode`, `season` or `show`. Use this for first-Watch funnels: `watch_logged` misses Onboarding. Excludes sync and Letterboxd Transfer. |
-| `letterboxd_transfer_completed` | Backend transfer worker | A Letterboxd Transfer finished writing. `watches_imported` counts new Watches; it is 0 when only other records came over or every row failed, so filter on `> 0` for a first successful import. No titles. |
+| `watch_saved` | Backend HTTP success, Check-in completion | A User logged a Watch in either client, including the Onboarding step and a completed Check-in; `watch_scope` is `movie`, `episode`, `season` or `show`, `via` is `manual` or `check_in`. Use this for first-Watch funnels. Excludes sync and Letterboxd Transfer. |
+| `watch_logged` | Clients | The client's own view of a manual Watch: `date_kind`, `items_logged`. Before the December 2026 change it missed Up Next, single Episode marks on Web and Onboarding. |
+| `watch_removed` | Backend HTTP success | `watch_scope`, and `mode`: `latest`, `all`, or `single` for one entry in the Watch history. |
+| `watch_date_changed` | Backend HTTP success | `watch_scope`; `date_kind` is `specified` or `undated`. |
+| `check_in_started` | Backend HTTP success | `media_type` is `movie` or `episode`; `replaced` when it took the place of another Check-in. |
+| `check_in_cancelled` | Backend CheckInsService | An active Check-in was removed. A replaced one is only reported by `replaced`. |
+| `check_in_bluesky_prompt_answered` | Backend HTTP success | First answer to posting Check-ins; `accepted`. |
+| `check_in_bluesky_posting_changed` | Backend HTTP success | The setting was saved; `enabled`. |
+| `check_in_bluesky_post_finished` | Backend HTTP success | `status` is `posted` or `failed`. |
+| `achievement_unlocked` | Backend AchievementsService | One tier reached, once per User; `achievement`, `tier` (1 is the first). Tiers reached before Achievements existed are excluded. |
+| `pick_for_me_requested` | Clients | The form was submitted; `minutes`, `media_type`, `progress`, `has_genre`, `service_count`. Shortcuts open the result page directly: count those with `page`. |
+| `featured_item_opened` | Clients | `target` is `media` or `source`; `media_type`. |
+| `atmochi_opened` | Clients | The Atmochi on a profile was opened. |
+| `atmochi_visibility_changed` | Backend HTTP success | `visible`. |
+| `letterboxd_transfer_uploaded`, `letterboxd_transfer_started`, `letterboxd_transfer_retried` | Backend HTTP success | An export was read, the User confirmed it, or ran the failed rows again. |
+| `letterboxd_transfer_completed` | Backend transfer worker | One run finished writing. `watches_imported` counts the Watches this run added, not those of earlier runs; `failed_count` counts rows still failed. `watches_imported` is 0 when only other records came over, so filter on `> 0` for a first successful import. No titles. |
+| `letterboxd_transfer_discarded` | Backend transfer service | `status` is where the transfer was: `matching`, `ready`, `transferring` or `completed`. |
+| `rating_cleared`, `review_updated`, `review_deleted`, `review_unliked` | Backend HTTP success | Request succeeded. |
+| `review_bluesky_post_retried` | Backend HTTP success | `status` of the new attempt. |
+| `list_updated`, `list_deleted`, `list_reordered`, `list_item_note_saved`, `list_item_note_removed` | Backend HTTP success | No List names, notes or items. |
+| `list_add_retry_queued`, `list_add_retry_finished` | Backend HTTP success, retry worker | A rate-limited List add was queued, and how it ended: `outcome` is `saved`, `cancelled`, `cancelled_by_user` or `unconfirmed`. |
+| `circle_created`, `circle_renamed`, `circle_deleted`, `circle_member_added`, `circle_member_removed` | Backend HTTP success | No Circle names or members. |
+| `streaming_services_saved` | Backend HTTP success | `service_count` only. |
 | `note_saved`, `note_deleted` | Backend HTTP success | Explicit app writes; no Note text or title. Sync writes have their own outcome events. |
 | `data_visibility_change_requested` | Backend HTTP success | Migration/default change accepted; `category`, `visibility`. Not a completion event. |
+| `data_visibility_change_completed`, `data_visibility_change_failed` | Backend privacy services | The records moved, or the change stopped until the User retries; `category`, and `visibility` or `reason` (`rate_limited`, `conflict`, `error`). `lists` counts each List, so one request can end in several events. |
 | `notification_permission_responded` | Mobile | OS permission prompt result; `granted`. |
 | `notification_device_registered`, `notification_device_removed` | Backend HTTP success | Device registration/removal accepted; no token. Registration includes token refresh. |
-| `notification_preference_changed` | Backend HTTP success | Categorical `setting`, boolean `enabled`. |
+| `notification_preference_changed` | Backend NotificationsService, unsubscribe link | A stored preference really changed; categorical `setting`, boolean `enabled`, `via` is `settings` or `unsubscribe_link`. |
+| `notification_email_confirmed` | Backend HTTP success | The User confirmed a Notification address. |
 | `notification_delivery_processed` | Backend worker | `channel` is `email` or `push`, `category`, `outcome` is `accepted` or `skipped`. Accepted means handed to the provider, not delivered to a human. |
 | `notification_delivery_failed` | Backend worker | Terminal retry exhaustion; channel/category only. |
 | `notification_opened` | Mobile bridge | Valid internal Notification destination opened; allowlisted section only. |
@@ -120,7 +156,22 @@ automatic interaction payloads. Re-enabling recording needs a separate synthetic
 privacy verification of its full payloads, including authentication redirects.
 Existing exception scrubbing/fingerprinting and 401/429 exclusions are unchanged.
 
+The PostHog SDK adds page addresses under many names: `$current_url`, the session's
+entry page, the person's first page, the previous page, each `$web_vitals_*` metric,
+and on Mobile the link that opened the app. `preparePostHogEvent` in `packages/api`
+removes all of them for both clients, including inside `$set` and `$set_once`. Only
+the referring site's domain stays. A Web `$pageview` keeps the origin, its section
+and a title for Movie and Show pages. After an SDK upgrade, check its events for new
+address properties: a new name passes the filter until it is added there. Events
+captured before the December 2026 change still hold the old values.
+
 ## Dashboard changes and rollout checks
+
+The dashboard holds seven insights: Mobile active users, Web unique visitors,
+Activation, three `watch_logged` charts, and Top movie and show pages. The Trakt setup,
+Popfeed setup, Sync health and Completed sign-ins insights below are saved, but are
+not on the dashboard.
+
 
 - [Activation](https://eu.posthog.com/project/133952/insights/l48yuLaJ):
   account created → onboarding complete → first Watch within seven days. No manual

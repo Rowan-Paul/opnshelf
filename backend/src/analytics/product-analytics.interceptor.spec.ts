@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ExecutionContext } from "@nestjs/common";
 import { lastValueFrom, of, throwError } from "rxjs";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -12,12 +14,13 @@ function context(
 	controller: string,
 	handler: string,
 	body: Record<string, unknown>,
+	query: Record<string, unknown> = {},
 ) {
 	return {
 		getClass: () => ({ name: controller }),
 		getHandler: () => ({ name: handler }),
 		switchToHttp: () => ({
-			getRequest: () => ({ user: { did: "did:plc:fixture" }, body }),
+			getRequest: () => ({ user: { did: "did:plc:fixture" }, body, query }),
 		}),
 	} as unknown as ExecutionContext;
 }
@@ -183,3 +186,175 @@ it.each<[string, string, object, unknown, string | null, object?]>([
 		);
 	},
 );
+
+it.each<[string, string, object, object, string, object?]>([
+	[
+		"MoviesController",
+		"unmarkWatched",
+		{},
+		{},
+		"watch_removed",
+		{ watch_scope: "movie", mode: "latest" },
+	],
+	[
+		"ShowsController",
+		"unmarkWatched",
+		{},
+		{ mode: "all" },
+		"watch_removed",
+		{ watch_scope: "show", mode: "all" },
+	],
+	[
+		"ShowsController",
+		"unmarkWatched",
+		{},
+		{ seasonNumber: "0" },
+		"watch_removed",
+		{ watch_scope: "season", mode: "latest" },
+	],
+	[
+		"ShowsController",
+		"unmarkWatched",
+		{},
+		{ seasonNumber: "1", episodeNumber: "2" },
+		"watch_removed",
+		{ watch_scope: "episode", mode: "latest" },
+	],
+	[
+		"ShowsController",
+		"deleteEpisodeWatchHistoryEntry",
+		{},
+		{},
+		"watch_removed",
+		{ watch_scope: "episode", mode: "single" },
+	],
+	[
+		"MoviesController",
+		"updateMovieWatchDate",
+		{ watchedAt: null },
+		{},
+		"watch_date_changed",
+		{ watch_scope: "movie", date_kind: "undated" },
+	],
+	[
+		"ShowsController",
+		"updateEpisodeWatchDate",
+		{ watchedAt: "2026-01-02" },
+		{},
+		"watch_date_changed",
+		{ watch_scope: "episode", date_kind: "specified" },
+	],
+	["RatingsController", "clearRating", {}, {}, "rating_cleared"],
+	[
+		"ReviewsController",
+		"updateReview",
+		{ content: "private" },
+		{},
+		"review_updated",
+	],
+	["ReviewsController", "deleteReview", {}, {}, "review_deleted"],
+	["ReviewsController", "unlikeReview", {}, {}, "review_unliked"],
+	[
+		"ReviewsController",
+		"retryBlueskyCrossPost",
+		{},
+		{},
+		"review_bluesky_post_retried",
+		{ status: "failed" },
+	],
+	["ListsController", "updateList", { name: "private" }, {}, "list_updated"],
+	["ListsController", "deleteList", {}, {}, "list_deleted"],
+	[
+		"ListsController",
+		"acceptListAddRetry",
+		{ mediaId: "private" },
+		{},
+		"list_add_retry_queued",
+	],
+	[
+		"ListsController",
+		"cancelListAddRetry",
+		{},
+		{},
+		"list_add_retry_finished",
+		{ outcome: "cancelled_by_user" },
+	],
+	[
+		"SocialController",
+		"createCircle",
+		{ name: "private" },
+		{},
+		"circle_created",
+	],
+	[
+		"SocialController",
+		"renameCircle",
+		{ name: "private" },
+		{},
+		"circle_renamed",
+	],
+	["SocialController", "deleteCircle", {}, {}, "circle_deleted"],
+	["SocialController", "addCircleMember", {}, {}, "circle_member_added"],
+	["SocialController", "removeCircleMember", {}, {}, "circle_member_removed"],
+	[
+		"NotificationsController",
+		"confirmEmail",
+		{ code: "private" },
+		{},
+		"notification_email_confirmed",
+	],
+	[
+		"UsersController",
+		"updateMySettings",
+		{ streamingServiceIds: [8, 8, 337] },
+		{},
+		"streaming_services_saved",
+		{ service_count: 2 },
+	],
+	[
+		"UsersController",
+		"updateMySettings",
+		{ blueskyCheckInPosts: false },
+		{},
+		"check_in_bluesky_posting_changed",
+		{ enabled: false },
+	],
+])(
+	"reports %s.%s with categories only",
+	async (controller, handler, body, query, event, properties = {}) => {
+		await lastValueFrom(
+			new ProductAnalyticsInterceptor(env).intercept(
+				context(controller, handler, { ...body }, { ...query }),
+				{ handle: () => of({ status: "failed", url: "private" }) },
+			),
+		);
+		expect(vi.mocked(captureProductEvent).mock.calls).toEqual([
+			[env, "did:plc:fixture", event, properties],
+		]);
+	},
+);
+
+it("names only handlers that exist", () => {
+	const src = join(__dirname, "..");
+	const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
+		(file) => file.endsWith(".controller.ts"),
+	);
+	const controllers = new Map(
+		files.flatMap((file) => {
+			const source = readFileSync(join(src, file), "utf8");
+			return [...source.matchAll(/export class (\w+Controller)\b/g)].map(
+				([, name]) => [name, source] as const,
+			);
+		}),
+	);
+	const interceptor = readFileSync(
+		join(__dirname, "product-analytics.interceptor.ts"),
+		"utf8",
+	);
+	const operations = [...interceptor.matchAll(/case "(\w+)\.(\w+)"/g)];
+	expect(operations.length).toBeGreaterThan(30);
+	for (const [, controller, handler] of operations)
+		expect(controllers.get(controller), `${controller}.${handler}`).toMatch(
+			new RegExp(`\\t(async )?${handler}\\(`),
+		);
+});

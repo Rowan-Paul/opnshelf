@@ -24,6 +24,7 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 					properties: Record<string, string | number | boolean> = {},
 				) => captureProductEvent(this.env, request.user.did, event, properties);
 				const body: Record<string, unknown> = request.body ?? {};
+				const query: Record<string, unknown> = request.query ?? {};
 				switch (operation) {
 					case "ReleaseNotesController.markRead":
 						capture("release_notes_read");
@@ -88,6 +89,81 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 								visible: body.showAtmochiOnProfile,
 							});
 						break;
+					case "MoviesController.unmarkWatched":
+					case "ShowsController.unmarkWatched":
+						capture("watch_removed", {
+							watch_scope: operation.startsWith("Movies")
+								? "movie"
+								: query.episodeNumber
+									? "episode"
+									: query.seasonNumber
+										? "season"
+										: "show",
+							mode: query.mode === "all" ? "all" : "latest",
+						});
+						break;
+					case "MoviesController.deleteWatchHistoryEntry":
+					case "ShowsController.deleteEpisodeWatchHistoryEntry":
+						capture("watch_removed", {
+							watch_scope: operation.startsWith("Movies") ? "movie" : "episode",
+							mode: "single",
+						});
+						break;
+					case "MoviesController.updateMovieWatchDate":
+					case "ShowsController.updateEpisodeWatchDate":
+						capture("watch_date_changed", {
+							watch_scope: operation.startsWith("Movies") ? "movie" : "episode",
+							date_kind: body.watchedAt == null ? "undated" : "specified",
+						});
+						break;
+					case "RatingsController.clearRating":
+						capture("rating_cleared");
+						break;
+					case "ReviewsController.updateReview":
+						capture("review_updated");
+						break;
+					case "ReviewsController.deleteReview":
+						capture("review_deleted");
+						break;
+					case "ReviewsController.unlikeReview":
+						capture("review_unliked");
+						break;
+					case "ReviewsController.retryBlueskyCrossPost":
+						if (result)
+							capture("review_bluesky_post_retried", { status: result.status });
+						break;
+					case "ListsController.updateList":
+						capture("list_updated");
+						break;
+					case "ListsController.deleteList":
+						capture("list_deleted");
+						break;
+					case "ListsController.acceptListAddRetry":
+						capture("list_add_retry_queued");
+						break;
+					case "ListsController.cancelListAddRetry":
+						capture("list_add_retry_finished", {
+							outcome: "cancelled_by_user",
+						});
+						break;
+					case "SocialController.createCircle":
+						capture("circle_created");
+						break;
+					case "SocialController.renameCircle":
+						capture("circle_renamed");
+						break;
+					case "SocialController.deleteCircle":
+						capture("circle_deleted");
+						break;
+					case "SocialController.addCircleMember":
+						capture("circle_member_added");
+						break;
+					case "SocialController.removeCircleMember":
+						capture("circle_member_removed");
+						break;
+					case "NotificationsController.confirmEmail":
+						capture("notification_email_confirmed");
+						break;
 					case "NotesController.upsertNote":
 						capture("note_saved");
 						break;
@@ -114,6 +190,14 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 								publication_selected:
 									typeof body.reviewsPublicationUri === "string",
 								format_changed: "reviewsMirrorFormat" in body,
+							});
+						if (Array.isArray(body.streamingServiceIds))
+							capture("streaming_services_saved", {
+								service_count: new Set(body.streamingServiceIds).size,
+							});
+						if (typeof body.blueskyCheckInPosts === "boolean")
+							capture("check_in_bluesky_posting_changed", {
+								enabled: body.blueskyCheckInPosts,
 							});
 						break;
 					case "PrivacyController.change":

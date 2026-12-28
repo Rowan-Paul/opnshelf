@@ -1,3 +1,4 @@
+import { parseEnvironment } from "../config/env.schema";
 import { Logger } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
@@ -166,6 +167,7 @@ describe.skipIf(!url)("background worker with a disconnected account", () => {
 				auth,
 				{} as MoviesService,
 				{} as ShowsService,
+				parseEnvironment({}),
 			),
 			new ContentPrivacyService(
 				prisma,
@@ -176,6 +178,7 @@ describe.skipIf(!url)("background worker with a disconnected account", () => {
 					reconcile: async () => {},
 				} as unknown as ContentPrivacyProjection,
 				auth,
+				parseEnvironment({}),
 			),
 			{ tick: settingsTick } as unknown as RetiredSettingsCleanup,
 		);
