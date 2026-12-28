@@ -346,6 +346,26 @@ describe("Popfeed Lists", () => {
 			writer.write(watchlist([member("2", "show")])),
 		).rejects.toThrow("movies only");
 	});
+	it("does not remove a watchlist item added after Sync compared it", async () => {
+		const watchlist = (items: ReturnType<typeof member>[]) =>
+			({
+				...list(items, "watchlist:popfeed"),
+				kind: "watchlist",
+				title: "Watchlist",
+				value: encodeList({ name: "Watchlist", description: "", items }),
+			}) as SyncRecord;
+		await writer.write(watchlist([member("13")]));
+		await expect(
+			writer.write(watchlist([member("12")]), false, watchlist([])),
+		).rejects.toThrow("changed during transfer");
+		await confirms(watchlist([member("13")]));
+		await writer.write(
+			watchlist([member("12")]),
+			false,
+			watchlist([member("13")]),
+		);
+		await confirms(watchlist([member("12")]));
+	});
 	it("replaces the version it read, so a newer Popfeed edit is not overwritten", async () => {
 		const uri = `at://${did}/${REVIEW}/existing`;
 		records.set(uri, {

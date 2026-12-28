@@ -888,6 +888,84 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(listValue(localRecords[0]).name).toBe("Holiday");
 			expect(await issues()).toHaveLength(1);
 		});
+		it.each([
+			["deleted", []],
+			["renamed", ["Holiday"]],
+		])(
+			"does not import a short List whose held Opnshelf List was %s",
+			async (_how, names) => {
+				localRecords = [curated("list:local", ["13"])];
+				remoteRecords = [short(1, ["12"])];
+				await configureLists("inbound");
+				await tick();
+				localRecords = names.map((name) => ({
+					...curated("list:local", ["13"]),
+					title: name,
+					value: encodeList({
+						...listValue(curated("list:local", ["13"])),
+						name,
+					}),
+				}));
+				await tick();
+				await tick();
+				expect(localRecords).toHaveLength(names.length);
+				expect((await issues()).some((i) => i.missingItems)).toBe(true);
+			},
+		);
+		it("ends the synced gap once Trakt returns the same items as complete", async () => {
+			remoteRecords = [short(1, ["12"])];
+			await configureLists("both");
+			await tick();
+			remoteRecords = [{ ...curated("list:22", ["12"]), remoteId: 22 }];
+			await tick();
+			remoteRecords = [short(1, ["12", "14"])];
+			await tick();
+			expect(memberIds(localRecords[0])).toEqual(["12"]);
+			expect((await issueWithGap()).missingItems).toBe(1);
+		});
+		it("keeps history out of future-only sync when it joins two halves", async () => {
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			remoteRecords = [
+				{
+					...curated("watchlist:trakt", ["12"], "watchlist"),
+					remoteId: 1,
+				},
+			];
+			await configureLists("inbound", "watchlist");
+			const [entry] = await entries();
+			await db.integrationConnection.updateMany({
+				where: { userDid },
+				data: { historyScope: "future" },
+			});
+			localRecords = [curated("watchlist:local", [], "watchlist")];
+			await db.integrationEntry.deleteMany({
+				where: { connectionId: entry.connectionId },
+			});
+			const half = {
+				connectionId: entry.connectionId,
+				kind: "watchlist",
+				eligible: false,
+				issue: "Unsupported",
+			};
+			await db.integrationEntry.createMany({
+				data: [
+					{
+						...half,
+						remoteKey: "watchlist:trakt",
+						remoteBase: remoteRecords[0] as never,
+					},
+					{
+						...half,
+						localKey: "watchlist:local",
+						localBase: localRecords[0] as never,
+					},
+				],
+			});
+			await tick();
+			await tick();
+			expect(await entries()).toHaveLength(1);
+			expect(memberIds(localRecords[0])).toEqual([]);
+		});
 		it("holds a short List when the Opnshelf one has other items", async () => {
 			localRecords = [curated("list:local", ["13"])];
 			remoteRecords = [short(1, ["12"])];

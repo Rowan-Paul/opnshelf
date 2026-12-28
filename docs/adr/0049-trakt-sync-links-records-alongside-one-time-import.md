@@ -84,6 +84,7 @@ these itself. This narrows the rules above only where stated here.
   can only delete memberships through a removal. That includes items only Opnshelf
   has, and deleting the List in Opnshelf, which would also delete the items Trakt
   never returned. A List deleted or renamed while it needed a choice still asks.
+  Removing single items in Opnshelf is an ordinary edit and is sent without asking.
 - **Short comments.** A comment that never synced as a Review is not reported. It is
   imported if Trakt later counts it as a Review.
 

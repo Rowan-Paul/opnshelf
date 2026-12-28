@@ -393,7 +393,15 @@ const applyFirstImports = (
 		const same = candidates(r, local).filter(
 			(l) => !byLocalKey.get(l.key)?.remoteKey,
 		);
-		if (!same.length) return readable;
+		if (!same.length) {
+			// A List deleted or renamed while it was held apart is still its match.
+			const held = entries.some((e) => {
+				const base =
+					e.localKey && !e.remoteKey && !e.linked && readRecord(e.localBase);
+				return base && candidates(r, [base]).length > 0;
+			});
+			return held ? r : readable;
+		}
 		const [l] = same;
 		const owner = byLocalKey.get(l.key);
 		return same.length === 1 &&
@@ -976,7 +984,10 @@ export abstract class IntegrationSyncService<Credential>
 				eligible: Boolean(
 					remoteHalf?.eligible ||
 						localHalf?.eligible ||
-						(enabled(c, r) && (c.initialised || c.historyScope === "all")),
+						// History that is out of scope stays so; only a new List is judged here.
+						(!remoteHalf &&
+							enabled(c, r) &&
+							(c.initialised || c.historyScope === "all")),
 				),
 				// An ignored item needs an issue to stay in Ignored, where it can be
 				// restored. Sync settles this one then if there is nothing to choose.
@@ -2417,6 +2428,19 @@ export abstract class IntegrationSyncService<Credential>
 			const r = remoteByKey.get(e.remoteKey ?? "");
 			return e.acceptedMissingItems && r && !r.unreadable && !r.missingItems;
 		});
+		// The gap that synced ends in the same way, also when no item changed.
+		for (const e of known) {
+			const base = readRecord(e.remoteBase);
+			const r = base?.missingItems && remoteByKey.get(e.remoteKey ?? "");
+			if (!base || !r || r.unreadable || r.missingItems) continue;
+			const { missingItems: _missingItems, ...whole } = base;
+			await this.prisma.integrationEntry.update({
+				select: { id: true },
+				where: { id: e.id },
+				data: { remoteBase: json(whole) },
+			});
+			Object.assign(e, { remoteBase: whole });
+		}
 		if (complete.length) {
 			await this.prisma.integrationEntry.updateMany({
 				where: { id: { in: complete.map((e) => e.id) } },
