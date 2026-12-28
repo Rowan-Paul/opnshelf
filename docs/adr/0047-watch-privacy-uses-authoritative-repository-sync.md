@@ -21,6 +21,13 @@ allows another account's sync to run. Private accounts without Watch access wait
 for reconnection, while their visibility remains Private. Successful sync time
 is separate from attempt time and errors.
 
+Polling update (2026-12-28): waiting for reconnection means that the worker does
+not try the account. It polls Watches, Library, Notes and Lists only for accounts
+with a live OAuth session. Signing in makes the account eligible again; it then
+takes its turn, at the usual interval of at least 60 seconds. It used to try a
+signed-out account every minute, and that failure ended the worker's tick for
+every other account.
+
 Locking update for #736 (2026-11-11): interactive writes, background work,
 migration and account deletion retain a PostgreSQL session advisory barrier
 (namespace 252). Watch writes take it shared and serialize on the Watch mutex

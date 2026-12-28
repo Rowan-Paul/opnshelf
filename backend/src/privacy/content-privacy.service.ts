@@ -17,6 +17,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
+import { nextContentSync } from "./next-sync";
 import { requireWatchSession } from "./watch-operation";
 import {
 	ContentPrivacyCoordinator,
@@ -44,7 +45,7 @@ import {
 	moveContentBatch,
 } from "./content-privacy-batch";
 import { ContentPrivacyThrottle } from "./content-privacy-throttle";
-import { dbDateFromNow, dbNow } from "../common/time";
+import { dbNow } from "../common/time";
 
 function categoryOf(state: Pick<PrivacyScope, "category">): ContentCategory {
 	if (
@@ -621,28 +622,7 @@ export class ContentPrivacyService {
 					);
 			}
 		}
-		const state = await this.prisma.privacyScope.findFirst({
-			where: {
-				managed: true,
-				targetVisibility: null,
-				AND: [
-					{ OR: [{ status: null }, { status: { not: "deleted" } }] },
-					{
-						OR: [
-							{ visibility: "public" },
-							{ user: { watchPrivacyEnabled: true } },
-						],
-					},
-					{
-						OR: [
-							{ syncAttemptedAt: null },
-							{ syncAttemptedAt: { lt: dbDateFromNow(-60000) } },
-						],
-					},
-				],
-			},
-			orderBy: { syncAttemptedAt: { sort: "asc", nulls: "first" } },
-		});
+		const state = await nextContentSync(this.prisma);
 		if (!state) return;
 		try {
 			await this.sync(state.id);
