@@ -22,10 +22,15 @@ export function analyticsPage(
 		if (route === "__root__" || route === "+not-found") return ["not-found"];
 		const param = /^(?:\$|\[(?:\.\.\.)?)(.+?)\]?$/.exec(route)?.[1];
 		if (!param) return [route];
+		if (param !== "section" && param !== "provider") return ["*"];
 		const value = params[param];
 		return [
 			typeof value === "string" && CATEGORICAL_VALUES.has(value) ? value : "*",
 		];
 	});
 	return `/${names.join("/")}`;
+}
+
+export function analyticsSection(page: string): string {
+	return page.split("/")[1] || "home";
 }

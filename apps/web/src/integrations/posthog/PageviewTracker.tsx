@@ -1,4 +1,4 @@
-import { analyticsPage } from "@opnshelf/api";
+import { analyticsPage, analyticsSection } from "@opnshelf/api";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { posthog, setAnalyticsPage } from "./provider";
@@ -25,7 +25,7 @@ export function PostHogPageviewTracker() {
 			};
 		},
 	});
-	const routeSection = pathname.split("/")[1] || "home";
+	const routeSection = analyticsSection(page);
 	const pageKey = isMediaDetail ? pathname : page;
 	const previousPageKey = useRef<string | null>(null);
 	const previousRouteSection = useRef<string | null>(null);

@@ -97,6 +97,12 @@ describe("Watching Check-ins", () => {
 		await service.start(userDid, { mediaId: "1", replaceId: row.rkey });
 		expect(table.upsert).toHaveBeenCalledOnce();
 		expect(repo.putRecord).not.toHaveBeenCalled();
+		expect(captureProductEvent).toHaveBeenLastCalledWith(
+			expect.anything(),
+			userDid,
+			"check_in_started",
+			{ media_type: "movie", replaced: true },
+		);
 	});
 
 	it("cancels only a still-active check-in and creates no Watch", async () => {
@@ -112,6 +118,11 @@ describe("Watching Check-ins", () => {
 			},
 		});
 		expect(repo.putRecord).not.toHaveBeenCalled();
+		expect(captureProductEvent).toHaveBeenLastCalledWith(
+			expect.anything(),
+			userDid,
+			"check_in_cancelled",
+		);
 	});
 
 	it.each(["movie", "episode"])(

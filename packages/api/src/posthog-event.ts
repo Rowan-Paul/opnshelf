@@ -37,6 +37,7 @@ export function preparePostHogEvent<
 		$set_once?: Properties;
 	} | null,
 >(event: T): T | null {
+	if (event?.event === "$$client_ingestion_warning") return null;
 	if (event) {
 		const isPageview = event.event === "$pageview";
 		if (event.properties)

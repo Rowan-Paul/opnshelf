@@ -12,7 +12,10 @@ import {
 	Injectable,
 	ServiceUnavailableException,
 } from "@nestjs/common";
-import { captureProductEvent } from "../analytics/capture";
+import {
+	captureProductEvent,
+	isProductAnalyticsEnabled,
+} from "../analytics/capture";
 import { BackendEnv } from "../config/env.schema";
 import { confirmationCodeEmail } from "../email/email-layout";
 import { EmailService } from "../email/email.service";
@@ -26,16 +29,17 @@ import { dbDateFromNow, dbNow } from "../common/time";
 const EMAIL_CODE_LIFETIME_MS = 10 * 60_000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
 
+/** Each preference with its value before a User first saves one. */
 const REPORTED_PREFERENCES = [
-	"pushNewReleases",
-	"pushWatchlistReleases",
-	"pushNewSeasons",
-	"pushStats",
-	"pushSyncErrors",
-	"emailNewReleases",
-	"emailWatchlistReleases",
-	"emailNewSeasons",
-	"emailStats",
+	["pushNewReleases", false],
+	["pushWatchlistReleases", false],
+	["pushNewSeasons", false],
+	["pushStats", false],
+	["pushSyncErrors", true],
+	["emailNewReleases", true],
+	["emailWatchlistReleases", true],
+	["emailNewSeasons", true],
+	["emailStats", true],
 ] as const;
 
 @Injectable()
@@ -111,16 +115,21 @@ export class NotificationsService {
 			push.every((value) => value !== undefined) && push.some(Boolean)
 				? { ...patch, pushInitialized: true }
 				: patch;
-		const previous = await this.ensureSettings(did);
+		// Only for the events below, so a failed read must not stop the save.
+		const previous = isProductAnalyticsEnabled(this.config)
+			? await this.prisma.notificationSettings
+					.findUnique({ where: { userDid: did } })
+					.catch(() => null)
+			: null;
 		await this.prisma.notificationSettings.upsert({
 			where: { userDid: did },
 			create: { userDid: did, ...choices },
 			update: { ...choices, nextQueueAt: dbNow() },
 		});
 		// Clients send whole forms, some twice, so only a real change counts.
-		for (const setting of REPORTED_PREFERENCES) {
+		for (const [setting, initial] of REPORTED_PREFERENCES) {
 			const enabled = patch[setting];
-			if (enabled !== undefined && enabled !== previous[setting])
+			if (enabled !== undefined && enabled !== (previous?.[setting] ?? initial))
 				captureProductEvent(
 					this.config,
 					did,

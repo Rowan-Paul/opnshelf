@@ -11,7 +11,10 @@ import {
 	type OnModuleInit,
 	ServiceUnavailableException,
 } from "@nestjs/common";
-import { captureProductEvent } from "../analytics/capture";
+import {
+	captureProductEvent,
+	isProductAnalyticsEnabled,
+} from "../analytics/capture";
 import type { AuthService } from "../auth/auth.service";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
 import { isAtprotoRecordMissingError } from "../common/atproto-record-errors";
@@ -267,11 +270,15 @@ export class LetterboxdTransferService
 	}
 
 	async discard(userDid: string) {
-		const transfer = await this.prisma.letterboxdTransfer.findFirst({
-			where: { userDid },
-			orderBy: { createdAt: "desc" },
-			select: { status: true },
-		});
+		const transfer = isProductAnalyticsEnabled(this.config)
+			? await this.prisma.letterboxdTransfer
+					.findFirst({
+						where: { userDid },
+						orderBy: { createdAt: "desc" },
+						select: { status: true },
+					})
+					.catch(() => null)
+			: null;
 		const { count } = await this.prisma.letterboxdTransfer.deleteMany({
 			where: { userDid },
 		});

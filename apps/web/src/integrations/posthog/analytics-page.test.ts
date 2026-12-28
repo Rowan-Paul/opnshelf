@@ -41,4 +41,7 @@ it.each([
 
 it("never repeats a value someone typed into the address", () => {
 	expect(web("/settings/$section", { section: "typed" })).toBe("/settings/*");
+	expect(web("/profile/$handle/lists/$listSlug", { listSlug: "privacy" })).toBe(
+		"/profile/*/lists/*",
+	);
 });

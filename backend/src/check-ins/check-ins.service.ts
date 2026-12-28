@@ -158,6 +158,10 @@ export class CheckInsService implements OnModuleInit, OnModuleDestroy {
 				update: data,
 				include: selectOwner,
 			});
+			captureProductEvent(this.config, userDid, "check_in_started", {
+				media_type: episodeNumber == null ? "movie" : "episode",
+				replaced: Boolean(existing),
+			});
 			return { ...project(row), blueskyPosting };
 		});
 	}

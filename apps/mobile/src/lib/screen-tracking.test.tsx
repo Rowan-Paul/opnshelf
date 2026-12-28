@@ -34,6 +34,9 @@ it("reports each page once and never the handle in its address", () => {
 		["/profile/alice.test", ["profile", "[handle]"]],
 		["/profile/bob.test", ["profile", "[handle]"]],
 		["/profile/bob.test/achievements", ["profile", "[handle]", "achievements"]],
+		["/movies/1/a", ["movies", "[id]", "[name]"]],
+		["/movies/2/b", ["movies", "[id]", "[name]"]],
+		["/private-path", ["+not-found"]],
 	] as const) {
 		mocks.pathname = pathname;
 		mocks.segments = [...segments];
@@ -46,6 +49,9 @@ it("reports each page once and never the handle in its address", () => {
 			"profile",
 			{ page: "/profile/*/achievements", previous_screen: "profile" },
 		],
+		["movies", { page: "/movies/*/*", previous_screen: "profile" }],
+		["movies", { page: "/movies/*/*", previous_screen: "movies" }],
+		["not-found", { page: "/not-found", previous_screen: "movies" }],
 	]);
-	expect(mocks.setPage).toHaveBeenLastCalledWith("/profile/*/achievements");
+	expect(mocks.setPage).toHaveBeenLastCalledWith("/not-found");
 });

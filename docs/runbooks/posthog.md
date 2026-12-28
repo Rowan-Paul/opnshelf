@@ -36,7 +36,8 @@ Every client event also carries `page`: the route it happened on without its
 identifiers, such as `/profile/*/achievements` or `/settings/privacy`. Web and Mobile
 write the same name for the same page (`analyticsPage` in `packages/api`). Group by
 `page` to see where a follow, like or card click came from; the older `source` values
-mix client names and places. A `$pageview` or `$screen` is sent for each new `page`.
+mix client names and places. A `$pageview` or `$screen` is sent for each new
+`page`, and for every Movie and Show opened.
 Before the December 2026 change it was sent for each section, so counts from before
 and after do not compare.
 
@@ -94,7 +95,7 @@ allowlist and copies only categorical values. Add tests when extending that list
 | `data_visibility_change_completed`, `data_visibility_change_failed` | Backend privacy services | The records moved, or the change stopped until the User retries; `category`, and `visibility` or `reason` (`rate_limited`, `conflict`, `error`). `lists` counts each List, so one request can end in several events. |
 | `notification_permission_responded` | Mobile | OS permission prompt result; `granted`. |
 | `notification_device_registered`, `notification_device_removed` | Backend HTTP success | Device registration/removal accepted; no token. Registration includes token refresh. |
-| `notification_preference_changed` | Backend NotificationsService, unsubscribe link | A stored preference really changed; categorical `setting`, boolean `enabled`, `via` is `settings` or `unsubscribe_link`. |
+| `notification_preference_changed` | Backend NotificationsService, unsubscribe link | A stored preference really changed (two saves at the same instant can both count); categorical `setting`, boolean `enabled`, `via` is `settings` or `unsubscribe_link`. |
 | `notification_email_confirmed` | Backend HTTP success | The User confirmed a Notification address. |
 | `notification_delivery_processed` | Backend worker | `channel` is `email` or `push`, `category`, `outcome` is `accepted` or `skipped`. Accepted means handed to the provider, not delivered to a human. |
 | `notification_delivery_failed` | Backend worker | Terminal retry exhaustion; channel/category only. |
@@ -159,7 +160,8 @@ Existing exception scrubbing/fingerprinting and 401/429 exclusions are unchanged
 The PostHog SDK adds page addresses under many names: `$current_url`, the session's
 entry page, the person's first page, the previous page, each `$web_vitals_*` metric,
 and on Mobile the link that opened the app. `preparePostHogEvent` in `packages/api`
-removes all of them for both clients, including inside `$set` and `$set_once`. Only
+removes all of them for both clients, including inside `$set` and `$set_once`, and drops
+the SDK's own rate-limit warning, whose text holds the address. Only
 the referring site's domain stays. A Web `$pageview` keeps the origin, its section
 and a title for Movie and Show pages. After an SDK upgrade, check its events for new
 address properties: a new name passes the filter until it is added there. Events

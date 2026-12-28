@@ -40,6 +40,9 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 				api_host: "/ingest",
 				person_profiles: "identified_only",
 				autocapture: false,
+				// Both can be switched on from PostHog, and record page addresses.
+				capture_heatmaps: false,
+				capture_dead_clicks: false,
 				disable_session_recording: true,
 				capture_pageview: false,
 				capture_pageleave: true,

@@ -83,22 +83,6 @@ it.each([
 it.each<[string, string, object, unknown, string | null, object?]>([
 	[
 		"CheckInsController",
-		"start",
-		{ mediaId: "private", seasonNumber: 1, episodeNumber: 2, replaceId: "x" },
-		{},
-		"check_in_started",
-		{ media_type: "episode", replaced: true },
-	],
-	[
-		"CheckInsController",
-		"start",
-		{ mediaId: "private" },
-		{},
-		"check_in_started",
-		{ media_type: "movie", replaced: false },
-	],
-	[
-		"CheckInsController",
 		"answerBlueskyPrompt",
 		{ post: false },
 		{ saved: true },
@@ -264,13 +248,6 @@ it.each<[string, string, object, object, string, object?]>([
 	],
 	["ListsController", "updateList", { name: "private" }, {}, "list_updated"],
 	["ListsController", "deleteList", {}, {}, "list_deleted"],
-	[
-		"ListsController",
-		"acceptListAddRetry",
-		{ mediaId: "private" },
-		{},
-		"list_add_retry_queued",
-	],
 	[
 		"ListsController",
 		"cancelListAddRetry",

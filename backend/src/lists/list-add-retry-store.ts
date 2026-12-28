@@ -124,7 +124,10 @@ export class ListAddRetryStore {
 			data: { status: "queued" },
 		});
 		return result.count === 1
-			? { notBefore: job.nextRunAt.toISOString() }
+			? {
+					notBefore: job.nextRunAt.toISOString(),
+					alreadyQueued: job.status === "queued",
+				}
 			: null;
 	}
 

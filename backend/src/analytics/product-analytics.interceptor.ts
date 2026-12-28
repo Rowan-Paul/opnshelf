@@ -46,12 +46,6 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 								via: "manual",
 							});
 						break;
-					case "CheckInsController.start":
-						capture("check_in_started", {
-							media_type: body.episodeNumber == null ? "movie" : "episode",
-							replaced: Boolean(body.replaceId),
-						});
-						break;
 					case "CheckInsController.answerBlueskyPrompt":
 						if (result?.saved)
 							capture("check_in_bluesky_prompt_answered", {
@@ -137,9 +131,6 @@ export class ProductAnalyticsInterceptor implements NestInterceptor {
 						break;
 					case "ListsController.deleteList":
 						capture("list_deleted");
-						break;
-					case "ListsController.acceptListAddRetry":
-						capture("list_add_retry_queued");
 						break;
 					case "ListsController.cancelListAddRetry":
 						capture("list_add_retry_finished", {

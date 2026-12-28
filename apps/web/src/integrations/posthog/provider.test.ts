@@ -31,6 +31,8 @@ describe("PostHog lazy loading", () => {
 		expect(mocks.init).toHaveBeenCalledBefore(mocks.capture);
 		expect(mocks.init.mock.calls[0][1]).toMatchObject({
 			autocapture: false,
+			capture_heatmaps: false,
+			capture_dead_clicks: false,
 			disable_session_recording: true,
 		});
 		expect(mocks.capture).toHaveBeenCalledWith("watch_logged", {
@@ -122,6 +124,20 @@ describe("PostHog exception titles", () => {
 			$set: { $initial_referring_domain: "example.com" },
 			$set_once: { $initial_referring_domain: "example.com" },
 		});
+	});
+
+	it("drops the SDK's own rate-limit warning, whose text holds the address", async () => {
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		expect(
+			beforeSend({
+				event: "$$client_ingestion_warning",
+				properties: {
+					$$client_ingestion_warning_message:
+						"triggered on https://opnshelf.xyz/profile/private",
+				},
+			}),
+		).toBeNull();
 	});
 
 	it("adds the current page to events that do not name one", async () => {

@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureProductEvent } from "../analytics/capture";
 import { NotificationsService } from "./notifications.service";
 
-vi.mock("../analytics/capture", () => ({ captureProductEvent: vi.fn() }));
+vi.mock("../analytics/capture", () => ({
+	captureProductEvent: vi.fn(),
+	isProductAnalyticsEnabled: () => true,
+}));
 
 describe("NotificationsService", () => {
 	const settings = {
@@ -30,6 +33,7 @@ describe("NotificationsService", () => {
 	const prisma = {
 		notificationCollection: { findFirst: vi.fn() },
 		notificationSettings: {
+			findUnique: vi.fn(),
 			upsert: vi.fn(),
 			update: vi.fn(),
 		},
@@ -50,6 +54,7 @@ describe("NotificationsService", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prisma.notificationSettings.findUnique.mockResolvedValue(settings);
 		prisma.notificationSettings.upsert.mockResolvedValue(settings);
 		prisma.pushDevice.count.mockResolvedValue(0);
 		prisma.pushDevice.findUnique.mockResolvedValue(null);
@@ -190,6 +195,16 @@ describe("NotificationsService", () => {
 		]);
 	});
 
+	it("saves preferences when the earlier ones cannot be read for analytics", async () => {
+		prisma.notificationSettings.findUnique.mockRejectedValue(new Error("down"));
+		await service.updateSettings(settings.userDid, {
+			pushStats: true,
+			emailStats: true,
+		});
+		expect(prisma.notificationSettings.upsert).toHaveBeenCalled();
+		expect(captureProductEvent).toHaveBeenCalledOnce();
+	});
+
 	it("lets push choices made before registration replace the defaults", async () => {
 		const push = {
 			pushNewReleases: false,
@@ -198,7 +213,7 @@ describe("NotificationsService", () => {
 			pushStats: false,
 		};
 		const saved = () =>
-			prisma.notificationSettings.upsert.mock.calls[1][0].update;
+			prisma.notificationSettings.upsert.mock.calls[0][0].update;
 		await service.updateSettings(settings.userDid, push);
 		expect(saved()).toMatchObject({ ...push, pushInitialized: true });
 

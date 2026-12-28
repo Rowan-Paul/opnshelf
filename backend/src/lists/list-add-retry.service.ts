@@ -140,7 +140,9 @@ export class ListAddRetryService implements OnModuleInit, OnModuleDestroy {
 		const accepted = await this.store.accept(did, target, token);
 		if (!accepted)
 			throw new ConflictException("This retry offer is no longer available.");
-		return accepted;
+		if (!accepted.alreadyQueued)
+			captureProductEvent(this.config, did, "list_add_retry_queued");
+		return { notBefore: accepted.notBefore };
 	}
 
 	async remove(
