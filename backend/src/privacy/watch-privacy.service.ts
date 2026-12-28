@@ -4,6 +4,7 @@ import {
 	ForbiddenException,
 	Inject,
 	Injectable,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common";
 import { AUTH_SERVICE } from "../auth/auth.tokens";
@@ -21,6 +22,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
+import { connectedAccounts } from "./connected-accounts";
 import { requireWatchSession } from "./watch-operation";
 import { PrismaWatchMigrationJournal } from "./watch-migration-journal";
 import {
@@ -34,8 +36,16 @@ import { dbDateFromNow, dbDateOf, dbNow } from "../common/time";
 
 type Snapshot = Awaited<ReturnType<WatchMigrationPds["list"]>>["records"];
 
+function busy(error: unknown) {
+	return (
+		error instanceof ConflictException ||
+		error instanceof ServiceUnavailableException
+	);
+}
+
 @Injectable()
 export class WatchPrivacyService {
+	private readonly logger = new Logger(WatchPrivacyService.name);
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly coordinator: WatchPrivacyCoordinator,
@@ -266,7 +276,14 @@ export class WatchPrivacyService {
 			where: { job: { status: { in: ["queued", "running"] } } },
 			orderBy: { job: { updatedAt: "asc" } },
 		});
-		if (migration) await this.runMigration(migration);
+		if (migration) {
+			try {
+				await this.runMigration(migration);
+			} catch (error) {
+				// The job keeps the outcome. Another account's sync still gets its turn.
+				this.warnUnlessBusy("Watch privacy change stopped", error);
+			}
+		}
 		await this.syncNext();
 	}
 	async runMigration(migration: { userDid: string; jobId: string }) {
@@ -406,12 +423,7 @@ export class WatchPrivacyService {
 					},
 				);
 			} catch (error) {
-				if (
-					!(
-						error instanceof ConflictException ||
-						error instanceof ServiceUnavailableException
-					)
-				)
+				if (!busy(error))
 					await this.prisma.backgroundJob.updateMany({
 						where: { id: migration.jobId, status: "queued" },
 						data: {
@@ -426,8 +438,14 @@ export class WatchPrivacyService {
 			}
 		}
 	}
+	private warnUnlessBusy(what: string, error: unknown) {
+		if (!busy(error))
+			this.logger.warn(
+				`${what}: ${error instanceof Error ? error.message : String(error)}`,
+			);
+	}
 	private async syncNext() {
-		const owner = await this.prisma.user.findFirst({
+		const due = await this.prisma.user.findMany({
 			where: {
 				watchPrivacyManaged: true,
 				AND: [
@@ -444,6 +462,11 @@ export class WatchPrivacyService {
 			orderBy: { watchSyncAttemptedAt: { sort: "asc", nulls: "first" } },
 			select: { did: true },
 		});
+		const connected = await connectedAccounts(
+			this.prisma,
+			due.map(({ did }) => did),
+		);
+		const owner = due.find(({ did }) => connected.has(did));
 		if (!owner) return;
 		try {
 			await this.sync(owner.did, await this.auth.restore(owner.did));
@@ -452,8 +475,7 @@ export class WatchPrivacyService {
 				where: { did: owner.did },
 				data: {
 					watchSyncAttemptedAt: dbNow(),
-					...(error instanceof ConflictException ||
-					error instanceof ServiceUnavailableException
+					...(busy(error)
 						? {}
 						: {
 								watchSyncError:
@@ -461,13 +483,8 @@ export class WatchPrivacyService {
 							}),
 				},
 			});
-			if (
-				!(
-					error instanceof ConflictException ||
-					error instanceof ServiceUnavailableException
-				)
-			)
-				throw error;
+			// The account keeps the outcome. Throwing would skip the other jobs.
+			this.warnUnlessBusy("Watch sync paused", error);
 		}
 	}
 	private async snapshot(

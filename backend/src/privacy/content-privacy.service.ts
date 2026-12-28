@@ -17,6 +17,7 @@ import {
 	WatchMigrationPds,
 	WatchMigrationPdsError,
 } from "./watch-migration-pds";
+import { connectedAccounts } from "./connected-accounts";
 import { requireWatchSession } from "./watch-operation";
 import {
 	ContentPrivacyCoordinator,
@@ -621,7 +622,7 @@ export class ContentPrivacyService {
 					);
 			}
 		}
-		const state = await this.prisma.privacyScope.findFirst({
+		const due = await this.prisma.privacyScope.findMany({
 			where: {
 				managed: true,
 				targetVisibility: null,
@@ -642,7 +643,13 @@ export class ContentPrivacyService {
 				],
 			},
 			orderBy: { syncAttemptedAt: { sort: "asc", nulls: "first" } },
+			select: { id: true, userDid: true },
 		});
+		const connected = await connectedAccounts(
+			this.prisma,
+			due.map(({ userDid }) => userDid),
+		);
+		const state = due.find(({ userDid }) => connected.has(userDid));
 		if (!state) return;
 		try {
 			await this.sync(state.id);

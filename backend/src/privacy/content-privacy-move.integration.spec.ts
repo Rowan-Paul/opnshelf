@@ -67,6 +67,11 @@ describe.skipIf(!url)("content privacy batches on PostgreSQL", () => {
 							...args,
 							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },
 						}),
+					findMany: ({ args, query }) =>
+						query({
+							...args,
+							where: { AND: [args.where ?? {}, { userDid: { in: dids } }] },
+						}),
 				},
 			},
 		}) as unknown as PrismaService;
