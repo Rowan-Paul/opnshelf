@@ -1087,7 +1087,7 @@ export abstract class IntegrationSyncService<Credential>
 				linked: eligible,
 				ignored,
 				// An ignored item needs an issue to stay in Ignored, where it can be restored.
-				issue: half?.ignored ? half.issue : null,
+				issue: ignored ? "Choose which version to keep." : null,
 			};
 			const update = {
 				select: { id: true },

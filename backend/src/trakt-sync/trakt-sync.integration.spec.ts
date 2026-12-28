@@ -1218,32 +1218,43 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await tick();
 		expect(localRecords).toHaveLength(1);
 	});
-	it.each([false, true])(
+	it.each([null, "review:mine", "review:22"])(
 		"pairs a former short comment with the same Opnshelf Review (ignored: %s)",
-		async (ignored) => {
+		async (ignoredKey) => {
 			localRecords = [content("review", "review:mine")];
 			remoteRecords = [comment()];
 			await configureContent("inbound", "review");
 			await tick();
-			if (ignored)
+			if (ignoredKey)
 				await db.integrationEntry.updateMany({
-					where: ownedEntries(userDid, { localKey: "review:mine" }),
-					data: { ignored: true, issue: "Retry this Review." },
+					where: ownedEntries(userDid, {
+						OR: [{ localKey: ignoredKey }, { remoteKey: ignoredKey }],
+					}),
+					data: { ignored: true, issue: comment().problem },
 				});
 			remoteRecords = [content("review", "review:22")];
 			await tick();
 			await tick();
 			expect(localRecords).toHaveLength(1);
+			const pair = {
+				localKey: "review:mine",
+				remoteKey: "review:22",
+				linked: true,
+			};
 			expect(
 				await db.integrationEntry.findMany({ where: ownedEntries(userDid) }),
-			).toMatchObject([
-				{
-					localKey: "review:mine",
-					remoteKey: "review:22",
-					linked: true,
-					ignored,
-				},
-			]);
+			).toMatchObject([{ ...pair, ignored: Boolean(ignoredKey) }]);
+			const { items } = await service.listIssues(userDid, { view: "ignored" });
+			expect(items).toHaveLength(ignoredKey ? 1 : 0);
+			if (!ignoredKey) return;
+			// The User can still restore it, and nothing is left to choose.
+			await service.resolveIssue(userDid, items[0].id, { action: "undo" });
+			await service.resolveIssue(userDid, items[0].id, { action: "retry" });
+			await tick();
+			expect(
+				await db.integrationEntry.findMany({ where: ownedEntries(userDid) }),
+			).toMatchObject([{ ...pair, ignored: false, issue: null }]);
+			expect(localRecords).toHaveLength(1);
 		},
 	);
 	it("asks about a synced Review that Trakt turned into a short comment", async () => {
