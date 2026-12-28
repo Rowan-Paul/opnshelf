@@ -34,7 +34,7 @@ If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to
 
 ## Trakt Lists with missing items
 
-Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave Opnshelf.
+Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave the List in Opnshelf.
 
 ## Changelogs open on Home
 
