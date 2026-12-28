@@ -58,7 +58,8 @@ This is the one exception to "complete authoritative reads precede removal
 decisions". The User confirms the exact number of missing items after seeing which
 titles would leave Opnshelf. The List then syncs while that number stays the same:
 removing an item on Trakt lowers both the count and the returned items, so an
-unchanged gap still proves the removal. Any other gap holds the List again, and a
+unchanged gap still proves the removal. The acceptance covers the reviewed contents
+until they have synced; if Trakt returns other items first, the User reviews again. Any other gap holds the List again, and a
 complete read ends the acceptance. Gaps are never accepted automatically, because a
 temporary bad read looks the same and would delete memberships.
 

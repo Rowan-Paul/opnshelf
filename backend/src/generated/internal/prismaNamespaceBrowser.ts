@@ -220,6 +220,7 @@ export const IntegrationEntryScalarFieldEnum = {
   eligible: 'eligible',
   ignored: 'ignored',
   acceptedMissingItems: 'acceptedMissingItems',
+  acceptedListVersion: 'acceptedListVersion',
   issue: 'issue',
   resolution: 'resolution',
   pending: 'pending',

@@ -2,12 +2,10 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
 	IsBoolean,
 	IsIn,
-	IsInt,
 	IsOptional,
 	IsString,
 	Matches,
 	MaxLength,
-	Min,
 } from "class-validator";
 import { PageQueryDto, PaginationMetaDto } from "../common/pagination";
 
@@ -238,12 +236,12 @@ export class IntegrationResolveDto {
 	confirmedRemoteMissing?: boolean;
 	@ApiPropertyOptional({
 		description:
-			"With acceptMissing: the issue's missingItems the User confirmed. Rejected when the List has changed since.",
+			"With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since.",
 	})
 	@IsOptional()
-	@IsInt()
-	@Min(1)
-	missingItems?: number;
+	@IsString()
+	@MaxLength(64)
+	listVersion?: string;
 }
 export class IntegrationIssueDto {
 	@ApiPropertyOptional({ enum: ["verify", "choose", "retry"] })
@@ -259,6 +257,11 @@ export class IntegrationIssueDto {
 			"How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.",
 	})
 	missingItems?: number;
+	@ApiPropertyOptional({
+		description:
+			"Identifies the reviewed List. Send it back with acceptMissing.",
+	})
+	listVersion?: string;
 	@ApiPropertyOptional({
 		type: [String],
 		description:

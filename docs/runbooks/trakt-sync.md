@@ -43,7 +43,8 @@ identity and why Trakt omits it cannot be determined from these responses.
 A List held only for such a gap offers **Sync without the missing item**. The
 confirmation names the titles the next sync would remove from Opnshelf. The
 accepted number is saved in `IntegrationEntry.acceptedMissingItems`; the List
-syncs while Trakt reports exactly that gap. A different gap is held again, and a
+syncs while Trakt reports exactly that gap. `acceptedListVersion` holds the reviewed
+contents until their first sync, so a List that changes in between asks again. A different gap is held again, and a
 complete read clears the acceptance. A List that also has unsupported or
 unmatched items does not offer it.
 

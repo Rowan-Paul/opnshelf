@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { contentValue } from "./content-value";
 import { encodeList, listValue, memberKey } from "./list-value";
 import { epochMs } from "../common/time";
@@ -61,6 +62,13 @@ export function isListRecord(record: { kind: string }): boolean {
 		record.kind === "watchlist" ||
 		record.kind === "favorites"
 	);
+}
+
+/** Identify what the provider returned for a List, so a review covers only that. */
+export function listVersion(record: SyncRecord): string {
+	return createHash("sha256")
+		.update(JSON.stringify([fingerprint(record), record.missingItems ?? 0]))
+		.digest("hex");
 }
 
 /** Read a List as complete when the User accepted exactly the gap it reports. */

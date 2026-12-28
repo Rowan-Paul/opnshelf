@@ -107,6 +107,7 @@ vi.mock("@tanstack/react-query", () => ({
 														kind: "list",
 														recovery: "retry",
 														missingItems: 1,
+														listVersion: "reviewed",
 														removals: ["Heat"],
 													}),
 													candidates: [],
@@ -697,6 +698,6 @@ it("syncs an incomplete List after naming what it removes", () => {
 	press("Confirm choice");
 	expect(mocks.mutate).toHaveBeenCalledWith({
 		action: "acceptMissing",
-		missingItems: 1,
+		listVersion: "reviewed",
 	});
 });

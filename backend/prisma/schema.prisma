@@ -182,6 +182,8 @@ model IntegrationEntry {
   ignored Boolean @default(false)
   // How many List items the provider counts but does not return, as the User accepted.
   acceptedMissingItems Int?
+  // The List the User reviewed when accepting, until its first sync completes.
+  acceptedListVersion String?
   issue String?
   resolution String?
   pending Json?

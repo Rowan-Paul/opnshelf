@@ -2789,6 +2789,10 @@ export type IntegrationIssueDto = {
      */
     missingItems?: number;
     /**
+     * Identifies the reviewed List. Send it back with acceptMissing.
+     */
+    listVersion?: string;
+    /**
      * Titles that acceptMissing would remove from the Opnshelf List.
      */
     removals?: Array<string>;
@@ -2842,9 +2846,9 @@ export type IntegrationResolveDto = {
      */
     confirmedRemoteMissing?: boolean;
     /**
-     * With acceptMissing: the issue's missingItems the User confirmed. Rejected when the List has changed since.
+     * With acceptMissing: the issue's listVersion the User reviewed. Rejected when the List has changed since.
      */
-    missingItems?: number;
+    listVersion?: string;
 };
 
 export type IntegrationMatchCandidateDto = {

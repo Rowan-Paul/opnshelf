@@ -86,6 +86,7 @@ const issues = async (query: { view?: string; page?: number }) => {
 							kind: "list",
 							recovery: "retry",
 							missingItems: 1,
+							listVersion: "reviewed",
 							removals: ["Heat"],
 						}),
 						...(mocks.unmatched && {
@@ -432,7 +433,7 @@ it("syncs an incomplete List after naming what it removes", async () => {
 		expect(mocks.resolve).toHaveBeenCalledWith(
 			{
 				path: { id: "one" },
-				body: { action: "acceptMissing", missingItems: 1 },
+				body: { action: "acceptMissing", listVersion: "reviewed" },
 			},
 			expect.anything(),
 		),

@@ -1165,7 +1165,7 @@ function SyncIssue({
 							onClick={() =>
 								setChoice({
 									action: "acceptMissing",
-									missingItems: item.missingItems,
+									listVersion: item.listVersion,
 								})
 							}
 						>
@@ -1312,8 +1312,8 @@ function SyncIssue({
 										? item.kind === "watch"
 											? `Use this title for this ${name} media identity and its Watch dates?`
 											: `Use this title for this ${name} item?`
-										: choice.missingItems
-											? acceptMissingItemsCopy(choice.missingItems, name)
+										: choice.action === "acceptMissing" && item.missingItems
+											? acceptMissingItemsCopy(item.missingItems, name)
 											: integrationResolutionLabel(
 													choice.action,
 													Boolean(item[choice.action as "remote" | "opnshelf"]),
