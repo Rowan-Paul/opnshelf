@@ -32,6 +32,14 @@ If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to
 - Every Public List has a Share button.
 - A shared Review link now opens the Review in the Mobile App.
 
+## Trakt Lists with missing items
+
+Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave the List in Opnshelf.
+
+## Changelogs open on Home
+
+After a release, the newest Changelog opens over Home once, so you can see what changed without looking for it. You can read the older ones under All changelogs.
+
 ## Everyday improvements
 
 - Removing every Watch of a show or season now asks you to confirm first.
@@ -40,3 +48,7 @@ If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to
 - The Mobile App keeps you signed in when it can’t reach Opnshelf at startup.
 - Rate, Lists and Note open again from a poster’s menu on iPhone.
 - Have an [Atmochi](https://atmochi.pet/)? You can choose to show it on your profile.
+- When someone watches one episode, their activity card now says “watched an episode of” the show.
+- On Mobile, Bluesky and Tangled links on profiles show their logos.
+- On tablets and other wide screens, the Mobile App switches between Settings pages without sliding the list in again.
+- On Android, the Email card no longer flashes when you leave Notifications.
