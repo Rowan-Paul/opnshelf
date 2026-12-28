@@ -14,17 +14,17 @@
 ---
 ## Achievements
 
-Unlock Achievements for the movies, episodes and seasons you watch, your longest Watch Streak, and your Reviews and Ratings. Everything already in your history counts. Your newest ones appear on your profile, and each one you unlock can be shared.
+Unlock Achievements for the movies, episodes and seasons you watch, your longest Watch Streak, and your Reviews and Ratings. Everything already in your history counts. Your newest ones appear on your profile, and you can share each public Achievement you unlock.
 
 Achievements based on Watches follow the visibility of your Shelf. The ones for Reviews and Ratings are always public.
 
 ## Your Year in Review
 
-See your year on one page: every title you watched, your most-watched shows, your top movies, your busiest day and your longest streak. Open it from your profile. If your Shelf is Public, you can share the link or an image.
+See your year on one page: titles you watched each month, your most-watched shows, your top movies, your busiest day and your longest streak. Open it from your profile. If your Shelf is Public, you can share the link or an image.
 
 ## Check-ins on Bluesky
 
-Opnshelf can now post to Bluesky when you start watching something. It asks you the first time, and nothing is posted unless you say yes. You can change your answer in Settings.
+If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to Bluesky when you start watching something. It asks you the first time, and nothing is posted unless you say yes. You can change your answer in Settings.
 
 ## Sharing
 
@@ -35,7 +35,7 @@ Opnshelf can now post to Bluesky when you start watching something. It asks you 
 ## Everyday improvements
 
 - Removing every Watch of a show or season now asks you to confirm first.
-- A Watch and a Review of the same movie or episode on the same day share one card in the Activity Feed.
+- A Watch and a Review of the same movie or episode on the same day can share one card in the Activity Feed.
 - Long Lists and Libraries load in steps, and searching or reordering a long List on Mobile is more reliable.
 - The Mobile App keeps you signed in when it can’t reach Opnshelf at startup.
 - Rate, Lists and Note open again from a poster’s menu on iPhone.
