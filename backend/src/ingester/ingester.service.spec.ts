@@ -8,7 +8,8 @@ vi.mock("../prisma/prisma.service", () => ({
 }));
 
 const mockTapChannel = {
-	start: vi.fn().mockResolvedValue(undefined),
+	// Stays open: a channel that ends makes the service reconnect.
+	start: vi.fn().mockReturnValue(new Promise(() => {})),
 	destroy: vi.fn().mockResolvedValue(undefined),
 };
 
