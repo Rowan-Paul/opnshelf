@@ -9,8 +9,10 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AchievementDisc } from "./AchievementDisc";
 
+// The row clips what it scrolls, so the top padding leaves room for a card that
+// lifts on hover.
 const ROW =
-	"flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] lg:grid lg:grid-cols-4 [&::-webkit-scrollbar]:hidden";
+	"-mt-2 flex gap-3 overflow-x-auto pt-2 pb-2 [scrollbar-width:none] lg:grid lg:grid-cols-4 lg:overflow-visible [&::-webkit-scrollbar]:hidden";
 const ITEM = "w-[260px] shrink-0 lg:w-auto";
 
 /**
