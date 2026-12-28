@@ -1184,3 +1184,38 @@ it.each([
 		expect((await service.status("fixture")).catchUpTotal).toBe(expected);
 	},
 );
+
+it("opens a List issue from the index, asking only for that List", async () => {
+	const snapshot = vi.fn(async () => []);
+	const service = new TraktSyncService(
+		{
+			integrationEntry: {
+				count: vi.fn(async () => 1),
+				findMany: vi.fn(async () => [
+					{ id: "one", kind: "list", localKey: "list:abc", issue: "Conflict" },
+				]),
+			},
+		} as unknown as PrismaService,
+		{} as TraktSyncClient,
+		{ snapshot } as unknown as LocalSyncRecords,
+		parseEnvironment({ NODE_ENV: "test" }),
+		{} as WatchAccountLock,
+	);
+	service["requireConnection"] = vi.fn(
+		async () =>
+			({
+				id: "fixture",
+				lists: true,
+				direction: "both",
+				remoteSnapshot: [],
+			}) as unknown as NonNullable<
+				Awaited<ReturnType<(typeof service)["current"]>>
+			>,
+	);
+	await service.listIssues("fixture", { pageSize: 1 });
+	expect(snapshot).toHaveBeenCalledWith(
+		"fixture",
+		expect.objectContaining({ lists: true, indexed: { listRkeys: ["abc"] } }),
+		new Set(["list"]),
+	);
+});

@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
 	issueRead: vi.fn(),
 	issuePages: 1,
 	nextPage: undefined as Promise<void> | undefined,
+	refetch: undefined as Promise<void> | undefined,
 	ignored: false,
 	uncertain: false,
 	status: "paused",
@@ -64,6 +65,7 @@ const issues = async (query: { view?: string; page?: number }) => {
 	mocks.issueRead(query);
 	const page = query.page ?? 1;
 	if (page > 1) await mocks.nextPage;
+	await mocks.refetch;
 	return {
 		items: (query.view === "ignored" ? mocks.ignored : mocks.issue)
 			? [
@@ -163,6 +165,7 @@ beforeEach(() => {
 	mocks.issue = false;
 	mocks.issuePages = 1;
 	mocks.nextPage = undefined;
+	mocks.refetch = undefined;
 	mocks.candidate = false;
 	mocks.unmatched = false;
 	mocks.ignored = false;
@@ -634,7 +637,118 @@ it("names the provider's title and the chosen title before confirming a match", 
 	);
 });
 
-it("keeps the current review item visible while the next page loads", async () => {
+it("says a choice is saved and blocks a second one until items refresh", async () => {
+	mocks.issue = true;
+	mount(false, false, true);
+	const ignore = await screen.findByRole("button", {
+		name: "Ignore this item",
+	});
+	let finishRefetch = () => {};
+	mocks.refetch = new Promise<void>((resolve) => {
+		finishRefetch = resolve;
+	});
+	fireEvent.click(ignore);
+	await screen.findByText("Saved. Refreshing items…");
+	expect(ignore.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(ignore);
+	expect(mocks.resolve).toHaveBeenCalledTimes(1);
+	finishRefetch();
+	// The same item can come back, and must be usable again.
+	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
+	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
+});
+
+it("keeps a saved choice blocked when the refresh fails, until one succeeds", async () => {
+	mocks.issue = true;
+	mount(false, false, true);
+	const ignore = await screen.findByRole("button", {
+		name: "Ignore this item",
+	});
+	mocks.refetch = Promise.reject(new Error("offline"));
+	mocks.refetch.catch(() => {});
+	fireEvent.click(ignore);
+	const again = await screen.findByRole("button", { name: "Try again" });
+	expect(screen.getByText("Saved. Refreshing items…")).toBeTruthy();
+	expect(ignore.hasAttribute("disabled")).toBe(true);
+	mocks.refetch = undefined;
+	fireEvent.click(again);
+	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
+	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
+});
+
+it("keeps an item blocked when the User leaves and returns while it saves", async () => {
+	mocks.issue = true;
+	mocks.issuePages = 2;
+	let finishSave = () => {};
+	mocks.resolve.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finishSave = () => resolve({} as SyncStatusDto);
+			}),
+	);
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Ignore this item" }),
+	);
+	await screen.findByText("Saving…");
+	fireEvent.click(screen.getByRole("button", { name: "Next" }));
+	await screen.findByText("Item 2 of 2");
+	expect(screen.queryByText("Saving…")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+	// A page seen before may hold another item by now, so it loads again too.
+	await screen.findByText("Loading item 1 of 2…");
+	await screen.findByText("Item 1 of 2");
+	expect(screen.getByText("Saving…")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Ignore this item" }));
+	expect(mocks.resolve).toHaveBeenCalledTimes(1);
+	finishSave();
+	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+});
+
+it("keeps the item and the navigation when the next one fails to load", async () => {
+	mocks.issue = true;
+	mocks.issuePages = 2;
+	mocks.nextPage = Promise.reject(new Error("offline"));
+	mocks.nextPage.catch(() => {});
+	mount(false, false, true);
+	fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+	await screen.findByText("Couldn’t load item 2");
+	expect(document.querySelector("[inert]")).not.toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+	await screen.findByText("Item 1 of 2");
+	expect(document.querySelector("[inert]")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Next" }));
+	await screen.findByText("Couldn’t load item 2");
+	mocks.nextPage = undefined;
+	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+	await screen.findByText("Item 2 of 2");
+});
+
+it("keeps showing progress on the item after its sheet is closed", async () => {
+	mocks.issue = true;
+	mocks.candidate = true;
+	let finishSave = () => {};
+	mocks.resolve.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finishSave = () => resolve({} as SyncStatusDto);
+			}),
+	);
+	mount(false, false, true);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Link this Watch" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
+	const dialog = screen.getByRole("dialog");
+	await waitFor(() => expect(within(dialog).queryByText("Cancel")).toBeNull());
+	fireEvent.click(within(dialog).getAllByText("Close")[0]);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(screen.getByText("Saving…")).toBeTruthy();
+	finishSave();
+	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+});
+
+it("dims and disables the current review item while the next page loads", async () => {
 	mocks.issue = true;
 	mocks.issuePages = 2;
 	let finishPage = () => {};
@@ -652,13 +766,18 @@ it("keeps the current review item visible while the next page loads", async () =
 			.hasAttribute("disabled"),
 	).toBe(true);
 	fireEvent.click(navigation.getByRole("button", { name: "Next" }));
-	await screen.findByText("Loading item 2…");
+	await screen.findByText("Loading item 2 of 2…");
 	expect(mocks.issueRead).toHaveBeenCalledWith({
 		view: "attention",
 		page: 2,
 		pageSize: 1,
 	});
-	expect(screen.getByText("Item 1 of 2")).toBeTruthy();
+	expect(screen.queryByText("Item 1 of 2")).toBeNull();
+	expect(
+		screen
+			.getByRole("heading", { name: "Fixture · S0E2", hidden: true })
+			.closest("[inert]"),
+	).not.toBeNull();
 	expect(screen.getAllByText("Fixture · S0E2").length).toBeGreaterThan(0);
 	expect(screen.queryByLabelText("Loading sync items")).toBeNull();
 	for (const name of ["Previous", "Next"]) {
@@ -672,7 +791,8 @@ it("keeps the current review item visible while the next page loads", async () =
 		0,
 	);
 	expect(screen.queryByText("Fixture · S0E2")).toBeNull();
-	expect(screen.queryByText("Loading item 2…")).toBeNull();
+	expect(screen.queryByText("Loading item 2 of 2…")).toBeNull();
+	expect(document.querySelector("[inert]")).toBeNull();
 	expect(
 		navigation
 			.getByRole("button", { name: "Previous" })
