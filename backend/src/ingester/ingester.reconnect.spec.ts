@@ -1,6 +1,7 @@
 import { EventEmitter, once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 import { Logger } from "@nestjs/common";
 import { type WebSocket, WebSocketServer } from "ws";
 import { mockEnvironment } from "../../test/env";
@@ -19,7 +20,9 @@ class FakeTab extends EventEmitter {
 	connections = 0;
 	deliverOnConnect = true;
 	refuseUpgrades = 0;
+	ignoreUpgrades = 0;
 	socket: WebSocket | null = null;
+	private readonly unanswered: Duplex[] = [];
 	private readonly http: Server;
 	private readonly wss = new WebSocketServer({ noServer: true });
 
@@ -27,6 +30,11 @@ class FakeTab extends EventEmitter {
 		super();
 		this.http = createServer((_req, res) => res.end());
 		this.http.on("upgrade", (req, socket, head) => {
+			if (this.ignoreUpgrades > 0) {
+				this.ignoreUpgrades--;
+				this.unanswered.push(socket);
+				return;
+			}
 			if (this.refuseUpgrades > 0) {
 				this.refuseUpgrades--;
 				socket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
@@ -44,6 +52,7 @@ class FakeTab extends EventEmitter {
 
 	async close(): Promise<void> {
 		for (const ws of this.wss.clients) ws.terminate();
+		for (const socket of this.unanswered) socket.destroy();
 		this.http.closeAllConnections();
 		this.http.close();
 		await once(this.http, "close");
@@ -200,6 +209,19 @@ describe("IngesterService when the connection to Tab drops", () => {
 		service.onModuleInit();
 
 		await until(() => expect(tab.acks).toEqual([{ id: 1, connection: 1 }]));
+	});
+
+	it("gives up on an upgrade that is never answered", async () => {
+		Object.assign(service, { handshakeTimeoutMs: 100 });
+		tab.ignoreUpgrades = 1;
+		tab.add(1, "after-silence");
+
+		service.onModuleInit();
+
+		await until(() => expect(tab.acks).toEqual([{ id: 1, connection: 1 }]));
+		// The limit covers the handshake only, not the open connection.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(tab.socket?.readyState).toBe(1);
 	});
 
 	it("does not reconnect after shutdown", async () => {

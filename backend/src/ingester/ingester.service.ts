@@ -179,6 +179,8 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 	private static readonly RECONNECT_BASE_MS = 1_000;
 	/** Longest wait, and how long a connection must last to reset the backoff. */
 	private static readonly RECONNECT_MAX_MS = 30_000;
+	/** Longest wait for Tab to answer the WebSocket upgrade. */
+	private readonly handshakeTimeoutMs = 10_000;
 	private readonly stopping = new AbortController();
 	private readonly tabUrl: string;
 	private readonly tabAdminPassword: string | undefined;
@@ -330,10 +332,20 @@ export class IngesterService implements OnModuleInit, OnModuleDestroy {
 				},
 			});
 			this.channel = channel;
+			// TapChannel has no handshake timeout and its heartbeat starts only once
+			// connected, so a silent upgrade would hang forever. It has no public
+			// "connected" state either; `sender` is set while a connection is open.
+			const handshakeTimer = setTimeout(() => {
+				if (channel["sender"]) return;
+				reason = "Tab did not answer the WebSocket upgrade";
+				void channel.destroy();
+			}, this.handshakeTimeoutMs);
 			try {
 				await channel.start();
 			} catch (error) {
 				reason = error;
+			} finally {
+				clearTimeout(handshakeTimer);
 			}
 			if (signal.aborted) return;
 
