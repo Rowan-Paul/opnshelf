@@ -94,6 +94,13 @@ function fixture(kind: ContentKind, visibility: "public" | "private") {
 		},
 	};
 	const prisma = {
+		note: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
+		libraryItem: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
+		privacyScope: {
+			findMany: vi.fn(async () =>
+				visibility === "private" ? [{ category }] : [],
+			),
+		},
 		movie: {
 			findMany: vi.fn(
 				async (): Promise<{ movieId: string; title: string }[]> => [],
@@ -101,6 +108,7 @@ function fixture(kind: ContentKind, visibility: "public" | "private") {
 		},
 		show: { findMany: vi.fn(async () => []) },
 		review: {
+			findMany: vi.fn(async (): Promise<unknown[]> => []),
 			upsert: vi.fn(),
 			findUnique: vi.fn(async () => null),
 			deleteMany: vi.fn(),
@@ -167,6 +175,48 @@ describe("Local content transfers", () => {
 					library: kind === "library",
 				}),
 			).toEqual([result]);
+		},
+	);
+	it.each([
+		["note", "private"],
+		["library", "private"],
+		["review", "public"],
+	] as const)(
+		"reads the same %s from the index without repository requests",
+		async (kind, visibility) => {
+			const f = fixture(kind, visibility);
+			await f.run(() => f.local.write(did, desired(kind), null, rkey));
+			const options = {
+				notes: kind === "note",
+				library: kind === "library",
+				reviews: kind === "review",
+			};
+			const [expected] = await f.local.snapshot(did, options);
+			const table = { note: "note", library: "libraryItem", review: "review" }[
+				kind
+			] as "note" | "libraryItem" | "review";
+			f.prisma[table].findMany.mockResolvedValueOnce([
+				{
+					rkey,
+					uri: `at://${did}/fixture/${rkey}`,
+					cid: expected.cid,
+					mediaType: "movie",
+					mediaId: "12",
+					seasonNumber: 0,
+					episodeNumber: 0,
+					createdAt: new Date("2020-01-01T12:00:00Z"),
+					content: "Personal words",
+					markdown: "Personal words",
+					title: "A film",
+					spoiler: false,
+					format: "dvd",
+				},
+			]);
+			const requests = f.calls.length;
+			expect(await f.local.indexed(did, options)).toEqual([
+				{ ...expected, createdAt: "2020-01-01T12:00:00.000Z" },
+			]);
+			expect(f.calls).toHaveLength(requests);
 		},
 	);
 	it("imports Reviews without creating a Blog Mirror or Bluesky post", async () => {

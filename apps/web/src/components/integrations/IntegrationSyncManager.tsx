@@ -6,11 +6,13 @@ import {
 	BULK_RATING_WARNING,
 	BULK_WATCH_DATE_WARNING,
 	canApplyWatchDateChoiceToAll,
+	type IntegrationChoice,
 	type IntegrationDefinition,
 	type IntegrationIssueDto,
 	type IntegrationMatchCandidateDto,
 	type IntegrationResolveDto,
 	integrationActionLabel,
+	integrationChoiceState,
 	integrationConnectionCopy,
 	integrationConnectionStatus,
 	integrationDirections,
@@ -36,10 +38,12 @@ import {
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
-import { epochMs, formatInstant } from "@opnshelf/api/time";
+import { epochMs, formatInstant, nowMs } from "@opnshelf/api/time";
 import {
 	keepPreviousData,
+	type MutationState,
 	useMutation,
+	useMutationState,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
@@ -931,7 +935,30 @@ function SyncIssues({
 			integration.api.issues({ view, page, pageSize: 1 }, signal),
 		placeholderData: keepPreviousData,
 		refetchInterval: 10_000,
+		// Choices move the other items up a page, so a page seen before may now
+		// hold another item. Always load it again instead of showing the old one.
+		gcTime: 0,
 	});
+	// Keep the last item and the navigation when another item fails to load.
+	const [last, setLast] = useState({ data: result.data, readAt: 0 });
+	if (
+		result.data &&
+		!result.isPlaceholderData &&
+		result.dataUpdatedAt !== last.readAt
+	)
+		setLast({ data: result.data, readAt: result.dataUpdatedAt });
+	const data = result.data ?? last.data;
+	const failed = result.isError && !result.data;
+	// The server answers with the last page when the requested one is gone.
+	const current = failed ? page : (data?.page ?? page);
+	const stale = failed || result.isPlaceholderData;
+	const position = !data
+		? ""
+		: failed
+			? `Couldn’t load item ${page}`
+			: result.isPlaceholderData
+				? `Loading item ${page} of ${data.total}…`
+				: `Item ${data.page} of ${data.total}`;
 	return (
 		<Dialog open={ignoredOpen} onOpenChange={setIgnoredOpen}>
 			<section className="space-y-4">
@@ -955,7 +982,7 @@ function SyncIssues({
 						? "Ignored items aren’t synced. Restore an item to move it back to Needs attention."
 						: "Other records keep syncing while you resolve these items. Ignored items are not counted as synced."}
 				</p>
-				{!result.data && result.isPending && (
+				{!data && result.isPending && (
 					<output
 						aria-label="Loading sync items"
 						className={`${card} block space-y-3 motion-safe:animate-pulse`}
@@ -970,13 +997,20 @@ function SyncIssues({
 						<div className="h-10 rounded-lg bg-(--background-subtle)" />
 					</output>
 				)}
-				{result.error && <p role="alert">{traktError(result.error)}</p>}
-				{result.isPlaceholderData && (
-					<output className="text-(--foreground-muted) text-sm">
-						Loading item {page}…
-					</output>
+				{result.error && (
+					<div className="flex flex-wrap items-center gap-3">
+						<p role="alert">{traktError(result.error)}</p>
+						<button
+							type="button"
+							className="btn btn-secondary"
+							disabled={result.isFetching}
+							onClick={() => void result.refetch()}
+						>
+							Try again
+						</button>
+					</div>
 				)}
-				{result.data && result.data.total > 0 && (
+				{data && data.total > 0 && (
 					<nav
 						aria-label="Sync review items"
 						className="flex items-center justify-between gap-3"
@@ -985,38 +1019,47 @@ function SyncIssues({
 							type="button"
 							className="btn btn-secondary"
 							disabled={
-								!result.data.hasPreviousPage || result.isPlaceholderData
+								result.isPlaceholderData ||
+								(failed ? page <= 1 : !data.hasPreviousPage)
 							}
-							onClick={() => setPage(result.data.page - 1)}
+							onClick={() => setPage(current - 1)}
 						>
 							Previous
 						</button>
 						<p className="text-(--foreground-muted) text-sm" aria-live="polite">
-							Item {result.data.page} of {result.data.total}
+							{position}
 						</p>
 						<button
 							type="button"
 							className="btn btn-secondary"
-							disabled={!result.data.hasNextPage || result.isPlaceholderData}
-							onClick={() => setPage(result.data.page + 1)}
+							disabled={
+								result.isPlaceholderData ||
+								(failed ? page >= data.total : !data.hasNextPage)
+							}
+							onClick={() => setPage(current + 1)}
 						>
 							Next
 						</button>
 					</nav>
 				)}
-				{result.data?.items.map((item) => (
+				{data?.items.map((item) => (
 					<div
 						key={item.id}
-						className="rounded-2xl border border-(--border) bg-(--background-elevated) pt-5"
+						// The previous item stays until the next one arrives. Its actions
+						// must not be used by mistake meanwhile.
+						inert={stale}
+						aria-busy={stale}
+						className={`rounded-2xl border border-(--border) bg-(--background-elevated) pt-5 transition-opacity ${stale ? "opacity-40" : ""}`}
 					>
 						<SyncIssue
 							integration={integration}
 							item={item}
 							connected={connected}
+							refreshedAt={last.readAt}
 						/>
 					</div>
 				))}
-				{result.data?.total === 0 && (
+				{data?.total === 0 && (
 					<p className={`${card} text-(--foreground-muted)`}>
 						{view === "ignored"
 							? "No ignored items."
@@ -1050,10 +1093,13 @@ function SyncIssue({
 	integration,
 	item,
 	connected,
+	refreshedAt,
 }: {
 	integration: IntegrationDefinition;
 	item: IntegrationIssueDto;
 	connected: boolean;
+	/** When the shown items were read, in epoch milliseconds. */
+	refreshedAt: number;
 }) {
 	const { name } = integration;
 	const rootKey = integrationKey(integration);
@@ -1064,29 +1110,51 @@ function SyncIssue({
 		useState<IntegrationMatchCandidateDto | null>(null);
 	const mutation = useMutation({
 		mutationKey: [...rootKey, "issues", "resolve"],
-		mutationFn: (body: IntegrationResolveDto) =>
-			integration.api.resolve(item.id, body),
+		mutationFn: async ({ id, body }: IntegrationChoice) => {
+			await integration.api.resolve(id, body);
+			return nowMs();
+		},
 		...integrationSyncBusyRetry,
-		onSuccess: (_data, choice) => {
+		onSuccess: async (_savedAt, { body }) => {
 			posthog.capture("integration_issue_action_completed", {
 				provider: integration.id,
 				platform: "web",
-				action: choice.action,
+				action: body.action,
 				record_type: item.kind,
-				all_ratings: choice.allRatings ?? false,
+				all_ratings: body.allRatings ?? false,
 			});
 			setChoice(null);
+			// A page requested before the save can still arrive with old items, and
+			// invalidating does not replace a first request that is under way.
+			await client.cancelQueries({ queryKey: [...rootKey, "issues"] });
 			void client.invalidateQueries({ queryKey: rootKey });
 		},
 	});
-	const resolve = (body: IntegrationResolveDto) => mutation.mutate(body);
+	const choices = useMutationState({
+		filters: { mutationKey: [...rootKey, "issues", "resolve"] },
+		select: ({ state }) =>
+			state as MutationState<number, Error, IntegrationChoice>,
+	});
+	// A saved item stays busy until newer items arrive: until then it looks
+	// untouched, and the same choice could be sent again.
+	const { progress, error } = integrationChoiceState(
+		choices,
+		item,
+		refreshedAt,
+	);
+	const busy = progress !== null;
+	const resolve = (body: IntegrationResolveDto) =>
+		mutation.mutate({ id: item.id, body });
 	return (
-		<article className="px-5 pb-5" aria-busy={mutation.isPending}>
+		<article className="px-5 pb-5" aria-busy={busy}>
 			<h3 className="font-semibold text-lg">
 				{traktRecordTitle(item.opnshelf) ??
 					traktRecordTitle(item.remote) ??
 					"Removed record"}
 			</h3>
+			{progress && (
+				<output className="mt-2 block font-medium text-sm">{progress}</output>
+			)}
 			<p className="mt-2 text-(--foreground-muted) text-sm">
 				{integrationIssueRecovery(item) === "verify"
 					? `Saved in Opnshelf. We couldn’t confirm whether ${name} received it. Check again, or check your ${name} account before choosing a version.`
@@ -1114,7 +1182,7 @@ function SyncIssue({
 				<button
 					type="button"
 					className="btn btn-secondary max-w-full whitespace-normal"
-					disabled={mutation.isPending}
+					disabled={busy}
 					onClick={() => resolve({ action: "undo" })}
 				>
 					Restore item
@@ -1136,10 +1204,12 @@ function SyncIssue({
 									key={action}
 									type="button"
 									className="btn btn-secondary max-w-full whitespace-normal"
-									disabled={mutation.isPending}
+									disabled={busy}
 									onClick={() =>
 										setChoice({
 											action,
+											opnshelfVersion: item.opnshelfVersion,
+											remoteVersion: item.remoteVersion,
 											...(integrationIssueRecovery(item) === "verify"
 												? { confirmedRemoteMissing: false }
 												: {}),
@@ -1161,11 +1231,12 @@ function SyncIssue({
 						<button
 							type="button"
 							className="btn btn-secondary max-w-full whitespace-normal"
-							disabled={mutation.isPending}
+							disabled={busy}
 							onClick={() =>
 								setChoice({
 									action: "acceptMissing",
 									listVersion: item.listVersion,
+									opnshelfVersion: item.opnshelfVersion,
 								})
 							}
 						>
@@ -1176,7 +1247,7 @@ function SyncIssue({
 						<button
 							type="button"
 							className="btn btn-secondary max-w-full whitespace-normal"
-							disabled={mutation.isPending}
+							disabled={busy}
 							onClick={() => resolve({ action: "retry" })}
 						>
 							{integrationIssueRecovery(item) === "verify"
@@ -1187,7 +1258,7 @@ function SyncIssue({
 					<button
 						type="button"
 						className="btn btn-secondary max-w-full whitespace-normal"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onClick={() => resolve({ action: "ignore" })}
 					>
 						Ignore this item
@@ -1195,7 +1266,7 @@ function SyncIssue({
 					<button
 						type="button"
 						className="btn btn-secondary max-w-full whitespace-normal"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onClick={() => setChoice({ action: "ignore", applyToAll: true })}
 					>
 						Ignore all items
@@ -1225,10 +1296,14 @@ function SyncIssue({
 							type="button"
 							className="btn btn-primary w-full"
 							aria-describedby={`sync-candidate-${item.id}-${index}`}
-							disabled={mutation.isPending}
-							aria-busy={mutation.isPending}
+							disabled={busy}
+							aria-busy={busy}
 							onClick={() =>
-								setChoice({ action: "link", candidateKey: candidate.key })
+								setChoice({
+									action: "link",
+									candidateKey: candidate.key,
+									opnshelfVersion: candidate.version ?? item.opnshelfVersion,
+								})
 							}
 						>
 							Link this {item.kind === "watch" ? "Watch" : "record"}
@@ -1239,7 +1314,7 @@ function SyncIssue({
 				<button
 					type="button"
 					className="btn btn-secondary mt-3"
-					disabled={mutation.isPending}
+					disabled={busy}
 					onClick={() => resolve({ action: "separate" })}
 				>
 					{item.kind === "watch"
@@ -1256,7 +1331,7 @@ function SyncIssue({
 					<button
 						type="button"
 						className="btn btn-secondary mt-4"
-						disabled={mutation.isPending}
+						disabled={busy}
 						onClick={() => setMatching(true)}
 					>
 						Find the matching title
@@ -1400,33 +1475,29 @@ function SyncIssue({
 									Apply to all Rating conflicts
 								</label>
 							)}
-						{mutation.isPending &&
-							isIntegrationSyncBusy(mutation.failureReason) && (
-								<output className="block text-(--foreground-muted) text-sm">
-									Waiting for the current sync to finish…
-								</output>
-							)}
-						{Boolean(mutation.error) && (
-							<p role="alert">{traktError(mutation.error)}</p>
+						{progress?.startsWith("Waiting") && (
+							<output className="block text-(--foreground-muted) text-sm">
+								{progress}
+							</output>
 						)}
+						{Boolean(error) && <p role="alert">{traktError(error)}</p>}
 						<div className="flex flex-wrap gap-2">
 							<button
 								type="button"
 								className="btn btn-secondary max-w-full whitespace-normal"
 								onClick={() => setChoice(null)}
 							>
-								Cancel
+								{/* Closing does not stop a choice that is being saved. */}
+								{busy ? "Close" : "Cancel"}
 							</button>
 							<button
 								type="button"
 								className="btn btn-primary max-w-full whitespace-normal"
-								disabled={
-									mutation.isPending || choice.confirmedRemoteMissing === false
-								}
-								aria-busy={mutation.isPending}
+								disabled={busy || choice.confirmedRemoteMissing === false}
+								aria-busy={busy}
 								onClick={() => resolve(choice)}
 							>
-								{mutation.isPending
+								{busy
 									? "Saving…"
 									: choice.action === "ignore"
 										? "Ignore all items"
@@ -1436,14 +1507,9 @@ function SyncIssue({
 					</DialogContent>
 				</Dialog>
 			)}
-			{mutation.isPending && isIntegrationSyncBusy(mutation.failureReason) && (
-				<output className="mt-3 block text-(--foreground-muted) text-sm">
-					Waiting for the current sync to finish…
-				</output>
-			)}
-			{Boolean(mutation.error) && (
+			{Boolean(error) && (
 				<p className="mt-3" role="alert">
-					{traktError(mutation.error)}
+					{traktError(error)}
 				</p>
 			)}
 		</article>

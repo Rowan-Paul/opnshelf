@@ -71,6 +71,33 @@ export function listVersion(record: SyncRecord): string {
 		.digest("hex");
 }
 
+/** Identify the Opnshelf version of an item, so a choice covers only what the User saw. */
+export function shownVersion(record: SyncRecord | null): string {
+	// The title of a Review is the User's own, and no part of its fingerprint.
+	return createHash("sha256")
+		.update(JSON.stringify([fingerprint(record), record?.title]))
+		.digest("hex");
+}
+
+/**
+ * Identify the provider's version of an item in the same way. It leaves out the
+ * TMDB match, which Opnshelf adds, and the order of Lists that have none.
+ */
+export function shownRemoteVersion(record: SyncRecord | null): string {
+	return createHash("sha256")
+		.update(
+			JSON.stringify(
+				record && [
+					record.unordered && !record.unreadable
+						? sortedList(record)
+						: record.value,
+					record.visibility,
+				],
+			),
+		)
+		.digest("hex");
+}
+
 /** Read a List as complete when the User accepted exactly the gap it reports. */
 export function acceptMissingItems(
 	record: SyncRecord,

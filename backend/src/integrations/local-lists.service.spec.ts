@@ -317,6 +317,48 @@ describe("List PDS transfers", () => {
 			"The PDS still has this List",
 		);
 	});
+	it.each(["public", "private"] as const)(
+		"reads the same %s List from the index without repository requests",
+		async (visibility) => {
+			const f = fixture(visibility);
+			await f.local.write(did, desired, null, rkey);
+			const [expected] = await f.local.snapshot(did);
+			const parent = f.records.get(`${LIST}/${rkey}`);
+			if (!parent) throw new Error("Missing fixture List");
+			const createdAt = new Date("2020-01-01T12:00:00Z");
+			f.prisma.list.findMany.mockResolvedValueOnce([
+				{
+					rkey,
+					uri: `at://${did}/${LIST}/${rkey}`,
+					cid: parent.cid,
+					name: "Weekend",
+					description: "Films",
+					slug: "weekend",
+					isDefault: false,
+					createdAt,
+					// Reversed, so the stored position decides the order.
+					items: [
+						{ mediaId: "13", mediaType: "show", notes: null, position: 1 },
+						{ mediaId: "12", mediaType: "movie", notes: "First", position: 0 },
+					].map((item) => ({
+						...item,
+						rkey: `item-${item.mediaId}`,
+						uri: `at://${did}/${ITEM}/item-${item.mediaId}`,
+						cid: null,
+						seasonNumber: 0,
+						episodeNumber: 0,
+						createdAt,
+					})),
+				},
+			] as never);
+			const requests = f.calls.length;
+			expect(await f.local.indexed(did, { lists: true }, [rkey])).toEqual([
+				// The index keeps its own date, which never decides what to sync.
+				{ ...expected, createdAt: createdAt.toISOString() },
+			]);
+			expect(f.calls).toHaveLength(requests);
+		},
+	);
 	it("detects changed destination contents before mutating them", async () => {
 		const f = fixture("public");
 		const original = await f.local.write(did, desired, null, rkey);

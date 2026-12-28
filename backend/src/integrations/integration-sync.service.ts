@@ -77,6 +77,8 @@ import {
 	listVersion,
 	mediaKey,
 	readRecord,
+	shownRemoteVersion,
+	shownVersion,
 	type Direction,
 	type SyncRecord,
 } from "./reconcile";
@@ -122,6 +124,10 @@ export type IntegrationResolve = {
 	confirmedRemoteMissing?: boolean;
 	/** The List the User reviewed, so a changed List is not accepted unseen. */
 	listVersion?: string;
+	/** The Opnshelf version the User saw, so a choice never applies to another one. */
+	opnshelfVersion?: string;
+	/** The provider's version the User saw, for the same reason. */
+	remoteVersion?: string;
 };
 
 const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
@@ -178,6 +184,17 @@ class SyncAccountUnavailable extends IntegrationError {}
 
 const SOURCE_CHANGED =
 	"The source changed during an interrupted transfer. Choose which version to keep.";
+// The index trailed the repository when the User chose. Show the repository's
+// version for this issue, so the next choice is about what Sync really changes.
+export const LOCAL_CHANGED =
+	"This item in Opnshelf differs from what was shown here. Check both versions, then choose again.";
+// Separates a choice from the Opnshelf and provider versions the User saw, until
+// the next run has compared them with what is really there.
+const UNCHECKED = "@";
+// Watches and Ratings are shown from the same rows that Sync reads.
+const NOT_COMPARED = "-";
+// One choice for many Ratings: each conflict had a Rating on both sides.
+const BOTH_PRESENT = "both";
 const json = (v: SyncRecord | null) =>
 	v === null ? Prisma.DbNull : (v as unknown as Prisma.InputJsonValue);
 export const records = (v: unknown): SyncRecord[] =>
@@ -389,6 +406,16 @@ const removedByAccepting = (
 			!kept.has(memberKey(item)) && (!synced || synced.has(memberKey(item))),
 	);
 };
+// A local List key is its kind and record key.
+const indexedLists = (
+	entries: Pick<IntegrationEntry, "kind" | "localKey">[],
+) => ({
+	listRkeys: entries.flatMap((e) =>
+		isListRecord(e) && e.localKey
+			? [e.localKey.slice(e.localKey.indexOf(":") + 1)]
+			: [],
+	),
+});
 // Compare only the same media; scanning every link for every Watch
 // blocks the API event loop for large remote histories.
 const groupByMedia = (items: SyncRecord[]) => {
@@ -1149,18 +1176,37 @@ export abstract class IntegrationSyncService<Credential>
 		const kinds = new Set(
 			page.items.map((entry) => entry.kind as SyncRecord["kind"]),
 		);
-		const local = await this.local.snapshot(
-			userDid,
-			{
-				lists: c.lists && kinds.has("list"),
-				watchlist: c.watchlist && kinds.has("watchlist"),
-				favorites: c.favorites && kinds.has("favorites"),
-				notes: c.notes && kinds.has("note"),
-				library: c.library && kinds.has("library"),
-				reviews: c.reviews && kinds.has("review"),
-			},
-			kinds,
+		const readLocal = (indexed: boolean) =>
+			this.local.snapshot(
+				userDid,
+				{
+					...(indexed ? { indexed: indexedLists(entries) } : {}),
+					lists: c.lists && kinds.has("list"),
+					watchlist: c.watchlist && kinds.has("watchlist"),
+					favorites: c.favorites && kinds.has("favorites"),
+					notes: c.notes && kinds.has("note"),
+					library: c.library && kinds.has("library"),
+					reviews: c.reviews && kinds.has("review"),
+				},
+				kinds,
+			);
+		let local = await readLocal(
+			!entries.some((e) => e.issue === LOCAL_CHANGED),
 		);
+		// A first conflict needs both versions to offer a choice. The index can
+		// still lack the Opnshelf one, and then only Retry would be left.
+		const present = new Set(local.map((r) => r.key));
+		if (
+			entries.some(
+				(e) =>
+					(isListRecord(e) || isContentRecord(e)) &&
+					!e.linked &&
+					e.remoteKey &&
+					e.localKey &&
+					!present.has(e.localKey),
+			)
+		)
+			local = await readLocal(false);
 		const remote = records(c.remoteSnapshot);
 		// Most pages need no title mappings. If needed, read only mapping payloads,
 		// rather than materializing every issue and both of its full baselines.
@@ -1272,6 +1318,8 @@ export abstract class IntegrationSyncService<Credential>
 								removals: removed.map(titleOf),
 							}
 						: {}),
+					opnshelfVersion: shownVersion(l),
+					remoteVersion: shownRemoteVersion(r),
 					opnshelf: display(l, this.name),
 					// Clients offer title matching when the provider's record has no
 					// TMDB ID. An ID TMDB rejected is just as unusable.
@@ -1283,7 +1331,9 @@ export abstract class IntegrationSyncService<Credential>
 						const owner = (l ? availableRemote : availableLocal).get(v.key);
 						if (!owner || owner === e.id) return [];
 						const item = display(v, this.name);
-						return item ? [item] : [];
+						return item
+							? [{ ...item, ...(l ? {} : { version: shownVersion(v) }) }]
+							: [];
 					}),
 				};
 			}),
@@ -1456,7 +1506,7 @@ export abstract class IntegrationSyncService<Credential>
 					"Choose a List version, retry, or ignore this List.",
 				);
 			if (dto.action === "acceptMissing") {
-				await this.acceptMissing(c, entry, dto.listVersion);
+				await this.acceptMissing(c, entry, dto);
 			} else if (dto.action === "match") {
 				const r = readRecord(entry.remoteBase);
 				if (!r || !dto.mediaId)
@@ -1565,12 +1615,29 @@ export abstract class IntegrationSyncService<Credential>
 									: isContentRecord(l)
 										? "Choose which version to keep."
 										: WATCH_DATE_CONFLICT,
-							resolution: null,
+							// Older clients do not say what they showed; use what was compared here.
+							resolution: isContentRecord(l)
+								? `link${UNCHECKED}${dto.opnshelfVersion ?? shownVersion(l)}`
+								: null,
 							pending: Prisma.DbNull,
 						},
 					});
 				});
 			} else {
+				const versioned = isListRecord(entry) || isContentRecord(entry);
+				const unchecked = entry.resolution?.includes(UNCHECKED);
+				const seen = [
+					versioned ? (dto.opnshelfVersion ?? "") : NOT_COMPARED,
+					dto.allRatings
+						? BOTH_PRESENT
+						: // Older clients showed what the last read returned.
+							(dto.remoteVersion ??
+							shownRemoteVersion(
+								records(c.remoteSnapshot).find(
+									(r) => r.key === entry.remoteKey,
+								) ?? null,
+							)),
+				].join(UNCHECKED);
 				await this.prisma.integrationEntry.updateMany({
 					where: dto.applyToAll
 						? {
@@ -1606,15 +1673,35 @@ export abstract class IntegrationSyncService<Credential>
 								: {
 										issue: null,
 										...(dto.action === "remote" || dto.action === "opnshelf"
-											? { pending: Prisma.DbNull, acceptedListVersion: null }
+											? {
+													acceptedListVersion: null,
+													// checkChoices() drops it once the version is checked.
+													...(versioned ? {} : { pending: Prisma.DbNull }),
+												}
+											: {}),
+										// An acceptance that failed before its transfer was recorded
+										// has lost its version, so only a new review can revive it.
+										...(entry.acceptedListVersion &&
+										!entry.pending &&
+										!unchecked &&
+										dto.action === "retry"
+											? {
+													acceptedMissingItems: null,
+													acceptedListVersion: null,
+												}
 											: {}),
 										ignored: false,
 										eligible: true,
 										resolution: bulkWatchDates
 											? `bulk-${dto.action}`
-											: ["remote", "opnshelf", "separate"].includes(dto.action)
-												? dto.action
-												: null,
+											: ["remote", "opnshelf"].includes(dto.action)
+												? `${dto.action}${UNCHECKED}${seen}`
+												: // Another screen may retry before this choice was checked.
+													unchecked
+													? entry.resolution
+													: dto.action === "separate"
+														? dto.action
+														: null,
 									},
 				});
 			}
@@ -1630,7 +1717,7 @@ export abstract class IntegrationSyncService<Credential>
 	private async acceptMissing(
 		c: IntegrationConnection,
 		entry: IntegrationEntry,
-		reviewed: string | undefined,
+		{ listVersion: reviewed, opnshelfVersion }: IntegrationResolve,
 	) {
 		const remote = records(c.remoteSnapshot);
 		const r = remote.find((v) => v.key === entry.remoteKey);
@@ -1699,7 +1786,8 @@ export abstract class IntegrationSyncService<Credential>
 					acceptedMissingItems: r.missingItems,
 					acceptedListVersion: reviewed,
 					issue: null,
-					resolution: null,
+					// A List paired just now was not shown; it must still be as recorded.
+					resolution: `accept${UNCHECKED}${peerRecord ? shownVersion(peerRecord) : (opnshelfVersion ?? "")}`,
 					ignored: false,
 					eligible: true,
 					...(peer
@@ -2186,6 +2274,7 @@ export abstract class IntegrationSyncService<Credential>
 					enabled(c, { kind: e.kind as SyncRecord["kind"] }) &&
 					(e.resolution === "opnshelf" ||
 						e.resolution === "bulk-opnshelf" ||
+						e.resolution?.startsWith(`opnshelf${UNCHECKED}`) ||
 						e.pending ||
 						fingerprint(localByKey.get(e.localKey ?? "") ?? null) !==
 							fingerprint(readRecord(e.localBase)) ||
@@ -2236,10 +2325,11 @@ export abstract class IntegrationSyncService<Credential>
 				);
 			await this.saveSnapshot(c, remote, dbNow());
 		}
-		remote = applyAcceptedGaps(
-			applyMappings(remote, known, (r) => this.mappingKey(r)),
-			known,
+		remote = applyMappings(remote, known, (r) => this.mappingKey(r));
+		const shortLists = new Map(
+			remote.flatMap((r) => (r.unreadable ? [[r.key, r] as const] : [])),
 		);
+		remote = applyAcceptedGaps(remote, known);
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
 		await lease();
 		// The provider returns everything again: a later gap needs a new choice.
@@ -2325,6 +2415,16 @@ export abstract class IntegrationSyncService<Credential>
 		)
 			prioritizeRecentTraktWatches(entries, remoteByKey);
 
+		await this.checkChoices(c, entries, localByKey, remoteByKey);
+		// A rejected acceptance no longer covers its gap, and saving this run's
+		// records must not present that List as complete.
+		for (const { remoteKey, acceptedMissingItems } of entries) {
+			const short = shortLists.get(remoteKey ?? "");
+			if (!short || acceptedMissingItems) continue;
+			remote[remote.findIndex((r) => r.key === short.key)] = short;
+			remoteByKey.set(short.key, short);
+		}
+
 		const linkedRemoteKeys = new Set(
 			entries.filter((e) => e.linked).map((e) => e.remoteKey),
 		);
@@ -2403,11 +2503,12 @@ export abstract class IntegrationSyncService<Credential>
 			// Never turn a failed read into an empty destination, even with a
 			// pending transfer or an explicit version choice from an older screen.
 			if (r?.unreadable) {
-				await this.issue(
-					entry.id,
-					r.problem ??
-						`${this.name} could not read this List. Retry when ready.`,
-				);
+				if (entry.issue !== LOCAL_CHANGED)
+					await this.issue(
+						entry.id,
+						r.problem ??
+							`${this.name} could not read this List. Retry when ready.`,
+					);
 				continue;
 			}
 			if (stopped) {
@@ -2491,7 +2592,7 @@ export abstract class IntegrationSyncService<Credential>
 					await this.prisma.integrationEntry.update({
 						select: { id: true },
 						where: { id: entry.id },
-						data: { acceptedListVersion: null },
+						data: { acceptedListVersion: null, resolution: null },
 					});
 				if (
 					entry.eligible &&
@@ -2663,7 +2764,10 @@ export abstract class IntegrationSyncService<Credential>
 						? TITLE_NOT_FOUND
 						: error instanceof Error &&
 								!(error instanceof Prisma.PrismaClientKnownRequestError)
-							? error.message
+							? // An automatic retry must not bring the outdated version back.
+								entry.issue === LOCAL_CHANGED
+								? LOCAL_CHANGED
+								: error.message
 							: "This item could not sync. Retry when ready.",
 				);
 				// A failed outbound write may have changed the remote without confirmation.
@@ -2763,6 +2867,153 @@ export abstract class IntegrationSyncService<Credential>
 				{ provider: this.provider },
 			);
 		return idle;
+	}
+	/**
+	 * Needs attention shows Lists and content from the index, which can trail the
+	 * repository. Apply a choice only if the repository still holds the version
+	 * the User saw, and the provider too: choosing its version once it is gone would
+	 * delete the one in Opnshelf. Otherwise ask again. The stored choice keeps that version until
+	 * its transfer is recorded, so a run that stops first checks it again.
+	 */
+	private async checkChoices(
+		c: IntegrationConnection,
+		entries: IntegrationEntry[],
+		localByKey: ReadonlyMap<string, SyncRecord>,
+		remoteByKey: ReadonlyMap<string, SyncRecord>,
+	) {
+		const chosen = entries.flatMap((entry) => {
+			const [action, seen, seenRemote] =
+				entry.resolution?.split(UNCHECKED) ?? [];
+			return seen !== undefined &&
+				enabled(c, { kind: entry.kind as SyncRecord["kind"] })
+				? [{ entry, action, seen, seenRemote }]
+				: [];
+		});
+		// Older clients do not send a version. Compare with the index instead.
+		const unversioned = chosen.filter(({ seen }) => !seen);
+		const kinds = new Set(
+			unversioned.map(({ entry }) => entry.kind as SyncRecord["kind"]),
+		);
+		const indexed = new Map(
+			(unversioned.length
+				? await this.local.snapshot(
+						c.userDid,
+						{
+							indexed: indexedLists(unversioned.map(({ entry }) => entry)),
+							lists: kinds.has("list"),
+							watchlist: kinds.has("watchlist"),
+							favorites: kinds.has("favorites"),
+							notes: kinds.has("note"),
+							library: kinds.has("library"),
+							reviews: kinds.has("review"),
+						},
+						kinds,
+					)
+				: []
+			).map((r) => [r.key, r]),
+		);
+		for (const { entry, action, seen, seenRemote } of chosen) {
+			const key = entry.localKey ?? "";
+			const current = localByKey.get(key) ?? null;
+			const remote = remoteByKey.get(entry.remoteKey ?? "") ?? null;
+			const localUnchanged =
+				seen === NOT_COMPARED ||
+				shownVersion(current) ===
+					(seen || shownVersion(indexed.get(key) ?? null));
+			const remoteUnchanged =
+				seenRemote === undefined ||
+				// A failed read has its own issue, and never counts as a version.
+				remote?.unreadable ||
+				(seenRemote === BOTH_PRESENT
+					? current !== null && remote !== null
+					: shownRemoteVersion(remote) === seenRemote);
+			if (localUnchanged && action === "link") {
+				// Start from what is there now, not from what synced last: a difference
+				// between the two is a choice, never an edit to send or bring over.
+				const base = readRecord(entry.remoteBase);
+				const found = remoteByKey.get(entry.remoteKey ?? "");
+				const other = found ? withMatch(found, base) : null;
+				const issue = equivalent(current, other)
+					? null
+					: "Choose which version to keep.";
+				await this.prisma.integrationEntry.update({
+					select: { id: true },
+					where: { id: entry.id },
+					data: {
+						resolution: null,
+						issue,
+						localBase: json(current),
+						remoteBase: json(other ?? base),
+					},
+				});
+				Object.assign(entry, {
+					resolution: null,
+					issue,
+					localBase: current,
+					remoteBase: other ?? base,
+				});
+				continue;
+			}
+			if (localUnchanged && remoteUnchanged) {
+				entry.resolution =
+					action === "remote" || action === "opnshelf" ? action : null;
+				const replaced = entry.resolution && entry.pending;
+				// An unconfirmed creation stays known until this choice is under way.
+				const forget = replaced && !unconfirmedCreate(entry);
+				if (replaced) entry.pending = null;
+				if (forget)
+					await this.prisma.integrationEntry.update({
+						select: { id: true },
+						where: { id: entry.id },
+						data: { pending: Prisma.DbNull },
+					});
+				continue;
+			}
+			// The interrupted transfer belongs to a version nobody reviewed.
+			const forget = !unconfirmedCreate(entry);
+			// Linking a deleted record would delete the other one as well, and linking
+			// an edited one would overwrite it.
+			const unlink = action === "link";
+			const data = {
+				issue: localUnchanged
+					? `This item changed on ${this.name} after it was shown here. Check both versions, then choose again.`
+					: LOCAL_CHANGED,
+				resolution: null,
+				acceptedMissingItems: null,
+				acceptedListVersion: null,
+				...(unlink ? { linked: false, localKey: null } : {}),
+			};
+			await this.prisma.$transaction(async (tx) => {
+				await tx.integrationEntry.update({
+					select: { id: true },
+					where: { id: entry.id },
+					data: {
+						...data,
+						...(forget ? { pending: Prisma.DbNull } : {}),
+						...(unlink ? { localBase: Prisma.DbNull } : {}),
+					},
+				});
+				// Linking absorbed the Opnshelf half; it needs a choice again too.
+				if (unlink && current)
+					await tx.integrationEntry.create({
+						select: { id: true },
+						data: {
+							connectionId: entry.connectionId,
+							kind: entry.kind,
+							localKey: current.key,
+							localBase: json(current),
+							eligible: true,
+							issue: LOCAL_CHANGED,
+						},
+					});
+			});
+			Object.assign(
+				entry,
+				data,
+				forget ? { pending: null } : {},
+				unlink ? { localBase: null } : {},
+			);
+		}
 	}
 	protected issue(id: string, issue: string) {
 		return this.prisma.integrationEntry.update({
@@ -2896,19 +3147,25 @@ export abstract class IntegrationSyncService<Credential>
 			validateList(value);
 			this.validateOutboundList(value);
 		}
-		if (!pending)
-			await this.prisma.integrationEntry.update({
-				select: { id: true },
-				where: { id: entry.id },
-				data: {
-					pending: {
-						direction,
-						desired,
-						previous,
-						source,
-					} as unknown as Prisma.InputJsonValue,
-				},
-			});
+		// From here on the choice belongs to this transfer, which may leave the
+		// destination half written. Checking its version again would only fail.
+		await this.prisma.integrationEntry.update({
+			select: { id: true },
+			where: { id: entry.id },
+			data: {
+				resolution: entry.resolution,
+				...(pending
+					? {}
+					: {
+							pending: {
+								direction,
+								desired,
+								previous,
+								source,
+							} as unknown as Prisma.InputJsonValue,
+						}),
+			},
+		});
 		if (direction === "pull") {
 			if (
 				!(isContentRecord(desired ?? previous ?? { kind: "watch" })

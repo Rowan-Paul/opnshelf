@@ -64,9 +64,16 @@ export class LocalSyncRecords {
 				: await this.shows.getShowDetails(id);
 		if (!media?.id) throw new Error("This title could not be found.");
 	}
+	/**
+	 * With `indexed`, Lists and content come from the Postgres index instead of the
+	 * User's repository. Watches and Ratings always do. Repository reads are paced
+	 * at one request per second for Sync, which is far too slow for a page; the
+	 * index may trail the repository, so use it for display and never to sync.
+	 */
 	async snapshot(
 		userDid: string,
 		options: {
+			indexed?: { listRkeys: string[] };
 			lists?: boolean;
 			watchlist?: boolean;
 			favorites?: boolean;
@@ -146,11 +153,19 @@ export class LocalSyncRecords {
 		const showTitles = new Map(ratedShows.map((s) => [s.showId, s.title]));
 		const lists =
 			options.lists || options.watchlist || options.favorites
-				? await this.lists.snapshot(userDid, options)
+				? options.indexed
+					? await this.lists.indexed(
+							userDid,
+							options,
+							options.indexed.listRkeys,
+						)
+					: await this.lists.snapshot(userDid, options)
 				: [];
 		const content =
 			options.notes || options.library || options.reviews
-				? await this.content.snapshot(userDid, options)
+				? options.indexed
+					? await this.content.indexed(userDid, options)
+					: await this.content.snapshot(userDid, options)
 				: [];
 		return [
 			...content,
