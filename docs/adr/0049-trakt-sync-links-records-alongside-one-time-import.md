@@ -60,8 +60,34 @@ titles would leave Opnshelf. The List then syncs while that number stays the sam
 removing an item on Trakt lowers both the count and the returned items, so an
 unchanged gap still proves the removal. The acceptance covers the reviewed contents
 until they have synced; if Trakt returns other items first, the User reviews again. Any other gap holds the List again, and a
-complete read ends the acceptance. Gaps are never accepted automatically, because a
+complete read ends the acceptance. Gaps that would remove something are never accepted automatically, because a
 temporary bad read looks the same and would delete memberships.
+
+## Asking only when a choice matters (2026-12-28)
+
+Needs attention listed items for which the User had nothing to decide: an empty
+Opnshelf watchlist next to a filled one on Trakt, the same watchlist twice, and
+short Trakt comments that could only be ignored. The operator asked Sync to settle
+these itself. This narrows the rules above only where stated here.
+
+- **An empty watchlist or Favorites.** When one side has never synced and is empty,
+  a two-way sync copies the filled side instead of asking. Nothing the User entered
+  can be lost: Sync reads the empty side again right before it fills it. Future-only sync still asks, because copying would import the history
+  it excludes. Custom Lists still ask: a shared name does not prove they are one List.
+- **Pairing by role.** The watchlist and Favorites always pair with their counterpart,
+  also when Trakt's version cannot be read or represented. One problem is then
+  reported once. If either half was ignored, the pair stays ignored.
+- **A List gap without removals.** A short List that Opnshelf lacks, or has only as an
+  empty List, is imported as returned. It then keeps syncing while the gap stays the
+  same and everything synced before is still returned. Any removal, and any other
+  gap, still needs the User's acceptance: a temporary bad read looks the same, but
+  can only delete memberships through a removal. That includes items only Opnshelf
+  has, and deleting the List in Opnshelf, which would also delete the items Trakt
+  never returned. A List deleted or renamed while it needed a choice still asks.
+  Removing single items in Opnshelf is an ordinary edit and is sent without asking.
+- **Short comments.** A comment that never synced as a Review is not reported. It is
+  imported if Trakt later counts it as a Review, or linked when Opnshelf already has
+  the same Review.
 
 ## Favorites extension (2026-10-15)
 
@@ -108,8 +134,8 @@ A different destination Format is not overwritten as an unrelated membership.
 Private outbound Library Items are held pending verified Trakt collection privacy.
 
 Sync authored top-level Reviews; short comments and replies are not imported as
-Reviews. Short comments remain visible as unsupported source records so a Review
-reclassified as a comment cannot look deleted. Match existing unlinked Reviews
+Reviews. A synced Review that Trakt reclassifies as a comment stays visible, so it
+cannot look deleted; see "Asking only when a choice matters" for other comments. Match existing unlinked Reviews
 only by identical content and spoiler state, with an unambiguous pair. Separate
 pieces about the same title remain separate Reviews. Preserve local Review titles;
 new imports use the media title as a neutral title. Inline Trakt spoiler markup
