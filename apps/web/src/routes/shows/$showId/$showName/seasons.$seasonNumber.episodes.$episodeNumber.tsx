@@ -314,6 +314,10 @@ function EpisodeDetailPage() {
 				title={`${show.name} — ${episode.name}`}
 				backdropUrl={backdropUrl}
 				posterUrl={posterUrl}
+				posterLink={{
+					label: `Season ${seasonNum}`,
+					to: buildSeasonUrl(showId, show.name, seasonNum),
+				}}
 				progress={
 					isAuthenticated && seasonProgress?.state !== "unavailable"
 						? seasonProgress
