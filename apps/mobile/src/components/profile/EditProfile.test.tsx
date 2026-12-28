@@ -20,6 +20,8 @@ vi.mock("@/components/profile/AvatarEditor", () => ({
 	AvatarEditor: "avatar",
 }));
 vi.mock("@/components/profile/Atmochi", () => ({ AtmochiSprite: "sprite" }));
+vi.mock("@/components/marks/BlueskyMark", () => ({ BlueskyMark: "mark" }));
+vi.mock("@/components/marks/TangledMark", () => ({ TangledMark: "mark" }));
 vi.mock("@/components/ui/button", () => ({ Button: "button" }));
 vi.mock("@/components/ui/text", () => ({ Text: "text" }));
 vi.mock("@/components/ui/text-field", () => ({ TextField: "text-field" }));
