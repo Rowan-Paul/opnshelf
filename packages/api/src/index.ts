@@ -165,6 +165,7 @@ export {
 	achievementProgress,
 	achievementShelf,
 	achievementsPath,
+	currentAchievements,
 	findAchievementCase,
 	recentAchievements,
 } from "./achievements";

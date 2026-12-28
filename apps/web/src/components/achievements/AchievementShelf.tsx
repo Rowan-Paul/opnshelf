@@ -3,6 +3,7 @@ import {
 	achievementProgress,
 	achievementShelf,
 	achievementsControllerGetAchievementsOptions,
+	currentAchievements,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -29,7 +30,7 @@ export function AchievementShelf({
 	openTier?: string;
 	onClose?: () => void;
 }) {
-	const { data, isPending, refetch } = useQuery({
+	const { data, isPending, isError, isFetchedAfterMount, refetch } = useQuery({
 		...achievementsControllerGetAchievementsOptions({ path: { handle } }),
 		// SSR reads a shared link signed out, without the owner's progress.
 		refetchOnMount: "always",
@@ -38,7 +39,12 @@ export function AchievementShelf({
 	// Back removes the tier from the address, which closes its case too.
 	useEffect(() => setSelectedKey(openTier), [openTier]);
 
-	if (!data) {
+	// After a failed refresh, someone else's cached unlocks may be hidden by now.
+	const items = currentAchievements({ data, isError });
+	// A cached case may have been hidden since, so a link waits for the refresh.
+	const waitsForVisibility = selectedKey === openTier && !isFetchedAfterMount;
+
+	if (!items) {
 		if (isPending) return <AchievementShelfSkeleton />;
 		return (
 			<section>
@@ -59,7 +65,7 @@ export function AchievementShelf({
 		);
 	}
 
-	const shelf = achievementShelf(data.items);
+	const shelf = achievementShelf(items);
 	if (shelf.tracks.length === 0)
 		return (
 			<section>
@@ -107,7 +113,11 @@ export function AchievementShelf({
 				))}
 			</div>
 			<AchievementDialog
-				selected={openTrack?.cases.find(({ tier }) => tier.key === selectedKey)}
+				selected={
+					waitsForVisibility
+						? undefined
+						: openTrack?.cases.find(({ tier }) => tier.key === selectedKey)
+				}
 				cases={openTrack?.cases ?? []}
 				did={did}
 				isOwner={shelf.isOwner}

@@ -4,6 +4,7 @@ import {
 	achievementProgress,
 	achievementShelf,
 	achievementsControllerGetAchievementsOptions,
+	currentAchievements,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
@@ -44,7 +45,7 @@ export function AchievementShelf({
 	onClose?: () => void;
 }) {
 	const columnWidth = useWideLayout() ? "33.33%" : "50%";
-	const { data, isPending, isFetchedAfterMount, refetch } = useQuery(
+	const { data, isPending, isError, isFetchedAfterMount, refetch } = useQuery(
 		achievementsControllerGetAchievementsOptions({ path: { handle } }),
 	);
 	const [selectedKey, setSelectedKey] = useState<string>();
@@ -72,7 +73,10 @@ export function AchievementShelf({
 	};
 	const waitsForVisibility = selectedKey === openTier && !isFetchedAfterMount;
 
-	if (!data) {
+	// After a failed refresh, someone else's cached unlocks may be hidden by now.
+	const items = currentAchievements({ data, isError });
+
+	if (!items) {
 		if (isPending)
 			return <AchievementShelfSkeleton columnWidth={columnWidth} />;
 		return (
@@ -83,7 +87,7 @@ export function AchievementShelf({
 		);
 	}
 
-	const shelf = achievementShelf(data.items);
+	const shelf = achievementShelf(items);
 	if (shelf.tracks.length === 0)
 		return (
 			<EmptyState

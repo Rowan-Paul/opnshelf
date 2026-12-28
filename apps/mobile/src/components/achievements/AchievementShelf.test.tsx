@@ -117,6 +117,18 @@ it("keeps a cached link closed until its visibility is known again", async () =>
 	act(() => tree.unmount());
 });
 
+it("drops a cached link when its visibility cannot be checked", async () => {
+	m.load = async () => {
+		throw new Error("down");
+	};
+	const { tree, selected, wait } = openLink();
+	m.focus?.();
+	await wait(20_000);
+	expect(selected()).toBeUndefined();
+	expect(tree.root.findAllByType("error" as never)).toHaveLength(1);
+	act(() => tree.unmount());
+});
+
 it("does not replace a case the User picked before the linked one opened", async () => {
 	m.load = async () => cached;
 	const { tree, selected, wait } = openLink();

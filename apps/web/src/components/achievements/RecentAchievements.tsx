@@ -1,5 +1,6 @@
 import {
 	achievementsControllerGetAchievementsOptions,
+	currentAchievements,
 	recentAchievements,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
@@ -23,12 +24,14 @@ export function RecentAchievements({
 	handle: string;
 	isOwner: boolean;
 }) {
-	const { data, isPending, refetch } = useQuery({
+	const { data, isPending, isError, refetch } = useQuery({
 		...achievementsControllerGetAchievementsOptions({ path: { handle } }),
 		// The owner may have made the Shelf Private since it was cached.
 		refetchOnMount: "always",
 	});
-	const recent = recentAchievements(data?.items ?? []);
+	// After a failed refresh, someone else's cached unlocks may be hidden by now.
+	const items = currentAchievements({ data, isError });
+	const recent = recentAchievements(items ?? []);
 	if (!isPending && recent.length === 0 && !isOwner) return null;
 
 	let content: ReactNode;
@@ -43,7 +46,7 @@ export function RecentAchievements({
 				))}
 			</div>
 		);
-	} else if (!data) {
+	} else if (!items) {
 		content = (
 			<div className="card flex flex-col items-center gap-3 p-6 text-center">
 				<p className="text-(--foreground-muted)">

@@ -83,7 +83,7 @@ The tiers are estimates and have not been checked against real accounts.
 | Locked case | Empty. The next one in each track fills as progress grows. |
 | Details | Selecting a case opens it in a dialog on Web and a bottom sheet on Mobile, with its cover, requirement, and unlock date or progress. Previous and Next move within the track. |
 | Another User's profile | Only unlocked cases. The row is hidden when there are none, and the page says so. |
-| Loading and errors | A skeleton of the same size. A failed request hides the row on another User's profile and offers a retry on your own; the rest of the profile still renders. The page always offers a retry. |
+| Loading and errors | A skeleton of the same size. A failed request hides the row on another User's profile and offers a retry on your own; the rest of the profile still renders. The page always offers a retry. When a refresh fails, your own cached unlocks stay visible and another User's do not, because they may have been hidden since. |
 
 Each track has its own artwork color, defined separately from the interface tokens.
 Screen readers hear the name and whether it is unlocked. Motion is removed when the

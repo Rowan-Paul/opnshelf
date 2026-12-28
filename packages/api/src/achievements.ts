@@ -184,8 +184,19 @@ export type AchievementShelfTrack = {
 	caption: string;
 };
 
+const hasOwnerProgress = (items: AchievementDto[]) =>
+	items.some((item) => item.value !== undefined);
+
+export function currentAchievements(query: {
+	data: { items: AchievementDto[] } | undefined;
+	isError: boolean;
+}): AchievementDto[] | undefined {
+	const items = query.data?.items;
+	return items && query.isError && !hasOwnerProgress(items) ? undefined : items;
+}
+
 export function achievementShelf(items: AchievementDto[]) {
-	const isOwner = items.some((item) => item.value !== undefined);
+	const isOwner = hasOwnerProgress(items);
 	const tracks = items.flatMap((achievement): AchievementShelfTrack[] => {
 		const all = achievement.tiers.map((tier, index) => ({
 			achievement,

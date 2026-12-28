@@ -2,6 +2,7 @@ import {
 	achievementPath,
 	achievementsControllerGetAchievementsOptions,
 	achievementsPath,
+	currentAchievements,
 	recentAchievements,
 } from "@opnshelf/api";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ export function RecentAchievements({
 	handle: string;
 	isOwner: boolean;
 }) {
-	const { data, isPending, refetch } = useQuery(
+	const { data, isPending, isError, refetch } = useQuery(
 		achievementsControllerGetAchievementsOptions({ path: { handle } }),
 	);
 	useFocusEffect(
@@ -35,7 +36,9 @@ export function RecentAchievements({
 			void refetch({ cancelRefetch: false });
 		}, [refetch]),
 	);
-	const recent = recentAchievements(data?.items ?? []);
+	// After a failed refresh, someone else's cached unlocks may be hidden by now.
+	const items = currentAchievements({ data, isError });
+	const recent = recentAchievements(items ?? []);
 	if (!isPending && recent.length === 0 && !isOwner) return null;
 
 	let content: ReactNode;
@@ -43,10 +46,18 @@ export function RecentAchievements({
 		content = (
 			<View
 				accessibilityLabel="Loading achievements"
-				className="h-[114px] rounded-xl bg-background-subtle"
-			/>
+				className="flex-row gap-3 overflow-hidden"
+			>
+				{["a", "b", "c", "d"].map((key) => (
+					<View
+						key={key}
+						style={{ width: ITEM_W }}
+						className="h-[114px] shrink-0 rounded-xl bg-background-subtle"
+					/>
+				))}
+			</View>
 		);
-	} else if (!data) {
+	} else if (!items) {
 		content = (
 			<ErrorState
 				title="Couldn't load your achievements"
