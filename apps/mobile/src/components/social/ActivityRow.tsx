@@ -115,7 +115,7 @@ export function ActivityRow({
 				? "reviewed"
 				: count > 1
 					? `watched ${count} episodes of`
-					: `${watched} episode`;
+					: `${watched} an episode of`;
 	const mediaTitle =
 		activity.type === "episode" ? activity.showTitle : activity.title;
 	const isMovieish = !!activity.movieId;
