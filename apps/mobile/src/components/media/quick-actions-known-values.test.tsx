@@ -32,6 +32,15 @@ const marks = vi.hoisted(() => ({
 	markShowWatched: vi.fn(),
 	markSeasonWatched: vi.fn(),
 }));
+const sharing = vi.hoisted(() => ({
+	platform: { OS: "ios" },
+	share: vi.fn(),
+	capture: vi.fn(),
+	captureException: vi.fn(),
+	errorToast: vi.fn(),
+	deferClose: false,
+	finishClose: undefined as (() => void) | undefined,
+}));
 const auth = vi.hoisted(() => ({
 	user: { did: "did:plc:one" } as { did: string } | null,
 }));
@@ -45,7 +54,12 @@ vi.mock("react-native", () => ({
 	Linking: {},
 	Pressable: host("Pressable"),
 	ScrollView: host("ScrollView"),
-	Share: {},
+	Platform: sharing.platform,
+	Share: {
+		share: sharing.share,
+		sharedAction: "shared",
+		dismissedAction: "dismissed",
+	},
 	View: host("View"),
 }));
 vi.mock("react-native-keyboard-controller", () => ({
@@ -94,8 +108,14 @@ vi.mock("@/components/ui/bottom-sheet-modal", async () => {
 			children,
 		}: PropsWithChildren<{ visible: boolean; onClosed?: () => void }>) => {
 			const wasOpen = useRef(false);
+			const closed = useRef(onClosed);
+			closed.current = onClosed;
 			useEffect(() => {
-				if (!visible && wasOpen.current) onClosed?.();
+				if (!visible && wasOpen.current) {
+					if (sharing.deferClose)
+						sharing.finishClose = () => closed.current?.();
+					else closed.current?.();
+				}
 				wasOpen.current = visible;
 			});
 			return visible ? createElement("Sheet", null, children) : null;
@@ -132,7 +152,11 @@ vi.mock("@/components/ui/states", () => ({
 }));
 vi.mock("@/components/ui/text", () => ({ Text: host("Text") }));
 vi.mock("@/components/ui/toast", () => ({
-	useToast: () => ({ success: () => {}, error: () => {}, show: () => {} }),
+	useToast: () => ({
+		success: () => {},
+		error: sharing.errorToast,
+		show: () => {},
+	}),
 }));
 vi.mock("@/components/ui/dialog", () => ({ useDialog: () => ({}) }));
 vi.mock("@/components/media/PosterImage", () => ({ PosterImage: () => null }));
@@ -143,7 +167,12 @@ vi.mock("@/lib/auth-context", () => ({
 	useAuth: () => ({ user: auth.user, isAuthenticated: !!auth.user }),
 }));
 vi.mock("@/lib/detail-layout-lock", () => ({ useDetailLayoutLock: () => {} }));
-vi.mock("@/lib/posthog", () => ({ posthog: undefined }));
+vi.mock("@/lib/posthog", () => ({
+	posthog: {
+		capture: sharing.capture,
+		captureException: sharing.captureException,
+	},
+}));
 vi.mock("@/lib/use-confirm-remove-watches", () => ({
 	useConfirmRemoveWatches: () => () => {},
 }));
@@ -174,6 +203,13 @@ let view: ReactTestRenderer | undefined;
 
 beforeEach(() => {
 	reads = [];
+	sharing.platform.OS = "ios";
+	sharing.deferClose = false;
+	sharing.finishClose = undefined;
+	sharing.share.mockReset().mockResolvedValue({ action: "shared" });
+	sharing.capture.mockClear();
+	sharing.captureException.mockClear();
+	sharing.errorToast.mockClear();
 	auth.user = { did: "did:plc:one" };
 	client.setConfig({ baseUrl: "https://api.test" });
 	vi.stubGlobal("fetch", async (request: Request) => {
@@ -553,6 +589,76 @@ describe("feed card reads", () => {
 
 describe("detail screen", () => {
 	const target = { mediaType: "movie", mediaId: "42" } as const;
+
+	const link = {
+		url: "https://example.test/movies/42/test-title",
+		title: "Test title",
+	};
+
+	it("shares a movie from More after the sheet has closed on iOS", async () => {
+		sharing.deferClose = true;
+		await render(<MoreActionsButton target={target} share={link} />);
+		await tap("More actions");
+		await tap("Share");
+		expect(sharing.share).not.toHaveBeenCalled();
+		await step(() => sharing.finishClose?.());
+		expect(sharing.share).toHaveBeenCalledOnce();
+		expect(sharing.share).toHaveBeenCalledWith({ url: link.url });
+		expect(sharing.capture).toHaveBeenCalledWith(
+			"share_completed",
+			expect.objectContaining({ surface: "media_detail" }),
+		);
+	});
+
+	it("drops a queued share when the film changes before the More sheet closes", async () => {
+		sharing.deferClose = true;
+		await render(<MoreActionsButton target={target} share={link} />);
+		await tap("More actions");
+		await tap("Share");
+		await render(
+			<MoreActionsButton
+				target={{ ...target, mediaId: "43" }}
+				share={{ url: "https://example.test/movies/43/other", title: "Other" }}
+			/>,
+		);
+		await step(() => sharing.finishClose?.());
+		expect(sharing.share).not.toHaveBeenCalled();
+	});
+
+	it("preserves Android sharing and does not report a cancellation as a failure", async () => {
+		sharing.platform.OS = "android";
+		sharing.share.mockResolvedValue({ action: "dismissed" });
+		await render(<MoreActionsButton target={target} share={link} />);
+		await tap("More actions");
+		await tap("Share");
+		expect(sharing.share).toHaveBeenCalledWith({
+			message: link.url,
+			title: link.title,
+		});
+		expect(sharing.captureException).not.toHaveBeenCalled();
+		expect(sharing.errorToast).not.toHaveBeenCalled();
+		expect(sharing.capture).toHaveBeenCalledWith(
+			"share_dismissed",
+			expect.objectContaining({ surface: "media_detail" }),
+		);
+	});
+
+	it("reports a native rejection without the title, URL or native error text", async () => {
+		sharing.share.mockRejectedValue(new Error("private native error"));
+		await render(<MoreActionsButton target={target} share={link} />);
+		await tap("More actions");
+		await tap("Share");
+		expect(sharing.errorToast).toHaveBeenCalledWith(
+			"Couldn’t open sharing. Try again.",
+		);
+		expect(sharing.captureException).toHaveBeenCalledWith(
+			new Error("Native media share failed"),
+			{ surface: "media_detail", entry_point: "more", platform_os: "ios" },
+		);
+		expect(JSON.stringify(sharing.captureException.mock.calls)).not.toContain(
+			link.url,
+		);
+	});
 
 	it("holds the note and Favorites back in More, then retries what failed", async () => {
 		await render(<MoreActionsButton target={target} />);

@@ -11,12 +11,13 @@ import {
 	X,
 } from "lucide-react-native";
 import { type ReactNode, useRef } from "react";
-import { Pressable, Share, View } from "react-native";
+import { Platform, Pressable, Share, View } from "react-native";
 import { NoteEditorSheet } from "@/components/detail/NoteEditorSheet";
 import { AddToLibrarySheet } from "@/components/library/AddToLibrarySheet";
 import { AddToListSheet } from "@/components/lists/AddToListSheet";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { Text } from "@/components/ui/text";
+import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
 import { useDetailLayoutLock } from "@/lib/detail-layout-lock";
@@ -53,6 +54,7 @@ export function MoreActionsButton({
 	addWithDate?: () => void;
 }) {
 	const colors = useThemeColors();
+	const toast = useToast();
 	const { isAuthenticated, user } = useAuth();
 	// Whose sheets these are: a sign-out must not leave one open for the next User.
 	const owner = [
@@ -63,7 +65,7 @@ export function MoreActionsButton({
 		target.episodeNumber,
 	].join(":");
 	const [sheet, setSheet] = useOwnedState<
-		"more" | "note" | "library" | "lists" | null
+		"more" | "closing-more" | "note" | "library" | "lists" | null
 	>(owner, null);
 	const lists = useListMembership({
 		...target,
@@ -80,22 +82,39 @@ export function MoreActionsButton({
 		isSaving,
 		isDeleting,
 	} = useNote(target);
-	useDetailLayoutLock(sheet === "more");
+	useDetailLayoutLock(sheet === "more" || sheet === "closing-more");
 	// Runs once the More sheet has closed: another sheet or the share sheet
 	// presented while it is still closing would be dismissed with it on iOS.
-	const afterMore = useRef<(() => void) | null>(null);
+	const afterMore = useRef<{ owner: string; next: () => void } | null>(null);
 
 	const onShare = share
-		? () => {
-				// message carries the URL (Android ignores the `url` field); title
-				// names the Android chooser. iOS shows the link from the message text.
-				Share.share({ message: share.url, title: share.title })
-					.then((result) => {
-						if (result.action === Share.sharedAction) {
-							posthog?.capture("share_completed", { surface: "media_detail" });
-						}
-					})
-					.catch(() => {});
+		? async () => {
+				const properties = {
+					surface: "media_detail",
+					entry_point: isAuthenticated ? "more" : "direct",
+					platform_os: Platform.OS,
+				};
+				posthog?.capture("share_sheet_requested", properties);
+				try {
+					// Android ignores the URL field; iOS can share a proper link.
+					const result = await Share.share(
+						Platform.OS === "ios"
+							? { url: share.url }
+							: { message: share.url, title: share.title },
+					);
+					if (result.action === Share.sharedAction) {
+						posthog?.capture("share_completed", properties);
+					} else if (result.action === Share.dismissedAction) {
+						posthog?.capture("share_dismissed", properties);
+					}
+				} catch {
+					// Don't include the native error, URL or title in telemetry.
+					posthog?.captureException(
+						new Error("Native media share failed"),
+						properties,
+					);
+					toast.error("Couldn’t open sharing. Try again.");
+				}
 			}
 		: undefined;
 
@@ -118,16 +137,22 @@ export function MoreActionsButton({
 	const hasHiddenState =
 		isInFavorites || listCount > 0 || ownedCount > 0 || hasNote;
 	const close = () => setSheet(null);
+	const closeMore = () => setSheet("closing-more");
 	const closeMoreThen = (next: () => void) => {
-		afterMore.current = next;
-		close();
+		if (sheet !== "more") return;
+		afterMore.current = { owner, next };
+		closeMore();
 	};
 
 	return (
 		<>
 			<SquareButton
 				label={hasHiddenState ? "More actions, some set" : "More actions"}
-				onPress={() => setSheet("more")}
+				onPress={() => {
+					if (sheet === "closing-more") return;
+					afterMore.current = null;
+					setSheet("more");
+				}}
 			>
 				<MoreHorizontal color={colors.mutedForeground} size={20} />
 				{hasHiddenState ? (
@@ -137,21 +162,27 @@ export function MoreActionsButton({
 
 			<BottomSheetModal
 				visible={sheet === "more"}
-				onRequestClose={close}
+				onRequestClose={closeMore}
 				onClosed={() => {
-					const next = afterMore.current;
+					const pending = afterMore.current;
 					afterMore.current = null;
-					next?.();
+					if (sheet !== "closing-more") return;
+					close();
+					if (pending?.owner === owner) pending.next();
 				}}
 			>
 				<View className="flex-1 justify-end">
-					<Pressable className="flex-1" onPress={close} />
+					<Pressable className="flex-1" onPress={closeMore} />
 					<View className="gap-1 rounded-t-2xl border border-border bg-card p-5 pb-10">
 						<View className="mb-2 flex-row items-center justify-between">
 							<Text className="font-display-bold text-foreground text-lg">
 								More
 							</Text>
-							<Pressable hitSlop={8} onPress={close} accessibilityLabel="Close">
+							<Pressable
+								hitSlop={8}
+								onPress={closeMore}
+								accessibilityLabel="Close"
+							>
 								<X color={colors.mutedForeground} size={22} />
 							</Pressable>
 						</View>
@@ -226,7 +257,14 @@ export function MoreActionsButton({
 							<SheetRow
 								icon={Share2}
 								label="Share"
-								onPress={() => closeMoreThen(onShare)}
+								onPress={() => {
+									posthog?.capture("share_selected", {
+										surface: "media_detail",
+										entry_point: "more",
+										platform_os: Platform.OS,
+									});
+									closeMoreThen(onShare);
+								}}
 							/>
 						) : null}
 					</View>

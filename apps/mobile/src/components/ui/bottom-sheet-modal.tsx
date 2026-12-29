@@ -6,7 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { Modal, View } from "react-native";
+import { Modal, Platform, View } from "react-native";
 import Animated, {
 	Easing,
 	useAnimatedStyle,
@@ -52,6 +52,9 @@ export function BottomSheetModal({
 	// slide waits for `onShow`; a sheet reopened while closing is still shown.
 	const presented = useRef(false);
 	const wasOpen = useRef(visible);
+	const awaitingDismiss = useRef(false);
+	const requestedVisible = useRef(visible);
+	requestedVisible.current = visible;
 	const closed = useRef(onClosed);
 	closed.current = onClosed;
 	const open = useCallback(() => {
@@ -61,28 +64,50 @@ export function BottomSheetModal({
 		});
 	}, [progress]);
 
+	const finishClose = useCallback(() => {
+		presented.current = false;
+		awaitingDismiss.current = false;
+		// If reopened during native dismissal, present again only after it ends.
+		if (requestedVisible.current) {
+			setMounted(true);
+			return;
+		}
+		if (wasOpen.current) {
+			wasOpen.current = false;
+			closed.current?.();
+		}
+	}, []);
+
 	useEffect(() => {
 		if (visible) {
+			if (awaitingDismiss.current) return;
 			setMounted(true);
 			wasOpen.current = true;
 			if (presented.current) open();
 			return;
 		}
+		if (!mounted) return;
 		progress.value = withTiming(0, {
 			duration: CLOSE_MS,
 			easing: Easing.in(Easing.cubic),
 		});
 		// Reopening before the close finishes clears this, keeping the sheet up.
 		const timer = setTimeout(() => {
-			presented.current = false;
+			// This timer only ends the JS animation. UIKit's view controller
+			// can still be presented after visible changes to false.
+			awaitingDismiss.current = Platform.OS === "ios" && presented.current;
 			setMounted(false);
-			if (wasOpen.current) {
-				wasOpen.current = false;
-				closed.current?.();
-			}
 		}, CLOSE_MS);
 		return () => clearTimeout(timer);
-	}, [visible, progress, open]);
+	}, [visible, mounted, progress, open]);
+
+	// Android does not expose Modal.onDismiss. Run after the hidden commit;
+	// iOS waits for its actual native dismissal instead.
+	useEffect(() => {
+		if (!mounted && !awaitingDismiss.current && wasOpen.current) {
+			finishClose();
+		}
+	}, [mounted, finishClose]);
 
 	const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
 	const sheetStyle = useAnimatedStyle(() => ({
@@ -99,8 +124,12 @@ export function BottomSheetModal({
 			onRequestClose={onRequestClose}
 			onShow={(event) => {
 				presented.current = true;
-				open();
+				if (requestedVisible.current && !awaitingDismiss.current) open();
 				modalProps.onShow?.(event);
+			}}
+			onDismiss={() => {
+				if (awaitingDismiss.current) finishClose();
+				modalProps.onDismiss?.();
 			}}
 		>
 			<Animated.View
