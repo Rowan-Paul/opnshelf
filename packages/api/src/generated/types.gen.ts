@@ -2762,6 +2762,71 @@ export type SyncActionDto = {
     action: 'pause' | 'resume' | 'sync' | 'disconnect';
 };
 
+export type IntegrationIssueGroupsDto = {
+    /**
+     * Watch date conflicts one choice can settle together.
+     */
+    watchDates: number;
+    /**
+     * Rating conflicts one choice can settle together.
+     */
+    ratings: number;
+    /**
+     * Lists, watchlist and Favorites.
+     */
+    lists: number;
+    other: number;
+};
+
+export type IntegrationListNoteDto = {
+    title: string;
+    /**
+     * Empty when this side has no note.
+     */
+    note: string;
+};
+
+export type IntegrationListDetailsDto = {
+    /**
+     * Set when the descriptions differ.
+     */
+    description?: string;
+    /**
+     * Titles in both versions whose notes differ.
+     */
+    notes: Array<IntegrationListNoteDto>;
+    /**
+     * Titles in both versions, in this side's order. Empty when the order is the same.
+     */
+    order: Array<string>;
+};
+
+export type IntegrationListComparisonDto = {
+    /**
+     * Titles only Opnshelf has.
+     */
+    onlyOpnshelf: Array<string>;
+    /**
+     * Titles only the provider has.
+     */
+    onlyRemote: Array<string>;
+    inBoth: Array<string>;
+    /**
+     * What else differs between both versions.
+     */
+    changes: Array<'name' | 'description' | 'notes' | 'order'>;
+    opnshelf: IntegrationListDetailsDto;
+    remote: IntegrationListDetailsDto;
+    /**
+     * Titles that leave Opnshelf when remote is chosen.
+     */
+    removedFromOpnshelf: Array<string>;
+    /**
+     * Titles that leave the provider when opnshelf is chosen.
+     */
+    removedFromRemote: Array<string>;
+};
+
 export type SyncRecordDto = {
     key: string;
     kind: string;
@@ -2776,6 +2841,10 @@ export type SyncRecordDto = {
      */
     displayValue: string;
     /**
+     * On a List, watchlist or Favorites: displayValue without its items.
+     */
+    summary?: string;
+    /**
      * On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.
      */
     version?: string;
@@ -2788,6 +2857,15 @@ export type IntegrationIssueDto = {
     kind: string;
     issue: string;
     ignored: boolean;
+    /**
+     * TMDB poster path, when known.
+     */
+    posterPath?: string;
+    year?: number;
+    /**
+     * On a List, watchlist or Favorites that could be read. A side that is missing counts as empty.
+     */
+    listComparison?: IntegrationListComparisonDto;
     /**
      * How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.
      */
@@ -2838,6 +2916,14 @@ export type IntegrationIssuesDto = {
      * Whether a previous page exists
      */
     hasPreviousPage: boolean;
+    /**
+     * How many items the whole view has, whatever the filter.
+     */
+    groups: IntegrationIssueGroupsDto;
+    /**
+     * With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them.
+     */
+    selection?: string;
     items: Array<IntegrationIssueDto>;
 };
 
@@ -2852,7 +2938,18 @@ export type IntegrationResolveDto = {
      */
     mediaId?: string;
     allRatings?: boolean;
+    /**
+     * With ignore: every item in Needs attention. With undo: every ignored item. With remote or opnshelf: every Watch date conflict.
+     */
     applyToAll?: boolean;
+    /**
+     * With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now.
+     */
+    expectedCount?: number;
+    /**
+     * With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now.
+     */
+    selection?: string;
     /**
      * The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.
      */
@@ -7219,6 +7316,14 @@ export type IntegrationApiControllerIssuesData = {
          */
         pageSize?: number;
         view?: 'attention' | 'ignored';
+        /**
+         * Only the items of this group.
+         */
+        group?: 'watchDates' | 'ratings' | 'lists' | 'other';
+        /**
+         * Returns the page that holds this item now, or `page` when the item is gone.
+         */
+        itemId?: string;
     };
     url: '/integrations/{provider}/issues';
 };

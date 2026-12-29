@@ -1,29 +1,14 @@
 import {
-	acceptMissingItemsCopy,
-	acceptMissingItemsLabel,
 	authControllerPermissions,
-	BULK_IGNORE_WARNING,
-	BULK_RATING_WARNING,
-	BULK_WATCH_DATE_WARNING,
-	canApplyWatchDateChoiceToAll,
-	type IntegrationChoice,
 	type IntegrationDefinition,
-	type IntegrationIssueDto,
-	type IntegrationMatchCandidateDto,
-	type IntegrationResolveDto,
 	integrationActionLabel,
-	integrationChoiceState,
 	integrationConnectionCopy,
 	integrationConnectionStatus,
 	integrationDirections,
-	integrationIssueRecovery,
 	integrationKey,
-	integrationMissingConfirmation,
 	integrationRecords,
-	integrationResolutionLabel,
 	integrationStateMessage,
 	integrationSyncBusyRetry,
-	integrationUnconfirmedChoiceCopy,
 	integrationWriteGrantCopy,
 	isIntegrationSyncBusy,
 	type SyncActionDto,
@@ -34,19 +19,11 @@ import {
 	TRAKT_SYNC_SCOPES,
 	traktError,
 	traktHistoryProgress,
-	traktRecordTitle,
 	traktSettings,
 	withCapabilities,
 } from "@opnshelf/api";
-import { epochMs, formatInstant, nowMs } from "@opnshelf/api/time";
-import {
-	keepPreviousData,
-	type MutationState,
-	useMutation,
-	useMutationState,
-	useQuery,
-	useQueryClient,
-} from "@tanstack/react-query";
+import { epochMs, formatInstant } from "@opnshelf/api/time";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -57,11 +34,9 @@ import {
 	ArrowRight,
 	X,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
-	AccessibilityInfo,
 	Modal,
-	Platform,
 	Pressable,
 	ScrollView,
 	StatusBar,
@@ -72,14 +47,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IntegrationMark } from "@/components/integrations/IntegrationMark";
-import { MatchPicker } from "@/components/MatchPicker";
 import { usePermissionRequest } from "@/components/settings/permission-request";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { useAuth } from "@/lib/auth-context";
 import { beginHandoff } from "@/lib/auth-handoff";
 import { posthog } from "@/lib/posthog";
-import { EndReachedScrollView } from "@/lib/use-end-reached";
 import { useThemeColors } from "@/theme/colors";
+import { IgnoredSyncItems, IntegrationReview } from "./IntegrationReview";
 import { TraktHistoryProgress } from "./TraktHistoryProgress";
 
 function displayValue(value: string) {
@@ -177,7 +151,7 @@ export function IntegrationSyncManager({
 	connectionFailed?: boolean;
 	embedded?: boolean;
 	issuesOnly?: boolean;
-	/** Opens the ignored items straight away; only with `issuesOnly`. */
+	/** Shows the ignored items; only with `issuesOnly`. */
 	showIgnored?: boolean;
 }) {
 	const { id, name } = definition;
@@ -262,12 +236,10 @@ export function IntegrationSyncManager({
 	const connected =
 		data.status !== "disconnected" && data.status !== "reconnect";
 	if (issuesOnly)
-		return (
-			<SyncIssues
-				integration={integration}
-				connected={connected}
-				showIgnored={showIgnored}
-			/>
+		return showIgnored ? (
+			<IgnoredSyncItems integration={integration} />
+		) : (
+			<IntegrationReview integration={integration} status={data} />
 		);
 	// The failed return stays in the URL; anything done here since supersedes it.
 	const signInFailed =
@@ -1002,609 +974,6 @@ export function SyncSettings({
 					</View>
 				</View>
 			</BottomSheetModal>
-		</View>
-	);
-}
-
-/** VoiceOver ignores live regions, which announce this on Android. */
-function useAnnouncement(message: string | null) {
-	useEffect(() => {
-		if (message && Platform.OS === "ios")
-			AccessibilityInfo.announceForAccessibility(message);
-	}, [message]);
-}
-
-function SyncIssues({
-	integration,
-	connected,
-	view = "attention",
-	showIgnored = false,
-}: {
-	integration: IntegrationDefinition;
-	connected: boolean;
-	view?: "attention" | "ignored";
-	showIgnored?: boolean;
-}) {
-	const rootKey = integrationKey(integration);
-	const [ignoredOpen, setIgnoredOpen] = useState(showIgnored);
-	const insets = useSafeAreaInsets();
-	const [page, setPage] = useState(1);
-	const result = useQuery({
-		queryKey: [...rootKey, "issues", view, page],
-		queryFn: ({ signal }) =>
-			integration.api.issues({ view, page, pageSize: 1 }, signal),
-		placeholderData: keepPreviousData,
-		refetchInterval: 10_000,
-		// Choices move the other items up a page, so a page seen before may now
-		// hold another item. Always load it again instead of showing the old one.
-		gcTime: 0,
-	});
-	// Keep the last item and the navigation when another item fails to load.
-	const [last, setLast] = useState({ data: result.data, readAt: 0 });
-	if (
-		result.data &&
-		!result.isPlaceholderData &&
-		result.dataUpdatedAt !== last.readAt
-	)
-		setLast({ data: result.data, readAt: result.dataUpdatedAt });
-	const data = result.data ?? last.data;
-	const failed = result.isError && !result.data;
-	// The server answers with the last page when the requested one is gone.
-	const current = failed ? page : (data?.page ?? page);
-	const stale = failed || result.isPlaceholderData;
-	const position = !data
-		? ""
-		: failed
-			? `Couldn’t load item ${page}`
-			: result.isPlaceholderData
-				? `Loading item ${page} of ${data.total}…`
-				: `Item ${data.page} of ${data.total}`;
-	useAnnouncement(stale ? position : null);
-	const items = data?.items ?? [];
-	return (
-		<View className="gap-4">
-			{view === "attention" && (
-				<>
-					<Text
-						accessibilityRole="header"
-						className="font-display-semibold text-2xl text-foreground"
-					>
-						Needs attention
-					</Text>
-					<Action label="View ignored" onPress={() => setIgnoredOpen(true)} />
-				</>
-			)}
-			<Text className={copy}>
-				{view === "ignored"
-					? "Ignored items aren’t synced. Restore an item to move it back to Needs attention."
-					: "Other records keep syncing while you resolve these items. Ignored items are not counted as synced."}
-			</Text>
-			{!data && result.isPending && (
-				<View accessibilityLabel="Loading sync items" className={card}>
-					<View className="h-5 w-40 rounded bg-background-subtle" />
-					<View className="h-4 w-full rounded bg-background-subtle" />
-					<View className="flex-row gap-3">
-						<View className="h-16 flex-1 rounded-xl bg-background-subtle" />
-						<View className="h-16 flex-1 rounded-xl bg-background-subtle" />
-					</View>
-					<View className="h-12 rounded-full bg-background-subtle" />
-					<View className="h-12 rounded-full bg-background-subtle" />
-				</View>
-			)}
-			{result.error && (
-				<>
-					<Text selectable accessibilityRole="alert" className={copy}>
-						{traktError(result.error)}
-					</Text>
-					<Action
-						label="Try again"
-						disabled={result.isFetching}
-						onPress={() => void result.refetch()}
-					/>
-				</>
-			)}
-			{data && data.total > 0 && (
-				<View className="flex-row items-center justify-between gap-3">
-					<Action
-						label="Previous"
-						disabled={
-							result.isPlaceholderData ||
-							(failed ? page <= 1 : !data.hasPreviousPage)
-						}
-						onPress={() => setPage(current - 1)}
-					/>
-					<Text
-						accessibilityLiveRegion="polite"
-						className={`${copy} flex-1 text-center`}
-					>
-						{position}
-					</Text>
-					<Action
-						label="Next"
-						disabled={
-							result.isPlaceholderData ||
-							(failed ? page >= data.total : !data.hasNextPage)
-						}
-						onPress={() => setPage(current + 1)}
-					/>
-				</View>
-			)}
-			{items.map((item) => (
-				// The previous item stays until the next one arrives. Its actions must
-				// not be used by mistake meanwhile.
-				<View
-					key={item.id}
-					testID="sync-review-item"
-					pointerEvents={stale ? "none" : "auto"}
-					accessibilityElementsHidden={stale}
-					importantForAccessibility={stale ? "no-hide-descendants" : "auto"}
-					className={stale ? "opacity-40" : ""}
-				>
-					<SyncIssue
-						integration={integration}
-						item={item}
-						connected={connected}
-						refreshedAt={last.readAt}
-					/>
-				</View>
-			))}
-			{data && items.length === 0 && (
-				<Text className={copy}>
-					{view === "ignored"
-						? "No ignored items."
-						: "Nothing needs your attention."}
-				</Text>
-			)}
-			{view === "attention" && ignoredOpen && (
-				<Modal
-					visible
-					presentationStyle="pageSheet"
-					animationType="slide"
-					onRequestClose={() => setIgnoredOpen(false)}
-				>
-					<EndReachedScrollView
-						contentInsetAdjustmentBehavior="automatic"
-						className="bg-background"
-						contentContainerClassName="gap-4 px-5"
-						contentContainerStyle={{
-							paddingTop:
-								Math.max(insets.top, StatusBar.currentHeight ?? 0) + 24,
-							paddingBottom: insets.bottom + 32,
-						}}
-					>
-						<View className="flex-row items-center justify-between gap-3">
-							<Text
-								accessibilityRole="header"
-								className="font-display-semibold text-2xl text-foreground"
-							>
-								Ignored items
-							</Text>
-							<Action label="Done" onPress={() => setIgnoredOpen(false)} />
-						</View>
-						<SyncIssues
-							integration={integration}
-							connected={connected}
-							view="ignored"
-						/>
-					</EndReachedScrollView>
-				</Modal>
-			)}
-		</View>
-	);
-}
-
-function SyncIssue({
-	integration,
-	item,
-	connected,
-	refreshedAt,
-}: {
-	integration: IntegrationDefinition;
-	item: IntegrationIssueDto;
-	connected: boolean;
-	/** When the shown items were read, in epoch milliseconds. */
-	refreshedAt: number;
-}) {
-	const { name } = integration;
-	const rootKey = integrationKey(integration);
-	const insets = useSafeAreaInsets();
-	const client = useQueryClient();
-	const [choice, setChoice] = useState<IntegrationResolveDto | null>(null);
-	const [matching, setMatching] = useState(false);
-	const [chosenTitle, setChosenTitle] =
-		useState<IntegrationMatchCandidateDto | null>(null);
-	const mutation = useMutation({
-		mutationKey: [...rootKey, "issues", "resolve"],
-		mutationFn: async ({ id, body }: IntegrationChoice) => {
-			await integration.api.resolve(id, body);
-			return nowMs();
-		},
-		...integrationSyncBusyRetry,
-		onSuccess: async (_savedAt, { body }) => {
-			posthog?.capture("integration_issue_action_completed", {
-				provider: integration.id,
-				platform: "mobile",
-				action: body.action,
-				record_type: item.kind,
-				all_ratings: body.allRatings ?? false,
-			});
-			setChoice(null);
-			// A page requested before the save can still arrive with old items, and
-			// invalidating does not replace a first request that is under way.
-			await client.cancelQueries({ queryKey: [...rootKey, "issues"] });
-			void client.invalidateQueries({ queryKey: rootKey });
-		},
-	});
-	const choices = useMutationState({
-		filters: { mutationKey: [...rootKey, "issues", "resolve"] },
-		select: ({ state }) =>
-			state as MutationState<number, Error, IntegrationChoice>,
-	});
-	// A saved item stays busy until newer items arrive: until then it looks
-	// untouched, and the same choice could be sent again.
-	const { progress, error } = integrationChoiceState(
-		choices,
-		item,
-		refreshedAt,
-	);
-	const busy = progress !== null;
-	useAnnouncement(progress);
-	const resolve = (body: IntegrationResolveDto) =>
-		mutation.mutate({ id: item.id, body });
-	return (
-		<View className={card}>
-			<Text selectable className="font-semibold text-foreground text-lg">
-				{traktRecordTitle(item.opnshelf) ??
-					traktRecordTitle(item.remote) ??
-					"Removed record"}
-			</Text>
-			{progress && (
-				<Text
-					accessibilityLiveRegion="polite"
-					className="font-medium text-foreground text-sm leading-5"
-				>
-					{progress}
-				</Text>
-			)}
-			<Text selectable className={copy}>
-				{integrationIssueRecovery(item) === "verify"
-					? `Saved in Opnshelf. We couldn’t confirm whether ${name} received it. Check again, or check your ${name} account before choosing a version.`
-					: item.issue}
-			</Text>
-			<View className="flex-row gap-3">
-				{(["opnshelf", "remote"] as const).map((side) => (
-					<View
-						key={side}
-						className="flex-1 gap-1 rounded-xl bg-background-subtle p-3"
-					>
-						<Text className="text-muted-foreground text-xs">
-							{side === "remote" ? name : "Opnshelf"}
-						</Text>
-						<Text selectable className="text-foreground text-sm">
-							{(item[side]?.displayValue
-								? displayValue(item[side].displayValue)
-								: undefined) ??
-								(side === "remote" &&
-								integrationIssueRecovery(item) === "verify"
-									? "Not confirmed yet"
-									: "Not present")}
-						</Text>
-					</View>
-				))}
-			</View>
-			{item.ignored ? (
-				<Action
-					label="Restore item"
-					disabled={busy}
-					onPress={() => resolve({ action: "undo" })}
-				/>
-			) : (
-				<View className="gap-2">
-					{connected &&
-						integrationIssueRecovery(item) !== "retry" &&
-						(["remote", "opnshelf"] as const)
-							.filter(
-								(action) =>
-									action === "remote" ||
-									integration.directions.some(
-										(direction) => direction !== "inbound",
-									),
-							)
-							.map((action) => (
-								<Action
-									key={action}
-									label={
-										integrationIssueRecovery(item) === "verify"
-											? action === "opnshelf"
-												? `Send after checking ${name}`
-												: "Remove from Opnshelf"
-											: integrationResolutionLabel(
-													action,
-													Boolean(item[action]),
-													name,
-												)
-									}
-									disabled={busy}
-									onPress={() =>
-										setChoice({
-											action,
-											opnshelfVersion: item.opnshelfVersion,
-											remoteVersion: item.remoteVersion,
-											...(integrationIssueRecovery(item) === "verify"
-												? { confirmedRemoteMissing: false }
-												: {}),
-										})
-									}
-								/>
-							))}
-					{connected && item.missingItems ? (
-						<Action
-							label={acceptMissingItemsLabel(item.missingItems)}
-							disabled={busy}
-							onPress={() =>
-								setChoice({
-									action: "acceptMissing",
-									listVersion: item.listVersion,
-									opnshelfVersion: item.opnshelfVersion,
-								})
-							}
-						/>
-					) : null}
-					{connected && (
-						<Action
-							label={
-								integrationIssueRecovery(item) === "verify"
-									? "Check again"
-									: "Retry"
-							}
-							disabled={busy}
-							onPress={() => resolve({ action: "retry" })}
-						/>
-					)}
-					<Action
-						label="Ignore this item"
-						disabled={busy}
-						onPress={() => resolve({ action: "ignore" })}
-					/>
-					<Action
-						label="Ignore all items"
-						disabled={busy}
-						onPress={() => setChoice({ action: "ignore", applyToAll: true })}
-					/>
-				</View>
-			)}
-			{connected &&
-				!item.ignored &&
-				item.candidates.map((candidate) => (
-					<View key={candidate.key} className="gap-3">
-						<View className="gap-1">
-							<Text className="text-muted-foreground text-xs">
-								Existing {item.kind === "watch" ? "Watch" : "record"} in{" "}
-								{item.opnshelf ? name : "Opnshelf"}
-							</Text>
-							<Text
-								selectable
-								className="font-semibold text-foreground text-sm"
-							>
-								{traktRecordTitle(candidate)}
-							</Text>
-							<Text selectable className={copy}>
-								{displayValue(candidate.displayValue)}
-							</Text>
-						</View>
-						<Action
-							primary
-							label={`Link this ${item.kind === "watch" ? "Watch" : "record"}`}
-							hint={`${traktRecordTitle(candidate)} · ${displayValue(candidate.displayValue)}`}
-							disabled={busy}
-							onPress={() =>
-								setChoice({
-									action: "link",
-									candidateKey: candidate.key,
-									opnshelfVersion: candidate.version ?? item.opnshelfVersion,
-								})
-							}
-						/>
-					</View>
-				))}
-			{connected && !item.ignored && item.candidates.length > 0 && (
-				<Action
-					label={
-						item.kind === "watch"
-							? "These are different Watches"
-							: "These are separate records"
-					}
-					disabled={busy}
-					onPress={() => resolve({ action: "separate" })}
-				/>
-			)}
-			{connected &&
-				item.kind !== "list" &&
-				item.kind !== "watchlist" &&
-				item.kind !== "favorites" &&
-				item.remote?.mediaId === null &&
-				item.remote?.mediaType !== "list" && (
-					<Action
-						label="Find the matching title"
-						disabled={busy}
-						onPress={() => setMatching(true)}
-					/>
-				)}
-			{matching && item.remote && (
-				<MatchPicker
-					title={item.remote.title}
-					description={`Choose the title this ${name} item is about.`}
-					initialSearch={item.remote.title}
-					queryKey={[...rootKey, "issues", item.id, "matches"]}
-					search={(query, signal) =>
-						integration.api.matches(item.id, query, signal)
-					}
-					pickAfterClose
-					onPick={(match) => {
-						setMatching(false);
-						setChosenTitle(match);
-						setChoice({ action: "match", mediaId: match.tmdbId });
-					}}
-					onClose={() => setMatching(false)}
-					errorCopy={traktError}
-				/>
-			)}
-			{choice && (
-				<BottomSheetModal visible onRequestClose={() => setChoice(null)}>
-					<View className="flex-1 justify-end">
-						<Pressable
-							accessibilityLabel="Close confirmation"
-							className="flex-1"
-							onPress={() => setChoice(null)}
-							disabled={busy}
-						/>
-						<View
-							accessibilityViewIsModal
-							className="max-h-[85%] rounded-t-2xl border border-border bg-card"
-							style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-						>
-							<ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-								<Text
-									accessibilityRole="header"
-									className="font-semibold text-foreground text-xl"
-								>
-									{choice.action === "ignore"
-										? "Ignore all sync items?"
-										: "Confirm sync choice"}
-								</Text>
-								<Text className={copy}>
-									{choice.action === "ignore"
-										? BULK_IGNORE_WARNING
-										: choice.action === "link"
-											? item.kind === "watch"
-												? `Link the existing Opnshelf and ${name} Watches as one viewing. This step keeps both dates. If they differ, you’ll next choose which watch date to keep. Future changes follow your sync settings.`
-												: "Link these records?"
-											: choice.action === "match"
-												? item.kind === "watch"
-													? `Use this title for this ${name} media identity and its Watch dates?`
-													: `Use this title for this ${name} item?`
-												: choice.action === "acceptMissing" && item.missingItems
-													? acceptMissingItemsCopy(item.missingItems, name)
-													: integrationResolutionLabel(
-															choice.action,
-															Boolean(
-																item[choice.action as "remote" | "opnshelf"],
-															),
-															name,
-														)}
-								</Text>
-								{choice.action === "acceptMissing" && item.removals?.length ? (
-									<View className="gap-1">
-										<Text className={copy}>
-											This removes from the List in Opnshelf:
-										</Text>
-										{item.removals.map((title) => (
-											<Text key={title} selectable className="text-foreground">
-												• {title}
-											</Text>
-										))}
-									</View>
-								) : null}
-								{choice.action === "match" && chosenTitle && (
-									<View className="flex-row gap-3">
-										{[
-											[name, traktRecordTitle(item.remote)],
-											[
-												"Chosen title",
-												`${chosenTitle.title}${chosenTitle.year ? ` (${chosenTitle.year})` : ""}`,
-											],
-										].map(([label, title]) => (
-											<View
-												key={label}
-												className="flex-1 gap-1 rounded-xl bg-background-subtle p-3"
-											>
-												<Text className="text-muted-foreground text-xs">
-													{label}
-												</Text>
-												<Text selectable className="text-foreground text-sm">
-													{title}
-												</Text>
-											</View>
-										))}
-									</View>
-								)}
-								{choice.confirmedRemoteMissing !== undefined && (
-									<View className="gap-3">
-										<Text className={copy}>
-											{integrationUnconfirmedChoiceCopy(name)}
-										</Text>
-										<Toggle
-											label={integrationMissingConfirmation(name)}
-											value={choice.confirmedRemoteMissing}
-											onChange={(confirmedRemoteMissing) =>
-												setChoice({ ...choice, confirmedRemoteMissing })
-											}
-										/>
-									</View>
-								)}
-								{canApplyWatchDateChoiceToAll(item, choice.action) && (
-									<Toggle
-										label="Apply to all Watch date conflicts"
-										value={choice.applyToAll ?? false}
-										onChange={(applyToAll) =>
-											setChoice({ ...choice, applyToAll })
-										}
-									/>
-								)}
-								{choice.applyToAll && choice.action !== "ignore" && (
-									<Text className={copy}>{BULK_WATCH_DATE_WARNING}</Text>
-								)}
-								{choice.allRatings && (
-									<Text className={copy}>{BULK_RATING_WARNING}</Text>
-								)}
-								{item.kind === "rating" &&
-									(choice.action === "remote" ||
-										choice.action === "opnshelf") && (
-										<Toggle
-											label="Apply to all Rating conflicts"
-											value={choice.allRatings ?? false}
-											onChange={(allRatings) =>
-												setChoice({ ...choice, allRatings })
-											}
-										/>
-									)}
-								{progress?.startsWith("Waiting") && (
-									<Text accessibilityLiveRegion="polite" className={copy}>
-										{progress}
-									</Text>
-								)}
-								{Boolean(error) && (
-									<Text accessibilityRole="alert" className={copy}>
-										{traktError(error)}
-									</Text>
-								)}
-								{/* Closing does not stop a choice that is being saved. */}
-								<Action
-									label={busy ? "Close" : "Cancel"}
-									onPress={() => setChoice(null)}
-								/>
-								<Action
-									primary
-									label={
-										busy
-											? "Saving…"
-											: choice.action === "ignore"
-												? "Ignore all items"
-												: "Confirm choice"
-									}
-									disabled={busy || choice.confirmedRemoteMissing === false}
-									onPress={() => resolve(choice)}
-								/>
-							</ScrollView>
-						</View>
-					</View>
-				</BottomSheetModal>
-			)}
-			{Boolean(error) && (
-				<Text selectable accessibilityRole="alert" className={copy}>
-					{traktError(error)}
-				</Text>
-			)}
 		</View>
 	);
 }

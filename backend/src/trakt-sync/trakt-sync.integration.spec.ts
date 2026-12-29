@@ -140,6 +140,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	};
 	const localApi = {
 		validateMatch: vi.fn(async () => undefined),
+		titles: vi.fn(async (_keys: string[]) => new Map()),
 		snapshot: vi.fn(
 			async (
 				_did?: string,
@@ -615,10 +616,11 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await tick();
 		showFromIndex([curated("list:local", ["12"])]);
 		const shownTo = async () =>
-			(await service.listIssues(userDid, {})).items[0].opnshelf?.displayValue;
+			(await service.listIssues(userDid, {})).items[0].listComparison
+				?.onlyOpnshelf;
 		const [{ id, opnshelfVersion }] = (await service.listIssues(userDid, {}))
 			.items;
-		expect(await shownTo()).not.toContain("movie 13");
+		expect(await shownTo()).not.toContain("Movie 13");
 		await service.resolveIssue(userDid, id, {
 			action: "remote",
 			opnshelfVersion,
@@ -628,7 +630,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
 			LOCAL_CHANGED,
 		);
-		expect(await shownTo()).toContain("movie 13");
+		expect(await shownTo()).toContain("Movie 13");
 		// This choice is about the real List, so an index that stays behind is fine.
 		const [reviewed] = (await service.listIssues(userDid, {})).items;
 		await service.resolveIssue(userDid, id, {
@@ -853,6 +855,31 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			);
 		},
 	);
+	it("asks again when the Rating in Opnshelf changed after it was shown", async () => {
+		localRecords = [{ ...watch("rating:one"), kind: "rating", value: 7 }];
+		remoteRecords = [{ ...watch("rating:remote"), kind: "rating", value: 9 }];
+		await configure();
+		await tick();
+		const chooseTrakt = async (change?: () => void) => {
+			const [shown] = (await service.listIssues(userDid, {})).items;
+			change?.();
+			await service.resolveIssue(userDid, shown.id, {
+				action: "remote",
+				opnshelfVersion: shown.opnshelfVersion,
+				remoteVersion: shown.remoteVersion,
+			});
+			await tick();
+		};
+		await chooseTrakt(() => {
+			localRecords[0].value = 3;
+		});
+		expect(localRecords).toMatchObject([{ value: 3 }]);
+		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
+			LOCAL_CHANGED,
+		);
+		await chooseTrakt();
+		expect(localRecords).toMatchObject([{ value: 9 }]);
+	});
 	it("offers a choice for a first conflict that the index does not have yet", async () => {
 		localRecords = [curated("list:local", ["12"])];
 		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
@@ -2975,6 +3002,192 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		const last = await service.listIssues(userDid, { page: 99, pageSize: 10 });
 		expect(last).toMatchObject({ page: 3, total: 25, hasNextPage: false });
 		expect(last.items).toHaveLength(5);
+	});
+
+	it("counts and filters groups, and keeps the open item when others leave", async () => {
+		await configure();
+		const { id: connectionId } =
+			await db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+		const linked = { linked: true, issue: "Choose which watch date to keep." };
+		const rows = [
+			{ kind: "watch", localKey: "l1", remoteKey: "r1", ...linked },
+			// Only one side is left, so a choice for all Watch dates skips it.
+			{ kind: "watch", localKey: "l2", ...linked },
+			{
+				kind: "rating",
+				issue: "Both services have different Ratings. Choose which to use.",
+			},
+			{ kind: "rating", issue: "This item could not sync. Retry when ready." },
+			{ kind: "favorites", issue: "Choose which version to keep." },
+		];
+		const ids: string[] = [];
+		for (const [i, row] of rows.entries())
+			ids.push(
+				(
+					await db.integrationEntry.create({
+						data: { connectionId, createdAt: new Date(i + 1), ...row },
+					})
+				).id,
+			);
+		const one = { pageSize: 1 };
+		expect(await service.listIssues(userDid, one)).toMatchObject({
+			total: 5,
+			groups: { watchDates: 1, ratings: 1, lists: 1, other: 2 },
+		});
+		const other = await service.listIssues(userDid, { group: "other" });
+		expect(other.items.map((item) => item.id)).toEqual([ids[1], ids[3]]);
+		expect(other).toMatchObject({ total: 2, groups: { ratings: 1 } });
+		await service.resolveIssue(userDid, ids[0], { action: "ignore" });
+		const open = { ...one, page: 3, itemId: ids[2] };
+		expect(await service.listIssues(userDid, open)).toMatchObject({
+			page: 2,
+			items: [{ id: ids[2] }],
+		});
+		await service.resolveIssue(userDid, ids[2], { action: "ignore" });
+		// The open item left, so the requested page answers.
+		expect(await service.listIssues(userDid, open)).toMatchObject({
+			page: 3,
+			items: [{ id: ids[4] }],
+		});
+		await expect(
+			service.resolveIssue(userDid, ids[0], {
+				action: "undo",
+				applyToAll: true,
+				expectedCount: 3,
+			}),
+		).rejects.toThrow("covers 2 items instead of 3");
+		await service.resolveIssue(userDid, ids[0], {
+			action: "undo",
+			applyToAll: true,
+			expectedCount: 2,
+		});
+		expect(await service.status(userDid)).toMatchObject({
+			needsAttention: 5,
+			ignored: 0,
+		});
+		// It would settle the other Rating and leave the one on screen.
+		await expect(
+			service.resolveIssue(userDid, ids[3], {
+				action: "remote",
+				allRatings: true,
+			}),
+		).rejects.toThrow("only available for Rating conflicts");
+	});
+
+	it("refuses a choice for all Ratings when another conflict took the place of one", async () => {
+		await configure();
+		const { id: connectionId } =
+			await db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+		const conflict = (key: string) =>
+			db.integrationEntry.create({
+				data: {
+					connectionId,
+					kind: "rating",
+					localKey: `local:${key}`,
+					remoteKey: `remote:${key}`,
+					linked: true,
+					eligible: true,
+					issue: "Both services have different Ratings. Choose which to use.",
+				},
+			});
+		const [kept, settled] = [await conflict("1"), await conflict("2")];
+		const ratings = { group: "ratings" as const };
+		const { selection } = await service.listIssues(userDid, ratings);
+		await db.integrationEntry.delete({ where: { id: settled.id } });
+		await conflict("3");
+		const all = {
+			action: "remote" as const,
+			allRatings: true,
+			expectedCount: 2,
+		};
+		await expect(
+			service.resolveIssue(userDid, kept.id, { ...all, selection }),
+		).rejects.toThrow("changed after they were shown");
+		const now = await service.listIssues(userDid, ratings);
+		await service.resolveIssue(userDid, kept.id, {
+			...all,
+			selection: now.selection,
+		});
+		expect((await service.listIssues(userDid, ratings)).total).toBe(0);
+	});
+
+	it("shows the description, notes and order that differ between Lists", async () => {
+		const list = (key: string, description: string, ids: string[]) => {
+			const record = curated(key, ids);
+			const value = JSON.parse(String(record.value));
+			return {
+				...record,
+				value: JSON.stringify({
+					...value,
+					description,
+					items: value.items.map((item: { mediaId: string }) => ({
+						...item,
+						notes: item.mediaId === "990012" ? description : "",
+					})),
+				}),
+			};
+		};
+		localRecords = [list("list:local", "Mine", ["990012", "990013"])];
+		remoteRecords = [
+			{ ...list("list:22", "", ["990013", "990012"]), remoteId: 22 },
+		];
+		await configureLists("both");
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.listComparison).toMatchObject({
+			onlyOpnshelf: [],
+			onlyRemote: [],
+			changes: ["description", "notes", "order"],
+			opnshelf: {
+				description: "Mine",
+				notes: [{ title: "Movie 990012", note: "Mine" }],
+				order: ["Movie 990012", "Movie 990013"],
+			},
+			remote: {
+				description: "",
+				notes: [{ title: "Movie 990012", note: "" }],
+				order: ["Movie 990013", "Movie 990012"],
+			},
+		});
+		// Clients from before the comparison show only this line.
+		expect(shown.opnshelf?.displayValue).toContain("movie 990012 (Mine)");
+		expect(shown.opnshelf?.summary).not.toContain("990012");
+	});
+
+	it("names what differs between Lists and what either choice removes", async () => {
+		await db.movie.upsert({
+			where: { movieId: "990012" },
+			create: { movieId: "990012", title: "Stored", releaseYear: 1995 },
+			update: {},
+		});
+		localApi.titles.mockResolvedValue(
+			new Map([["movie:990014", { title: "Looked up", year: null }]]),
+		);
+		localRecords = [curated("list:local", ["990012", "990013"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["990014", "990013"]), remoteId: 22 },
+		];
+		await configureLists("both");
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.listComparison).toEqual({
+			onlyOpnshelf: ["Stored (1995)"],
+			onlyRemote: ["Looked up"],
+			inBoth: ["Movie 990013"],
+			changes: [],
+			opnshelf: { notes: [], order: [] },
+			remote: { notes: [], order: [] },
+			removedFromOpnshelf: ["Stored (1995)"],
+			removedFromRemote: ["Looked up"],
+		});
+		await service.resolveIssue(userDid, shown.id, {
+			action: "remote",
+			opnshelfVersion: shown.opnshelfVersion,
+			remoteVersion: shown.remoteVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["990014", "990013"]);
+		await db.movie.delete({ where: { movieId: "990012" } });
 	});
 
 	it("imports a Watch once and follows a linked remote deletion without echo writes", async () => {

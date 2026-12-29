@@ -6391,6 +6391,30 @@
                 "ignored"
               ]
             }
+          },
+          {
+            "name": "group",
+            "required": false,
+            "in": "query",
+            "description": "Only the items of this group.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "watchDates",
+                "ratings",
+                "lists",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "itemId",
+            "required": false,
+            "in": "query",
+            "description": "Returns the page that holds this item now, or `page` when the item is gone.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14169,6 +14193,143 @@
           "action"
         ]
       },
+      "IntegrationIssueGroupsDto": {
+        "type": "object",
+        "properties": {
+          "watchDates": {
+            "type": "integer",
+            "description": "Watch date conflicts one choice can settle together."
+          },
+          "ratings": {
+            "type": "integer",
+            "description": "Rating conflicts one choice can settle together."
+          },
+          "lists": {
+            "type": "integer",
+            "description": "Lists, watchlist and Favorites."
+          },
+          "other": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "watchDates",
+          "ratings",
+          "lists",
+          "other"
+        ]
+      },
+      "IntegrationListNoteDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Empty when this side has no note."
+          }
+        },
+        "required": [
+          "title",
+          "note"
+        ]
+      },
+      "IntegrationListDetailsDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Set when the descriptions differ."
+          },
+          "notes": {
+            "description": "Titles in both versions whose notes differ.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationListNoteDto"
+            }
+          },
+          "order": {
+            "description": "Titles in both versions, in this side's order. Empty when the order is the same.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "notes",
+          "order"
+        ]
+      },
+      "IntegrationListComparisonDto": {
+        "type": "object",
+        "properties": {
+          "onlyOpnshelf": {
+            "description": "Titles only Opnshelf has.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onlyRemote": {
+            "description": "Titles only the provider has.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inBoth": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "What else differs between both versions.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "description",
+                "notes",
+                "order"
+              ]
+            }
+          },
+          "opnshelf": {
+            "$ref": "#/components/schemas/IntegrationListDetailsDto"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/IntegrationListDetailsDto"
+          },
+          "removedFromOpnshelf": {
+            "description": "Titles that leave Opnshelf when remote is chosen.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removedFromRemote": {
+            "description": "Titles that leave the provider when opnshelf is chosen.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "onlyOpnshelf",
+          "onlyRemote",
+          "inBoth",
+          "changes",
+          "opnshelf",
+          "remote",
+          "removedFromOpnshelf",
+          "removedFromRemote"
+        ]
+      },
       "SyncRecordDto": {
         "type": "object",
         "properties": {
@@ -14200,6 +14361,10 @@
           "displayValue": {
             "type": "string",
             "description": "Watch date, No date, or Rating"
+          },
+          "summary": {
+            "type": "string",
+            "description": "On a List, watchlist or Favorites: displayValue without its items."
           },
           "version": {
             "type": "string",
@@ -14247,6 +14412,21 @@
           },
           "ignored": {
             "type": "boolean"
+          },
+          "posterPath": {
+            "type": "string",
+            "description": "TMDB poster path, when known."
+          },
+          "year": {
+            "type": "integer"
+          },
+          "listComparison": {
+            "description": "On a List, watchlist or Favorites that could be read. A side that is missing counts as empty.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationListComparisonDto"
+              }
+            ]
           },
           "missingItems": {
             "type": "number",
@@ -14319,6 +14499,18 @@
             "type": "boolean",
             "description": "Whether a previous page exists"
           },
+          "groups": {
+            "description": "How many items the whole view has, whatever the filter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationIssueGroupsDto"
+              }
+            ]
+          },
+          "selection": {
+            "type": "string",
+            "description": "With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them."
+          },
           "items": {
             "type": "array",
             "items": {
@@ -14333,6 +14525,7 @@
           "totalPages",
           "hasNextPage",
           "hasPreviousPage",
+          "groups",
           "items"
         ]
       },
@@ -14365,7 +14558,17 @@
             "type": "boolean"
           },
           "applyToAll": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "With ignore: every item in Needs attention. With undo: every ignored item. With remote or opnshelf: every Watch date conflict."
+          },
+          "expectedCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now."
+          },
+          "selection": {
+            "type": "string",
+            "description": "With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now."
           },
           "confirmedRemoteMissing": {
             "type": "boolean",

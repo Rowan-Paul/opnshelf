@@ -57,6 +57,36 @@ export class LocalSyncRecords {
 			null,
 		);
 	}
+	/**
+	 * Name titles Opnshelf does not store, keyed like the input ("movie:603").
+	 * This only labels a comparison, so a title that cannot be read is left out,
+	 * and a very long List keeps the IDs of the rest.
+	 */
+	async titles(keys: string[]) {
+		const found = await Promise.all(
+			keys.slice(0, 40).map(async (key) => {
+				const id = key.slice(key.indexOf(":") + 1);
+				try {
+					const { title, date } = key.startsWith("movie:")
+						? await this.movies
+								.getMovieDetails(id)
+								.then((m) => ({ title: m.title, date: m.release_date }))
+						: await this.shows
+								.getShowDetails(id)
+								.then((s) => ({ title: s.name, date: s.first_air_date }));
+					return title
+						? ([
+								key,
+								{ title, year: Number(date?.slice(0, 4)) || null },
+							] as const)
+						: null;
+				} catch {
+					return null;
+				}
+			}),
+		);
+		return new Map(found.filter((entry) => entry !== null));
+	}
 	async validateMatch(record: SyncRecord, id: string) {
 		const media =
 			record.mediaType === "movie"

@@ -24,7 +24,7 @@ export const Route = createFileRoute("/integrations/$provider_/attention")({
 				search: { message: `Please log in to manage ${integration.name} Sync` },
 			});
 	},
-	head: () => ({ meta: [{ title: "Review sync items | Opnshelf" }] }),
+	head: () => ({ meta: [{ title: "Needs attention | Opnshelf" }] }),
 	component: AttentionPage,
 });
 function AttentionPage() {

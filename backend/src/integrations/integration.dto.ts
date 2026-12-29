@@ -2,10 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
 	IsBoolean,
 	IsIn,
+	IsInt,
 	IsOptional,
 	IsString,
 	Matches,
 	MaxLength,
+	Min,
 } from "class-validator";
 import { PageQueryDto, PaginationMetaDto } from "../common/pagination";
 
@@ -173,6 +175,11 @@ export class SyncRecordDto {
 	displayValue: string;
 	@ApiPropertyOptional({
 		description:
+			"On a List, watchlist or Favorites: displayValue without its items.",
+	})
+	summary?: string;
+	@ApiPropertyOptional({
+		description:
 			"On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.",
 	})
 	version?: string;
@@ -182,6 +189,21 @@ export class SyncIssuesQueryDto extends PageQueryDto {
 	@IsOptional()
 	@IsIn(["attention", "ignored"])
 	view?: "attention" | "ignored";
+	@ApiPropertyOptional({
+		enum: ["watchDates", "ratings", "lists", "other"],
+		description: "Only the items of this group.",
+	})
+	@IsOptional()
+	@IsIn(["watchDates", "ratings", "lists", "other"])
+	group?: "watchDates" | "ratings" | "lists" | "other";
+	@ApiPropertyOptional({
+		description:
+			"Returns the page that holds this item now, or `page` when the item is gone.",
+	})
+	@IsOptional()
+	@IsString()
+	@MaxLength(64)
+	itemId?: string;
 }
 
 export class IntegrationResolveDto {
@@ -231,7 +253,31 @@ export class IntegrationResolveDto {
 	@Matches(/^[1-9]\d{0,9}$/)
 	mediaId?: string;
 	@ApiPropertyOptional() @IsOptional() @IsBoolean() allRatings?: boolean;
-	@ApiPropertyOptional() @IsOptional() @IsBoolean() applyToAll?: boolean;
+	@ApiPropertyOptional({
+		description:
+			"With ignore: every item in Needs attention. With undo: every ignored item. With remote or opnshelf: every Watch date conflict.",
+	})
+	@IsOptional()
+	@IsBoolean()
+	applyToAll?: boolean;
+	@ApiPropertyOptional({
+		type: "integer",
+		minimum: 1,
+		description:
+			"With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now.",
+	})
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	expectedCount?: number;
+	@ApiPropertyOptional({
+		description:
+			"With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now.",
+	})
+	@IsOptional()
+	@IsString()
+	@MaxLength(64)
+	selection?: string;
 	@ApiPropertyOptional({
 		description:
 			"The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.",
@@ -262,6 +308,53 @@ export class IntegrationResolveDto {
 	@Matches(/^[0-9a-f]{64}$/)
 	remoteVersion?: string;
 }
+export class IntegrationListNoteDto {
+	@ApiProperty() title: string;
+	@ApiProperty({ description: "Empty when this side has no note." })
+	note: string;
+}
+export class IntegrationListDetailsDto {
+	@ApiPropertyOptional({ description: "Set when the descriptions differ." })
+	description?: string;
+	@ApiProperty({
+		type: [IntegrationListNoteDto],
+		description: "Titles in both versions whose notes differ.",
+	})
+	notes: IntegrationListNoteDto[];
+	@ApiProperty({
+		type: [String],
+		description:
+			"Titles in both versions, in this side's order. Empty when the order is the same.",
+	})
+	order: string[];
+}
+export class IntegrationListComparisonDto {
+	@ApiProperty({ type: [String], description: "Titles only Opnshelf has." })
+	onlyOpnshelf: string[];
+	@ApiProperty({ type: [String], description: "Titles only the provider has." })
+	onlyRemote: string[];
+	@ApiProperty({ type: [String] }) inBoth: string[];
+	@ApiProperty({
+		isArray: true,
+		enum: ["name", "description", "notes", "order"],
+		description: "What else differs between both versions.",
+	})
+	changes: ("name" | "description" | "notes" | "order")[];
+	@ApiProperty({ type: IntegrationListDetailsDto })
+	opnshelf: IntegrationListDetailsDto;
+	@ApiProperty({ type: IntegrationListDetailsDto })
+	remote: IntegrationListDetailsDto;
+	@ApiProperty({
+		type: [String],
+		description: "Titles that leave Opnshelf when remote is chosen.",
+	})
+	removedFromOpnshelf: string[];
+	@ApiProperty({
+		type: [String],
+		description: "Titles that leave the provider when opnshelf is chosen.",
+	})
+	removedFromRemote: string[];
+}
 export class IntegrationIssueDto {
 	@ApiPropertyOptional({ enum: ["verify", "choose", "retry"] })
 	recovery?: "verify" | "choose" | "retry";
@@ -271,6 +364,15 @@ export class IntegrationIssueDto {
 	@ApiProperty() kind: string;
 	@ApiProperty() issue: string;
 	@ApiProperty() ignored: boolean;
+	@ApiPropertyOptional({ description: "TMDB poster path, when known." })
+	posterPath?: string;
+	@ApiPropertyOptional({ type: "integer" }) year?: number;
+	@ApiPropertyOptional({
+		type: IntegrationListComparisonDto,
+		description:
+			"On a List, watchlist or Favorites that could be read. A side that is missing counts as empty.",
+	})
+	listComparison?: IntegrationListComparisonDto;
 	@ApiPropertyOptional({
 		description:
 			"How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.",
@@ -301,7 +403,35 @@ export class IntegrationIssueDto {
 	@ApiPropertyOptional({ type: SyncRecordDto }) remote?: SyncRecordDto;
 	@ApiProperty({ type: [SyncRecordDto] }) candidates: SyncRecordDto[];
 }
+export class IntegrationIssueGroupsDto {
+	@ApiProperty({
+		type: "integer",
+		description: "Watch date conflicts one choice can settle together.",
+	})
+	watchDates: number;
+	@ApiProperty({
+		type: "integer",
+		description: "Rating conflicts one choice can settle together.",
+	})
+	ratings: number;
+	@ApiProperty({
+		type: "integer",
+		description: "Lists, watchlist and Favorites.",
+	})
+	lists: number;
+	@ApiProperty({ type: "integer" }) other: number;
+}
 export class IntegrationIssuesDto extends PaginationMetaDto {
+	@ApiProperty({
+		type: IntegrationIssueGroupsDto,
+		description: "How many items the whole view has, whatever the filter.",
+	})
+	groups: IntegrationIssueGroupsDto;
+	@ApiPropertyOptional({
+		description:
+			"With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them.",
+	})
+	selection?: string;
 	@ApiProperty({ type: [IntegrationIssueDto] }) items: IntegrationIssueDto[];
 }
 export class IntegrationMatchCandidateDto {

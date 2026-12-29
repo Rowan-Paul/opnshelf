@@ -65,8 +65,9 @@ describe("large Trakt import banner", () => {
 		});
 		expect(select({ ...trakt, remaining: 0, needsAttention: 2 })).toMatchObject(
 			{
-				message: "Trakt sync needs attention",
+				message: "2 Trakt items need your attention",
 				error: true,
+				review: true,
 			},
 		);
 		expect(

@@ -313,11 +313,15 @@ describe("Trakt Sync setup and conflict choices", () => {
 		mount(false, false, true);
 		fireEvent.click(
 			await screen.findByRole("button", {
-				name: "Use Trakt (delete the other version)",
+				name: "Delete from Opnshelf",
 			}),
 		);
 		expect(mocks.resolve).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
+		fireEvent.click(
+			within(screen.getByRole("dialog")).getByRole("button", {
+				name: "Delete from Opnshelf",
+			}),
+		);
 		await waitFor(() =>
 			expect(mocks.resolve).toHaveBeenCalledWith(
 				{ path: { id: "one" }, body: { action: "remote" } },
@@ -418,126 +422,6 @@ it("does not offer another Sync now request while the worker is running", async 
 	expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 });
 
-it("syncs an incomplete List after naming what it removes", async () => {
-	mocks.issue = true;
-	mocks.missing = true;
-	mount(false, false, true);
-	fireEvent.click(
-		await screen.findByRole("button", {
-			name: "Sync without the missing item",
-		}),
-	);
-	const dialog = await screen.findByRole("dialog");
-	expect(dialog.textContent).toContain("Trakt counts one more item");
-	expect(dialog.textContent).toContain("Heat");
-	expect(mocks.resolve).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{
-				path: { id: "one" },
-				body: { action: "acceptMissing", listVersion: "reviewed" },
-			},
-			expect.anything(),
-		),
-	);
-});
-
-it("checks an uncertain transfer without offering a deletion choice", async () => {
-	mocks.issue = true;
-	mocks.uncertain = true;
-	mount(false, false, true);
-	expect(await screen.findByText("Not confirmed yet")).toBeTruthy();
-	expect(
-		screen.queryByRole("button", { name: /delete the other version/ }),
-	).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{ path: { id: "one" }, body: { action: "retry" } },
-			expect.anything(),
-		),
-	);
-	await waitFor(() =>
-		expect(mocks.capture).toHaveBeenCalledWith(
-			"integration_issue_action_completed",
-			{
-				provider: "trakt",
-				platform: "web",
-				action: "retry",
-				record_type: "watch",
-				all_ratings: false,
-			},
-		),
-	);
-});
-
-it("opens ignored items in a dialog, restores an item and keeps attention in place", async () => {
-	mocks.ignored = true;
-	mocks.resolve.mockImplementationOnce(async () => {
-		mocks.ignored = false;
-		return {} as SyncStatusDto;
-	});
-	mount(false, false, true);
-	fireEvent.click(await screen.findByRole("button", { name: "View ignored" }));
-	const dialog = await screen.findByRole("dialog", { name: "Ignored items" });
-	expect(
-		screen.getByRole("heading", { name: "Needs attention", hidden: true }),
-	).toBeTruthy();
-	fireEvent.click(
-		await within(dialog).findByRole("button", { name: "Restore item" }),
-	);
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{ path: { id: "one" }, body: { action: "undo" } },
-			expect.anything(),
-		),
-	);
-	expect(await within(dialog).findByText("No ignored items.")).toBeTruthy();
-	fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-	expect(screen.queryByRole("dialog")).toBeNull();
-	await waitFor(() =>
-		expect(document.activeElement).toBe(
-			screen.getByRole("button", { name: "View ignored" }),
-		),
-	);
-	expect(
-		screen.getByRole("heading", { name: "Needs attention", hidden: true }),
-	).toBeTruthy();
-});
-
-it.each([
-	"Send after checking Trakt",
-	"Remove from Opnshelf",
-])("requires a Trakt check before %s", async (label) => {
-	mocks.issue = true;
-	mocks.uncertain = true;
-	mount(false, false, true);
-	fireEvent.click(await screen.findByRole("button", { name: label }));
-	const confirm = screen.getByRole("button", { name: "Confirm choice" });
-	expect(confirm).toHaveProperty("disabled", true);
-	fireEvent.click(confirm);
-	expect(mocks.resolve).not.toHaveBeenCalled();
-	fireEvent.click(
-		screen.getByRole("checkbox", {
-			name: "I checked Trakt and confirmed this item is missing.",
-		}),
-	);
-	fireEvent.click(confirm);
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{
-				path: { id: "one" },
-				body: {
-					action: label.startsWith("Send") ? "opnshelf" : "remote",
-					confirmedRemoteMissing: true,
-				},
-			},
-			expect.anything(),
-		),
-	);
-});
-
 it.each([
 	false,
 	true,
@@ -556,7 +440,7 @@ it("keeps retained attention visible after disconnecting", async () => {
 	).toBeTruthy();
 });
 
-it("opens ignored items straight away when asked to", async () => {
+it("shows ignored items on their own page", async () => {
 	mocks.ignored = true;
 	render(
 		<QueryClientProvider client={new QueryClient()}>
@@ -568,9 +452,10 @@ it("opens ignored items straight away when asked to", async () => {
 		</QueryClientProvider>,
 	);
 	expect(
-		within(await screen.findByRole("dialog")).getByText(
-			/Ignored items aren’t synced/,
-		),
+		await screen.findByRole("heading", { name: "Ignored items" }),
+	).toBeTruthy();
+	expect(
+		await screen.findByRole("button", { name: "Restore Fixture · S0E2" }),
 	).toBeTruthy();
 });
 it("keeps the queue off the settings page", async () => {
@@ -579,233 +464,6 @@ it("keeps the queue off the settings page", async () => {
 	expect(await screen.findByText("Review items")).toBeTruthy();
 	expect(screen.queryByText(/Both services changed/)).toBeNull();
 });
-it("explains linking before resolving a possible duplicate Watch", async () => {
-	mocks.issue = true;
-	mocks.candidate = true;
-	mount(false, false, true);
-	const link = await screen.findByRole("button", {
-		name: "Link this Watch",
-	});
-	expect(mocks.issueRead).toHaveBeenCalledWith({
-		view: "attention",
-		page: 1,
-		pageSize: 1,
-	});
-	expect(screen.queryByText("Review item")).toBeNull();
-	expect(await screen.findByText("Item 1 of 1")).toBeTruthy();
-	expect(link.textContent).toBe("Link this Watch");
-	expect(screen.getByText("Existing Watch in Trakt")).toBeTruthy();
-	expect(link.getAttribute("aria-describedby")).toBeTruthy();
-	expect(screen.getAllByText("Fixture · S0E2").length).toBeGreaterThan(0);
-	expect(link.textContent).not.toContain("2026-10-18T");
-	fireEvent.click(link);
-	expect(screen.getByText(/This step keeps both dates/)).toBeTruthy();
-	expect(mocks.resolve).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{
-				path: { id: "one" },
-				body: { action: "link", candidateKey: "existing" },
-			},
-			expect.anything(),
-		),
-	);
-});
-
-it("names the provider's title and the chosen title before confirming a match", async () => {
-	mocks.issue = true;
-	mocks.unmatched = true;
-	mount(false, false, true);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Find the matching title" }),
-	);
-	fireEvent.click(await screen.findByText("Chosen fixture (2002)"));
-	const dialog = await screen.findByRole("dialog", {
-		name: "Confirm sync choice",
-	});
-	expect(within(dialog).getByText("Fixture")).toBeTruthy();
-	expect(within(dialog).getByText("Chosen fixture (2002)")).toBeTruthy();
-	fireEvent.click(
-		within(dialog).getByRole("button", { name: "Confirm choice" }),
-	);
-	await waitFor(() =>
-		expect(mocks.resolve).toHaveBeenCalledWith(
-			{ path: { id: "one" }, body: { action: "match", mediaId: "121" } },
-			expect.anything(),
-		),
-	);
-});
-
-it("says a choice is saved and blocks a second one until items refresh", async () => {
-	mocks.issue = true;
-	mount(false, false, true);
-	const ignore = await screen.findByRole("button", {
-		name: "Ignore this item",
-	});
-	let finishRefetch = () => {};
-	mocks.refetch = new Promise<void>((resolve) => {
-		finishRefetch = resolve;
-	});
-	fireEvent.click(ignore);
-	await screen.findByText("Saved. Refreshing items…");
-	expect(ignore.hasAttribute("disabled")).toBe(true);
-	fireEvent.click(ignore);
-	expect(mocks.resolve).toHaveBeenCalledTimes(1);
-	finishRefetch();
-	// The same item can come back, and must be usable again.
-	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
-	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
-});
-
-it("keeps a saved choice blocked when the refresh fails, until one succeeds", async () => {
-	mocks.issue = true;
-	mount(false, false, true);
-	const ignore = await screen.findByRole("button", {
-		name: "Ignore this item",
-	});
-	mocks.refetch = Promise.reject(new Error("offline"));
-	mocks.refetch.catch(() => {});
-	fireEvent.click(ignore);
-	const again = await screen.findByRole("button", { name: "Try again" });
-	expect(screen.getByText("Saved. Refreshing items…")).toBeTruthy();
-	expect(ignore.hasAttribute("disabled")).toBe(true);
-	mocks.refetch = undefined;
-	fireEvent.click(again);
-	await waitFor(() => expect(ignore.hasAttribute("disabled")).toBe(false));
-	expect(screen.queryByText("Saved. Refreshing items…")).toBeNull();
-});
-
-it("keeps an item blocked when the User leaves and returns while it saves", async () => {
-	mocks.issue = true;
-	mocks.issuePages = 2;
-	let finishSave = () => {};
-	mocks.resolve.mockImplementationOnce(
-		() =>
-			new Promise((resolve) => {
-				finishSave = () => resolve({} as SyncStatusDto);
-			}),
-	);
-	mount(false, false, true);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Ignore this item" }),
-	);
-	await screen.findByText("Saving…");
-	fireEvent.click(screen.getByRole("button", { name: "Next" }));
-	await screen.findByText("Item 2 of 2");
-	expect(screen.queryByText("Saving…")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-	// A page seen before may hold another item by now, so it loads again too.
-	await screen.findByText("Loading item 1 of 2…");
-	await screen.findByText("Item 1 of 2");
-	expect(screen.getByText("Saving…")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "Ignore this item" }));
-	expect(mocks.resolve).toHaveBeenCalledTimes(1);
-	finishSave();
-	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
-});
-
-it("keeps the item and the navigation when the next one fails to load", async () => {
-	mocks.issue = true;
-	mocks.issuePages = 2;
-	mocks.nextPage = Promise.reject(new Error("offline"));
-	mocks.nextPage.catch(() => {});
-	mount(false, false, true);
-	fireEvent.click(await screen.findByRole("button", { name: "Next" }));
-	await screen.findByText("Couldn’t load item 2");
-	expect(document.querySelector("[inert]")).not.toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-	await screen.findByText("Item 1 of 2");
-	expect(document.querySelector("[inert]")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Next" }));
-	await screen.findByText("Couldn’t load item 2");
-	mocks.nextPage = undefined;
-	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-	await screen.findByText("Item 2 of 2");
-});
-
-it("keeps showing progress on the item after its sheet is closed", async () => {
-	mocks.issue = true;
-	mocks.candidate = true;
-	let finishSave = () => {};
-	mocks.resolve.mockImplementationOnce(
-		() =>
-			new Promise((resolve) => {
-				finishSave = () => resolve({} as SyncStatusDto);
-			}),
-	);
-	mount(false, false, true);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Link this Watch" }),
-	);
-	fireEvent.click(screen.getByRole("button", { name: "Confirm choice" }));
-	const dialog = screen.getByRole("dialog");
-	await waitFor(() => expect(within(dialog).queryByText("Cancel")).toBeNull());
-	fireEvent.click(within(dialog).getAllByText("Close")[0]);
-	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	expect(screen.getByText("Saving…")).toBeTruthy();
-	finishSave();
-	await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
-});
-
-it("dims and disables the current review item while the next page loads", async () => {
-	mocks.issue = true;
-	mocks.issuePages = 2;
-	let finishPage = () => {};
-	mocks.nextPage = new Promise<void>((resolve) => {
-		finishPage = resolve;
-	});
-	mount(false, false, true);
-	await screen.findByText("Item 1 of 2");
-	const navigation = within(
-		screen.getByRole("navigation", { name: "Sync review items" }),
-	);
-	expect(
-		navigation
-			.getByRole("button", { name: "Previous" })
-			.hasAttribute("disabled"),
-	).toBe(true);
-	fireEvent.click(navigation.getByRole("button", { name: "Next" }));
-	await screen.findByText("Loading item 2 of 2…");
-	expect(mocks.issueRead).toHaveBeenCalledWith({
-		view: "attention",
-		page: 2,
-		pageSize: 1,
-	});
-	expect(screen.queryByText("Item 1 of 2")).toBeNull();
-	expect(
-		screen
-			.getByRole("heading", { name: "Fixture · S0E2", hidden: true })
-			.closest("[inert]"),
-	).not.toBeNull();
-	expect(screen.getAllByText("Fixture · S0E2").length).toBeGreaterThan(0);
-	expect(screen.queryByLabelText("Loading sync items")).toBeNull();
-	for (const name of ["Previous", "Next"]) {
-		expect(
-			navigation.getByRole("button", { name }).hasAttribute("disabled"),
-		).toBe(true);
-	}
-	finishPage();
-	await screen.findByText("Item 2 of 2");
-	expect(screen.getAllByText("Second fixture · S0E2").length).toBeGreaterThan(
-		0,
-	);
-	expect(screen.queryByText("Fixture · S0E2")).toBeNull();
-	expect(screen.queryByText("Loading item 2 of 2…")).toBeNull();
-	expect(document.querySelector("[inert]")).toBeNull();
-	expect(
-		navigation
-			.getByRole("button", { name: "Previous" })
-			.hasAttribute("disabled"),
-	).toBe(false);
-	expect(
-		navigation.getByRole("button", { name: "Next" }).hasAttribute("disabled"),
-	).toBe(true);
-	fireEvent.click(navigation.getByRole("button", { name: "Previous" }));
-	await screen.findByText("Item 1 of 2");
-	expect(screen.getAllByText("Fixture · S0E2").length).toBeGreaterThan(0);
-});
-
 describe("Popfeed Sync", () => {
 	const popfeedStatus = (connected: boolean) =>
 		({

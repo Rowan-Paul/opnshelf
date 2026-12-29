@@ -51,11 +51,14 @@ export function StarRating({
 	rating,
 	onChange,
 	size = 28,
+	showValue = true,
 }: {
 	/** 1-10 scale (or 0 for unrated). */
 	rating: number;
 	onChange?: (rating: number) => void;
 	size?: number;
+	/** Read-only stars name their value; turn off when the caller does. */
+	showValue?: boolean;
 }) {
 	const stars = [1, 2, 3, 4, 5];
 	const interactive = !!onChange;
@@ -124,7 +127,7 @@ export function StarRating({
 					</View>
 				);
 			})}
-			{!interactive && rating > 0 ? (
+			{!interactive && showValue && rating > 0 ? (
 				<Text className="font-medium text-muted-foreground text-xs">{`${rating}/10`}</Text>
 			) : null}
 		</View>

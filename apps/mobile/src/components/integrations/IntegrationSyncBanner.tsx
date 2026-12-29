@@ -45,10 +45,16 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 		})),
 	});
 	const selected = useIntegrationBanner(showBanner ? statuses : []);
-	const banner = showBanner ? selected : null;
+	const path = pathname.replace(/\/$/, "");
+	// The review page itself already says how many items are left.
+	const reviewing =
+		selected?.review &&
+		path === `/integrations/${selected.integration.id}/attention`;
+	const banner = showBanner && !reviewing ? selected : null;
 	const alreadyOnDetails =
 		banner != null &&
-		pathname.replace(/\/$/, "") === `/integrations/${banner.integration.id}`;
+		!banner.review &&
+		path === `/integrations/${banner.integration.id}`;
 	const Surface = alreadyOnDetails ? View : Pressable;
 	const strip = banner && (
 		<Surface
@@ -68,7 +74,8 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 				<Text
 					className={`flex-1 text-sm leading-5 ${banner.error ? "text-amber-950 dark:text-amber-100" : "text-muted-foreground"}`}
 				>
-					{banner.message}.{!alreadyOnDetails && " View details."}
+					{banner.message}.
+					{!alreadyOnDetails && (banner.review ? " Review." : " View details.")}
 				</Text>
 			</View>
 		</Surface>
@@ -81,7 +88,9 @@ export function IntegrationSyncBanner({ children }: { children: ReactNode }) {
 				) : (
 					<Link
 						href={{
-							pathname: "/integrations/[provider]",
+							pathname: banner.review
+								? "/integrations/[provider]/attention"
+								: "/integrations/[provider]",
 							params: { provider: banner.integration.id },
 						}}
 						asChild
