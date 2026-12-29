@@ -89,7 +89,7 @@ these itself. This narrows the rules above only where stated here.
 - **Watches gone from both services (2026-12-29).** A Watch that never synced can disappear
   from both services while it waits for a choice, for example when Trakt replaces the IDs
   of its history. Nothing is left to decide, so Sync forgets it. If it returns, Sync
-  compares it again, also with Watches that still wait for a choice. Ignored Watches and
+  compares it again, also with Opnshelf Watches that have no counterpart yet. Ignored Watches and
   Watches that synced before are not covered.
 
 ## Trakt comments are Reviews (2026-12-29)

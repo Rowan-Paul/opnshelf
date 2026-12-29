@@ -1235,9 +1235,9 @@ export abstract class IntegrationSyncService<Credential>
 		);
 		const usedLocal = new Set(entries.map((e) => e.localKey));
 		const usedRemote = new Set(entries.map((e) => e.remoteKey));
-		const heldLocal = new Set(
+		const unpairedLocal = new Set(
 			entries
-				.filter((e) => e.issue && !e.linked && !e.remoteKey)
+				.filter((e) => !e.linked && !e.remoteKey && (e.issue || !e.pending))
 				.map((e) => e.localKey),
 		);
 		const localByKey = new Map(local.map((r) => [r.key, r]));
@@ -1453,11 +1453,11 @@ export abstract class IntegrationSyncService<Credential>
 				const possibleReplacement =
 					r.kind === "watch" &&
 					(missingWatchWithoutBase || missingWatchMedia.has(mediaKey(r)));
-				// Its counterpart may already wait for a choice, without a match.
-				const nearHeld =
+				// Its counterpart may be known already, without a match.
+				const nearUnpaired =
 					r.kind === "watch" &&
 					candidates(r, localByMedia.get(mediaKey(r)) ?? []).some((l) =>
-						heldLocal.has(l.key),
+						unpairedLocal.has(l.key),
 					);
 				const matches =
 					r.mediaId || isListRecord(r)
@@ -1470,6 +1470,7 @@ export abstract class IntegrationSyncService<Credential>
 						: [];
 				const match =
 					// The watchlist and Favorites pair by role, so one problem is enough.
+					!nearUnpaired &&
 					(!r.problem || (isListRecord(r) && r.kind !== "list")) &&
 					matches.length === 1 &&
 					((r.kind !== "watch" &&
@@ -1504,7 +1505,9 @@ export abstract class IntegrationSyncService<Credential>
 						: (r.problem ??
 							(!r.mediaId && !isListRecord(r)
 								? "Choose a TMDB match for this title."
-								: possibleReplacement || nearHeld || (!match && matches.length)
+								: possibleReplacement ||
+										nearUnpaired ||
+										(!match && matches.length)
 									? isListRecord(r)
 										? "List pairing is ambiguous. Rename the Lists to distinguish them, then retry."
 										: isContentRecord(r)
