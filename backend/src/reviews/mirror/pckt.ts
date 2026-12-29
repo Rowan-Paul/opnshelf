@@ -1,38 +1,10 @@
 import type { DocumentBlock, InlineRun } from "./markdown-to-doc";
-
-function byteLength(value: string): number {
-	return new TextEncoder().encode(value).byteLength;
-}
+import { richText } from "./rich-text";
 
 function textItem(runs: InlineRun[]): Record<string, unknown> {
-	let plaintext = "";
-	const facets: Array<Record<string, unknown>> = [];
-	for (const run of runs) {
-		const byteStart = byteLength(plaintext);
-		plaintext += run.text;
-		const byteEnd = byteLength(plaintext);
-		const feature =
-			run.type === "bold"
-				? { $type: "blog.pckt.richtext.facet#bold" }
-				: run.type === "italic"
-					? { $type: "blog.pckt.richtext.facet#italic" }
-					: run.type === "code"
-						? { $type: "blog.pckt.richtext.facet#code" }
-						: run.type === "link"
-							? { $type: "blog.pckt.richtext.facet#link", uri: run.href }
-							: null;
-		if (feature && byteStart !== byteEnd) {
-			facets.push({
-				$type: "blog.pckt.richtext.facet",
-				index: { byteStart, byteEnd },
-				features: [feature],
-			});
-		}
-	}
 	return {
 		$type: "blog.pckt.block.text",
-		plaintext,
-		...(facets.length && { facets }),
+		...richText(runs, "blog.pckt.richtext.facet"),
 	};
 }
 
