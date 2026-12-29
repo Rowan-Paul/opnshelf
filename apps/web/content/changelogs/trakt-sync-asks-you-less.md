@@ -16,11 +16,11 @@
 
 If you sync Reviews with Trakt, your comments on movies, shows, seasons and episodes now sync as Reviews, whatever their length. Short ones used to stay out of Opnshelf. Replies, and comments on Lists or people, are still left out.
 
-It works the other way too. If you sync Reviews to Trakt, those of 5 words or more are now posted there as public comments. Before, a Review needed at least 200 words.
+It works the other way too. If you sync Reviews to Trakt, those of 5 words or more are now posted there as public comments. Before, a Review needed at least 200 words. Shorter ones that were waiting in Needs attention are posted at the next sync, except those you ignored. Trakt only accepts comments in English.
 
 ## Clearer choices when a sync needs you
 
-Needs attention now asks one question per item, shows only what differs, and says what each choice does. You can filter by Watch dates, Ratings, Lists and Other. Lists, Notes and Reviews load faster, and you can see when your choice is saved.
+Needs attention now asks one question per item, shows only what differs, and says what each choice does. You can filter by Watch dates, Ratings, Lists and Other. The banner takes you straight there, Lists, Notes, Reviews and Library Items load faster, and you can see when your choice is saved. You can also restore all ignored items at once.
 
 Sync also asks less often. If you sync your full history both ways and your watchlist or Favorites are still empty on one side, Sync fills them from the other. If something changed after you saw it, Sync asks again before it replaces anything.
 
