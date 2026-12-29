@@ -11,8 +11,9 @@ const changelogsOptions = () => ({
 	queryKey: ["changelogs", env.siteUrl],
 	queryFn: ({ signal }: { signal: AbortSignal }) =>
 		fetchChangelogs(env.siteUrl, signal),
-	// The feed holds every Changelog in full and changes about once a release, so
-	// it is read at launch and on a return to the app, at most hourly.
+	// The feed holds every Changelog in full and changes about once a release. No
+	// timer: launch, a return to the app and opening Changelogs read it, at most
+	// hourly.
 	staleTime: 60 * 60 * 1000,
 });
 

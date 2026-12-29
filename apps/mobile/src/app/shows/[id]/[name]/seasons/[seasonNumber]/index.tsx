@@ -40,18 +40,13 @@ import { DetailSkeleton, ListRowsSkeleton } from "@/components/ui/skeletons";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
-import {
-	backdropUrl,
-	formatLongDate,
-	posterUrl,
-	yearFromDate,
-} from "@/lib/tmdb";
+import { formatLongDate, posterUrl, yearFromDate } from "@/lib/tmdb";
+import { useDetailBackdrop } from "@/lib/use-detail-backdrop";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { useUpNext } from "@/lib/use-up-next";
-import { useWideLayout } from "@/lib/use-wide-layout";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -66,7 +61,6 @@ export default function SeasonDetailScreen() {
 		reviewId?: string;
 	}>();
 	useSharedReviewLink();
-	const wide = useWideLayout();
 	const showId = Number(id);
 	const seasonNum = Number(seasonNumber);
 	const listRef = useRef<FlatListInstance>(null);
@@ -84,6 +78,7 @@ export default function SeasonDetailScreen() {
 		...showsControllerGetShowDetailsOptions({ path: { showId: id } }),
 		enabled: Boolean(id),
 	});
+	const backdrop = useDetailBackdrop(showData?.backdrop_path);
 	const { data: mediaRating } = useMediaRating({
 		mediaType: "season",
 		mediaId: id,
@@ -194,10 +189,7 @@ export default function SeasonDetailScreen() {
 						<>
 							<DetailHero
 								title={data.name}
-								backdropUrl={backdropUrl(
-									showData?.backdrop_path,
-									wide ? "w1280" : "w780",
-								)}
+								backdropUrl={backdrop}
 								posterUrl={posterUrl(data.poster_path)}
 								posterHref={`/shows/${id}/${name}`}
 								rating={rating}

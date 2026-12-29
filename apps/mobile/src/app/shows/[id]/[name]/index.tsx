@@ -25,18 +25,13 @@ import { DetailSkeleton } from "@/components/ui/skeletons";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
-import {
-	backdropUrl,
-	formatLongDate,
-	posterUrl,
-	yearFromDate,
-} from "@/lib/tmdb";
+import { formatLongDate, posterUrl, yearFromDate } from "@/lib/tmdb";
+import { useDetailBackdrop } from "@/lib/use-detail-backdrop";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { useUpNext } from "@/lib/use-up-next";
-import { useWideLayout } from "@/lib/use-wide-layout";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -50,7 +45,6 @@ export default function ShowDetailScreen() {
 		reviewId?: string;
 	}>();
 	useSharedReviewLink();
-	const wide = useWideLayout();
 	const showId = Number(id);
 	const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -58,6 +52,7 @@ export default function ShowDetailScreen() {
 		...showsControllerGetShowDetailsOptions({ path: { showId: id } }),
 		enabled: Boolean(id),
 	});
+	const backdrop = useDetailBackdrop(data?.backdrop_path);
 	const { data: mediaRating } = useMediaRating({
 		mediaType: "show",
 		mediaId: id,
@@ -116,10 +111,7 @@ export default function ShowDetailScreen() {
 						<>
 							<DetailHero
 								title={data.name}
-								backdropUrl={backdropUrl(
-									data.backdrop_path,
-									wide ? "w1280" : "w780",
-								)}
+								backdropUrl={backdrop}
 								posterUrl={posterUrl(data.poster_path)}
 								rating={rating}
 								progress={

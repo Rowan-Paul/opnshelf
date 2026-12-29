@@ -30,11 +30,11 @@ import { WatchProviders } from "@/components/detail/WatchProviders";
 import { ScreenFrame } from "@/components/ui/screen-frame";
 import { DetailSkeleton } from "@/components/ui/skeletons";
 import { ErrorState } from "@/components/ui/states";
-import { backdropUrl, posterUrl, yearFromDate } from "@/lib/tmdb";
+import { posterUrl, yearFromDate } from "@/lib/tmdb";
+import { useDetailBackdrop } from "@/lib/use-detail-backdrop";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
-import { useWideLayout } from "@/lib/use-wide-layout";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -48,7 +48,6 @@ export default function MovieDetailScreen() {
 		reviewId?: string;
 	}>();
 	useSharedReviewLink();
-	const wide = useWideLayout();
 	const scrollRef = useRef<ScrollViewInstance>(null);
 	const collectionRailY = useRef(0);
 
@@ -56,6 +55,7 @@ export default function MovieDetailScreen() {
 		...moviesControllerGetMovieDetailsOptions({ path: { movieId: id } }),
 		enabled: Boolean(id),
 	});
+	const backdrop = useDetailBackdrop(data?.backdrop_path);
 	const { data: mediaRating } = useMediaRating({
 		mediaType: "movie",
 		mediaId: id,
@@ -90,10 +90,7 @@ export default function MovieDetailScreen() {
 										}
 									/>
 								}
-								backdropUrl={backdropUrl(
-									data.backdrop_path,
-									wide ? "w1280" : "w780",
-								)}
+								backdropUrl={backdrop}
 								posterUrl={posterUrl(data.poster_path)}
 								rating={rating}
 							>
