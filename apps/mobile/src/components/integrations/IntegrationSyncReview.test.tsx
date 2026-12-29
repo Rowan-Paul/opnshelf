@@ -120,6 +120,7 @@ const answer = (query: Query) => {
 			lists: 0,
 			other: attention.length - ratings,
 		},
+		...(query.group ? { selection: items.map((i) => i.id).join() } : {}),
 		total: items.length,
 		page,
 		totalPages: query.pageSize > 1 ? 1 : items.length,
@@ -260,9 +261,17 @@ it("settles a whole group with the number that was shown", async () => {
 		action: "remote",
 		allRatings: true,
 		expectedCount: 3,
+		selection: "Alien,Brazil,Contact",
 	});
 	expect(output()).toContain("1 left, 3 done.");
 	expect(output()).toContain("Dune");
+});
+
+it("settles all of the only group without a filter", async () => {
+	await mount();
+	await press("Resolve all 3");
+	await press("Keep Trakt for all 3");
+	expect(output()).toContain("All caught up");
 });
 
 it("ignores one item right away and brings it back with Undo", async () => {

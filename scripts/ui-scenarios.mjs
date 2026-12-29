@@ -581,6 +581,9 @@ export function createScenarioServer(
 						inView.filter((item) => groupOf(item) === name).length,
 					]),
 				),
+				...(["watchDates", "ratings"].includes(group) && {
+					selection: items.map((item) => item.id).join(),
+				}),
 				items: items
 					.slice((page - 1) * pageSize, page * pageSize)
 					.map((item) => item.issue ? { ...item.issue, ignored: item.ignored } : ({

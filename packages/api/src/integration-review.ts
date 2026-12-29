@@ -33,7 +33,11 @@ export type IntegrationReviewValue =
 			timeDiffers: boolean;
 	  }
 	| { type: "rating"; value: number; label: string }
-	| { type: "titles"; name?: string; heading: string; titles: string[] }
+	| {
+			type: "titles";
+			name?: string;
+			sections: { heading: string; titles: string[] }[];
+	  }
 	| { type: "text"; text: string; muted: boolean };
 
 export type IntegrationReviewConfirmation = {
@@ -145,7 +149,7 @@ const countOf = (count: number, one: string, many = `${one}s`) =>
 function plainValue(kind: string, record: SyncRecordDto) {
 	return kind === "rating" && Number(record.displayValue)
 		? integrationStarsLabel(Number(record.displayValue))
-		: integrationDisplayValue(record.displayValue);
+		: integrationDisplayValue(record.summary ?? record.displayValue);
 }
 
 function sideValue(
@@ -169,18 +173,41 @@ function sideValue(
 	const lists = item.listComparison;
 	if (lists) {
 		const titles = side === "opnshelf" ? lists.onlyOpnshelf : lists.onlyRemote;
+		const { description, notes, order } = lists[side];
 		return {
 			type: "titles",
 			...(lists.changes.includes("name") ? { name: record.title } : {}),
-			heading: !other
-				? countOf(titles.length, "title")
-				: titles.length
-					? `Only ${side === "remote" ? "on" : "in"} ${service} (${titles.length.toLocaleString("en")})`
-					: "No extra titles",
-			titles,
+			sections: [
+				{
+					heading: !other
+						? countOf(titles.length, "title")
+						: titles.length
+							? `Only ${side === "remote" ? "on" : "in"} ${service} (${titles.length.toLocaleString("en")})`
+							: "No extra titles",
+					titles,
+				},
+				...(description === undefined
+					? []
+					: [
+							{
+								heading: "Description",
+								titles: [description || "No description"],
+							},
+						]),
+				{
+					heading: "Notes that differ",
+					titles: notes.map(
+						({ title, note }) => `${title}: ${note || "no note"}`,
+					),
+				},
+				{
+					heading: "Order of the titles in both",
+					titles: order.map((title, index) => `${index + 1}. ${title}`),
+				},
+			].filter(({ titles }, index) => index === 0 || titles.length > 0),
 		};
 	}
-	const value = record.displayValue;
+	const value = record.summary ?? record.displayValue;
 	if (item.kind === "rating" && Number(value))
 		return {
 			type: "rating",
@@ -658,6 +685,17 @@ export type IntegrationBulkReview = {
 	body: string;
 	choices: IntegrationReviewChoice[];
 };
+
+export function integrationBulkGroup(
+	groups: IntegrationIssueGroupsDto | undefined,
+	selected: IntegrationReviewGroup | undefined,
+) {
+	if (selected || !groups) return selected;
+	const present = (
+		Object.keys(GROUP_LABELS) as IntegrationReviewGroup[]
+	).filter((group) => groups[group] > 0);
+	return present.length === 1 ? present[0] : undefined;
+}
 
 export function integrationBulkReview(
 	group: IntegrationReviewGroup | undefined,

@@ -175,6 +175,11 @@ export class SyncRecordDto {
 	displayValue: string;
 	@ApiPropertyOptional({
 		description:
+			"On a List, watchlist or Favorites: displayValue without its items.",
+	})
+	summary?: string;
+	@ApiPropertyOptional({
+		description:
 			"On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.",
 	})
 	version?: string;
@@ -267,6 +272,14 @@ export class IntegrationResolveDto {
 	expectedCount?: number;
 	@ApiPropertyOptional({
 		description:
+			"With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now.",
+	})
+	@IsOptional()
+	@IsString()
+	@MaxLength(64)
+	selection?: string;
+	@ApiPropertyOptional({
+		description:
 			"The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.",
 	})
 	@IsOptional()
@@ -295,6 +308,26 @@ export class IntegrationResolveDto {
 	@Matches(/^[0-9a-f]{64}$/)
 	remoteVersion?: string;
 }
+export class IntegrationListNoteDto {
+	@ApiProperty() title: string;
+	@ApiProperty({ description: "Empty when this side has no note." })
+	note: string;
+}
+export class IntegrationListDetailsDto {
+	@ApiPropertyOptional({ description: "Set when the descriptions differ." })
+	description?: string;
+	@ApiProperty({
+		type: [IntegrationListNoteDto],
+		description: "Titles in both versions whose notes differ.",
+	})
+	notes: IntegrationListNoteDto[];
+	@ApiProperty({
+		type: [String],
+		description:
+			"Titles in both versions, in this side's order. Empty when the order is the same.",
+	})
+	order: string[];
+}
 export class IntegrationListComparisonDto {
 	@ApiProperty({ type: [String], description: "Titles only Opnshelf has." })
 	onlyOpnshelf: string[];
@@ -307,6 +340,10 @@ export class IntegrationListComparisonDto {
 		description: "What else differs between both versions.",
 	})
 	changes: ("name" | "description" | "notes" | "order")[];
+	@ApiProperty({ type: IntegrationListDetailsDto })
+	opnshelf: IntegrationListDetailsDto;
+	@ApiProperty({ type: IntegrationListDetailsDto })
+	remote: IntegrationListDetailsDto;
 	@ApiProperty({
 		type: [String],
 		description: "Titles that leave Opnshelf when remote is chosen.",
@@ -390,6 +427,11 @@ export class IntegrationIssuesDto extends PaginationMetaDto {
 		description: "How many items the whole view has, whatever the filter.",
 	})
 	groups: IntegrationIssueGroupsDto;
+	@ApiPropertyOptional({
+		description:
+			"With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them.",
+	})
+	selection?: string;
 	@ApiProperty({ type: [IntegrationIssueDto] }) items: IntegrationIssueDto[];
 }
 export class IntegrationMatchCandidateDto {

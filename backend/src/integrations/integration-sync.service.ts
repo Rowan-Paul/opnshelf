@@ -18,7 +18,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { coded } from "../common/error-codes";
 import { getPaginationMeta } from "../common/pagination";
 import type { BackendEnv } from "../config/env.schema";
@@ -134,6 +134,8 @@ export type IntegrationResolve = {
 	applyToAll?: boolean;
 	/** How many items the User was told a choice for several items covers. */
 	expectedCount?: number;
+	/** The Watch date or Rating conflicts the User saw listed, as listIssues named them. */
+	selection?: string;
 	confirmedRemoteMissing?: boolean;
 	/** The List the User reviewed, so a changed List is not accepted unseen. */
 	listVersion?: string;
@@ -237,7 +239,8 @@ export const LOCAL_CHANGED =
 // Separates a choice from the Opnshelf and provider versions the User saw, until
 // the next run has compared them with what is really there.
 const UNCHECKED = "@";
-// Watches and Ratings are shown from the same rows that Sync reads.
+// Older clients may not say which Watch or Rating they showed, and a choice for
+// all Ratings is about a service, whatever Rating it holds.
 const NOT_COMPARED = "-";
 // One choice for many Ratings: each conflict had a Rating on both sides.
 const BOTH_PRESENT = "both";
@@ -285,6 +288,16 @@ const listSummary = (r: SyncRecord) => {
 		.filter(Boolean)
 		.join(" · ");
 };
+// Clients from before the List comparison show only this, so it names every item.
+const listContents = (r: SyncRecord) => {
+	const { items, description } = listValue(r);
+	return `${r.title} · ${items.length} items · ${r.visibility ?? "private"} · ${description} · ${items
+		.map(
+			(i) =>
+				`${i.mediaType} ${i.mediaId ?? "unmatched"}${i.season ? ` S${i.season}` : ""}${i.episode ? ` E${i.episode}` : ""}${i.notes ? ` (${i.notes})` : ""}`,
+		)
+		.join(", ")}`;
+};
 const display = (r: SyncRecord | null, name: string) =>
 	r
 		? {
@@ -303,10 +316,13 @@ const display = (r: SyncRecord | null, name: string) =>
 							? `${({ digital: "Digital", bluray: "Blu-ray", bluray4k: "4K Blu-ray", dvd: "DVD" } as Record<string, string>)[contentValue(r).format] ?? "Unknown format"}${contentValue(r).boxSet ? ` · ${contentValue(r).boxSet}` : ""}${contentValue(r).notes ? ` · ${contentValue(r).notes}` : ""}`
 							: `${contentValue(r).spoiler ? "Contains spoilers · " : ""}${contentValue(r).content}`
 						: isListRecord(r)
-							? listSummary(r)
+							? listContents(r)
 							: r.value === null
 								? "No date"
 								: String(r.value),
+				...(isListRecord(r) && !r.unreadable
+					? { summary: listSummary(r) }
+					: {}),
 			}
 		: undefined;
 // A saved match fills a missing TMDB ID, or replaces the exact ID TMDB rejected.
@@ -614,7 +630,26 @@ const compareLists = (
 		)
 			changes.push("order");
 	}
+	const noted = new Set(
+		shared
+			.filter((i) => remoteByKey.get(memberKey(i))?.notes !== i.notes)
+			.map(memberKey),
+	);
+	// Only what differs, so the User can see what a choice replaces.
+	const details = (list: ListValue | null, other: Set<string>) => ({
+		...(changes.includes("description")
+			? { description: list?.description ?? "" }
+			: {}),
+		notes: changes.includes("notes")
+			? (list?.items ?? []).filter((i) => noted.has(memberKey(i)))
+			: [],
+		order: changes.includes("order")
+			? (list?.items ?? []).filter((i) => other.has(memberKey(i)))
+			: [],
+	});
 	return {
+		opnshelf: details(local, new Set(remoteByKey.keys())),
+		remote: details(remote, localKeys),
 		onlyOpnshelf: localItems.filter((i) => !remoteByKey.has(memberKey(i))),
 		onlyRemote: remoteItems.filter((i) => !localKeys.has(memberKey(i))),
 		inBoth: shared,
@@ -1624,6 +1659,11 @@ export abstract class IntegrationSyncService<Credential>
 				: compareLists(e, l, r, c.direction as Direction);
 			return { e, l, r, source, matches, removed, lists };
 		});
+		// Names exactly these conflicts, so a choice for all of them covers no other.
+		const selection =
+			query.group === "watchDates" || query.group === "ratings"
+				? await this.selectionOf(where)
+				: undefined;
 		const { titleOf, mediaOf } = await this.memberTitles(
 			pageItems.flatMap(({ removed, lists }) => [
 				...removed,
@@ -1656,8 +1696,18 @@ export abstract class IntegrationSyncService<Credential>
 			if (peer.localKey) availableLocal.set(peer.localKey, peer.id);
 			if (peer.remoteKey) availableRemote.set(peer.remoteKey, peer.id);
 		}
+		const details = (
+			side: NonNullable<ReturnType<typeof compareLists>>["opnshelf"],
+		) => ({
+			...(side.description === undefined
+				? {}
+				: { description: side.description }),
+			notes: side.notes.map((i) => ({ title: titleOf(i), note: i.notes })),
+			order: side.order.map(titleOf),
+		});
 		return {
 			...page,
+			...(selection ? { selection } : {}),
 			items: pageItems.map(({ e, l, r, source, matches, removed, lists }) => {
 				const uncertain = unconfirmedCreate(e);
 				return {
@@ -1686,6 +1736,8 @@ export abstract class IntegrationSyncService<Credential>
 									onlyRemote: lists.onlyRemote.map(titleOf),
 									inBoth: lists.inBoth.map(titleOf),
 									changes: lists.changes,
+									opnshelf: details(lists.opnshelf),
+									remote: details(lists.remote),
 									removedFromOpnshelf: lists.removedFromOpnshelf.map(titleOf),
 									removedFromRemote: lists.removedFromRemote.map(titleOf),
 								},
@@ -1718,6 +1770,16 @@ export abstract class IntegrationSyncService<Credential>
 				};
 			}),
 		};
+	}
+	private async selectionOf(where: Prisma.IntegrationEntryWhereInput) {
+		const entries = await this.prisma.integrationEntry.findMany({
+			where,
+			select: { id: true },
+			orderBy: { id: "asc" },
+		});
+		return createHash("sha256")
+			.update(entries.map((e) => e.id).join())
+			.digest("hex");
 	}
 	/** The page that holds one item now, so items that come or go do not move it. */
 	private async pageOfItem(
@@ -2081,7 +2143,11 @@ export abstract class IntegrationSyncService<Credential>
 				const versioned = isListRecord(entry) || isContentRecord(entry);
 				const unchecked = entry.resolution?.includes(UNCHECKED);
 				const seen = [
-					versioned ? (dto.opnshelfVersion ?? "") : NOT_COMPARED,
+					versioned
+						? (dto.opnshelfVersion ?? "")
+						: dto.allRatings
+							? NOT_COMPARED
+							: (dto.opnshelfVersion ?? NOT_COMPARED),
 					dto.allRatings
 						? BOTH_PRESENT
 						: // Older clients showed what the last read returned.
@@ -2119,6 +2185,14 @@ export abstract class IntegrationSyncService<Credential>
 							`This now covers ${count} ${count === 1 ? "item" : "items"} instead of ${dto.expectedCount}. Check the items, then choose again.`,
 						);
 				}
+				// One conflict can be settled while another appears, at the same count.
+				if (
+					dto.selection !== undefined &&
+					dto.selection !== (await this.selectionOf(covered))
+				)
+					throw new ConflictException(
+						"These items changed after they were shown here. Check them, then choose again.",
+					);
 				await this.prisma.integrationEntry.updateMany({
 					where: covered,
 					data:

@@ -855,6 +855,31 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			);
 		},
 	);
+	it("asks again when the Rating in Opnshelf changed after it was shown", async () => {
+		localRecords = [{ ...watch("rating:one"), kind: "rating", value: 7 }];
+		remoteRecords = [{ ...watch("rating:remote"), kind: "rating", value: 9 }];
+		await configure();
+		await tick();
+		const chooseTrakt = async (change?: () => void) => {
+			const [shown] = (await service.listIssues(userDid, {})).items;
+			change?.();
+			await service.resolveIssue(userDid, shown.id, {
+				action: "remote",
+				opnshelfVersion: shown.opnshelfVersion,
+				remoteVersion: shown.remoteVersion,
+			});
+			await tick();
+		};
+		await chooseTrakt(() => {
+			localRecords[0].value = 3;
+		});
+		expect(localRecords).toMatchObject([{ value: 3 }]);
+		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
+			LOCAL_CHANGED,
+		);
+		await chooseTrakt();
+		expect(localRecords).toMatchObject([{ value: 9 }]);
+	});
 	it("offers a choice for a first conflict that the index does not have yet", async () => {
 		localRecords = [curated("list:local", ["12"])];
 		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
@@ -3049,6 +3074,86 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		).rejects.toThrow("only available for Rating conflicts");
 	});
 
+	it("refuses a choice for all Ratings when another conflict took the place of one", async () => {
+		await configure();
+		const { id: connectionId } =
+			await db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+		const conflict = (key: string) =>
+			db.integrationEntry.create({
+				data: {
+					connectionId,
+					kind: "rating",
+					localKey: `local:${key}`,
+					remoteKey: `remote:${key}`,
+					linked: true,
+					eligible: true,
+					issue: "Both services have different Ratings. Choose which to use.",
+				},
+			});
+		const [kept, settled] = [await conflict("1"), await conflict("2")];
+		const ratings = { group: "ratings" as const };
+		const { selection } = await service.listIssues(userDid, ratings);
+		await db.integrationEntry.delete({ where: { id: settled.id } });
+		await conflict("3");
+		const all = {
+			action: "remote" as const,
+			allRatings: true,
+			expectedCount: 2,
+		};
+		await expect(
+			service.resolveIssue(userDid, kept.id, { ...all, selection }),
+		).rejects.toThrow("changed after they were shown");
+		const now = await service.listIssues(userDid, ratings);
+		await service.resolveIssue(userDid, kept.id, {
+			...all,
+			selection: now.selection,
+		});
+		expect((await service.listIssues(userDid, ratings)).total).toBe(0);
+	});
+
+	it("shows the description, notes and order that differ between Lists", async () => {
+		const list = (key: string, description: string, ids: string[]) => {
+			const record = curated(key, ids);
+			const value = JSON.parse(String(record.value));
+			return {
+				...record,
+				value: JSON.stringify({
+					...value,
+					description,
+					items: value.items.map((item: { mediaId: string }) => ({
+						...item,
+						notes: item.mediaId === "990012" ? description : "",
+					})),
+				}),
+			};
+		};
+		localRecords = [list("list:local", "Mine", ["990012", "990013"])];
+		remoteRecords = [
+			{ ...list("list:22", "", ["990013", "990012"]), remoteId: 22 },
+		];
+		await configureLists("both");
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.listComparison).toMatchObject({
+			onlyOpnshelf: [],
+			onlyRemote: [],
+			changes: ["description", "notes", "order"],
+			opnshelf: {
+				description: "Mine",
+				notes: [{ title: "Movie 990012", note: "Mine" }],
+				order: ["Movie 990012", "Movie 990013"],
+			},
+			remote: {
+				description: "",
+				notes: [{ title: "Movie 990012", note: "" }],
+				order: ["Movie 990013", "Movie 990012"],
+			},
+		});
+		// Clients from before the comparison show only this line.
+		expect(shown.opnshelf?.displayValue).toContain("movie 990012 (Mine)");
+		expect(shown.opnshelf?.summary).not.toContain("990012");
+	});
+
 	it("names what differs between Lists and what either choice removes", async () => {
 		await db.movie.upsert({
 			where: { movieId: "990012" },
@@ -3070,6 +3175,8 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			onlyRemote: ["Looked up"],
 			inBoth: ["Movie 990013"],
 			changes: [],
+			opnshelf: { notes: [], order: [] },
+			remote: { notes: [], order: [] },
 			removedFromOpnshelf: ["Stored (1995)"],
 			removedFromRemote: ["Looked up"],
 		});

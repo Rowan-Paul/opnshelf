@@ -14219,6 +14219,49 @@
           "other"
         ]
       },
+      "IntegrationListNoteDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Empty when this side has no note."
+          }
+        },
+        "required": [
+          "title",
+          "note"
+        ]
+      },
+      "IntegrationListDetailsDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Set when the descriptions differ."
+          },
+          "notes": {
+            "description": "Titles in both versions whose notes differ.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationListNoteDto"
+            }
+          },
+          "order": {
+            "description": "Titles in both versions, in this side's order. Empty when the order is the same.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "notes",
+          "order"
+        ]
+      },
       "IntegrationListComparisonDto": {
         "type": "object",
         "properties": {
@@ -14255,6 +14298,12 @@
               ]
             }
           },
+          "opnshelf": {
+            "$ref": "#/components/schemas/IntegrationListDetailsDto"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/IntegrationListDetailsDto"
+          },
           "removedFromOpnshelf": {
             "description": "Titles that leave Opnshelf when remote is chosen.",
             "type": "array",
@@ -14275,6 +14324,8 @@
           "onlyRemote",
           "inBoth",
           "changes",
+          "opnshelf",
+          "remote",
           "removedFromOpnshelf",
           "removedFromRemote"
         ]
@@ -14310,6 +14361,10 @@
           "displayValue": {
             "type": "string",
             "description": "Watch date, No date, or Rating"
+          },
+          "summary": {
+            "type": "string",
+            "description": "On a List, watchlist or Favorites: displayValue without its items."
           },
           "version": {
             "type": "string",
@@ -14452,6 +14507,10 @@
               }
             ]
           },
+          "selection": {
+            "type": "string",
+            "description": "With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them."
+          },
           "items": {
             "type": "array",
             "items": {
@@ -14506,6 +14565,10 @@
             "type": "integer",
             "minimum": 1,
             "description": "With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now."
+          },
+          "selection": {
+            "type": "string",
+            "description": "With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now."
           },
           "confirmedRemoteMissing": {
             "type": "boolean",

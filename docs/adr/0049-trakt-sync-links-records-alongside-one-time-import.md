@@ -106,12 +106,19 @@ removal asks for confirmation, and Sync never picks a side by timestamp.
   ID of the item on screen and get the page that holds it now.
 - **A choice for many items carries its count.** The clients send how many items the
   User was told it covers. The backend refuses it when that number has changed,
-  because the User never saw the difference. "Ignore all" can be undone from the
+  because the User never saw the difference. A choice for all Watch dates or Ratings
+  changes records, so it also names the exact conflicts that were listed: one can be settled
+  while another appears, at the same count. It does not compare the values. The User picks a
+  service for all of them, and an edit made there since is still that service's version. "Ignore all" can be undone from the
   ignored items with one "Restore all".
 - **A choice for all Ratings starts from a Rating conflict.** Sent from a Rating with
   another issue, it used to settle every Rating except that one. It is now refused.
+- **One Watch or Rating is compared too.** The version the User saw was checked for Lists and
+  content only, so choosing the other service could overwrite a Rating changed in Opnshelf in the
+  meantime. Sync now asks again. Clients that send no version keep the old behavior.
 - **Lists show their difference.** The response names the titles only one side has, the
-  ones both have, and what each choice would remove. Titles Opnshelf does not store
+  ones both have, what each choice would remove, and the descriptions, notes and order
+  that differ. Older clients show only one line per version, so that line still names every item. Titles Opnshelf does not store
   are looked up on TMDB, up to a fixed number per page, so that a long List cannot hold
   up the screen; the rest show their type and TMDB ID.
 

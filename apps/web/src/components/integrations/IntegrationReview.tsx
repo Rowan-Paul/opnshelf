@@ -6,6 +6,7 @@ import {
 	type IntegrationReviewChoice,
 	type IntegrationReviewGroup,
 	type IntegrationReviewValue,
+	integrationBulkGroup,
 	integrationBulkReview,
 	integrationCaughtUpCopy,
 	integrationIgnoreAll,
@@ -111,8 +112,9 @@ export function IntegrationReview({
 	const notice = integrationReviewNotice(status, name);
 	const connected = !notice?.reconnect;
 	const filters = integrationReviewFilters(review.groups, review.group);
+	const bulkGroup = integrationBulkGroup(review.groups, review.group);
 	const bulk = connected
-		? integrationBulkReview(review.group, review.total, integration)
+		? integrationBulkReview(bulkGroup, review.total, integration)
 		: null;
 	const choose = (choice: IntegrationReviewChoice) => {
 		saved.current = false;
@@ -337,7 +339,7 @@ export function IntegrationReview({
 			{bulk && bulkOpen && (
 				<BulkDialog
 					integration={integration}
-					group={review.group}
+					group={bulkGroup}
 					bulk={bulk}
 					total={review.total}
 					progress={progress}
@@ -559,8 +561,12 @@ function Value({ value }: { value: IntegrationReviewValue }) {
 						<Differs when>{value.name}</Differs>
 					</p>
 				)}
-				<p className="text-(--foreground-muted)">{value.heading}</p>
-				<Titles titles={value.titles} />
+				{value.sections.map(({ heading, titles }, index) => (
+					<div key={heading} className={`space-y-1.5 ${index ? "pt-1.5" : ""}`}>
+						<p className="text-(--foreground-muted)">{heading}</p>
+						<Titles titles={titles} />
+					</div>
+				))}
 			</div>
 		);
 	return (
@@ -853,16 +859,21 @@ function BulkDialog({
 						</li>
 					)}
 				</ul>
-				<DialogStatus progress={progress} error={error} />
+				<DialogStatus progress={progress} error={error ?? items.error} />
 				<div className="flex flex-col gap-2">
 					{bulk.choices.map((choice) => (
 						<button
 							key={choice.label}
 							type="button"
 							className={`${button} btn-secondary`}
-							disabled={busy}
+							disabled={busy || !items.data}
 							aria-busy={busy}
-							onClick={() => onChoose(choice)}
+							onClick={() =>
+								onChoose({
+									...choice,
+									body: { ...choice.body, selection: items.data?.selection },
+								})
+							}
 						>
 							{choice.label}
 						</button>
@@ -877,6 +888,26 @@ function BulkDialog({
 				</div>
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+function IgnoredSkeleton() {
+	const block = "block rounded-lg bg-(--background-subtle)";
+	return (
+		<output
+			aria-label="Loading ignored items"
+			className="block divide-y divide-(--border) rounded-2xl border border-(--border) bg-(--background-elevated) motion-safe:animate-pulse"
+		>
+			{[0, 1, 2].map((row) => (
+				<span key={row} className="flex items-center gap-3 px-4 py-3">
+					<span className="flex-1 space-y-2">
+						<span className={`h-5 w-48 max-w-full ${block}`} />
+						<span className={`h-4 w-16 ${block}`} />
+					</span>
+					<span className={`h-10 w-20 ${block}`} />
+				</span>
+			))}
+		</output>
 	);
 }
 
@@ -918,7 +949,7 @@ export function IgnoredSyncItems({
 					</span>
 				)}
 			</output>
-			{ignored.loading && <ReviewSkeleton />}
+			{ignored.loading && <IgnoredSkeleton />}
 			{ignored.loadError && (
 				<div className="flex flex-wrap items-center gap-3">
 					<p role="alert">{traktError(ignored.loadError)}</p>

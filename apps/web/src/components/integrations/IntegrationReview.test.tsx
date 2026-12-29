@@ -87,6 +87,7 @@ const answer = (query: Query): IntegrationIssuesDto => {
 			lists: 0,
 			other: count("other"),
 		},
+		...(query.group ? { selection: matching.map((i) => i.id).join() } : {}),
 		total: matching.length,
 		page,
 		pageSize: query.pageSize,
@@ -232,9 +233,22 @@ it("filters by group and settles all of it with the number that was shown", asyn
 		action: "remote",
 		allRatings: true,
 		expectedCount: 2,
+		selection: "Alien,Brazil",
 	});
 	expect(screen.getByText(/^1 left, 2 done\./)).toBeTruthy();
 	expect(screen.queryByText("All caught up")).toBeNull();
+});
+
+it("settles all of the only group without a filter", async () => {
+	queue = [rating("Alien"), rating("Brazil")];
+	mount();
+	await click("Resolve all 2");
+	await click("Keep Trakt for all 2", await dialog());
+	await title("All caught up");
+	expect(resolve).toHaveBeenCalledWith(
+		"Alien",
+		expect.objectContaining({ allRatings: true, selection: "Alien,Brazil" }),
+	);
 });
 
 it("keeps the bulk dialog open with the reason when the number changed", async () => {

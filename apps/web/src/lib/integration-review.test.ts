@@ -38,6 +38,8 @@ const item = (overrides: Record<string, unknown>) =>
 const cardOf = (overrides: Record<string, unknown> = {}) =>
 	integrationReviewCard(item(overrides), TRAKT_INTEGRATION);
 const comparison = {
+	opnshelf: { notes: [], order: [] },
+	remote: { notes: [], order: [] },
 	onlyOpnshelf: ["Aftersun", "Paterson"],
 	onlyRemote: ["Arrival"],
 	inBoth: ["Columbus"],
@@ -88,8 +90,9 @@ describe("the question an item asks", () => {
 		const card = cardOf({ kind: "list", listComparison: comparison });
 		const [local, remote] = card.sides;
 		expect(local.value).toMatchObject({
-			heading: "Only in Opnshelf (2)",
-			titles: ["Aftersun", "Paterson"],
+			sections: [
+				{ heading: "Only in Opnshelf (2)", titles: ["Aftersun", "Paterson"] },
+			],
 		});
 		expect(local.choice?.confirm).toMatchObject({
 			title: "Change this List on Trakt?",
@@ -100,6 +103,47 @@ describe("the question an item asks", () => {
 			{ heading: "Removed in Opnshelf", titles: ["Aftersun", "Paterson"] },
 			{ heading: "Added in Opnshelf", titles: ["Arrival"] },
 		]);
+	});
+
+	it("shows the text and order that differ when the titles are the same", () => {
+		const [local, remote] = cardOf({
+			kind: "list",
+			listComparison: {
+				...comparison,
+				onlyOpnshelf: [],
+				onlyRemote: [],
+				changes: ["description", "notes", "order"],
+				opnshelf: {
+					description: "For rainy days",
+					notes: [{ title: "Her", note: "With headphones" }],
+					order: ["Her", "Heat"],
+				},
+				remote: {
+					description: "",
+					notes: [{ title: "Her", note: "" }],
+					order: ["Heat", "Her"],
+				},
+			},
+		}).sides.map((side) => side.value);
+		expect(local).toMatchObject({
+			sections: [
+				{ heading: "No extra titles", titles: [] },
+				{ heading: "Description", titles: ["For rainy days"] },
+				{ heading: "Notes that differ", titles: ["Her: With headphones"] },
+				{
+					heading: "Order of the titles in both",
+					titles: ["1. Her", "2. Heat"],
+				},
+			],
+		});
+		expect(remote).toMatchObject({
+			sections: [
+				{},
+				{ titles: ["No description"] },
+				{ titles: ["Her: no note"] },
+				{ titles: ["1. Heat", "2. Her"] },
+			],
+		});
 	});
 
 	it("says which titles stay when a List syncs one way", () => {

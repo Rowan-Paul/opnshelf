@@ -6,6 +6,7 @@ import {
 	type IntegrationReviewChoice,
 	type IntegrationReviewGroup,
 	type IntegrationReviewValue,
+	integrationBulkGroup,
 	integrationBulkReview,
 	integrationCaughtUpCopy,
 	integrationIgnoreAll,
@@ -190,8 +191,9 @@ export function IntegrationReview({
 	const notice = integrationReviewNotice(status, name);
 	const connected = !notice?.reconnect;
 	const filters = integrationReviewFilters(review.groups, review.group);
+	const bulkGroup = integrationBulkGroup(review.groups, review.group);
 	const bulk = connected
-		? integrationBulkReview(review.group, review.total, integration)
+		? integrationBulkReview(bulkGroup, review.total, integration)
 		: null;
 	const choose = (choice: IntegrationReviewChoice) => {
 		if (item && choice.confirm) setConfirming({ id: item.id, choice });
@@ -429,7 +431,7 @@ export function IntegrationReview({
 			{bulk && bulkOpen && (
 				<BulkSheet
 					integration={integration}
-					group={review.group}
+					group={bulkGroup}
 					bulk={bulk}
 					total={review.total}
 					progress={progress}
@@ -634,8 +636,12 @@ function Value({ value }: { value: IntegrationReviewValue }) {
 						<Differs when>{value.name}</Differs>
 					</Text>
 				)}
-				<Text className={muted}>{value.heading}</Text>
-				<Titles titles={value.titles} />
+				{value.sections.map(({ heading, titles }, index) => (
+					<View key={heading} className={`gap-1.5 ${index ? "pt-1.5" : ""}`}>
+						<Text className={muted}>{heading}</Text>
+						<Titles titles={titles} />
+					</View>
+				))}
 			</View>
 		);
 	return (
@@ -971,14 +977,20 @@ function BulkSheet({
 			title={bulk.title}
 			body={bulk.body}
 			progress={progress}
-			error={error}
+			error={error ?? items.error}
 			onClose={onClose}
 			actions={bulk.choices.map((choice) => (
 				<Action
 					key={choice.label}
 					label={choice.label}
 					busy={progress !== null}
-					onPress={() => onChoose(choice)}
+					disabled={!items.data}
+					onPress={() =>
+						onChoose({
+							...choice,
+							body: { ...choice.body, selection: items.data?.selection },
+						})
+					}
 				/>
 			))}
 		>
@@ -993,6 +1005,29 @@ function BulkSheet({
 				)}
 			</View>
 		</Sheet>
+	);
+}
+
+function IgnoredSkeleton() {
+	const block = "rounded-lg bg-background-subtle";
+	return (
+		<View
+			accessibilityLabel="Loading ignored items"
+			className="rounded-2xl border border-border bg-card"
+		>
+			{[0, 1, 2].map((row) => (
+				<View
+					key={row}
+					className={`flex-row items-center gap-3 px-4 py-3 ${row ? "border-border border-t" : ""}`}
+				>
+					<View className="flex-1 gap-2">
+						<View className={`h-5 w-44 ${block}`} />
+						<View className={`h-4 w-16 ${block}`} />
+					</View>
+					<View className={`h-11 w-24 ${block}`} />
+				</View>
+			))}
+		</View>
 	);
 }
 
@@ -1028,7 +1063,7 @@ export function IgnoredSyncItems({
 					</Text>
 				</View>
 			)}
-			{ignored.loading && <ReviewSkeleton />}
+			{ignored.loading && <IgnoredSkeleton />}
 			{ignored.loadError && (
 				<View className="gap-3">
 					<Text selectable accessibilityRole="alert" className={muted}>

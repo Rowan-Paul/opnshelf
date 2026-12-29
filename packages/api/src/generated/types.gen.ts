@@ -2778,6 +2778,29 @@ export type IntegrationIssueGroupsDto = {
     other: number;
 };
 
+export type IntegrationListNoteDto = {
+    title: string;
+    /**
+     * Empty when this side has no note.
+     */
+    note: string;
+};
+
+export type IntegrationListDetailsDto = {
+    /**
+     * Set when the descriptions differ.
+     */
+    description?: string;
+    /**
+     * Titles in both versions whose notes differ.
+     */
+    notes: Array<IntegrationListNoteDto>;
+    /**
+     * Titles in both versions, in this side's order. Empty when the order is the same.
+     */
+    order: Array<string>;
+};
+
 export type IntegrationListComparisonDto = {
     /**
      * Titles only Opnshelf has.
@@ -2792,6 +2815,8 @@ export type IntegrationListComparisonDto = {
      * What else differs between both versions.
      */
     changes: Array<'name' | 'description' | 'notes' | 'order'>;
+    opnshelf: IntegrationListDetailsDto;
+    remote: IntegrationListDetailsDto;
     /**
      * Titles that leave Opnshelf when remote is chosen.
      */
@@ -2815,6 +2840,10 @@ export type SyncRecordDto = {
      * Watch date, No date, or Rating
      */
     displayValue: string;
+    /**
+     * On a List, watchlist or Favorites: displayValue without its items.
+     */
+    summary?: string;
     /**
      * On an Opnshelf candidate: identifies the shown version. Send it back as opnshelfVersion with link.
      */
@@ -2891,6 +2920,10 @@ export type IntegrationIssuesDto = {
      * How many items the whole view has, whatever the filter.
      */
     groups: IntegrationIssueGroupsDto;
+    /**
+     * With group watchDates or ratings: identifies the items in it. Send it back with a choice for all of them.
+     */
+    selection?: string;
     items: Array<IntegrationIssueDto>;
 };
 
@@ -2913,6 +2946,10 @@ export type IntegrationResolveDto = {
      * With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now.
      */
     expectedCount?: number;
+    /**
+     * With remote or opnshelf and applyToAll or allRatings: the selection of the group that was shown. Rejected when other items are in it by now.
+     */
+    selection?: string;
     /**
      * The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.
      */

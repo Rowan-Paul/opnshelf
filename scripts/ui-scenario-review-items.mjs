@@ -49,7 +49,15 @@ export const reviewItems = () => [
 			onlyOpnshelf: ["Aftersun (2022)", "Paterson (2016)", "Columbus (2017)"],
 			onlyRemote: ["Arrival (2016)"],
 			inBoth: ["Before Sunrise (1995)", "Lost in Translation (2003)", "Severance · Season 1", "Perfect Days (2023)", "The Holdovers (2023)", "Frances Ha (2013)", "Amélie (2001)", "Her (2013)"],
-			changes: ["order"],
+			changes: ["notes", "order"],
+			opnshelf: {
+				notes: [{ title: "Her (2013)", note: "With headphones" }],
+				order: ["Before Sunrise (1995)", "Lost in Translation (2003)", "Severance · Season 1", "Perfect Days (2023)", "The Holdovers (2023)", "Frances Ha (2013)", "Amélie (2001)", "Her (2013)"],
+			},
+			remote: {
+				notes: [{ title: "Her (2013)", note: "" }],
+				order: ["Her (2013)", "Before Sunrise (1995)", "Lost in Translation (2003)", "Severance · Season 1", "Perfect Days (2023)", "The Holdovers (2023)", "Frances Ha (2013)", "Amélie (2001)"],
+			},
 			removedFromOpnshelf: ["Aftersun (2022)", "Paterson (2016)", "Columbus (2017)"],
 			removedFromRemote: ["Arrival (2016)"],
 		},
