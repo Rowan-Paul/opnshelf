@@ -40,7 +40,7 @@ import {
 	type YourActivityProps,
 } from "#/components/YourActivity";
 import { useAuth } from "#/lib/auth-context";
-import { formatDate, formatDateTime } from "#/lib/date-utils";
+import { formatDateTime } from "#/lib/date-utils";
 import { useMovieDetails, useShowDetails } from "#/lib/hooks/useMedia";
 import {
 	useCheckInSuggestion,
@@ -129,7 +129,7 @@ export function ShelfWatchButton({
 		(entry) => entry.watchedDate,
 	)?.watchedDate;
 	const watchSummary = latest
-		? `${count > 1 ? "Last watched" : "Watched"} ${formatDate(latest, userSettings?.timezone)}`
+		? `${count > 1 ? "Last watched" : "Watched"} ${formatDateTime(latest, userSettings?.timezone, userSettings?.timeFormat)}`
 		: history.watchHistory.length > 0
 			? "Watched · No date"
 			: null;

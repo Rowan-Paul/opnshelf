@@ -1,5 +1,4 @@
 import { usersControllerGetMySettingsOptions } from "@opnshelf/api";
-import { formatInstant } from "@opnshelf/api/time";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link } from "expo-router";
 import {
@@ -31,7 +30,7 @@ import {
 	confirmWatchingCheckIn,
 	useWatchingCheckIn,
 } from "@/lib/use-watching-check-in";
-import { latestWatchDate } from "@/lib/watch-date";
+import { formatWatchDateTime, latestWatchDate } from "@/lib/watch-date";
 import { useThemeColors } from "@/theme/colors";
 
 type MediaTrackingActionsProps = TrackingTarget & {
@@ -83,23 +82,22 @@ export type TrackingTarget =
 	  };
 
 /**
- * The line under "On shelf", worded like the Web App's: the day of the only
- * Watch, the day of the latest of several, or a note that none has a date.
+ * The line under "On shelf", worded like the Web App's: the date and time of
+ * the only Watch, or of the latest of several, or a note that none has a date.
  */
 function watchSummary(
 	watchCount: number,
 	latest: string | undefined,
 	timeZone: string | undefined,
+	timeFormat: "12h" | "24h" | undefined,
 ): string | undefined {
 	if (watchCount === 0) return undefined;
 	if (!latest) return "Watched · No date";
-	const day = formatInstant(latest, undefined, {
-		day: "numeric",
-		month: "long",
-		year: "numeric",
+	const watchedAt = formatWatchDateTime(latest, {
 		timeZone,
+		hour12: timeFormat ? timeFormat === "12h" : undefined,
 	});
-	return `${watchCount > 1 ? "Last watched" : "Watched"} ${day}`;
+	return `${watchCount > 1 ? "Last watched" : "Watched"} ${watchedAt}`;
 }
 
 /**
@@ -168,6 +166,7 @@ export function MediaTrackingActions(props: MediaTrackingActionsProps) {
 				status.totalMovieWatches,
 				status.latestWatchedDate,
 				settings?.timezone,
+				settings?.timeFormat,
 			);
 			break;
 		}
@@ -200,6 +199,7 @@ export function MediaTrackingActions(props: MediaTrackingActionsProps) {
 				watches.length,
 				latestWatchDate(watches),
 				settings?.timezone,
+				settings?.timeFormat,
 			);
 			break;
 		}
