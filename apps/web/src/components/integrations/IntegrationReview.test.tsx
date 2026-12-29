@@ -164,6 +164,17 @@ afterEach(() => {
 	client.clear();
 });
 
+it("names the service whose watch date each button keeps", async () => {
+	queue = [date("Contact")];
+	mount();
+	await title("Contact");
+	for (const service of ["Opnshelf", "Trakt"]) {
+		expect(
+			screen.getByRole("button", { name: `Keep this date from ${service}` }),
+		).toBeTruthy();
+	}
+});
+
 it("names the exact change, then shows and focuses the next item", async () => {
 	mount();
 	await title("Alien");

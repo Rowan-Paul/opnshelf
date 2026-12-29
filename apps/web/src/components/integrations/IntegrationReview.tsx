@@ -413,13 +413,18 @@ function ReviewCard({
 	const { name } = integration;
 	const review = integrationReviewCard(item, integration);
 	const busy = progress !== null;
-	const act = (choice: IntegrationReviewChoice, className = "") => (
+	const act = (
+		choice: IntegrationReviewChoice,
+		className = "",
+		service?: string,
+	) => (
 		<button
 			key={choice.label}
 			type="button"
 			className={`${button} ${TONES[choice.tone]} ${className}`}
 			disabled={busy}
 			aria-busy={busy}
+			aria-label={service ? `${choice.label} from ${service}` : undefined}
 			onClick={() => onChoose(choice)}
 		>
 			{choice.label}
@@ -455,7 +460,13 @@ function ReviewCard({
 							</dt>
 							<dd className="flex min-w-0 flex-1 flex-col gap-3">
 								<Value value={value} />
-								{connected && choice && act(choice, "mt-auto w-full")}
+								{connected &&
+									choice &&
+									act(
+										choice,
+										"mt-auto w-full",
+										value.type === "date" ? service : undefined,
+									)}
 							</dd>
 						</div>
 					))}
