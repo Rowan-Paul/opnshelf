@@ -1846,6 +1846,8 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(remoteApi.write).not.toHaveBeenCalled();
 		},
 	);
+	const heldReview =
+		"Trakt classifies Reviews at 200 words. Shorter text stays in Opnshelf; no text was padded.";
 	it("sends a short Review an older sync held", async () => {
 		localRecords = [
 			content("review", "review:mine", "Better than I had expected"),
@@ -1854,14 +1856,45 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await db.integrationEntry.updateMany({
 			where: ownedEntries(userDid),
 			data: {
-				issue:
-					"Trakt classifies Reviews at 200 words. Shorter text stays in Opnshelf; no text was padded.",
+				issue: heldReview,
 			},
 		});
 		await tick();
 		expect(remoteRecords).toHaveLength(1);
 		expect((await service.status(userDid)).needsAttention).toBe(0);
 	});
+	it.each([
+		["outbound", false],
+		["both", false],
+		["both", true],
+	] as const)(
+		"links a held Review the User posted on Trakt themselves (%s, ignored: %s)",
+		async (direction, ignored) => {
+			const text = "Better than I had expected";
+			localRecords = [content("review", "review:mine", text)];
+			await configureContent(direction, "review");
+			await db.integrationEntry.updateMany({
+				where: ownedEntries(userDid),
+				data: { issue: heldReview, ignored },
+			});
+			remoteRecords = [content("review", "review:22", text)];
+			await tick();
+			await tick();
+			expect(remoteApi.write).not.toHaveBeenCalled();
+			expect(localRecords).toHaveLength(1);
+			expect(
+				await db.integrationEntry.findMany({ where: ownedEntries(userDid) }),
+			).toMatchObject([
+				{
+					localKey: "review:mine",
+					remoteKey: "review:22",
+					linked: true,
+					ignored,
+					issue: ignored ? heldReview : null,
+				},
+			]);
+		},
+	);
 	it.each([null, "review:mine", "review:22"])(
 		"pairs a held short comment with the same Opnshelf Review (ignored: %s)",
 		async (ignoredKey) => {
