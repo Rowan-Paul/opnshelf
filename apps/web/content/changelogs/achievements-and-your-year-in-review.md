@@ -34,7 +34,15 @@ If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to
 
 ## Trakt Lists with missing items
 
-Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave the List in Opnshelf.
+Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave the List in Opnshelf. A List that is new to Opnshelf comes in without asking.
+
+## Clearer choices when a sync needs you
+
+Needs attention now asks one question per item, shows only what differs, and says what each choice does. You can filter by Watch dates, Ratings, Lists and Other. Lists, Notes and Reviews load faster, and you can see when your choice is saved.
+
+Sync also asks less often. If your watchlist or Favorites are still empty on one side, a two-way sync fills them from the other. If something changed after you saw it, Sync asks again before it replaces anything.
+
+Private Lists now stay in sync with Trakt. Opnshelf used to skip them, and could treat a List you made private as deleted.
 
 ## Changelogs open on Home
 
