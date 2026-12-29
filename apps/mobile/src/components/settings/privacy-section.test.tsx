@@ -3,6 +3,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivacySection } from "./privacy-section";
 
+vi.mock("react-native-keyboard-controller", () => ({}));
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({}));
 vi.mock("lucide-react-native", () => ({
 	X: () => null,
 	Check: () => null,

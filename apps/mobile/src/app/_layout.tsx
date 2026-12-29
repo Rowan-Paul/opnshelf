@@ -67,7 +67,9 @@ export default function RootLayout() {
 			    with headerShown: true, so iOS and Android render the same bar. */}
 				<Stack
 					screenLayout={({ children, route }) =>
-						route.name === "(tabs)" ? (
+						route.name === "(tabs)" ||
+						(process.env.EXPO_OS === "android" &&
+							route.name === "changelogs") ? (
 							children
 						) : (
 							<DockClearFrame>{children}</DockClearFrame>
@@ -93,7 +95,19 @@ export default function RootLayout() {
 					<Stack.Screen name="signup" />
 					<Stack.Screen name="verify-email" />
 					<Stack.Screen name="onboarding" />
-					<Stack.Screen name="changelogs" options={{ presentation: "modal" }} />
+					<Stack.Screen
+						name="changelogs"
+						options={
+							process.env.EXPO_OS === "android"
+								? {
+										// Home stays visible behind ChangelogsCard, which fades itself.
+										presentation: "transparentModal",
+										animation: "none",
+										contentStyle: { backgroundColor: "transparent" },
+									}
+								: { presentation: "modal" }
+						}
+					/>
 					<Stack.Screen name="settings" options={{ headerShown: true }} />
 					<Stack.Screen name="settings/privacy" {...settingsPaneScreen} />
 					<Stack.Screen name="settings/preferences" {...settingsPaneScreen} />

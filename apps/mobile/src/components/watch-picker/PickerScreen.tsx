@@ -36,13 +36,13 @@ import {
 	Image,
 	Keyboard,
 	Linking,
-	Modal,
 	Pressable,
 	ScrollView,
 	TextInput,
 	View,
 } from "react-native";
 import { Button } from "@/components/ui/button";
+import { PageSheetModal } from "@/components/ui/page-sheet-modal";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { UpNextServiceFilter } from "@/components/up-next/UpNextServiceFilter";
@@ -353,13 +353,12 @@ function Picker({
 						onPress={() => setGenreOpen(true)}
 					/>
 				</View>
-				<Modal
+				<PageSheetModal
+					fitContent
 					visible={genreOpen}
-					animationType="slide"
-					presentationStyle="pageSheet"
 					onRequestClose={() => setGenreOpen(false)}
 				>
-					<View className="flex-1 bg-background p-5">
+					<View className="shrink grow bg-background p-5">
 						<View className="mb-4 flex-row items-center justify-between">
 							<Text className="font-bold text-xl">Genre</Text>
 							<Button
@@ -390,7 +389,7 @@ function Picker({
 							/>
 						</ScrollView>
 					</View>
-				</Modal>
+				</PageSheetModal>
 				<UpNextServiceFilter
 					showClear={false}
 					country={country}

@@ -280,6 +280,7 @@ export default function SeasonDetailScreen() {
 							ref={listRef}
 							className="flex-1"
 							contentContainerStyle={{ paddingBottom: 48 }}
+							keyboardShouldPersistTaps="handled"
 							data={data.episodes}
 							keyExtractor={(episode) => String(episode.id)}
 							initialNumToRender={6}

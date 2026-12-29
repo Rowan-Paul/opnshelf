@@ -18,6 +18,9 @@ it should not take them to a separate page.
   Changelog the User opened from a link.
 - Mobile only opens the Changelog of the installed release
   (`INSTALLED_CHANGELOG`), because an update can arrive later than the feed.
+- On iOS it opens in the native modal. Android draws a `modal` route as a full page,
+  so there the same screens open in a card over a dimmed Home (`ChangelogsCard`), as
+  on Web (2026-12-29).
 - Showing the newest Changelog marks it read for the account, so it opens on one
   device only. Opening an older one does not. This replaces ADR 0044's rule that
   only the history acknowledges.

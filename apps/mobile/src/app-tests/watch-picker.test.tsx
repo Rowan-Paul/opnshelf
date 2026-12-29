@@ -64,6 +64,9 @@ function host(name: string) {
 	return ({ children, ...props }: PropsWithChildren) =>
 		createElement(name, props, children);
 }
+vi.mock("react-native-keyboard-controller", () => ({}));
+vi.mock("react-native-safe-area-context", () => ({}));
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({}));
 vi.mock("@/lib/use-wide-layout", () => ({
 	useWideLayout: () => mocks.wide,
 	usePaneWidth: () => 447.5,

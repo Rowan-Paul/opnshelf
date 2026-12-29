@@ -231,7 +231,11 @@ function DockSlot({ children }: { children: ReactNode }) {
 	const { bottom, left, right } = useSafeAreaInsets();
 	const wide = useWideLayout();
 	const [height, setHeight] = useState(0);
-	const onTabs = useSegments()[0] === "(tabs)";
+	const [segment] = useSegments();
+	// On Android, Changelogs open as a card with the tabs still in view behind it.
+	const onTabs =
+		segment === "(tabs)" ||
+		(process.env.EXPO_OS === "android" && segment === "changelogs");
 	// iOS takes the tab bar off the bottom edge in two cases: a wide window
 	// puts it at the top, and the iPhone Duo stands it in the right safe area
 	// as a rail, which shows as a right inset far larger than the left one.
