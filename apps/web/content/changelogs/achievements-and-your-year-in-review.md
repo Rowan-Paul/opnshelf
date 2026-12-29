@@ -32,22 +32,6 @@ If your Shelf is Public and you have a Bluesky account, Opnshelf can now post to
 - Every Public List has a Share button.
 - A shared Review link now opens the Review in the Mobile App.
 
-## Trakt Lists with missing items
-
-Trakt sometimes counts more items in a List than it returns. Opnshelf held such a List back, and it stayed stuck. You can now choose in Needs attention to sync it without the missing items. Before you confirm, you see which titles would leave the List in Opnshelf. A List that is new to Opnshelf comes in without asking.
-
-## Clearer choices when a sync needs you
-
-Needs attention now asks one question per item, shows only what differs, and says what each choice does. You can filter by Watch dates, Ratings, Lists and Other. Lists, Notes and Reviews load faster, and you can see when your choice is saved.
-
-Sync also asks less often. If your watchlist or Favorites are still empty on one side, a two-way sync fills them from the other. If something changed after you saw it, Sync asks again before it replaces anything.
-
-Private Lists now stay in sync with Trakt. Opnshelf used to skip them, and could treat a List you made private as deleted.
-
-## Changelogs open on Home
-
-After a release, the newest Changelog opens over Home once, so you can see what changed without looking for it. You can read the older ones under All changelogs.
-
 ## Everyday improvements
 
 - Removing every Watch of a show or season now asks you to confirm first.
@@ -56,7 +40,3 @@ After a release, the newest Changelog opens over Home once, so you can see what 
 - The Mobile App keeps you signed in when it can’t reach Opnshelf at startup.
 - Rate, Lists and Note open again from a poster’s menu on iPhone.
 - Have an [Atmochi](https://atmochi.pet/)? You can choose to show it on your profile.
-- When someone watches one episode, their activity card now says “watched an episode of” the show.
-- On Mobile, Bluesky and Tangled links on profiles show their logos.
-- On tablets and other wide screens, the Mobile App switches between Settings pages without sliding the list in again.
-- On Android, the Email card no longer flashes when you leave Notifications.

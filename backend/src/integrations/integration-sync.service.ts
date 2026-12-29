@@ -232,6 +232,14 @@ const LIST_CONFLICT =
 	"Both services changed this List. Choose which version to keep; choosing a missing version deletes the other.";
 // Every issue about a List that a provider returned short contains this.
 const LIST_GAP = "returned an incomplete List";
+// Saved before 2026-12-29, when only Trakt comments of 200 words or more synced as Reviews.
+const SHORT_REVIEW_ISSUES = [
+	"This is a short Trakt comment, not a Review.",
+	"Trakt classifies Reviews at 200 words.",
+];
+const heldForLength = (entry: { kind: string; issue: string | null }) =>
+	entry.kind === "review" &&
+	SHORT_REVIEW_ISSUES.some((issue) => entry.issue?.startsWith(issue));
 // The index trailed the repository when the User chose. Show the repository's
 // version for this issue, so the next choice is about what Sync really changes.
 export const LOCAL_CHANGED =
@@ -1249,7 +1257,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (e.localKey || e.linked || e.pending) continue;
 			const r = remoteByKey.get(e.remoteKey ?? "");
 			if (!r || r.value === null || r.noCounterpart) continue;
-			// A short comment had no counterpart, so its Review was saved separately.
+			// Short comments did not sync before 2026-12-29, so their Review was saved separately.
 			const wasComment = readRecord(e.remoteBase)?.problem && !r.problem;
 			const separate = (l: SyncRecord) =>
 				wasComment && e.kind === "review"
@@ -1376,6 +1384,31 @@ export abstract class IntegrationSyncService<Credential>
 			const base = readRecord(e.remoteBase);
 			if (base) missingWatchMedia.add(mediaKey(base));
 			else missingWatchWithoutBase = true;
+		}
+		// The User may have posted a held Review on Trakt themselves. Link the two,
+		// or releasing the hold would post it there a second time.
+		for (const e of entries) {
+			if (!heldForLength(e) || e.remoteKey || e.linked || e.pending) continue;
+			const l = localByKey.get(e.localKey ?? "");
+			const r =
+				l &&
+				(remoteByMedia.get(mediaKey(l)) ?? []).find(
+					(r) => !usedRemote.has(r.key) && !r.problem && equivalent(l, r),
+				);
+			if (!r) continue;
+			const data = {
+				remoteKey: r.key,
+				linked: true,
+				// An ignored item needs an issue to stay in Ignored, where it can be restored.
+				issue: e.ignored ? e.issue : null,
+			};
+			await this.prisma.integrationEntry.update({
+				select: { id: true },
+				where: { id: e.id },
+				data: { ...data, localBase: json(l), remoteBase: json(r) },
+			});
+			Object.assign(e, data);
+			usedRemote.add(r.key);
 		}
 		const newLocal = local.filter((r) => !usedLocal.has(r.key));
 		const newRemote = remote.filter((r) => !usedRemote.has(r.key));
@@ -3116,8 +3149,9 @@ export abstract class IntegrationSyncService<Credential>
 				fillEmpty: c.historyScope === "all",
 			};
 			if (entry.issue && !entry.resolution && !entry.pending) {
-				// Held before Sync could settle these Lists without a choice.
+				// Held before Sync could settle these items without a choice.
 				const settled =
+					heldForLength(entry) ||
 					(r?.missingItems && entry.issue.includes(LIST_GAP)) ||
 					(entry.issue === LIST_CONFLICT &&
 						!entry.linked &&

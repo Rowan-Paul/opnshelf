@@ -30,7 +30,7 @@ A user's numeric 1–10 score for a specific media item, with no text. Its own f
 _Avoid_: Review (a Review is the long-form text, not the score)
 
 **Review**:
-A user's long-form textual piece about a media item, stored as an opnshelf-controlled `xyz.opnshelf.review` record. A Review carries no numeric score — the score is a separate Rating. A bare "8/10" with no prose is a Rating, not a Review. A user may write zero or many Reviews about the same media item (e.g. a first-watch piece and a later rewatch essay). A Review may optionally be mirrored to the author's own standard.site blog as a `site.standard.document`.
+A user's long-form textual piece about a media item, stored as an opnshelf-controlled `xyz.opnshelf.review` record. A Review carries no numeric score — the score is a separate Rating. A bare "8/10" with no prose is a Rating, not a Review. A user may write zero or many Reviews about the same media item (e.g. a first-watch piece and a later rewatch essay). There is no minimum length: **Trakt Sync** treats every top-level Trakt comment on a media item as a Review. A Review may optionally be mirrored to the author's own standard.site blog as a `site.standard.document`.
 _Avoid_: Rating (the numeric score is a separate entity)
 
 **AT Store Review**:

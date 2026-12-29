@@ -1,4 +1,5 @@
 import type { DocumentBlock, InlineRun } from "./markdown-to-doc";
+import { richText } from "./rich-text";
 
 type LeafletFacet = {
 	$type: "pub.leaflet.richtext.facet";
@@ -16,43 +17,14 @@ type LeafletTextBlock = {
 	level?: number;
 };
 
-function byteLength(value: string): number {
-	return new TextEncoder().encode(value).byteLength;
-}
-
 function textBlock(
 	runs: InlineRun[],
 	type: LeafletTextBlock["$type"] = "pub.leaflet.blocks.text",
 	level?: number,
 ): LeafletTextBlock {
-	let plaintext = "";
-	const facets: LeafletFacet[] = [];
-	for (const run of runs) {
-		const byteStart = byteLength(plaintext);
-		plaintext += run.text;
-		const byteEnd = byteLength(plaintext);
-		const feature =
-			run.type === "bold"
-				? { $type: "pub.leaflet.richtext.facet#bold" }
-				: run.type === "italic"
-					? { $type: "pub.leaflet.richtext.facet#italic" }
-					: run.type === "code"
-						? { $type: "pub.leaflet.richtext.facet#code" }
-						: run.type === "link"
-							? { $type: "pub.leaflet.richtext.facet#link", uri: run.href }
-							: null;
-		if (feature && byteStart !== byteEnd) {
-			facets.push({
-				$type: "pub.leaflet.richtext.facet",
-				index: { byteStart, byteEnd },
-				features: [feature],
-			});
-		}
-	}
 	return {
 		$type: type,
-		plaintext,
-		...(facets.length && { facets }),
+		...richText(runs, "pub.leaflet.richtext.facet"),
 		...(level && { level }),
 	};
 }
