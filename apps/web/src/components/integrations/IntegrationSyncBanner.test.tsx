@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntegrationSyncBanner } from "./IntegrationSyncBanner";
 
+const mockPathname = vi.fn(() => "/");
 const mockUseAuth = vi.fn();
 const mockUseSyncQuery = vi.fn();
 vi.mock("#/lib/auth-context", () => ({ useAuth: () => mockUseAuth() }));
@@ -23,6 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 		to: string;
 		params: { provider: string };
 	}) => <a href={to.replace("$provider", params.provider)}>{children}</a>,
+	useLocation: () => ({ pathname: mockPathname() }),
 }));
 describe("IntegrationSyncBanner", () => {
 	beforeEach(() => {
@@ -44,10 +46,17 @@ describe("IntegrationSyncBanner", () => {
 		]);
 		render(<IntegrationSyncBanner />);
 		const link = screen.getByRole("link", {
-			name: /Popfeed sync needs attention.*View details/,
+			name: /2 Popfeed items need your attention.*Review/,
 		});
-		expect(link).toBeTruthy();
+		expect(link.getAttribute("href")).toBe("/integrations/popfeed/attention");
 		expect(screen.queryByText(/Syncing with Trakt/)).toBeNull();
+	});
+	it("does not point at the review page from the review page", () => {
+		mockUseSyncQuery.mockReturnValue({
+			data: { status: "active", remaining: 0, needsAttention: 2 },
+		});
+		mockPathname.mockReturnValueOnce("/integrations/trakt/attention/");
+		expect(render(<IntegrationSyncBanner />).container.firstChild).toBeNull();
 	});
 	it("reports Bingers reconnecting when nothing else needs the User", () => {
 		mockOthers.mockReturnValue([
@@ -92,7 +101,7 @@ describe("IntegrationSyncBanner", () => {
 			render(<IntegrationSyncBanner />);
 			expect(
 				screen.getByRole("link", {
-					name: /Trakt sync needs attention.*View details/,
+					name: /1 Trakt item needs your attention.*Review/,
 				}),
 			).toBeTruthy();
 			expect(screen.queryByText(/Syncing with Trakt/)).toBeNull();

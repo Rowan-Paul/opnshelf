@@ -67,6 +67,8 @@ function fixture(provider: "trakt" | "popfeed", remote: SyncRecord) {
 			count: vi.fn(async () => 1),
 			findFirst: vi.fn(),
 		},
+		movie: { findMany: vi.fn(async () => []) },
+		show: { findMany: vi.fn(async () => []) },
 		$transaction: vi.fn(),
 	};
 	const coreLocal = { snapshot: vi.fn(async () => [local]) };

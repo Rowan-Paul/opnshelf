@@ -102,8 +102,17 @@ export type IntegrationSettings = SyncRecordTypes & {
 	listPublicationConsent?: boolean;
 	contentPublicationConsent?: boolean;
 };
+/** One part of Needs attention. Every item is in exactly one. */
+export type IntegrationIssueGroup =
+	| "watchDates"
+	| "ratings"
+	| "lists"
+	| "other";
 export type IntegrationIssuesQuery = {
 	view?: "attention" | "ignored";
+	group?: IntegrationIssueGroup;
+	/** Answer with the page that holds this item now, or `page` when it is gone. */
+	itemId?: string;
 	page?: number;
 	pageSize?: number;
 };
@@ -123,6 +132,8 @@ export type IntegrationResolve = {
 	mediaId?: string;
 	allRatings?: boolean;
 	applyToAll?: boolean;
+	/** How many items the User was told a choice for several items covers. */
+	expectedCount?: number;
 	confirmedRemoteMissing?: boolean;
 	/** The List the User reviewed, so a changed List is not accepted unseen. */
 	listVersion?: string;
@@ -133,6 +144,35 @@ export type IntegrationResolve = {
 };
 
 const WATCH_DATE_CONFLICT = "Choose which watch date to keep.";
+const RATING_CONFLICT =
+	"Both services have different Ratings. Choose which to use.";
+// The conflicts that one choice can settle together. Needs attention counts and
+// filters with the same conditions, so it never promises more than a choice does.
+const BULK_CONFLICTS = {
+	watchDates: {
+		kind: "watch",
+		linked: true,
+		localKey: { not: null },
+		remoteKey: { not: null },
+		issue: WATCH_DATE_CONFLICT,
+		pending: { equals: Prisma.DbNull },
+		resolution: null,
+	},
+	ratings: { kind: "rating", issue: RATING_CONFLICT },
+} satisfies Record<string, Prisma.IntegrationEntryWhereInput>;
+const LIST_ISSUES = {
+	kind: { in: ["list", "watchlist", "favorites"] },
+} satisfies Prisma.IntegrationEntryWhereInput;
+const ISSUE_GROUPS: Record<
+	IntegrationIssueGroup,
+	Prisma.IntegrationEntryWhereInput
+> = {
+	...BULK_CONFLICTS,
+	lists: LIST_ISSUES,
+	other: {
+		NOT: [BULK_CONFLICTS.watchDates, BULK_CONFLICTS.ratings, LIST_ISSUES],
+	},
+};
 
 // A run that changed nothing checks again after IDLE_RUN_MS. While a backlog
 // is draining, or right after a transfer, the next batch follows quickly.
@@ -233,6 +273,18 @@ const unconfirmedCreate = (
 			!pending.previous,
 	);
 };
+// The titles themselves are in the List comparison.
+const listSummary = (r: SyncRecord) => {
+	const { items, description } = listValue(r);
+	return [
+		r.title,
+		`${items.length} ${items.length === 1 ? "title" : "titles"}`,
+		r.visibility ?? "private",
+		description,
+	]
+		.filter(Boolean)
+		.join(" · ");
+};
 const display = (r: SyncRecord | null, name: string) =>
 	r
 		? {
@@ -251,14 +303,7 @@ const display = (r: SyncRecord | null, name: string) =>
 							? `${({ digital: "Digital", bluray: "Blu-ray", bluray4k: "4K Blu-ray", dvd: "DVD" } as Record<string, string>)[contentValue(r).format] ?? "Unknown format"}${contentValue(r).boxSet ? ` · ${contentValue(r).boxSet}` : ""}${contentValue(r).notes ? ` · ${contentValue(r).notes}` : ""}`
 							: `${contentValue(r).spoiler ? "Contains spoilers · " : ""}${contentValue(r).content}`
 						: isListRecord(r)
-							? `${r.title} · ${listValue(r).items.length} items · ${r.visibility ?? "private"} · ${listValue(r).description} · ${listValue(
-									r,
-								)
-									.items.map(
-										(i) =>
-											`${i.mediaType} ${i.mediaId ?? "unmatched"}${i.season ? ` S${i.season}` : ""}${i.episode ? ` E${i.episode}` : ""}${i.notes ? ` (${i.notes})` : ""}`,
-									)
-									.join(", ")}`
+							? listSummary(r)
 							: r.value === null
 								? "No date"
 								: String(r.value),
@@ -495,6 +540,88 @@ const removedByAccepting = (
 		(item) =>
 			!kept.has(memberKey(item)) && (!synced || synced.has(memberKey(item))),
 	);
+};
+/** Members of a List that one-way sync never synchronized, so a transfer keeps them. */
+const unrelatedMembers = (
+	entry: Pick<IntegrationEntry, "linked" | "localBase" | "remoteBase">,
+	source: SyncRecord,
+	destination: SyncRecord,
+	direction: "push" | "pull",
+) => {
+	const baseline = readRecord(
+		direction === "push" ? entry.localBase : entry.remoteBase,
+	);
+	const linkedMembers =
+		entry.linked && baseline
+			? new Set(listValue(baseline).items.map(memberKey))
+			: new Set<string>();
+	const sourceMembers = new Set(listValue(source).items.map(memberKey));
+	return listValue(destination).items.filter(
+		(i) => !sourceMembers.has(memberKey(i)) && !linkedMembers.has(memberKey(i)),
+	);
+};
+/** What differs between both versions of a List, and what either choice removes. */
+const compareLists = (
+	entry: IntegrationEntry,
+	l: SyncRecord | null,
+	r: SyncRecord | null,
+	direction: Direction,
+) => {
+	const either = l ?? r;
+	if (!either || !isListRecord(either) || l?.unreadable || r?.unreadable)
+		return null;
+	const local = l ? listValue(l) : null;
+	const remote = r ? listValue(r) : null;
+	const localItems = local?.items ?? [];
+	const remoteItems = remote?.items ?? [];
+	const localKeys = new Set(localItems.map(memberKey));
+	const remoteByKey = new Map(remoteItems.map((i) => [memberKey(i), i]));
+	const shared = localItems.filter((i) => remoteByKey.has(memberKey(i)));
+	const removed = (source: SyncRecord | null, target: SyncRecord | null) => {
+		if (!target) return [];
+		if (!source) return listValue(target).items;
+		const kept = new Set(
+			[
+				...listValue(source).items,
+				...(direction === "both"
+					? []
+					: unrelatedMembers(
+							entry,
+							source,
+							target,
+							source === l ? "push" : "pull",
+						)),
+			].map(memberKey),
+		);
+		return listValue(target).items.filter((i) => !kept.has(memberKey(i)));
+	};
+	const changes: ("name" | "description" | "notes" | "order")[] = [];
+	if (local && remote) {
+		// The watchlist and Favorites pair by role; their text stays local.
+		if (either.kind === "list") {
+			if (local.name !== remote.name) changes.push("name");
+			if (local.description !== remote.description) changes.push("description");
+		}
+		if (shared.some((i) => remoteByKey.get(memberKey(i))?.notes !== i.notes))
+			changes.push("notes");
+		const remoteOrder = remoteItems
+			.map(memberKey)
+			.filter((key) => localKeys.has(key));
+		if (
+			!l?.unordered &&
+			!r?.unordered &&
+			shared.some((i, index) => memberKey(i) !== remoteOrder[index])
+		)
+			changes.push("order");
+	}
+	return {
+		onlyOpnshelf: localItems.filter((i) => !remoteByKey.has(memberKey(i))),
+		onlyRemote: remoteItems.filter((i) => !localKeys.has(memberKey(i))),
+		inBoth: shared,
+		changes,
+		removedFromOpnshelf: removed(r, l),
+		removedFromRemote: removed(l, r),
+	};
 };
 // A local List key is its kind and record key.
 const indexedLists = (
@@ -1364,26 +1491,43 @@ export abstract class IntegrationSyncService<Credential>
 	}
 	async listIssues(userDid: string, query: IntegrationIssuesQuery) {
 		const c = await this.requireConnection(userDid);
-		const where: Prisma.IntegrationEntryWhereInput = {
+		const view: Prisma.IntegrationEntryWhereInput = {
 			connectionId: c.id,
 			issue: { not: null },
 			OR: [{ eligible: true }, { linked: true }],
 			ignored: query.view === "ignored",
 		};
-		const total = await this.prisma.integrationEntry.count({ where });
+		const count = (where: Prisma.IntegrationEntryWhereInput) =>
+			this.prisma.integrationEntry.count({ where });
+		const inGroup = (group: IntegrationIssueGroup) =>
+			count({ AND: [view, ISSUE_GROUPS[group]] });
+		const [watchDates, ratings, lists, other] = await Promise.all([
+			inGroup("watchDates"),
+			inGroup("ratings"),
+			inGroup("lists"),
+			inGroup("other"),
+		]);
+		const groups = { watchDates, ratings, lists, other };
+		const where = query.group
+			? { AND: [view, ISSUE_GROUPS[query.group]] }
+			: view;
+		const total = query.group
+			? groups[query.group]
+			: watchDates + ratings + lists + other;
+		const pageSize = query.pageSize ?? 20;
 		const pagination = getPaginationMeta(
 			total,
-			query.page ?? 1,
-			query.pageSize ?? 20,
+			(await this.pageOfItem(where, query.itemId, pageSize)) ?? query.page ?? 1,
+			pageSize,
 		);
-		if (!total) return { ...pagination, items: [] };
+		if (!total) return { ...pagination, groups, items: [] };
 		const entries = await this.prisma.integrationEntry.findMany({
 			where,
 			orderBy: [{ createdAt: "asc" }, { id: "asc" }],
 			skip: (pagination.page - 1) * pagination.pageSize,
 			take: pagination.pageSize,
 		});
-		const page = { ...pagination, items: entries };
+		const page = { ...pagination, groups, items: entries };
 		const kinds = new Set(
 			page.items.map((entry) => entry.kind as SyncRecord["kind"]),
 		);
@@ -1474,10 +1618,20 @@ export abstract class IntegrationSyncService<Credential>
 				r?.unreadable && r.missingItems
 					? removedByAccepting(e, l, r, c.direction as Direction)
 					: [];
-			return { e, l, r, matches, removed };
+			// The ignored view only names its items.
+			const lists = e.ignored
+				? null
+				: compareLists(e, l, r, c.direction as Direction);
+			return { e, l, r, source, matches, removed, lists };
 		});
-		const titleOf = await this.memberTitles(
-			pageItems.flatMap(({ removed }) => removed),
+		const { titleOf, mediaOf } = await this.memberTitles(
+			pageItems.flatMap(({ removed, lists }) => [
+				...removed,
+				...(lists
+					? [...lists.onlyOpnshelf, ...lists.onlyRemote, ...lists.inBoth]
+					: []),
+			]),
+			pageItems.flatMap(({ source }) => source ?? []),
 		);
 		// A snapshot match is not necessarily available: another entry may already
 		// own it. Offer only single-sided entries that resolve(link) can consume.
@@ -1504,7 +1658,7 @@ export abstract class IntegrationSyncService<Credential>
 		}
 		return {
 			...page,
-			items: pageItems.map(({ e, l, r, matches, removed }) => {
+			items: pageItems.map(({ e, l, r, source, matches, removed, lists }) => {
 				const uncertain = unconfirmedCreate(e);
 				return {
 					recovery:
@@ -1524,6 +1678,19 @@ export abstract class IntegrationSyncService<Credential>
 					kind: e.kind,
 					issue: e.issue ?? "",
 					ignored: e.ignored,
+					...(source ? mediaOf(source) : {}),
+					...(lists
+						? {
+								listComparison: {
+									onlyOpnshelf: lists.onlyOpnshelf.map(titleOf),
+									onlyRemote: lists.onlyRemote.map(titleOf),
+									inBoth: lists.inBoth.map(titleOf),
+									changes: lists.changes,
+									removedFromOpnshelf: lists.removedFromOpnshelf.map(titleOf),
+									removedFromRemote: lists.removedFromRemote.map(titleOf),
+								},
+							}
+						: {}),
 					...(r?.unreadable && r.missingItems
 						? {
 								missingItems: r.missingItems,
@@ -1552,46 +1719,116 @@ export abstract class IntegrationSyncService<Credential>
 			}),
 		};
 	}
-	/** Name List members for a User, from the titles Opnshelf already stores. */
-	private async memberTitles(items: ListMember[]) {
-		const ids = (movies: boolean) =>
-			items.flatMap((i) =>
-				i.mediaId && (i.mediaType === "movie") === movies ? [i.mediaId] : [],
-			);
+	/** The page that holds one item now, so items that come or go do not move it. */
+	private async pageOfItem(
+		where: Prisma.IntegrationEntryWhereInput,
+		id: string | undefined,
+		pageSize: number,
+	) {
+		if (!id) return null;
+		const item = await this.prisma.integrationEntry.findFirst({
+			where: { AND: [where, { id }] },
+			select: { createdAt: true },
+		});
+		if (!item) return null;
+		const before = await this.prisma.integrationEntry.count({
+			where: {
+				AND: [
+					where,
+					{
+						OR: [
+							{ createdAt: { lt: item.createdAt } },
+							{ createdAt: item.createdAt, id: { lt: id } },
+						],
+					},
+				],
+			},
+		});
+		return Math.floor(before / pageSize) + 1;
+	}
+	/**
+	 * Name List members and find the poster of items for a User. Opnshelf stores
+	 * most titles; one that only the provider has is looked up on TMDB.
+	 */
+	private async memberTitles(items: ListMember[], shown: SyncRecord[]) {
+		const media = [...items, ...shown.filter((r) => !isListRecord(r))];
+		const ids = (movies: boolean) => [
+			...new Set(
+				media.flatMap((i) =>
+					i.mediaId && (i.mediaType === "movie") === movies ? [i.mediaId] : [],
+				),
+			),
+		];
 		const [movieIds, showIds] = [ids(true), ids(false)];
 		const [movies, shows] = await Promise.all([
 			movieIds.length
 				? this.prisma.movie.findMany({
 						where: { movieId: { in: movieIds } },
-						select: { movieId: true, title: true, releaseYear: true },
+						select: {
+							movieId: true,
+							title: true,
+							releaseYear: true,
+							posterPath: true,
+						},
 					})
 				: [],
 			showIds.length
 				? this.prisma.show.findMany({
 						where: { showId: { in: showIds } },
-						select: { showId: true, title: true, firstAirYear: true },
+						select: {
+							showId: true,
+							title: true,
+							firstAirYear: true,
+							posterPath: true,
+						},
 					})
 				: [],
 		]);
-		// The year tells apart titles that share a name.
-		const named = (title: string, year: number | null) =>
-			year ? `${title} (${year})` : title;
-		const movieTitles = new Map(
-			movies.map((m) => [m.movieId, named(m.title, m.releaseYear)]),
-		);
-		const showTitles = new Map(
-			shows.map((s) => [s.showId, named(s.title, s.firstAirYear)]),
-		);
-		return (item: ListMember) => {
-			const title =
-				(item.mediaType === "movie" ? movieTitles : showTitles).get(
-					item.mediaId ?? "",
-				) ?? `${item.mediaType === "movie" ? "Movie" : "Show"} ${item.mediaId}`;
-			return item.mediaType === "season"
-				? `${title} · Season ${item.season}`
-				: item.mediaType === "episode"
-					? `${title} · S${item.season} E${item.episode}`
-					: title;
+		type Media = {
+			title: string;
+			year: number | null;
+			posterPath: string | null;
+		};
+		const known = new Map<string, Media>([
+			...movies.map(
+				(m) => [`movie:${m.movieId}`, { ...m, year: m.releaseYear }] as const,
+			),
+			...shows.map(
+				(s) => [`show:${s.showId}`, { ...s, year: s.firstAirYear }] as const,
+			),
+		]);
+		const key = (i: Pick<SyncRecord, "mediaType" | "mediaId">) =>
+			`${i.mediaType === "movie" ? "movie" : "show"}:${i.mediaId}`;
+		const missing = [
+			...new Set(items.filter((i) => i.mediaId).map(key)),
+		].filter((k) => !known.has(k));
+		if (missing.length)
+			for (const [k, title] of await this.local.titles(missing))
+				known.set(k, { ...title, posterPath: null });
+		return {
+			titleOf: (item: ListMember) => {
+				const found = known.get(key(item));
+				// The year tells apart titles that share a name.
+				const title = found
+					? found.year
+						? `${found.title} (${found.year})`
+						: found.title
+					: item.mediaId
+						? `${item.mediaType === "movie" ? "Movie" : "Show"} ${item.mediaId}`
+						: "A title without a TMDB match";
+				return item.mediaType === "season"
+					? `${title} · Season ${item.season}`
+					: item.mediaType === "episode"
+						? `${title} · S${item.season} E${item.episode}`
+						: title;
+			},
+			mediaOf: (record: SyncRecord) => {
+				const found = isListRecord(record) ? undefined : known.get(key(record));
+				return {
+					...(found?.posterPath ? { posterPath: found.posterPath } : {}),
+					...(found?.year ? { year: found.year } : {}),
+				};
+			},
 		};
 	}
 	async resolveIssue(userDid: string, id: string, dto: IntegrationResolve) {
@@ -1636,10 +1873,12 @@ export abstract class IntegrationSyncService<Credential>
 				!entry.ignored &&
 				entry.linked &&
 				(dto.action === "remote" || dto.action === "opnshelf");
-			if (dto.applyToAll && dto.action !== "ignore" && !bulkWatchDates)
+			const bulkIgnore =
+				dto.applyToAll && (dto.action === "ignore" || dto.action === "undo");
+			if (dto.applyToAll && !bulkIgnore && !bulkWatchDates)
 				throw new BadRequestException("This choice cannot be applied in bulk.");
 			if (
-				!(dto.applyToAll && dto.action === "ignore") &&
+				!bulkIgnore &&
 				((!entry.eligible && !entry.linked) ||
 					(c.historyScope === "future" &&
 						dto.action !== "undo" &&
@@ -1706,6 +1945,8 @@ export abstract class IntegrationSyncService<Credential>
 			if (
 				dto.allRatings &&
 				(entry.kind !== "rating" ||
+					// Otherwise the choice would settle every Rating but this one.
+					entry.issue !== RATING_CONFLICT ||
 					!["remote", "opnshelf"].includes(dto.action))
 			)
 				throw new BadRequestException(
@@ -1851,33 +2092,35 @@ export abstract class IntegrationSyncService<Credential>
 								) ?? null,
 							)),
 				].join(UNCHECKED);
-				await this.prisma.integrationEntry.updateMany({
-					where: dto.applyToAll
+				const covered: Prisma.IntegrationEntryWhereInput = dto.applyToAll
+					? {
+							connectionId: c.id,
+							ignored: dto.action === "undo",
+							OR: [{ eligible: true }, { linked: true }],
+							...(bulkWatchDates
+								? BULK_CONFLICTS.watchDates
+								: { issue: { not: null } }),
+						}
+					: dto.allRatings
 						? {
 								connectionId: c.id,
 								ignored: false,
 								OR: [{ eligible: true }, { linked: true }],
-								...(bulkWatchDates
-									? {
-											kind: "watch",
-											linked: true,
-											localKey: { not: null },
-											remoteKey: { not: null },
-											issue: WATCH_DATE_CONFLICT,
-											pending: { equals: Prisma.DbNull },
-											resolution: null,
-										}
-									: { issue: { not: null } }),
+								...BULK_CONFLICTS.ratings,
 							}
-						: dto.allRatings
-							? {
-									connectionId: c.id,
-									kind: "rating",
-									issue:
-										"Both services have different Ratings. Choose which to use.",
-									ignored: false,
-								}
-							: { id },
+						: { id };
+				// Sync can add or settle items after the User read the number.
+				if (dto.expectedCount !== undefined) {
+					const count = await this.prisma.integrationEntry.count({
+						where: covered,
+					});
+					if (count !== dto.expectedCount)
+						throw new ConflictException(
+							`This now covers ${count} ${count === 1 ? "item" : "items"} instead of ${dto.expectedCount}. Check the items, then choose again.`,
+						);
+				}
+				await this.prisma.integrationEntry.updateMany({
+					where: covered,
 					data:
 						dto.action === "ignore"
 							? { ignored: true }
@@ -2839,7 +3082,7 @@ export abstract class IntegrationSyncService<Credential>
 				await this.issue(
 					entry.id,
 					entry.kind === "rating"
-						? "Both services have different Ratings. Choose which to use."
+						? RATING_CONFLICT
 						: isListRecord(entry)
 							? LIST_CONFLICT
 							: "Both services changed this Watch. Choose which version to keep; choosing a missing version deletes the other.",
@@ -3352,19 +3595,7 @@ export abstract class IntegrationSyncService<Credential>
 			c.direction !== "both"
 		) {
 			const value = listValue(desired);
-			const destination = listValue(previous);
-			const baseline = readRecord(
-				direction === "push" ? entry.localBase : entry.remoteBase,
-			);
-			const linkedMembers =
-				entry.linked && baseline
-					? new Set(listValue(baseline).items.map(memberKey))
-					: new Set<string>();
-			const sourceMembers = new Set(value.items.map(memberKey));
-			const unrelated = destination.items.filter(
-				(i) =>
-					!sourceMembers.has(memberKey(i)) && !linkedMembers.has(memberKey(i)),
-			);
+			const unrelated = unrelatedMembers(entry, desired, previous, direction);
 			desired = {
 				...desired,
 				value: encodeList({ ...value, items: [...value.items, ...unrelated] }),

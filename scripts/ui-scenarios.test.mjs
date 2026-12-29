@@ -192,6 +192,27 @@ test("sync review queue pages single episodes and advances after resolution", as
 	}
 });
 
+test("needs-attention fixtures filter by group, follow an item and settle a group", async () => {
+	const server = createScenarioServer("needs-attention");
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const base = `http://127.0.0.1:${server.address().port}/integrations/trakt`;
+	const read = async (query) => (await fetch(`${base}/issues?${query}`)).json();
+	const resolve = (id, body) => fetch(`${base}/issues/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+	try {
+		const all = await read("page=1&pageSize=50");
+		assert.deepEqual(all.groups, { watchDates: 3, ratings: 3, lists: 2, other: 5 });
+		assert.equal((await read("page=1&pageSize=1&group=lists")).items[0].id, "list");
+		assert.equal((await read("page=1&pageSize=1&itemId=missing")).page, 5);
+		assert.equal((await (await fetch(`${base}/issues/match/matches?q=Monster`)).json()).length, 3);
+		await resolve("rating-1", { action: "remote", allRatings: true });
+		assert.equal((await read("page=1&pageSize=1")).groups.ratings, 0);
+		await resolve("date-1", { action: "ignore", applyToAll: true });
+		assert.equal((await read("view=ignored&page=1&pageSize=1")).total, 10);
+	} finally {
+		await new Promise((done) => server.close(done));
+	}
+});
+
 test("the import fixture reports as many items as its review queue holds", async () => {
 	const server = createScenarioServer("trakt-sync-import");
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

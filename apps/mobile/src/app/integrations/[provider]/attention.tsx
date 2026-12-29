@@ -18,7 +18,10 @@ export default function IntegrationAttentionScreen() {
 			keyboardShouldPersistTaps="handled"
 		>
 			<Stack.Screen
-				options={{ headerShown: true, title: "Review sync items" }}
+				options={{
+					headerShown: true,
+					title: view === "ignored" ? "Ignored items" : "Needs attention",
+				}}
 			/>
 			<IntegrationSyncManager
 				key={integration.id}

@@ -1,4 +1,5 @@
 // Loopback-only API fixtures. Never proxy requests to a real backend or PDS.
+import { reviewGroup, reviewItems, reviewMatches } from "./ui-scenario-review-items.mjs";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,6 +44,7 @@ export const scenarios = [
 	"trakt-sync-error",
 	"trakt-sync-attention",
 	"trakt-sync-lists",
+	"needs-attention",
  "issue-fixes",
  "trakt-sync-recovery",
 ];
@@ -94,6 +96,7 @@ const scenariosWithCompletedOnboarding = [
 	"issue-fixes",
 	"trakt-sync-error",
 	"trakt-sync-attention",
+	"needs-attention",
 	"privacy-unsupported",
 	"privacy-unavailable",
 ];
@@ -115,9 +118,9 @@ export function createScenarioServer(
  fixtureSyncState = "idle",
  fixtureIssue = true,
  fixtureIgnored = false;
- const createReviewQueue = () => Array.from({ length: scenario === "trakt-sync-import" ? 44 : 3 }, (_, index) => ({ id: `episode-${index + 1}`, ignored: false, resolved: false, episode: index + 1 }));
+ const createReviewQueue = () => scenario === "needs-attention" ? reviewItems().map((issue) => ({ id: issue.id, ignored: false, resolved: false, issue })) : Array.from({ length: scenario === "trakt-sync-import" ? 44 : 3 }, (_, index) => ({ id: `episode-${index + 1}`, ignored: false, resolved: false, episode: index + 1 }));
  let reviewQueue = createReviewQueue();
- const hasReviewQueue = () => ["trakt-sync-attention", "trakt-sync-import"].includes(scenario);
+ const hasReviewQueue = () => ["trakt-sync-attention", "trakt-sync-import", "needs-attention"].includes(scenario);
 	const settings = {
 		...sampleSchema("UserSettingsDto"),
 		timezone: "Europe/Amsterdam",
@@ -533,10 +536,16 @@ export function createScenarioServer(
 			hasReviewQueue() &&
 			url.pathname === "/trakt-sync/issues"
 		) {
-			const items = reviewQueue.filter(
+			const inView = reviewQueue.filter(
 				(item) =>
 					!item.resolved &&
 					item.ignored === (url.searchParams.get("view") === "ignored"),
+			);
+			const groupOf = (item) => (item.issue ? reviewGroup(item.issue) : "other");
+			const group = url.searchParams.get("group");
+			const items = inView.filter((item) => !group || groupOf(item) === group);
+			const anchor = items.findIndex(
+				(item) => item.id === url.searchParams.get("itemId"),
 			);
 			const pageSize = Math.max(
 				1,
@@ -545,7 +554,9 @@ export function createScenarioServer(
 			const totalPages = Math.ceil(items.length / pageSize);
 			const page = Math.max(
 				1,
-				Math.min(Number(url.searchParams.get("page")) || 1, totalPages),
+				anchor >= 0
+					? Math.floor(anchor / pageSize) + 1
+					: Math.min(Number(url.searchParams.get("page")) || 1, totalPages),
 			);
 			const record = (episode, key, date) => ({
 				key,
@@ -564,9 +575,15 @@ export function createScenarioServer(
 				totalPages,
 				hasPreviousPage: page > 1,
 				hasNextPage: page < totalPages,
+				groups: Object.fromEntries(
+					["watchDates", "ratings", "lists", "other"].map((name) => [
+						name,
+						inView.filter((item) => groupOf(item) === name).length,
+					]),
+				),
 				items: items
 					.slice((page - 1) * pageSize, page * pageSize)
-					.map((item) => ({
+					.map((item) => item.issue ? { ...item.issue, ignored: item.ignored } : ({
 						id: item.id,
 						kind: "watch",
 						ignored: item.ignored,
@@ -583,6 +600,13 @@ export function createScenarioServer(
 		}
 		if (
 			hasReviewQueue() &&
+			/^\/trakt-sync\/issues\/[^/]+\/matches$/.test(url.pathname)
+		) {
+			json(reviewMatches());
+			return;
+		}
+		if (
+			hasReviewQueue() &&
 			url.pathname.startsWith("/trakt-sync/issues/") &&
 			req.method === "POST"
 		) {
@@ -593,9 +617,18 @@ export function createScenarioServer(
 				json({ message: "Unknown fixture item" }, 404);
 				return;
 			}
-			if (body.action === "ignore") item.ignored = true;
-			else if (body.action === "undo") item.ignored = false;
-			else item.resolved = true;
+			const covered = reviewQueue.filter((other) =>
+				(body.applyToAll || body.allRatings) && !other.resolved
+					? ["ignore", "undo"].includes(body.action) ||
+						(other.issue && item.issue && !other.ignored &&
+							reviewGroup(other.issue) === reviewGroup(item.issue))
+					: other === item,
+			);
+			for (const other of covered) {
+				if (body.action === "ignore") other.ignored = true;
+				else if (body.action === "undo") other.ignored = false;
+				else other.resolved = true;
+			}
 			json({});
 			return;
 		}
@@ -621,7 +654,7 @@ export function createScenarioServer(
   }
   if (url.pathname === "/trakt-sync") {
 			json(
-				["trakt-sync-catch-up", "trakt-sync-import", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "issue-fixes"].includes(scenario)
+				["trakt-sync-catch-up", "trakt-sync-import", "trakt-sync-error", "trakt-sync-attention", "trakt-sync-lists", "trakt-sync-recovery", "needs-attention", "issue-fixes"].includes(scenario)
 					? {
 							...sampleSchema("SyncStatusDto"),
 							configured: true,
@@ -638,7 +671,7 @@ export function createScenarioServer(
  ignored: hasReviewQueue()
  ? reviewQueue.filter((item) => !item.resolved && item.ignored).length
  : scenario === "trakt-sync-recovery" && fixtureIssue && fixtureIgnored ? 1 : 0,
-							direction: scenario === "trakt-sync-import" ? "both" : "inbound",
+							direction: ["trakt-sync-import", "needs-attention"].includes(scenario) ? "both" : "inbound",
 							watches: true,
 							ratings: true,
 							lists: ["trakt-sync-lists", "issue-fixes"].includes(scenario),

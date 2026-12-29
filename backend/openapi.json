@@ -6391,6 +6391,30 @@
                 "ignored"
               ]
             }
+          },
+          {
+            "name": "group",
+            "required": false,
+            "in": "query",
+            "description": "Only the items of this group.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "watchDates",
+                "ratings",
+                "lists",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "itemId",
+            "required": false,
+            "in": "query",
+            "description": "Returns the page that holds this item now, or `page` when the item is gone.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14169,6 +14193,92 @@
           "action"
         ]
       },
+      "IntegrationIssueGroupsDto": {
+        "type": "object",
+        "properties": {
+          "watchDates": {
+            "type": "integer",
+            "description": "Watch date conflicts one choice can settle together."
+          },
+          "ratings": {
+            "type": "integer",
+            "description": "Rating conflicts one choice can settle together."
+          },
+          "lists": {
+            "type": "integer",
+            "description": "Lists, watchlist and Favorites."
+          },
+          "other": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "watchDates",
+          "ratings",
+          "lists",
+          "other"
+        ]
+      },
+      "IntegrationListComparisonDto": {
+        "type": "object",
+        "properties": {
+          "onlyOpnshelf": {
+            "description": "Titles only Opnshelf has.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onlyRemote": {
+            "description": "Titles only the provider has.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inBoth": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "What else differs between both versions.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "description",
+                "notes",
+                "order"
+              ]
+            }
+          },
+          "removedFromOpnshelf": {
+            "description": "Titles that leave Opnshelf when remote is chosen.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removedFromRemote": {
+            "description": "Titles that leave the provider when opnshelf is chosen.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "onlyOpnshelf",
+          "onlyRemote",
+          "inBoth",
+          "changes",
+          "removedFromOpnshelf",
+          "removedFromRemote"
+        ]
+      },
       "SyncRecordDto": {
         "type": "object",
         "properties": {
@@ -14248,6 +14358,21 @@
           "ignored": {
             "type": "boolean"
           },
+          "posterPath": {
+            "type": "string",
+            "description": "TMDB poster path, when known."
+          },
+          "year": {
+            "type": "integer"
+          },
+          "listComparison": {
+            "description": "On a List, watchlist or Favorites that could be read. A side that is missing counts as empty.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationListComparisonDto"
+              }
+            ]
+          },
           "missingItems": {
             "type": "number",
             "description": "How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them."
@@ -14319,6 +14444,14 @@
             "type": "boolean",
             "description": "Whether a previous page exists"
           },
+          "groups": {
+            "description": "How many items the whole view has, whatever the filter.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationIssueGroupsDto"
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -14333,6 +14466,7 @@
           "totalPages",
           "hasNextPage",
           "hasPreviousPage",
+          "groups",
           "items"
         ]
       },
@@ -14365,7 +14499,13 @@
             "type": "boolean"
           },
           "applyToAll": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "With ignore: every item in Needs attention. With undo: every ignored item. With remote or opnshelf: every Watch date conflict."
+          },
+          "expectedCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now."
           },
           "confirmedRemoteMissing": {
             "type": "boolean",

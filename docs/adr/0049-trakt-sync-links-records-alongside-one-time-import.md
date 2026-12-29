@@ -89,6 +89,48 @@ these itself. This narrows the rules above only where stated here.
   imported if Trakt later counts it as a Review, or linked when Opnshelf already has
   the same Review.
 
+## One question per item (2026-12-29)
+
+Needs attention showed the stored reason for an issue, both versions, and the
+same generic buttons for every kind. A User had to work out what differed and what
+a button would do. The operator approved a prototype in which each item asks one
+question, shows only what differs, and names each choice after its result. The
+rules above are unchanged: a choice applies only to the version shown, every
+removal asks for confirmation, and Sync never picks a side by timestamp.
+
+- **Groups.** The issues endpoint counts and filters four groups: Watch dates,
+  Ratings, Lists and Other. Watch dates and Ratings hold only conflicts that one
+  choice can settle together. Lists and removals are always decided one by one.
+- **The queue follows the item, not the page.** Items leave and return while the User
+  works, so a page number can point at another item after a refresh. Clients send the
+  ID of the item on screen and get the page that holds it now.
+- **A choice for many items carries its count.** The clients send how many items the
+  User was told it covers. The backend refuses it when that number has changed,
+  because the User never saw the difference. "Ignore all" can be undone from the
+  ignored items with one "Restore all".
+- **A choice for all Ratings starts from a Rating conflict.** Sent from a Rating with
+  another issue, it used to settle every Rating except that one. It is now refused.
+- **Lists show their difference.** The response names the titles only one side has, the
+  ones both have, and what each choice would remove. Titles Opnshelf does not store
+  are looked up on TMDB, up to a fixed number per page, so that a long List cannot hold
+  up the screen; the rest show their type and TMDB ID.
+
+Both clients take their wording and queue behavior from `packages/api`, so the
+same item asks the same question on Web and Mobile. Some of that shared code depends on
+ordering that is easy to undo by accident:
+
+- It waits for a running refresh to be cancelled before it asks for a new one.
+  Otherwise the older answer can arrive last and bring back a settled item.
+- It keeps no cached items after the screen closes. An old item carries old versions,
+  and a choice on it would be refused.
+- It moves focus to the next item by comparing when the data arrived with when the
+  choice was saved, because both can land in the same render.
+- An empty group while other groups still hold items counts as loading, so "All
+  caught up" never flashes between two groups.
+
+The new query and body fields are optional and older clients keep working. The new
+clients need them, so the backend is released first.
+
 ## Favorites extension (2026-10-15)
 
 The operator requested Favorites after the List extension merged. Pair the

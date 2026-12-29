@@ -127,6 +127,9 @@ The `social-bundles` scenario opens an authenticated Social feed with an eight-e
 bundle, a separate Review, a movie Watch merged with its Review, other Users and shows, and older date sections. Use
 `/social` to check expand/collapse and episode links, and Home for compact previews.
 
+The `needs-attention` scenario holds one item for every question Needs attention can ask, plus groups of Watch dates
+and Ratings. Use `/integrations/trakt/attention`; choices change the queue in memory only.
+
 The `issue-fixes` scenario starts with Onboarding complete, a configured Trakt
 connection with all record types selected, six Up Next shows and two picker
 choices. Use `/integrations/trakt` (or the old `/trakt-sync`, which redirects), `/profile/synthetic.test/up-next` and `/pick-for-me`

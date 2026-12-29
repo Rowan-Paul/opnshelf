@@ -5,7 +5,7 @@ import {
 } from "@opnshelf/api";
 import { useIntegrationBanner } from "@opnshelf/api/integration-banner-react";
 import { useQueries } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { useAuth } from "#/lib/auth-context";
 
@@ -29,11 +29,22 @@ export function IntegrationSyncBanner() {
 		})),
 	});
 	const banner = useIntegrationBanner(isAuthenticated ? statuses : []);
+	const { pathname } = useLocation();
 	if (!banner) return null;
+	const to = banner.review
+		? "/integrations/$provider/attention"
+		: "/integrations/$provider";
+	// The review page itself already says how many items are left.
+	if (
+		banner.review &&
+		pathname.replace(/\/$/, "") ===
+			to.replace("$provider", banner.integration.id)
+	)
+		return null;
 	const { message: syncMessage, error: syncError } = banner;
 	return (
 		<Link
-			to="/integrations/$provider"
+			to={to}
 			params={{ provider: banner.integration.id }}
 			search={{}}
 			className={`block border-b ${syncError ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" : "border-(--border) bg-(--background-subtle) text-(--foreground-muted)"}`}
@@ -53,7 +64,7 @@ export function IntegrationSyncBanner() {
 				<span className="min-w-0 flex-1">
 					{syncMessage}.{" "}
 					<span className="font-semibold underline underline-offset-4">
-						View details
+						{banner.review ? "Review" : "View details"}
 					</span>
 				</span>
 			</div>

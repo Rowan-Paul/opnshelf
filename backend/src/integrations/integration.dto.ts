@@ -2,10 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
 	IsBoolean,
 	IsIn,
+	IsInt,
 	IsOptional,
 	IsString,
 	Matches,
 	MaxLength,
+	Min,
 } from "class-validator";
 import { PageQueryDto, PaginationMetaDto } from "../common/pagination";
 
@@ -182,6 +184,21 @@ export class SyncIssuesQueryDto extends PageQueryDto {
 	@IsOptional()
 	@IsIn(["attention", "ignored"])
 	view?: "attention" | "ignored";
+	@ApiPropertyOptional({
+		enum: ["watchDates", "ratings", "lists", "other"],
+		description: "Only the items of this group.",
+	})
+	@IsOptional()
+	@IsIn(["watchDates", "ratings", "lists", "other"])
+	group?: "watchDates" | "ratings" | "lists" | "other";
+	@ApiPropertyOptional({
+		description:
+			"Returns the page that holds this item now, or `page` when the item is gone.",
+	})
+	@IsOptional()
+	@IsString()
+	@MaxLength(64)
+	itemId?: string;
 }
 
 export class IntegrationResolveDto {
@@ -231,7 +248,23 @@ export class IntegrationResolveDto {
 	@Matches(/^[1-9]\d{0,9}$/)
 	mediaId?: string;
 	@ApiPropertyOptional() @IsOptional() @IsBoolean() allRatings?: boolean;
-	@ApiPropertyOptional() @IsOptional() @IsBoolean() applyToAll?: boolean;
+	@ApiPropertyOptional({
+		description:
+			"With ignore: every item in Needs attention. With undo: every ignored item. With remote or opnshelf: every Watch date conflict.",
+	})
+	@IsOptional()
+	@IsBoolean()
+	applyToAll?: boolean;
+	@ApiPropertyOptional({
+		type: "integer",
+		minimum: 1,
+		description:
+			"With applyToAll or allRatings: how many items the User was told the choice covers. Rejected when it is another number by now.",
+	})
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	expectedCount?: number;
 	@ApiPropertyOptional({
 		description:
 			"The User checked the provider and confirmed the unacknowledged creation is missing before choosing a version.",
@@ -262,6 +295,29 @@ export class IntegrationResolveDto {
 	@Matches(/^[0-9a-f]{64}$/)
 	remoteVersion?: string;
 }
+export class IntegrationListComparisonDto {
+	@ApiProperty({ type: [String], description: "Titles only Opnshelf has." })
+	onlyOpnshelf: string[];
+	@ApiProperty({ type: [String], description: "Titles only the provider has." })
+	onlyRemote: string[];
+	@ApiProperty({ type: [String] }) inBoth: string[];
+	@ApiProperty({
+		isArray: true,
+		enum: ["name", "description", "notes", "order"],
+		description: "What else differs between both versions.",
+	})
+	changes: ("name" | "description" | "notes" | "order")[];
+	@ApiProperty({
+		type: [String],
+		description: "Titles that leave Opnshelf when remote is chosen.",
+	})
+	removedFromOpnshelf: string[];
+	@ApiProperty({
+		type: [String],
+		description: "Titles that leave the provider when opnshelf is chosen.",
+	})
+	removedFromRemote: string[];
+}
 export class IntegrationIssueDto {
 	@ApiPropertyOptional({ enum: ["verify", "choose", "retry"] })
 	recovery?: "verify" | "choose" | "retry";
@@ -271,6 +327,15 @@ export class IntegrationIssueDto {
 	@ApiProperty() kind: string;
 	@ApiProperty() issue: string;
 	@ApiProperty() ignored: boolean;
+	@ApiPropertyOptional({ description: "TMDB poster path, when known." })
+	posterPath?: string;
+	@ApiPropertyOptional({ type: "integer" }) year?: number;
+	@ApiPropertyOptional({
+		type: IntegrationListComparisonDto,
+		description:
+			"On a List, watchlist or Favorites that could be read. A side that is missing counts as empty.",
+	})
+	listComparison?: IntegrationListComparisonDto;
 	@ApiPropertyOptional({
 		description:
 			"How many items the provider counts in this List but does not return. Present when acceptMissing can sync the List without them.",
@@ -301,7 +366,30 @@ export class IntegrationIssueDto {
 	@ApiPropertyOptional({ type: SyncRecordDto }) remote?: SyncRecordDto;
 	@ApiProperty({ type: [SyncRecordDto] }) candidates: SyncRecordDto[];
 }
+export class IntegrationIssueGroupsDto {
+	@ApiProperty({
+		type: "integer",
+		description: "Watch date conflicts one choice can settle together.",
+	})
+	watchDates: number;
+	@ApiProperty({
+		type: "integer",
+		description: "Rating conflicts one choice can settle together.",
+	})
+	ratings: number;
+	@ApiProperty({
+		type: "integer",
+		description: "Lists, watchlist and Favorites.",
+	})
+	lists: number;
+	@ApiProperty({ type: "integer" }) other: number;
+}
 export class IntegrationIssuesDto extends PaginationMetaDto {
+	@ApiProperty({
+		type: IntegrationIssueGroupsDto,
+		description: "How many items the whole view has, whatever the filter.",
+	})
+	groups: IntegrationIssueGroupsDto;
 	@ApiProperty({ type: [IntegrationIssueDto] }) items: IntegrationIssueDto[];
 }
 export class IntegrationMatchCandidateDto {

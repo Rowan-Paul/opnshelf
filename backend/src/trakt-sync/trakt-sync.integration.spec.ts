@@ -140,6 +140,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 	};
 	const localApi = {
 		validateMatch: vi.fn(async () => undefined),
+		titles: vi.fn(async (_keys: string[]) => new Map()),
 		snapshot: vi.fn(
 			async (
 				_did?: string,
@@ -615,10 +616,11 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		await tick();
 		showFromIndex([curated("list:local", ["12"])]);
 		const shownTo = async () =>
-			(await service.listIssues(userDid, {})).items[0].opnshelf?.displayValue;
+			(await service.listIssues(userDid, {})).items[0].listComparison
+				?.onlyOpnshelf;
 		const [{ id, opnshelfVersion }] = (await service.listIssues(userDid, {}))
 			.items;
-		expect(await shownTo()).not.toContain("movie 13");
+		expect(await shownTo()).not.toContain("Movie 13");
 		await service.resolveIssue(userDid, id, {
 			action: "remote",
 			opnshelfVersion,
@@ -628,7 +630,7 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect((await service.listIssues(userDid, {})).items[0].issue).toBe(
 			LOCAL_CHANGED,
 		);
-		expect(await shownTo()).toContain("movie 13");
+		expect(await shownTo()).toContain("Movie 13");
 		// This choice is about the real List, so an index that stays behind is fine.
 		const [reviewed] = (await service.listIssues(userDid, {})).items;
 		await service.resolveIssue(userDid, id, {
@@ -2975,6 +2977,110 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		const last = await service.listIssues(userDid, { page: 99, pageSize: 10 });
 		expect(last).toMatchObject({ page: 3, total: 25, hasNextPage: false });
 		expect(last.items).toHaveLength(5);
+	});
+
+	it("counts and filters groups, and keeps the open item when others leave", async () => {
+		await configure();
+		const { id: connectionId } =
+			await db.integrationConnection.findFirstOrThrow({ where: { userDid } });
+		const linked = { linked: true, issue: "Choose which watch date to keep." };
+		const rows = [
+			{ kind: "watch", localKey: "l1", remoteKey: "r1", ...linked },
+			// Only one side is left, so a choice for all Watch dates skips it.
+			{ kind: "watch", localKey: "l2", ...linked },
+			{
+				kind: "rating",
+				issue: "Both services have different Ratings. Choose which to use.",
+			},
+			{ kind: "rating", issue: "This item could not sync. Retry when ready." },
+			{ kind: "favorites", issue: "Choose which version to keep." },
+		];
+		const ids: string[] = [];
+		for (const [i, row] of rows.entries())
+			ids.push(
+				(
+					await db.integrationEntry.create({
+						data: { connectionId, createdAt: new Date(i + 1), ...row },
+					})
+				).id,
+			);
+		const one = { pageSize: 1 };
+		expect(await service.listIssues(userDid, one)).toMatchObject({
+			total: 5,
+			groups: { watchDates: 1, ratings: 1, lists: 1, other: 2 },
+		});
+		const other = await service.listIssues(userDid, { group: "other" });
+		expect(other.items.map((item) => item.id)).toEqual([ids[1], ids[3]]);
+		expect(other).toMatchObject({ total: 2, groups: { ratings: 1 } });
+		await service.resolveIssue(userDid, ids[0], { action: "ignore" });
+		const open = { ...one, page: 3, itemId: ids[2] };
+		expect(await service.listIssues(userDid, open)).toMatchObject({
+			page: 2,
+			items: [{ id: ids[2] }],
+		});
+		await service.resolveIssue(userDid, ids[2], { action: "ignore" });
+		// The open item left, so the requested page answers.
+		expect(await service.listIssues(userDid, open)).toMatchObject({
+			page: 3,
+			items: [{ id: ids[4] }],
+		});
+		await expect(
+			service.resolveIssue(userDid, ids[0], {
+				action: "undo",
+				applyToAll: true,
+				expectedCount: 3,
+			}),
+		).rejects.toThrow("covers 2 items instead of 3");
+		await service.resolveIssue(userDid, ids[0], {
+			action: "undo",
+			applyToAll: true,
+			expectedCount: 2,
+		});
+		expect(await service.status(userDid)).toMatchObject({
+			needsAttention: 5,
+			ignored: 0,
+		});
+		// It would settle the other Rating and leave the one on screen.
+		await expect(
+			service.resolveIssue(userDid, ids[3], {
+				action: "remote",
+				allRatings: true,
+			}),
+		).rejects.toThrow("only available for Rating conflicts");
+	});
+
+	it("names what differs between Lists and what either choice removes", async () => {
+		await db.movie.upsert({
+			where: { movieId: "990012" },
+			create: { movieId: "990012", title: "Stored", releaseYear: 1995 },
+			update: {},
+		});
+		localApi.titles.mockResolvedValue(
+			new Map([["movie:990014", { title: "Looked up", year: null }]]),
+		);
+		localRecords = [curated("list:local", ["990012", "990013"])];
+		remoteRecords = [
+			{ ...curated("list:22", ["990014", "990013"]), remoteId: 22 },
+		];
+		await configureLists("both");
+		await tick();
+		const [shown] = (await service.listIssues(userDid, {})).items;
+		expect(shown.listComparison).toEqual({
+			onlyOpnshelf: ["Stored (1995)"],
+			onlyRemote: ["Looked up"],
+			inBoth: ["Movie 990013"],
+			changes: [],
+			removedFromOpnshelf: ["Stored (1995)"],
+			removedFromRemote: ["Looked up"],
+		});
+		await service.resolveIssue(userDid, shown.id, {
+			action: "remote",
+			opnshelfVersion: shown.opnshelfVersion,
+			remoteVersion: shown.remoteVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["990014", "990013"]);
+		await db.movie.delete({ where: { movieId: "990012" } });
 	});
 
 	it("imports a Watch once and follows a linked remote deletion without echo writes", async () => {

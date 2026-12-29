@@ -259,7 +259,7 @@ does not block a separate unconfirmed List.
 | Manage sync | Dedicated Trakt Sync page with dialogs | Dedicated screen with native sheets |
 | Record choices | Dialog, retaining all eight scopes | Native sheet, retaining all eight scopes |
 | Confirm settings or conflict choice | Dialog | Native sheet |
-| Ignored items | Separate dialog; Restore item returns it to Needs attention | Separate sheet with Done and Restore item |
+| Ignored items | Own page (`?view=ignored`); Restore and Restore all return items to Needs attention | Own screen with the same choices |
 | Initial Import | Onboarding dialog | Existing separate onboarding step |
 
 The new Review implementation from PR #494 is preserved. Local persisted tests
