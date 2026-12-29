@@ -38,7 +38,6 @@ const comment = z.object({
 	id: z.number().int().positive(),
 	comment: z.string(),
 	spoiler: z.boolean(),
-	review: z.boolean(),
 	parent_id: z.number().nullable().optional(),
 	created_at: z.string().datetime().optional(),
 });
@@ -182,12 +181,8 @@ export async function snapshotContent(
 				}),
 				visibility: "public",
 				createdAt: c.created_at,
-				...(c.review ? {} : { noCounterpart: true }),
-				problem:
-					record.problem ??
-					(!c.review
-						? "This is a short Trakt comment, not a Review. It was preserved on Trakt; ignore it to keep it out of sync."
-						: undefined),
+				// Opnshelf has no Reviews of Lists or people, so there is nothing to choose.
+				...(record.problem ? { noCounterpart: true } : {}),
 			});
 		}
 	}
@@ -384,10 +379,10 @@ export function validateOutboundContent(desired: SyncRecord) {
 	const value = contentValue(desired);
 	if (
 		desired.kind === "review" &&
-		value.content.trim().split(/\s+/u).length < 200
+		value.content.trim().split(/\s+/u).length < 5
 	)
 		throw new Error(
-			"Trakt classifies Reviews at 200 words. Shorter text stays in Opnshelf; no text was padded.",
+			"Trakt needs at least 5 words. This Review stays in Opnshelf unless you make it longer.",
 		);
 	if (desired.kind === "library" && (value.notes || value.boxSet))
 		throw new Error(

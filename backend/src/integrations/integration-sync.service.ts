@@ -232,6 +232,11 @@ const LIST_CONFLICT =
 	"Both services changed this List. Choose which version to keep; choosing a missing version deletes the other.";
 // Every issue about a List that a provider returned short contains this.
 const LIST_GAP = "returned an incomplete List";
+// Saved before 2026-12-29, when only Trakt comments of 200 words or more synced as Reviews.
+const SHORT_REVIEW_ISSUES = [
+	"This is a short Trakt comment, not a Review.",
+	"Trakt classifies Reviews at 200 words.",
+];
 // The index trailed the repository when the User chose. Show the repository's
 // version for this issue, so the next choice is about what Sync really changes.
 export const LOCAL_CHANGED =
@@ -1249,7 +1254,7 @@ export abstract class IntegrationSyncService<Credential>
 			if (e.localKey || e.linked || e.pending) continue;
 			const r = remoteByKey.get(e.remoteKey ?? "");
 			if (!r || r.value === null || r.noCounterpart) continue;
-			// A short comment had no counterpart, so its Review was saved separately.
+			// Short comments did not sync before 2026-12-29, so their Review was saved separately.
 			const wasComment = readRecord(e.remoteBase)?.problem && !r.problem;
 			const separate = (l: SyncRecord) =>
 				wasComment && e.kind === "review"
@@ -3116,8 +3121,12 @@ export abstract class IntegrationSyncService<Credential>
 				fillEmpty: c.historyScope === "all",
 			};
 			if (entry.issue && !entry.resolution && !entry.pending) {
-				// Held before Sync could settle these Lists without a choice.
+				// Held before Sync could settle these items without a choice.
 				const settled =
+					(entry.kind === "review" &&
+						SHORT_REVIEW_ISSUES.some((issue) =>
+							entry.issue?.startsWith(issue),
+						)) ||
 					(r?.missingItems && entry.issue.includes(LIST_GAP)) ||
 					(entry.issue === LIST_CONFLICT &&
 						!entry.linked &&
