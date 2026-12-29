@@ -15,6 +15,8 @@ function host(name: string) {
 		createElement(name, props, children);
 }
 
+vi.mock("react-native-keyboard-controller", () => ({}));
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({}));
 vi.mock("expo-router", () => ({
 	router: { back: state.back, dismissTo: state.dismissTo },
 	Slot: host("slot"),

@@ -1,8 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
 import { Check, ChevronDown, Search, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, View } from "react-native";
+import {
+	PageSheetModal,
+	usePageSheetInsets,
+} from "@/components/ui/page-sheet-modal";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { COUNTRY_NAMES, SORTED_COUNTRIES } from "@/lib/countries";
@@ -27,7 +30,7 @@ export function CountryPicker({
 	const colors = useThemeColors();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const insets = useSafeAreaInsets();
+	const insets = usePageSheetInsets();
 	const listStyle = useTwStyle("px-4 pb-8");
 
 	const selectedName = COUNTRY_NAMES[value] ?? value;
@@ -58,12 +61,7 @@ export function CountryPicker({
 				<ChevronDown color={colors.mutedForeground} size={18} />
 			</Pressable>
 
-			<Modal
-				visible={open}
-				animationType="slide"
-				presentationStyle="pageSheet"
-				onRequestClose={close}
-			>
+			<PageSheetModal visible={open} onRequestClose={close}>
 				<View
 					className="flex-1 bg-background"
 					style={{ paddingTop: insets.top }}
@@ -128,7 +126,7 @@ export function CountryPicker({
 						}}
 					/>
 				</View>
-			</Modal>
+			</PageSheetModal>
 		</>
 	);
 }
