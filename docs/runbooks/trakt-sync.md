@@ -206,9 +206,10 @@ held until Trakt collection privacy is verified. The current official API guide
 and response contracts disagree about collection metadata; live-account payload
 verification remains a rollout prerequisite for format fidelity.
 
-Only authored top-level Reviews transfer. Replies are excluded. Short comments
-(`noCounterpart`) are reported only if they synced as a Review before, and outgoing Reviews must meet Trakt's 200-word and English
-rules. No translation, text padding or truncation is performed. Review titles
+Every authored top-level comment on a movie, show, season or episode transfers as a
+Review, whatever its length. Replies are excluded, and comments on Lists or people
+(`noCounterpart`) are skipped without asking. Outgoing Reviews must meet Trakt's
+5-word and English rules. No translation, text padding or truncation is performed. Review titles
 remain local; imports use the media title. Imported Reviews disable Blog Mirrors
 and never create Bluesky Cross-posts. Incoming edits/deletion of an existing Review
 with a Blog Mirror are held: manage that Review in Opnshelf or use its version.
@@ -228,7 +229,7 @@ provider backoff. Structured recovery and remote-presence fields distinguish
 unconfirmed writes from known missing versions.
 
 Export validation runs before saving a pending content intent. In particular,
-Reviews below Trakt's 200-word minimum remain in Opnshelf with an actionable
+Reviews below Trakt's 5-word minimum remain in Opnshelf with an actionable
 validation message. Existing invalid pending intents are cleared when validation
 proves that export cannot be attempted. Known rejected creations can retry;
 network failures retain their uncertain intent. A uniquely matching complete

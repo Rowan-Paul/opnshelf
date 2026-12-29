@@ -94,7 +94,7 @@ describe("Trakt content adapters", () => {
 			snapshotContent({ request }, "fixture", { notes: true }),
 		).rejects.toThrow("incomplete");
 	});
-	it("keeps short comments visible without publishing them as Reviews and omits replies", async () => {
+	it("reads comments of any length as Reviews and omits replies", async () => {
 		const comment = {
 			id: 1,
 			comment: "[spoiler]This is a plot detail[/spoiler]",
@@ -116,17 +116,27 @@ describe("Trakt content adapters", () => {
 						movie,
 						comment: { ...comment, id: 3, parent_id: 1 },
 					},
+					{ type: "list", list: {}, comment: { ...comment, id: 4 } },
 				],
-				3,
+				4,
 			),
 		);
 		const reviews = await snapshotContent({ request }, "fixture", {
 			reviews: true,
 		});
-		expect(reviews).toHaveLength(2);
+		expect(reviews.map((r) => r.key)).toEqual([
+			"review:1",
+			"review:2",
+			"review:4",
+		]);
 		expect(contentValue(reviews[0]).spoiler).toBe(true);
-		expect(reviews[1].problem).toContain("short Trakt comment");
-		expect(reviews.map((r) => r.noCounterpart)).toEqual([undefined, true]);
+		expect(reviews[1].problem).toBeUndefined();
+		// A comment on a List has nothing to sync with.
+		expect(reviews.map((r) => r.noCounterpart)).toEqual([
+			undefined,
+			undefined,
+			true,
+		]);
 	});
 	it("does not guess Digital ownership when collection format metadata is absent", async () => {
 		const request = vi.fn(async (path: string) =>
@@ -209,14 +219,14 @@ describe("Trakt content adapters", () => {
 			]),
 		).toEqual([]);
 	});
-	it("rejects short outbound Reviews without padding or writing them", async () => {
+	it("rejects outbound Reviews under five words without padding or writing them", async () => {
 		const request = vi.fn(
 			async (_path: string, _token?: string, _body?: unknown) =>
 				response([], 0),
 		);
 		await expect(
 			writeContent({ request }, "fixture", record("review"), false),
-		).rejects.toThrow("200 words");
+		).rejects.toThrow("5 words");
 		expect(request.mock.calls.every((call) => call.length === 2)).toBe(true);
 	});
 	it.each(["note", "library", "review"] as const)(

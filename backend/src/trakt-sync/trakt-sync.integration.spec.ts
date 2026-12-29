@@ -1782,59 +1782,135 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 		expect(remoteApi.write).not.toHaveBeenCalled();
 		const issue = (await service.listIssues(userDid, { view: "attention" }))
 			.items[0];
-		expect(issue.issue).toContain("200 words");
+		expect(issue.issue).toContain("5 words");
 		expect(issue.recovery).toBe("retry");
 		expect(
 			(await db.integrationEntry.findUniqueOrThrow({ where: { id: issue.id } }))
 				.pending,
 		).toBeNull();
 	});
-	const comment = (): SyncRecord => ({
+	const listComment = (): SyncRecord => ({
 		...content("review", "review:22", "Loved it"),
+		mediaType: "list",
+		mediaId: null,
 		noCounterpart: true,
-		problem: "This is a short Trakt comment, not a Review.",
+		problem: "This attachment type has no Opnshelf equivalent.",
 	});
 	it.each(["inbound", "outbound", "both"] as const)(
-		"does not ask about a short Trakt comment that never synced (%s)",
+		"does not ask about a Trakt comment on a List (%s)",
 		async (direction) => {
-			remoteRecords = [comment()];
+			remoteRecords = [listComment()];
 			await configureContent(direction, "review");
 			await tick();
-			expect((await service.status(userDid)).needsAttention).toBe(0);
-			// An older sync saved it as a problem.
-			await db.integrationEntry.updateMany({
-				where: ownedEntries(userDid),
-				data: { issue: comment().problem },
-			});
 			await tick();
 			expect((await service.status(userDid)).needsAttention).toBe(0);
 			expect(localRecords).toEqual([]);
 			expect(remoteApi.write).not.toHaveBeenCalled();
 		},
 	);
-	it("imports a short comment once Trakt counts it as a Review", async () => {
-		remoteRecords = [comment()];
-		await configureContent("inbound", "review");
+	// What an older sync saved for a short comment.
+	const heldComment =
+		"This is a short Trakt comment, not a Review. It was preserved on Trakt; ignore it to keep it out of sync.";
+	const holdComment = async (issue: string | null) => {
+		const [remote] = remoteRecords;
+		const { id } = await db.integrationConnection.findFirstOrThrow({
+			where: { userDid },
+		});
+		await db.integrationEntry.create({
+			data: {
+				connectionId: id,
+				kind: "review",
+				remoteKey: remote.key,
+				remoteBase: { ...remote, noCounterpart: true, problem: heldComment },
+				eligible: true,
+				issue,
+			},
+		});
+	};
+	it.each([
+		["inbound", heldComment],
+		["both", heldComment],
+		["both", null],
+	] as const)(
+		"imports a short comment an older sync held (%s, issue: %s)",
+		async (direction, issue) => {
+			remoteRecords = [content("review", "review:22", "Loved it")];
+			await configureContent(direction, "review");
+			await db.integrationEntry.deleteMany({ where: ownedEntries(userDid) });
+			await holdComment(issue);
+			await tick();
+			await tick();
+			expect(localRecords).toHaveLength(1);
+			expect(localRecords[0].value).toBe(remoteRecords[0].value);
+			expect((await service.status(userDid)).needsAttention).toBe(0);
+			expect(remoteApi.write).not.toHaveBeenCalled();
+		},
+	);
+	const heldReview =
+		"Trakt classifies Reviews at 200 words. Shorter text stays in Opnshelf; no text was padded.";
+	it("sends a short Review an older sync held", async () => {
+		localRecords = [
+			content("review", "review:mine", "Better than I had expected"),
+		];
+		await configureContent("outbound", "review");
+		await db.integrationEntry.updateMany({
+			where: ownedEntries(userDid),
+			data: {
+				issue: heldReview,
+			},
+		});
 		await tick();
-		remoteRecords = [content("review", "review:22")];
-		await tick();
-		expect(localRecords).toHaveLength(1);
+		expect(remoteRecords).toHaveLength(1);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
 	});
+	it.each([
+		["outbound", false],
+		["both", false],
+		["both", true],
+	] as const)(
+		"links a held Review the User posted on Trakt themselves (%s, ignored: %s)",
+		async (direction, ignored) => {
+			const text = "Better than I had expected";
+			localRecords = [content("review", "review:mine", text)];
+			await configureContent(direction, "review");
+			await db.integrationEntry.updateMany({
+				where: ownedEntries(userDid),
+				data: { issue: heldReview, ignored },
+			});
+			remoteRecords = [content("review", "review:22", text)];
+			await tick();
+			await tick();
+			expect(remoteApi.write).not.toHaveBeenCalled();
+			expect(localRecords).toHaveLength(1);
+			expect(
+				await db.integrationEntry.findMany({ where: ownedEntries(userDid) }),
+			).toMatchObject([
+				{
+					localKey: "review:mine",
+					remoteKey: "review:22",
+					linked: true,
+					ignored,
+					issue: ignored ? heldReview : null,
+				},
+			]);
+		},
+	);
 	it.each([null, "review:mine", "review:22"])(
-		"pairs a former short comment with the same Opnshelf Review (ignored: %s)",
+		"pairs a held short comment with the same Opnshelf Review (ignored: %s)",
 		async (ignoredKey) => {
 			localRecords = [content("review", "review:mine")];
-			remoteRecords = [comment()];
+			remoteRecords = [];
 			await configureContent("inbound", "review");
 			await tick();
+			remoteRecords = [content("review", "review:22")];
+			await holdComment(null);
 			if (ignoredKey)
 				await db.integrationEntry.updateMany({
 					where: ownedEntries(userDid, {
 						OR: [{ localKey: ignoredKey }, { remoteKey: ignoredKey }],
 					}),
-					data: { ignored: true, issue: comment().problem },
+					data: { ignored: true, issue: heldComment },
 				});
-			remoteRecords = [content("review", "review:22")];
 			await tick();
 			await tick();
 			expect(localRecords).toHaveLength(1);
@@ -1859,18 +1935,6 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(localRecords).toHaveLength(1);
 		},
 	);
-	it("asks about a synced Review that Trakt turned into a short comment", async () => {
-		remoteRecords = [content("review", "review:22")];
-		await configureContent("inbound", "review");
-		await tick();
-		expect(localRecords).toHaveLength(1);
-		remoteRecords = [comment()];
-		await tick();
-		expect(localRecords).toHaveLength(1);
-		expect(
-			(await service.listIssues(userDid, { view: "attention" })).items,
-		).toMatchObject([{ issue: comment().problem }]);
-	});
 	it("repairs legacy short-Review intents instead of asking for a missing version", async () => {
 		localRecords = [content("review", "review:short", "A short review")];
 		await configureContent("outbound", "review");

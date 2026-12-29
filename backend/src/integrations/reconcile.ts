@@ -45,8 +45,8 @@ export type SyncRecord = {
 	// `value` then holds the returned ones, and the List stays unreadable until
 	// the User accepts exactly this gap.
 	missingItems?: number;
-	// A provider record Opnshelf has no counterpart for, such as a short Trakt
-	// comment. Its `problem` only matters if the record synced before.
+	// A provider record Opnshelf has no counterpart for, such as a Trakt
+	// comment on a List. Its `problem` only matters if the record synced before.
 	noCounterpart?: boolean;
 	visibility?: "public" | "private";
 	createdAt?: string;

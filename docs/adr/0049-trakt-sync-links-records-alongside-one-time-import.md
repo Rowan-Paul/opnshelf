@@ -85,9 +85,22 @@ these itself. This narrows the rules above only where stated here.
   has, and deleting the List in Opnshelf, which would also delete the items Trakt
   never returned. A List deleted or renamed while it needed a choice still asks.
   Removing single items in Opnshelf is an ordinary edit and is sent without asking.
-- **Short comments.** A comment that never synced as a Review is not reported. It is
-  imported if Trakt later counts it as a Review, or linked when Opnshelf already has
-  the same Review.
+- **Short comments.** Superseded by "Trakt comments are Reviews" below.
+
+## Trakt comments are Reviews (2026-12-29)
+
+Trakt stores one kind of text and marks it as a review from 200 words. Sync followed
+that mark, so a comment of a few paragraphs was "not a Review" and stayed out of
+Opnshelf. The operator found that confusing: a Review in Opnshelf has no minimum
+length. Every top-level comment on a movie, show, season or episode is now a Review.
+
+- **Both directions.** Short Reviews are also sent to Trakt, from its minimum of 5
+  words. Otherwise editing an imported comment in Opnshelf could not be sent back.
+- **Items held before.** Sync imports or sends them on the next run without asking, or
+  links a comment to the same Review in Opnshelf. Ignored items stay ignored, and
+  future-only sync still leaves out history.
+- **Still left out.** Replies answer someone else's text. Comments on Lists or people
+  have no Opnshelf counterpart; Sync skips them without asking.
 
 ## One question per item (2026-12-29)
 
@@ -182,16 +195,15 @@ video/audio details need attention; never default an unknown Format to Digital.
 A different destination Format is not overwritten as an unrelated membership.
 Private outbound Library Items are held pending verified Trakt collection privacy.
 
-Sync authored top-level Reviews; short comments and replies are not imported as
-Reviews. A synced Review that Trakt reclassifies as a comment stays visible, so it
-cannot look deleted; see "Asking only when a choice matters" for other comments. Match existing unlinked Reviews
+Sync authored top-level comments of any length as Reviews; replies are not imported.
+See "Trakt comments are Reviews". Match existing unlinked Reviews
 only by identical content and spoiler state, with an unambiguous pair. Separate
 pieces about the same title remain separate Reviews. Preserve local Review titles;
 new imports use the media title as a neutral title. Inline Trakt spoiler markup
 sets the whole-Review Spoiler Flag without rewriting the original text.
 
-Trakt classifies text of at least 200 words as a Review and requires English.
-Hold shorter outbound Reviews instead of padding or publishing a short comment;
+Trakt requires at least 5 words and English. Hold shorter outbound Reviews instead
+of padding them;
 Trakt validation failures remain actionable. Imported Reviews disable blog
 mirroring and never create Bluesky Cross-posts. Inbound edits/deletion of existing
 Reviews with a Blog Mirror are held to avoid bypassing the managed mirror lifecycle.
