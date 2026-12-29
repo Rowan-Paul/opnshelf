@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { mediaHref } from "@/lib/media-href";
 import { posthog } from "@/lib/posthog";
-import { posterUrl } from "@/lib/tmdb";
+import { posterUrl, tmdbImageSource } from "@/lib/tmdb";
 import { useThemeColors } from "@/theme/colors";
 
 export function FeaturedContent({ isFocused }: { isFocused: boolean }) {
@@ -140,7 +140,7 @@ function FeaturedPoster({ item }: { item: FeaturedDto }) {
 		<View className="h-36 w-24 items-center justify-center overflow-hidden rounded-lg bg-background-subtle">
 			{item.posterPath && item.posterPath !== failedPoster ? (
 				<Image
-					source={{ uri: posterUrl(item.posterPath) }}
+					source={tmdbImageSource(posterUrl(item.posterPath))}
 					style={{ width: 96, height: 144 }}
 					contentFit="cover"
 					onError={() => setFailedPoster(item.posterPath)}

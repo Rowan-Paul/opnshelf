@@ -34,6 +34,7 @@ import { backdropUrl, posterUrl, yearFromDate } from "@/lib/tmdb";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
+import { useWideLayout } from "@/lib/use-wide-layout";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -47,6 +48,7 @@ export default function MovieDetailScreen() {
 		reviewId?: string;
 	}>();
 	useSharedReviewLink();
+	const wide = useWideLayout();
 	const scrollRef = useRef<ScrollViewInstance>(null);
 	const collectionRailY = useRef(0);
 
@@ -88,7 +90,10 @@ export default function MovieDetailScreen() {
 										}
 									/>
 								}
-								backdropUrl={backdropUrl(data.backdrop_path)}
+								backdropUrl={backdropUrl(
+									data.backdrop_path,
+									wide ? "w1280" : "w780",
+								)}
 								posterUrl={posterUrl(data.poster_path)}
 								rating={rating}
 							>

@@ -13,7 +13,7 @@ import {
 import { PosterProgress } from "@/components/media/poster-progress";
 import { Text } from "@/components/ui/text";
 import { showHref } from "@/lib/media-href";
-import { backdropUrl } from "@/lib/tmdb";
+import { backdropUrl, tmdbImageSource } from "@/lib/tmdb";
 import { useMarkUpNextEpisode } from "@/lib/use-up-next";
 import { useThemeColors } from "@/theme/colors";
 
@@ -70,7 +70,7 @@ export function UpNextTile({
 				>
 					{imagePath ? (
 						<Image
-							source={{ uri: backdropUrl(imagePath, "w780") }}
+							source={tmdbImageSource(backdropUrl(imagePath))}
 							style={{ position: "absolute", inset: 0 }}
 							contentFit="cover"
 							transition={{ duration: 200, skipOnCacheHit: "all" }}

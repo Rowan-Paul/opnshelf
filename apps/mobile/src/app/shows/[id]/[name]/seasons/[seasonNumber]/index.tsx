@@ -51,6 +51,7 @@ import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
 import { findShowProgress, useShowProgress } from "@/lib/use-show-progress";
 import { useUpNext } from "@/lib/use-up-next";
+import { useWideLayout } from "@/lib/use-wide-layout";
 import { webMediaUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -65,6 +66,7 @@ export default function SeasonDetailScreen() {
 		reviewId?: string;
 	}>();
 	useSharedReviewLink();
+	const wide = useWideLayout();
 	const showId = Number(id);
 	const seasonNum = Number(seasonNumber);
 	const listRef = useRef<FlatListInstance>(null);
@@ -192,7 +194,10 @@ export default function SeasonDetailScreen() {
 						<>
 							<DetailHero
 								title={data.name}
-								backdropUrl={backdropUrl(showData?.backdrop_path)}
+								backdropUrl={backdropUrl(
+									showData?.backdrop_path,
+									wide ? "w1280" : "w780",
+								)}
 								posterUrl={posterUrl(data.poster_path)}
 								posterHref={`/shows/${id}/${name}`}
 								rating={rating}

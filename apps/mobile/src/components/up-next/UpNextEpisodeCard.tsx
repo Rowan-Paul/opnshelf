@@ -9,7 +9,7 @@ import { PosterProgress } from "@/components/media/poster-progress";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { showHref } from "@/lib/media-href";
-import { backdropUrl } from "@/lib/tmdb";
+import { backdropUrl, tmdbImageSource } from "@/lib/tmdb";
 import {
 	findShowProgress,
 	useShowProgressForShow,
@@ -67,7 +67,7 @@ export function UpNextEpisodeCard({
 					<View style={{ aspectRatio: 16 / 9 }} className="bg-slate-800">
 						{imagePath ? (
 							<Image
-								source={{ uri: backdropUrl(imagePath, "w780") }}
+								source={tmdbImageSource(backdropUrl(imagePath))}
 								style={{ position: "absolute", inset: 0 }}
 								contentFit="cover"
 								transition={{ duration: 200, skipOnCacheHit: "all" }}
