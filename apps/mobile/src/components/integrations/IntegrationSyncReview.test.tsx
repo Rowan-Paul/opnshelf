@@ -26,6 +26,8 @@ afterAll(() => {
 
 const announce = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
+vi.mock("react-native-keyboard-controller", () => ({}));
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({}));
 vi.mock("react-native", () => ({
 	AccessibilityInfo: {
 		announceForAccessibilityWithOptions: announce,

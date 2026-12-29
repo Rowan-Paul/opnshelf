@@ -36,10 +36,8 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import {
-	Modal,
 	Pressable,
 	ScrollView,
-	StatusBar,
 	Switch,
 	Text,
 	useWindowDimensions,
@@ -49,6 +47,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IntegrationMark } from "@/components/integrations/IntegrationMark";
 import { usePermissionRequest } from "@/components/settings/permission-request";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
+import {
+	PageSheetModal,
+	usePageSheetInsets,
+} from "@/components/ui/page-sheet-modal";
 import { useAuth } from "@/lib/auth-context";
 import { beginHandoff } from "@/lib/auth-handoff";
 import { posthog } from "@/lib/posthog";
@@ -158,6 +160,7 @@ export function IntegrationSyncManager({
 	const rootKey = integrationKey(definition);
 	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
+	const sheetInsets = usePageSheetInsets();
 	const queryClient = useQueryClient();
 	const refresh = () => queryClient.invalidateQueries({ queryKey: rootKey });
 	const status = useQuery({
@@ -521,10 +524,9 @@ export function IntegrationSyncManager({
 				</Link>
 			)}
 			{editing && (
-				<Modal
+				<PageSheetModal
+					fitContent
 					visible
-					presentationStyle="pageSheet"
-					animationType="slide"
 					onRequestClose={() => setEditing(false)}
 				>
 					<ScrollView
@@ -532,9 +534,8 @@ export function IntegrationSyncManager({
 						className="bg-background"
 						contentContainerClassName="gap-5 px-5"
 						contentContainerStyle={{
-							paddingTop:
-								Math.max(insets.top, StatusBar.currentHeight ?? 0) + 24,
-							paddingBottom: insets.bottom + 32,
+							paddingTop: sheetInsets.top + 24,
+							paddingBottom: sheetInsets.bottom + 32,
 						}}
 					>
 						{editing && (
@@ -550,7 +551,7 @@ export function IntegrationSyncManager({
 							/>
 						)}
 					</ScrollView>
-				</Modal>
+				</PageSheetModal>
 			)}
 		</View>
 	);
@@ -587,6 +588,7 @@ export function SyncSettings({
 	const { width, fontScale } = useWindowDimensions();
 	const compactDirections = width / fontScale < 480;
 	const insets = useSafeAreaInsets();
+	const sheetInsets = usePageSheetInsets();
 	const managed =
 		status.status === "active" ||
 		status.status === "preparing" ||
@@ -677,10 +679,9 @@ export function SyncSettings({
 					</Pressable>
 				</View>
 				{choosingRecords && (
-					<Modal
+					<PageSheetModal
+						fitContent
 						visible
-						presentationStyle="pageSheet"
-						animationType="slide"
 						onRequestClose={() => setChoosingRecords(false)}
 					>
 						<ScrollView
@@ -688,9 +689,8 @@ export function SyncSettings({
 							className="bg-background"
 							contentContainerClassName="gap-4 px-5"
 							contentContainerStyle={{
-								paddingTop:
-									Math.max(insets.top, StatusBar.currentHeight ?? 0) + 24,
-								paddingBottom: insets.bottom + 32,
+								paddingTop: sheetInsets.top + 24,
+								paddingBottom: sheetInsets.bottom + 32,
 							}}
 						>
 							<Text
@@ -712,7 +712,7 @@ export function SyncSettings({
 							))}
 							<Action label="Done" onPress={() => setChoosingRecords(false)} />
 						</ScrollView>
-					</Modal>
+					</PageSheetModal>
 				)}
 			</View>
 			<Text className="font-medium text-foreground text-sm">Direction</Text>

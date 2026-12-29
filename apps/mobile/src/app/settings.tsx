@@ -495,6 +495,8 @@ export function SettingsCategoryScreen({
 				<ScrollView
 					className="flex-1"
 					contentContainerClassName="gap-6 py-6"
+					// Taps in a picker's modal reach this view first; pass them on while its keyboard is up.
+					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}
 				>
 					{section === "profile" && user && (

@@ -76,6 +76,7 @@ export function DetailColumns({
 							<ScrollView
 								style={{ flex: 1 }}
 								contentContainerStyle={{ gap: 24, paddingBottom: 48 }}
+								keyboardShouldPersistTaps="handled"
 								showsVerticalScrollIndicator={false}
 							>
 								{primary}
@@ -89,6 +90,7 @@ export function DetailColumns({
 							<ScrollView
 								ref={scrollRef}
 								contentContainerStyle={{ gap: 24, paddingBottom: 48 }}
+								keyboardShouldPersistTaps="handled"
 								showsVerticalScrollIndicator={false}
 								refreshControl={refreshControl}
 							>

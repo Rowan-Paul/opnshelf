@@ -17,7 +17,7 @@ import {
 	X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import {
 	SafeAreaView,
 	useSafeAreaInsets,
@@ -26,6 +26,7 @@ import { usePermissionRequest } from "@/components/settings/permission-request";
 import { BottomSheetModal } from "@/components/ui/bottom-sheet-modal";
 import { Button } from "@/components/ui/button";
 import { useDialog } from "@/components/ui/dialog";
+import { PageSheetModal } from "@/components/ui/page-sheet-modal";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
 import { beginHandoff } from "@/lib/auth-handoff";
@@ -624,18 +625,15 @@ export function PrivacySection({
 				</>
 			)}
 
-			<Modal
+			<PageSheetModal
 				visible={sheet === "lists" && data?.availability === "available"}
-				animationType="slide"
-				presentationStyle="pageSheet"
 				onRequestClose={() => setManageLists(false)}
 				onDismiss={sheetDidDismiss}
 			>
 				<View className="flex-1 bg-background">
 					<SafeAreaView
 						style={{ flex: 1 }}
-						// The page sheet is full screen on Android, so it needs the top inset too.
-						edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}
+						edges={Platform.OS === "ios" ? ["bottom"] : []}
 					>
 						<View className="flex-row items-center justify-between p-5">
 							<Text className="flex-1 font-semibold text-xl">
@@ -666,7 +664,7 @@ export function PrivacySection({
 						</ScrollView>
 					</SafeAreaView>
 				</View>
-			</Modal>
+			</PageSheetModal>
 			<BottomSheetModal
 				visible={sheet === "progress"}
 				statusBarTranslucent

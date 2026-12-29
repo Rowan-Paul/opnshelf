@@ -20,6 +20,8 @@ afterAll(() => {
 	else delete require.extensions[".png"];
 });
 
+vi.mock("react-native-keyboard-controller", () => ({}));
+vi.mock("@/components/ui/keyboard-sheet-modal", () => ({}));
 vi.mock("@/lib/posthog", () => ({
 	posthog: { capture: (...args: unknown[]) => mocks.capture(...args) },
 }));
