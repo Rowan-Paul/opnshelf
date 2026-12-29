@@ -48,6 +48,7 @@ import { Text } from "@/components/ui/text";
 import { UpNextServiceFilter } from "@/components/up-next/UpNextServiceFilter";
 import { useAuth } from "@/lib/auth-context";
 import { capturePickForMe } from "@/lib/product-events";
+import { posterUrl, tmdbImageSource } from "@/lib/tmdb";
 import { usePaneWidth, useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
 
@@ -469,9 +470,7 @@ function Picker({
 					{selection.posterPath && (
 						<Image
 							accessibilityLabel={`${selection.title} poster`}
-							source={{
-								uri: `https://image.tmdb.org/t/p/w342${selection.posterPath}`,
-							}}
+							source={tmdbImageSource(posterUrl(selection.posterPath))}
 							className="h-56 w-36 self-center rounded-xl"
 						/>
 					)}

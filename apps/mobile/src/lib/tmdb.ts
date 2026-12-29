@@ -8,6 +8,22 @@ import { formatCatalogueDate } from "@opnshelf/api";
  */
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 
+/**
+ * TMDB sends WebP only to clients that name it, and the native image libraries
+ * do not. The same picture is about a third smaller than the JPEG.
+ */
+const WEBP_HEADERS = { Accept: "image/webp,image/*;q=0.8" };
+
+/** Image source for a TMDB URL. Other URLs keep their default headers. */
+export function tmdbImageSource(url: string | undefined): {
+	uri?: string;
+	headers?: Record<string, string>;
+} {
+	return url?.startsWith(`${IMAGE_BASE}/`)
+		? { uri: url, headers: WEBP_HEADERS }
+		: { uri: url };
+}
+
 export function posterUrl(
 	path: string | null | undefined,
 	size: "w185" | "w342" | "w500" = "w342",
@@ -17,7 +33,7 @@ export function posterUrl(
 
 export function backdropUrl(
 	path: string | null | undefined,
-	size: "w780" | "w1280" | "original" = "w1280",
+	size: "w780" | "w1280" = "w780",
 ): string | undefined {
 	return path ? `${IMAGE_BASE}/${size}${path}` : undefined;
 }

@@ -10,6 +10,7 @@ import { Pressable, View } from "react-native";
 import { ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
+import { tmdbImageSource } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
@@ -86,7 +87,7 @@ function ServiceTile({
 			<View className="size-10 overflow-hidden rounded-xl border border-border bg-background-subtle">
 				{service.logoUrl ? (
 					<Image
-						source={{ uri: service.logoUrl }}
+						source={tmdbImageSource(service.logoUrl)}
 						style={logoStyle}
 						contentFit="cover"
 					/>

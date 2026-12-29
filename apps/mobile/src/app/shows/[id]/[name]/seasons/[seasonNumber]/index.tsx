@@ -40,12 +40,8 @@ import { DetailSkeleton, ListRowsSkeleton } from "@/components/ui/skeletons";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
-import {
-	backdropUrl,
-	formatLongDate,
-	posterUrl,
-	yearFromDate,
-} from "@/lib/tmdb";
+import { formatLongDate, posterUrl, yearFromDate } from "@/lib/tmdb";
+import { useDetailBackdrop } from "@/lib/use-detail-backdrop";
 import { useMediaRating } from "@/lib/use-media-rating";
 import { useRefreshActiveQueries } from "@/lib/use-refresh";
 import { useSharedReviewLink } from "@/lib/use-shared-review-link";
@@ -82,6 +78,7 @@ export default function SeasonDetailScreen() {
 		...showsControllerGetShowDetailsOptions({ path: { showId: id } }),
 		enabled: Boolean(id),
 	});
+	const backdrop = useDetailBackdrop(showData?.backdrop_path);
 	const { data: mediaRating } = useMediaRating({
 		mediaType: "season",
 		mediaId: id,
@@ -192,7 +189,7 @@ export default function SeasonDetailScreen() {
 						<>
 							<DetailHero
 								title={data.name}
-								backdropUrl={backdropUrl(showData?.backdrop_path)}
+								backdropUrl={backdrop}
 								posterUrl={posterUrl(data.poster_path)}
 								posterHref={`/shows/${id}/${name}`}
 								rating={rating}

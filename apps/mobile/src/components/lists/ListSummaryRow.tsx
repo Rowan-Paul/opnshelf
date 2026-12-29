@@ -6,7 +6,7 @@ import { ChevronRight, List } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { posterUrl } from "@/lib/tmdb";
+import { posterUrl, tmdbImageSource } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
@@ -47,7 +47,7 @@ export function ListSummaryRow({
 				{cover ? (
 					<>
 						<Image
-							source={{ uri: cover }}
+							source={tmdbImageSource(cover)}
 							style={fillStyle}
 							contentFit="cover"
 							blurRadius={28}
@@ -70,7 +70,7 @@ export function ListSummaryRow({
 				<View className="h-[72px] w-12 overflow-hidden rounded-md bg-background-subtle">
 					{cover ? (
 						<Image
-							source={{ uri: cover }}
+							source={tmdbImageSource(cover)}
 							style={posterStyle}
 							contentFit="cover"
 							transition={{ duration: 200, skipOnCacheHit: "all" }}

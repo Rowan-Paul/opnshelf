@@ -2,6 +2,7 @@ import { Image } from "expo-image";
 import { ImageOff } from "lucide-react-native";
 import { View } from "react-native";
 import { cn } from "@/lib/cn";
+import { tmdbImageSource } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
@@ -18,10 +19,13 @@ export function PosterImage({
 	url,
 	className = "",
 	contentFit = "cover",
+	defer = false,
 }: {
 	url: string | undefined;
 	className?: string;
 	contentFit?: "cover" | "contain";
+	/** Holds the image's place without downloading it yet. */
+	defer?: boolean;
 }) {
 	const colors = useThemeColors();
 	const style = useTwStyle(className);
@@ -39,9 +43,11 @@ export function PosterImage({
 		);
 	}
 
+	if (defer) return <View className={cn("bg-background-subtle", className)} />;
+
 	return (
 		<Image
-			source={{ uri: url }}
+			source={tmdbImageSource(url)}
 			style={style}
 			contentFit={contentFit}
 			transition={{ duration: 200, skipOnCacheHit: "all" }}

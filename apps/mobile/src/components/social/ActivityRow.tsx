@@ -121,7 +121,7 @@ export function ActivityRow({
 	const isMovieish = !!activity.movieId;
 	const poster =
 		posterUrl(activity.posterPath, "w185") ??
-		backdropUrl(activity.backdropPath, "w780");
+		backdropUrl(activity.backdropPath);
 	const href = activityMediaHref(
 		count > 1
 			? { ...activity, seasonNumber: undefined, episodeNumber: undefined }
