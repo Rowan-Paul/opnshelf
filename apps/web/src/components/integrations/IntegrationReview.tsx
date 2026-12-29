@@ -465,7 +465,7 @@ function ReviewCard({
 									act(
 										choice,
 										"mt-auto w-full",
-										value.type === "date" ? service : undefined,
+										item.kind === "watch" ? service : undefined,
 									)}
 							</dd>
 						</div>
