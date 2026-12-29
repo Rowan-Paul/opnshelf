@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { Check, ChevronDown, Search, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import {
 	PageSheetModal,
 	usePageSheetInsets,
@@ -104,8 +105,12 @@ export function CountryPicker({
 							return (
 								<Pressable
 									onPress={() => {
-										onChange(code);
 										close();
+										// The choice can unmount this picker (Where to Watch refetches).
+										// Unmounting with the keyboard up leaves a gap on Android (#595).
+										void KeyboardController.dismiss().then(() =>
+											onChange(code),
+										);
 									}}
 									className="flex-row items-center justify-between border-border/60 border-b py-3"
 								>
