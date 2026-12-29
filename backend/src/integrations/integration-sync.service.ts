@@ -1235,6 +1235,11 @@ export abstract class IntegrationSyncService<Credential>
 		);
 		const usedLocal = new Set(entries.map((e) => e.localKey));
 		const usedRemote = new Set(entries.map((e) => e.remoteKey));
+		const unpairedLocal = new Set(
+			entries
+				.filter((e) => !e.linked && !e.remoteKey && (e.issue || !e.pending))
+				.map((e) => e.localKey),
+		);
 		const localByKey = new Map(local.map((r) => [r.key, r]));
 		const remoteByKey = new Map(remote.map((r) => [r.key, r]));
 		const pendingByMedia = new Map<string, IntegrationEntry[]>();
@@ -1448,6 +1453,12 @@ export abstract class IntegrationSyncService<Credential>
 				const possibleReplacement =
 					r.kind === "watch" &&
 					(missingWatchWithoutBase || missingWatchMedia.has(mediaKey(r)));
+				// Its counterpart may be known already, without a match.
+				const nearUnpaired =
+					r.kind === "watch" &&
+					candidates(r, localByMedia.get(mediaKey(r)) ?? []).some((l) =>
+						unpairedLocal.has(l.key),
+					);
 				const matches =
 					r.mediaId || isListRecord(r)
 						? candidates(
@@ -1459,6 +1470,7 @@ export abstract class IntegrationSyncService<Credential>
 						: [];
 				const match =
 					// The watchlist and Favorites pair by role, so one problem is enough.
+					!nearUnpaired &&
 					(!r.problem || (isListRecord(r) && r.kind !== "list")) &&
 					matches.length === 1 &&
 					((r.kind !== "watch" &&
@@ -1493,7 +1505,9 @@ export abstract class IntegrationSyncService<Credential>
 						: (r.problem ??
 							(!r.mediaId && !isListRecord(r)
 								? "Choose a TMDB match for this title."
-								: possibleReplacement || (!match && matches.length)
+								: possibleReplacement ||
+										nearUnpaired ||
+										(!match && matches.length)
 									? isListRecord(r)
 										? "List pairing is ambiguous. Rename the Lists to distinguish them, then retry."
 										: isContentRecord(r)
@@ -3148,6 +3162,24 @@ export abstract class IntegrationSyncService<Credential>
 				// Filling a List would import history that future-only sync excludes.
 				fillEmpty: c.historyScope === "all",
 			};
+			// A Watch that never synced and is gone from both services leaves nothing
+			// to ask. Delete the entry instead of only its issue: a Watch that returns
+			// is then compared again, not transferred as a possible duplicate.
+			if (
+				entry.kind === "watch" &&
+				entry.issue &&
+				!l &&
+				!r &&
+				!entry.linked &&
+				!entry.resolution &&
+				!entry.pending
+			) {
+				await this.prisma.integrationEntry.delete({
+					select: { id: true },
+					where: { id: entry.id },
+				});
+				continue;
+			}
 			if (entry.issue && !entry.resolution && !entry.pending) {
 				// Held before Sync could settle these items without a choice.
 				const settled =

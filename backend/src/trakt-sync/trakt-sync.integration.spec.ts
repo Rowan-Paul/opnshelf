@@ -4318,6 +4318,77 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 			expect(localApi.write).not.toHaveBeenCalled();
 		},
 	);
+	async function heldPair() {
+		localRecords = [watch("local:1", "2020-01-01T12:00:25.000Z")];
+		remoteRecords = [watch("watch:1", "2020-01-01T12:03:25.000Z")];
+		await configure();
+		const { items } = await service.listIssues(userDid, {});
+		expect(items.map((item) => item.issue)).toEqual([
+			"Confirm whether these Watches are the same viewing.",
+			"Confirm whether these Watches are the same viewing.",
+		]);
+	}
+	it("drops the question about a Watch that is gone from both services", async () => {
+		await heldPair();
+		localRecords = [];
+		remoteRecords = [];
+		await tick();
+		expect((await service.listIssues(userDid, {})).items).toEqual([]);
+		expect(remoteApi.write).not.toHaveBeenCalled();
+		expect(localApi.write).not.toHaveBeenCalled();
+	});
+	it("asks again when a vanished Watch returns next to a similar one", async () => {
+		await heldPair();
+		const [returning] = remoteRecords;
+		remoteRecords = [];
+		await tick();
+		remoteRecords = [returning];
+		await tick();
+		await tick();
+		expect(
+			(await service.listIssues(userDid, {})).items.map((item) => item.issue),
+		).toEqual([
+			"Confirm whether these Watches are the same viewing.",
+			"Confirm whether these Watches are the same viewing.",
+		]);
+		expect(remoteApi.write).not.toHaveBeenCalled();
+		expect(localApi.write).not.toHaveBeenCalled();
+	});
+	it("asks before importing a Watch that returns after its Opnshelf counterpart", async () => {
+		localRecords = [watch("local:1", "2020-01-01T12:00:25.000Z")];
+		remoteRecords = [watch("watch:1", "2020-01-01T12:03:25.000Z")];
+		await configure("all", "inbound");
+		const [local, remote] = [localRecords, remoteRecords];
+		localRecords = [];
+		remoteRecords = [];
+		await tick();
+		localRecords = local;
+		await tick();
+		remoteRecords = remote;
+		await tick();
+		await tick();
+		const { items } = await service.listIssues(userDid, {});
+		expect(items).toHaveLength(1);
+		expect(items[0].candidates).toHaveLength(1);
+		expect(localApi.write).not.toHaveBeenCalled();
+	});
+	it("does not link a returning Watch while a similar one waits for a choice", async () => {
+		await heldPair();
+		const [returning] = remoteRecords;
+		remoteRecords = [];
+		await tick();
+		localRecords.push(watch("local:2", "2020-01-01T12:03:25.000Z"));
+		remoteRecords = [returning];
+		await tick();
+		expect(
+			await db.integrationEntry.count({
+				where: ownedEntries(userDid, { linked: true }),
+			}),
+		).toBe(0);
+		expect((await service.listIssues(userDid, {})).items).toHaveLength(3);
+		expect(remoteApi.write).not.toHaveBeenCalled();
+		expect(localApi.write).not.toHaveBeenCalled();
+	});
 	it("holds an exact Trakt ID replacement with multiple candidates for review", async () => {
 		localRecords = [watch("local:original")];
 		remoteRecords = [watch("watch:1")];
