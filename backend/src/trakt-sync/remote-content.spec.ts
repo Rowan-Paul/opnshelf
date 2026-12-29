@@ -219,6 +219,45 @@ describe("Trakt content adapters", () => {
 			]),
 		).toEqual([]);
 	});
+	it("updates the original Trakt comment when an imported Review is edited to exactly five words", async () => {
+		const edit = "The ending changed my mind";
+		const comment = {
+			id: 7,
+			comment: "Loved it",
+			spoiler: false,
+			review: false,
+		};
+		const request = vi.fn(
+			async (
+				path: string,
+				_token?: string,
+				body?: unknown,
+				method?: string,
+			) => {
+				if (path.startsWith("/users/me/comments"))
+					return response([{ type: "movie", movie, comment }], 1);
+				if (path.startsWith("/search/"))
+					return response([{ type: "movie", movie }]);
+				if (path === "/comments/7" && method === "PUT") {
+					expect(body).toMatchObject({ comment: edit, spoiler: false });
+					Object.assign(comment, body);
+					return response(comment);
+				}
+				throw new Error(`Unexpected request ${path}`);
+			},
+		);
+		const [linked] = await snapshotContent({ request }, "fixture", {
+			reviews: true,
+		});
+		await writeContent(
+			{ request },
+			"fixture",
+			record("review", encodeContent({ content: edit })),
+			false,
+			linked,
+		);
+		expect(comment.comment).toBe(edit);
+	});
 	it("rejects outbound Reviews under five words without padding or writing them", async () => {
 		const request = vi.fn(
 			async (_path: string, _token?: string, _body?: unknown) =>
