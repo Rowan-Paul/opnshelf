@@ -1,5 +1,8 @@
 import { contentValue } from "../integrations/content-value";
-import { IntegrationError } from "../integrations/integration-error";
+import {
+	IntegrationError,
+	SyncSnapshotChanged,
+} from "../integrations/integration-error";
 import { listValue, memberKey } from "../integrations/list-value";
 import type { SyncRecord } from "../integrations/reconcile";
 import {
@@ -99,6 +102,10 @@ export class PopfeedWriter {
 		previous?: SyncRecord | null,
 		onCreated?: (record: SyncRecord) => Promise<void>,
 	): Promise<void> {
+		if (!remove && record.visibility === "private")
+			throw unrepresentable(
+				"Popfeed records are public, so this private List is not sent. Make it public in Opnshelf to sync it.",
+			);
 		const repo = await this.repo.read();
 		if (record.kind === "watch")
 			return record.mediaType === "episode"
@@ -107,6 +114,8 @@ export class PopfeedWriter {
 		if (record.kind === "rating") return this.writeRating(repo, record, remove);
 		if (record.kind === "review")
 			return this.writeReview(repo, record, remove, previous, onCreated);
+		if (record.kind === "list" || record.kind === "watchlist")
+			this.assertNothingAdded(repo, record, remove, previous);
 		if (record.kind === "list")
 			return this.writeList(repo, record, remove, onCreated);
 		if (record.kind === "watchlist") return this.writeWatchlist(repo, record);
@@ -421,6 +430,38 @@ export class PopfeedWriter {
 		}
 	}
 
+	/** Never remove an item that was added after Sync compared this List. */
+	private assertNothingAdded(
+		repo: PopfeedRepository,
+		record: SyncRecord,
+		remove: boolean,
+		previous: SyncRecord | null | undefined,
+	) {
+		// A removal passes the List that Sync compared as the record itself.
+		const compared = remove ? record : previous;
+		if (compared === undefined) return;
+		const current = this.records(repo, record.kind).find(
+			(found) => found.key === (compared?.key ?? record.key),
+		);
+		if (!current) return;
+		const known = new Set(
+			[
+				...(compared ? listValue(compared).items : []),
+				...(remove ? [] : listValue(record).items),
+			].map(memberKey),
+		);
+		if (
+			// Items Opnshelf cannot hold only show as a problem, and would go too.
+			(remove && current.problem) ||
+			listValue(current).items.some((item) => !known.has(memberKey(item)))
+		)
+			throw new SyncSnapshotChanged(
+				"Popfeed changed during transfer. Sync will read a fresh snapshot.",
+				0,
+				5,
+			);
+	}
+
 	private assertMembers(members: ReturnType<typeof listValue>["items"]) {
 		const unsupported = members.filter(
 			(member) =>
@@ -489,6 +530,10 @@ export class PopfeedWriter {
 
 	/** A scoped read for confirming a write: every Popfeed record of that kind. */
 	async read(kind: SyncRecord["kind"]): Promise<SyncRecord[]> {
+		return this.records(await this.repo.read(), kind);
+	}
+
+	private records(repo: PopfeedRepository, kind: SyncRecord["kind"]) {
 		const types = {
 			watches: kind === "watch",
 			ratings: kind === "rating",
@@ -496,6 +541,6 @@ export class PopfeedWriter {
 			lists: kind === "list",
 			watchlist: kind === "watchlist",
 		};
-		return popfeedRecords(await this.repo.read(), types, this.timeZone);
+		return popfeedRecords(repo, types, this.timeZone);
 	}
 }

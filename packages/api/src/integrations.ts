@@ -10,6 +10,7 @@ import {
 } from "./generated/sdk.gen";
 import type {
 	IntegrationIssueDto,
+	IntegrationIssueGroupsDto,
 	IntegrationIssuesDto,
 	IntegrationMatchCandidateDto,
 	IntegrationResolveDto,
@@ -42,7 +43,13 @@ export type IntegrationApi = {
 	configure(settings: SyncSettingsDto): Promise<SyncStatusDto>;
 	action(action: SyncActionDto["action"]): Promise<SyncStatusDto>;
 	issues(
-		query: { view: "attention" | "ignored"; page: number; pageSize: number },
+		query: {
+			view: "attention" | "ignored";
+			page: number;
+			pageSize: number;
+			group?: keyof IntegrationIssueGroupsDto;
+			itemId?: string;
+		},
 		signal?: AbortSignal,
 	): Promise<IntegrationIssuesDto>;
 	resolve(id: string, choice: IntegrationResolveDto): Promise<SyncStatusDto>;
@@ -286,24 +293,6 @@ export function canApplyWatchDateChoiceToAll(
 	);
 }
 
-export const BULK_IGNORE_WARNING =
-	"All items in Needs attention will stop syncing and move to Ignored. You can restore them from View ignored.";
-
-export const BULK_WATCH_DATE_WARNING =
-	"This replaces the other service’s Watch dates for all Watch date conflicts. Check that you trust the dates on the service you chose.";
-
-export const BULK_RATING_WARNING =
-	"This replaces the other service’s Rating for every Rating conflict.";
-
-export function integrationResolutionLabel(
-	action: IntegrationResolveDto["action"],
-	sourceExists: boolean,
-	name: string,
-) {
-	if (action !== "remote" && action !== "opnshelf") return action;
-	return `Use ${action === "remote" ? name : "Opnshelf"}${sourceExists ? " (keep or restore this version)" : " (delete the other version)"}`;
-}
-
 export function acceptMissingItemsLabel(missingItems: number) {
 	return missingItems === 1
 		? "Sync without the missing item"
@@ -388,6 +377,16 @@ export function integrationElapsedTime(start: string | undefined, now: number) {
 		: `${minutes} min elapsed`;
 }
 
+function onlyNeedsReview(sync: SyncStatusDto | undefined): boolean {
+	return Boolean(
+		sync?.needsAttention &&
+			sync.status !== "disconnected" &&
+			sync.status !== "reconnect" &&
+			!sync.rateLimited &&
+			!sync.lastError,
+	);
+}
+
 /**
  * The one Integration the site-wide banner reports, given a status per entry
  * of INTEGRATIONS: the first that needs the User, otherwise the first that is
@@ -401,13 +400,16 @@ export function integrationBanner(
 	integration: IntegrationDefinition;
 	message: string;
 	error: boolean;
+	review?: boolean;
 } | null {
 	const rows = INTEGRATIONS.flatMap((integration, index) => {
 		const sync = statuses[index];
 		const retryTime = integrationRetryTime(sync, wallNow);
 		const retryLabel = retryTime ? `Retry scheduled for ${retryTime}` : null;
-		const alert =
-			sync?.rateLimited && retryLabel && sync.status !== "disconnected"
+		const review = onlyNeedsReview(sync);
+		const alert = sync && review
+			? `${sync.needsAttention.toLocaleString("en")} ${integration.name} ${sync.needsAttention === 1 ? "item needs" : "items need"} your attention`
+			: sync?.rateLimited && retryLabel && sync.status !== "disconnected"
 				? `${integration.name} sync hit a rate limit · ${retryLabel}`
 				: integrationErrorMessage(sync, integration.name);
 		if (
@@ -454,12 +456,23 @@ export function integrationBanner(
 					},
 				];
 			}
-			return alert ? [{ integration, message: alert, error: true }] : [];
+			return alert
+				? [{ integration, message: alert, error: true, ...(review && { review }) }]
+				: [];
 		}
 		const message =
-			(sync?.rateLimited ? alert : null) ??
+			(sync?.rateLimited || review ? alert : null) ??
 			integrationCatchUpMessage(sync, integration.name);
-		return message ? [{ integration, message, error: Boolean(alert) }] : [];
+		return message
+			? [
+					{
+						integration,
+						message,
+						error: Boolean(alert),
+						...(review && { review }),
+					},
+				]
+			: [];
 	});
 	return (
 		rows.find(
@@ -497,13 +510,6 @@ export function integrationStateMessage(
 			? `Sync will retry automatically at ${formatInstant(status.nextCheckAt, [], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
 			: "Sync will retry automatically.";
 	return null;
-}
-
-export function integrationUnconfirmedChoiceCopy(name: string) {
-	return `Check your ${name} account first. If this item is missing, choosing Opnshelf sends the current version to ${name} once, even if sync is now inbound. Choosing ${name} deletes the Opnshelf version. An earlier request could still complete and create a duplicate.`;
-}
-export function integrationMissingConfirmation(name: string) {
-	return `I checked ${name} and confirmed this item is missing.`;
 }
 
 export function integrationConnectionStatus(
@@ -683,6 +689,54 @@ export function isIntegrationSyncBusy(error: unknown): boolean {
 		"code" in error &&
 		error.code === "SYNC_BUSY"
 	);
+}
+
+export type IntegrationChoice = { id: string; body: IntegrationResolveDto };
+
+export function integrationChoiceState(
+	choices: {
+		status: string;
+		variables?: IntegrationChoice;
+		data?: number;
+		error?: unknown;
+		failureReason?: unknown;
+	}[],
+	item: IntegrationIssueDto,
+	refreshedAt: number,
+): { progress: string | null; error: unknown } {
+	const own = choices.filter(({ variables }) => variables?.id === item.id);
+	const relevant = choices.filter(({ variables }) => {
+		if (!variables) return false;
+		const { id, body } = variables;
+		return (
+			id === item.id ||
+			(item.ignored && body.applyToAll && body.action === "undo") ||
+			(!item.ignored &&
+				((body.allRatings &&
+					item.kind === "rating" &&
+					item.issue ===
+						"Both services have different Ratings. Choose which to use.") ||
+					(body.applyToAll &&
+						(body.action === "ignore" ||
+							canApplyWatchDateChoiceToAll(item, body.action)))))
+		);
+	});
+	const pending = relevant.filter(({ status }) => status === "pending").at(-1);
+	if (pending)
+		return {
+			progress: isIntegrationSyncBusy(pending.failureReason)
+				? "Waiting for the current sync to finish…"
+				: "Saving…",
+			error: null,
+		};
+	if (
+		relevant.some(
+			({ status, data }) => status === "success" && refreshedAt < (data ?? 0),
+		)
+	)
+		return { progress: "Saved. Refreshing items…", error: null };
+	const last = own.at(-1);
+	return { progress: null, error: last?.status === "error" ? last.error : null };
 }
 
 /** Retries a request the sync lease rejected (SYNC_BUSY) with thirty two-second

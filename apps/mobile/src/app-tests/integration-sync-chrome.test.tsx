@@ -22,7 +22,12 @@ const state = vi.hoisted(() => ({
 	pathname: "/",
 	authenticated: true,
 	otaPending: false,
-	banner: null as null | { message: string; error: boolean; progress?: number },
+	banner: null as null | {
+		message: string;
+		error: boolean;
+		progress?: number;
+		review?: boolean;
+	},
 }));
 const insets = { top: 44, right: 48, bottom: 24, left: 8 };
 
@@ -196,7 +201,7 @@ it("shows indeterminate progress and keeps warning links without a percentage", 
 		root.findAllByProps({ accessibilityRole: "progressbar" }),
 	).toHaveLength(0);
 	state.banner = {
-		message: "Trakt sync needs attention",
+		message: "Trakt sync error",
 		error: true,
 	};
 	render();
@@ -223,6 +228,23 @@ it.each([
 	state.authenticated = false;
 	render();
 	expect(root.findAll(isHost("pressable"))).toHaveLength(0);
+	expect(root.find(isHost("screen")).props.insets).toEqual(insets);
+});
+
+it("opens the items directly when only they need the User, and not from their own screen", () => {
+	state.banner = {
+		message: "2 Trakt items need your attention",
+		error: true,
+		review: true,
+	};
+	state.pathname = "/integrations/trakt";
+	const root = render();
+	expect(root.find(isHost("link")).props.href.pathname).toBe(
+		"/integrations/[provider]/attention",
+	);
+	state.pathname = "/integrations/trakt/attention";
+	render();
+	expect(root.findAll(isHost("warning"))).toHaveLength(0);
 	expect(root.find(isHost("screen")).props.insets).toEqual(insets);
 });
 

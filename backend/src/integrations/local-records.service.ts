@@ -57,6 +57,36 @@ export class LocalSyncRecords {
 			null,
 		);
 	}
+	/**
+	 * Name titles Opnshelf does not store, keyed like the input ("movie:603").
+	 * This only labels a comparison, so a title that cannot be read is left out,
+	 * and a very long List keeps the IDs of the rest.
+	 */
+	async titles(keys: string[]) {
+		const found = await Promise.all(
+			keys.slice(0, 40).map(async (key) => {
+				const id = key.slice(key.indexOf(":") + 1);
+				try {
+					const { title, date } = key.startsWith("movie:")
+						? await this.movies
+								.getMovieDetails(id)
+								.then((m) => ({ title: m.title, date: m.release_date }))
+						: await this.shows
+								.getShowDetails(id)
+								.then((s) => ({ title: s.name, date: s.first_air_date }));
+					return title
+						? ([
+								key,
+								{ title, year: Number(date?.slice(0, 4)) || null },
+							] as const)
+						: null;
+				} catch {
+					return null;
+				}
+			}),
+		);
+		return new Map(found.filter((entry) => entry !== null));
+	}
 	async validateMatch(record: SyncRecord, id: string) {
 		const media =
 			record.mediaType === "movie"
@@ -64,9 +94,16 @@ export class LocalSyncRecords {
 				: await this.shows.getShowDetails(id);
 		if (!media?.id) throw new Error("This title could not be found.");
 	}
+	/**
+	 * With `indexed`, Lists and content come from the Postgres index instead of the
+	 * User's repository. Watches and Ratings always do. Repository reads are paced
+	 * at one request per second for Sync, which is far too slow for a page; the
+	 * index may trail the repository, so use it for display and never to sync.
+	 */
 	async snapshot(
 		userDid: string,
 		options: {
+			indexed?: { listRkeys: string[] };
 			lists?: boolean;
 			watchlist?: boolean;
 			favorites?: boolean;
@@ -146,11 +183,19 @@ export class LocalSyncRecords {
 		const showTitles = new Map(ratedShows.map((s) => [s.showId, s.title]));
 		const lists =
 			options.lists || options.watchlist || options.favorites
-				? await this.lists.snapshot(userDid, options)
+				? options.indexed
+					? await this.lists.indexed(
+							userDid,
+							options,
+							options.indexed.listRkeys,
+						)
+					: await this.lists.snapshot(userDid, options)
 				: [];
 		const content =
 			options.notes || options.library || options.reviews
-				? await this.content.snapshot(userDid, options)
+				? options.indexed
+					? await this.content.indexed(userDid, options)
+					: await this.content.snapshot(userDid, options)
 				: [];
 		return [
 			...content,

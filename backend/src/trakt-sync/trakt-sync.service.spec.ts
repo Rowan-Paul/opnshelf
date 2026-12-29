@@ -8,6 +8,12 @@ import type { LocalSyncRecords } from "../integrations/local-records.service";
 import { TraktSyncClient, TraktSyncError } from "./trakt-sync.client";
 import { TraktSyncService } from "./trakt-sync.service";
 
+/** Titles come from the database; these fixtures store none. */
+const noStoredTitles = {
+	movie: { findMany: async () => [] },
+	show: { findMany: async () => [] },
+};
+
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
@@ -547,8 +553,10 @@ it("builds candidate comparisons only for the requested sync issue page", async 
 	}));
 	const service = new TraktSyncService(
 		{
+			...noStoredTitles,
 			integrationEntry: {
-				count: vi.fn(async () => entries.length),
+				// Counted once per group; every fixture is in the first one.
+				count: vi.fn(async () => 0).mockResolvedValueOnce(entries.length),
 				findMany: vi.fn(async (input) =>
 					input.select?.localKey
 						? [
@@ -625,6 +633,7 @@ it("parses saved title mappings once when paging unmatched Trakt records", async
 	}));
 	const service = new TraktSyncService(
 		{
+			...noStoredTitles,
 			integrationEntry: {
 				count: vi.fn(async () => entries.length),
 				findMany: vi.fn(async (input) =>
@@ -825,6 +834,7 @@ it.each([
 		};
 		const service = new TraktSyncService(
 			{
+				...noStoredTitles,
 				integrationEntry: {
 					count: vi.fn(async () => 2),
 					findMany: vi.fn(async (input) =>
@@ -958,6 +968,7 @@ it.each([
 		);
 		const service = new TraktSyncService(
 			{
+				...noStoredTitles,
 				integrationEntry: {
 					count: vi.fn(async () => entries.length),
 					findMany,
@@ -1056,6 +1067,7 @@ it.each([
 		);
 		const service = new TraktSyncService(
 			{
+				...noStoredTitles,
 				integrationEntry: {
 					count: vi.fn(async () => 2),
 					findMany,
@@ -1184,3 +1196,38 @@ it.each([
 		expect((await service.status("fixture")).catchUpTotal).toBe(expected);
 	},
 );
+
+it("opens a List issue from the index, asking only for that List", async () => {
+	const snapshot = vi.fn(async () => []);
+	const service = new TraktSyncService(
+		{
+			integrationEntry: {
+				count: vi.fn(async () => 1),
+				findMany: vi.fn(async () => [
+					{ id: "one", kind: "list", localKey: "list:abc", issue: "Conflict" },
+				]),
+			},
+		} as unknown as PrismaService,
+		{} as TraktSyncClient,
+		{ snapshot } as unknown as LocalSyncRecords,
+		parseEnvironment({ NODE_ENV: "test" }),
+		{} as WatchAccountLock,
+	);
+	service["requireConnection"] = vi.fn(
+		async () =>
+			({
+				id: "fixture",
+				lists: true,
+				direction: "both",
+				remoteSnapshot: [],
+			}) as unknown as NonNullable<
+				Awaited<ReturnType<(typeof service)["current"]>>
+			>,
+	);
+	await service.listIssues("fixture", { pageSize: 1 });
+	expect(snapshot).toHaveBeenCalledWith(
+		"fixture",
+		expect.objectContaining({ lists: true, indexed: { listRkeys: ["abc"] } }),
+		new Set(["list"]),
+	);
+});

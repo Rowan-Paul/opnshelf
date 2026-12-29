@@ -45,6 +45,9 @@ export type SyncRecord = {
 	// `value` then holds the returned ones, and the List stays unreadable until
 	// the User accepts exactly this gap.
 	missingItems?: number;
+	// A provider record Opnshelf has no counterpart for, such as a short Trakt
+	// comment. Its `problem` only matters if the record synced before.
+	noCounterpart?: boolean;
 	visibility?: "public" | "private";
 	createdAt?: string;
 };
@@ -53,6 +56,8 @@ export type Baseline = {
 	eligible: boolean;
 	localBase: SyncRecord | null;
 	remoteBase: SyncRecord | null;
+	// Let the first two-way sync fill an empty List from the other side.
+	fillEmpty?: boolean;
 };
 export type Decision = "none" | "push" | "pull" | "conflict";
 
@@ -71,6 +76,33 @@ export function listVersion(record: SyncRecord): string {
 		.digest("hex");
 }
 
+/** Identify the Opnshelf version of an item, so a choice covers only what the User saw. */
+export function shownVersion(record: SyncRecord | null): string {
+	// The title of a Review is the User's own, and no part of its fingerprint.
+	return createHash("sha256")
+		.update(JSON.stringify([fingerprint(record), record?.title]))
+		.digest("hex");
+}
+
+/**
+ * Identify the provider's version of an item in the same way. It leaves out the
+ * TMDB match, which Opnshelf adds, and the order of Lists that have none.
+ */
+export function shownRemoteVersion(record: SyncRecord | null): string {
+	return createHash("sha256")
+		.update(
+			JSON.stringify(
+				record && [
+					record.unordered && !record.unreadable
+						? sortedList(record)
+						: record.value,
+					record.visibility,
+				],
+			),
+		)
+		.digest("hex");
+}
+
 /** Read a List as complete when the User accepted exactly the gap it reports. */
 export function acceptMissingItems(
 	record: SyncRecord,
@@ -79,6 +111,97 @@ export function acceptMissingItems(
 	if (!record.missingItems || record.missingItems !== accepted) return record;
 	const { unreadable: _unreadable, problem: _problem, ...readable } = record;
 	return readable;
+}
+
+const listItems = (record: SyncRecord) =>
+	record.unreadable ? null : listValue(record).items;
+
+/** Whether replacing this List with the other one loses nothing the User entered. */
+export function isBlankList(record: SyncRecord, other: SyncRecord): boolean {
+	if (listItems(record)?.length !== 0) return false;
+	if (record.kind !== "list") return true;
+	const { description } = listValue(record);
+	return !description || description === listValue(other).description;
+}
+
+/** The side to copy when a first two-way sync meets one empty List. */
+function fillDirection(local: SyncRecord, remote: SyncRecord) {
+	if (!isListRecord(local)) return null;
+	const byRole = local.kind !== "list";
+	if (
+		(byRole
+			? listItems(remote)?.length
+			: listItems(remote) &&
+				remote.missingItems &&
+				local.title === remote.title) &&
+		isBlankList(local, remote)
+	)
+		return "pull";
+	// A remote that counts items it never returned is not proven empty.
+	if (
+		byRole &&
+		!remote.missingItems &&
+		listItems(local)?.length &&
+		isBlankList(remote, local)
+	)
+		return "push";
+	return null;
+}
+
+/**
+ * Whether reading a short List as complete continues what already synced with the
+ * same gap, without removing anything. Only removals need the User's acceptance.
+ * Leave out `local` only where nothing is transferred on the answer alone.
+ */
+export function keepsSyncedGap(
+	entry: {
+		linked: boolean;
+		eligible: boolean;
+		localBase: unknown;
+		remoteBase: unknown;
+		pending: unknown;
+	},
+	record: SyncRecord,
+	direction: Direction,
+	local?: SyncRecord | null,
+): boolean {
+	if (!record.missingItems) return false;
+	const readable = acceptMissingItems(record, record.missingItems);
+	const intent = entry.pending as {
+		direction?: string;
+		source?: unknown;
+	} | null;
+	const source = intent?.direction === "pull" && readRecord(intent.source);
+	if (source)
+		return (
+			source.missingItems === record.missingItems &&
+			fingerprint(source) === fingerprint(readable)
+		);
+	const base = entry.linked ? readRecord(entry.remoteBase) : null;
+	if (!base || base.missingItems !== record.missingItems) return false;
+	const returned = new Set(listItems(readable)?.map(memberKey));
+	const allReturned = (list: SyncRecord) =>
+		Boolean(listItems(list)?.every((item) => returned.has(memberKey(item))));
+	if (!allReturned(base)) return false;
+	if (local === undefined) return true;
+	// Deleting the remote List would also delete the items it never returned.
+	if (!local) return direction === "inbound";
+	// A two-way pull replaces the List, including items only Opnshelf has.
+	return (
+		direction !== "both" ||
+		decide(
+			{
+				linked: entry.linked,
+				eligible: entry.eligible,
+				localBase: readRecord(entry.localBase),
+				remoteBase: base,
+			},
+			local,
+			readable,
+			direction,
+		) !== "pull" ||
+		allReturned(local)
+	);
 }
 
 export function mediaKey(record: SyncRecord): string {
@@ -151,7 +274,8 @@ export function decide(
 	if (direction === "inbound") return remote || base.linked ? "pull" : "none";
 	if (direction === "outbound") return local || base.linked ? "push" : "none";
 	if (!base.linked) {
-		if (local && remote) return "conflict";
+		if (local && remote)
+			return (base.fillEmpty && fillDirection(local, remote)) || "conflict";
 		return local ? "push" : remote ? "pull" : "none";
 	}
 	if (localChanged && remoteChanged) return "conflict";

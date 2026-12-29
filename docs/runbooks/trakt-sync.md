@@ -48,11 +48,18 @@ contents until their first sync, so a List that changes in between asks again. A
 complete read clears the acceptance. A List that also has unsupported or
 unmatched items does not offer it.
 
+A short List that Opnshelf lacks, or has only as an empty List, is imported without
+asking (`applyFirstImports`). The link's `remoteBase` then records the gap, and
+`keepsSyncedGap` lets later versions through while the gap is the same and nothing
+synced before is missing. Nothing is saved in `acceptedMissingItems` for this.
+
 Saving settings queues an initial comparison. The UI reports that comparison is in progress and can be closed. Future changes only begins after that comparison finishes, based on record additions/changes rather than watch dates. Previously linked records remain linked across scope changes, pauses, and reconnection.
 
 A database lease serializes each account's operations, with a two-minute expiry and a thirty-second heartbeat. The worker checks due accounts every five seconds. A run reads nothing when nothing changed since a run that had nothing to do; [ADR 0052](../adr/0052-idle-sync-runs-yield-the-connection-lease.md#a-run-with-nothing-to-do-is-not-repeated-2026-12-26) lists when that applies. Each run holds the lease, which pausing, resuming, disconnecting and resolving Needs attention items also need, so an account is not run again for two minutes after a run that changed nothing; while a backlog drains, or right after a transfer, the next batch follows within five seconds. It ordinarily refreshes Trakt at fifteen-minute intervals and reads fresh remote state before potential outbound changes. The refresh keeps the saved Watches while Trakt reports no Watch activity; see [Unchanged Watch history](#unchanged-watch-history-december-26). Complete pagination and unchanged activity markers are required before using a remote snapshot. An incomplete read never proves deletion. Trakt request pacing and rate-limit responses can delay work.
 
 The first version uses complete snapshots rather than an incremental feed. Large histories can therefore take time to compare. Inbound transfers run in bounded batches of ten; Watch/Rating outbound work shares one full remote read across up to ten transfers and yields after 30 seconds between items. List/content outbound work yields after one item and scoped readback. Watch confirmation pages only the affected movie or episode history; Rating confirmation pages only its media category. The full pre-write snapshot is retained, so large outbound backlogs still scale with total history size. Scoped reads preserve unrelated cached records and do not advance the full-snapshot freshness timestamp. Request pacing is separated by access-token identity (hashed in memory). A durable pending intent recovers uncertain acknowledgements; after a failed attempt Sync retries it automatically once five minutes have passed, or immediately when the User chooses Retry. Item errors appear in Needs attention, while other eligible records continue. When a run yields with records still waiting, it stores that count and the largest backlog since sync last caught up; the status endpoint reports them as `remaining` and `progress`, which drive the site-wide Banner on both clients. Last successful check describes a completed reconciliation pass, not a claim that every unresolved item transferred.
+
+Needs attention shows the Opnshelf side from the Postgres index and makes no repository requests. Those are paced at one per 1.1 seconds per account, and a List read needs at least nine of them because it pages everything twice and the PDS returns a cursor on its last page too. That took nine seconds or more, even for a few Lists. The index can briefly trail the repository, so every choice carries the version that was shown (`opnshelfVersion`). Sync reads the repository before it applies the choice, and applies it only when the repository still holds that version. The choice also carries the provider's version (`remoteVersion`), for every kind of record: choosing a Trakt version that is gone by then would delete the one in Opnshelf. A choice for all Ratings needs both Ratings to exist still. Otherwise it applies nothing, drops an interrupted transfer and asks again; an issue about the Opnshelf side then shows the repository's version, which takes the slow read. Clients that do not send a version yet are compared with the index at that moment, which misses a difference the index has caught up with since the page loaded.
 
 A Trakt Watch date edit can replace its event ID. A missing linked event accompanied by a new Watch of the same title is held for confirmation, allowing the User to preserve the original Opnshelf Watch identity. Exact-minute deduplication limits, ambiguous and No date pairs are surfaced rather than changing dates or collapsing rewatches.
 
@@ -100,7 +107,10 @@ User's List default; new Trakt Lists inherit source visibility. One publication 
 watchlist. When List transfers are newly enabled, that same checkbox includes
 their publication warning. Private Opnshelf Lists are read and written through their own reference
 Space, with the existing account lock and migration hold. Only enabled private
-List types are accessed. Unsupported metadata representations and missing TMDB
+List types are accessed. With future-only history, a private List older than the
+connection stays out of sync until it changes: Sync could not read private Lists before 2026-12-28, so
+such a List is history when it first appears. Private Lists are never sent to Popfeed, whose records
+are public; they wait in Needs attention. Unsupported metadata representations and missing TMDB
 mappings become Needs attention; text is never truncated to fit another service.
 
 Initial one-way transfers merge destination-only memberships, and subsequent
@@ -197,7 +207,7 @@ and response contracts disagree about collection metadata; live-account payload
 verification remains a rollout prerequisite for format fidelity.
 
 Only authored top-level Reviews transfer. Replies are excluded. Short comments
-are unsupported, and outgoing Reviews must meet Trakt's 200-word and English
+(`noCounterpart`) are reported only if they synced as a Review before, and outgoing Reviews must meet Trakt's 200-word and English
 rules. No translation, text padding or truncation is performed. Review titles
 remain local; imports use the media title. Imported Reviews disable Blog Mirrors
 and never create Bluesky Cross-posts. Incoming edits/deletion of an existing Review
@@ -249,7 +259,7 @@ does not block a separate unconfirmed List.
 | Manage sync | Dedicated Trakt Sync page with dialogs | Dedicated screen with native sheets |
 | Record choices | Dialog, retaining all eight scopes | Native sheet, retaining all eight scopes |
 | Confirm settings or conflict choice | Dialog | Native sheet |
-| Ignored items | Separate dialog; Restore item returns it to Needs attention | Separate sheet with Done and Restore item |
+| Ignored items | Own page (`?view=ignored`); Restore and Restore all return items to Needs attention | Own screen with the same choices |
 | Initial Import | Onboarding dialog | Existing separate onboarding step |
 
 The new Review implementation from PR #494 is preserved. Local persisted tests

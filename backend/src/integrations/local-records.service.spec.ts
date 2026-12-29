@@ -230,6 +230,33 @@ it("looks up Rating titles without repeatedly scanning the media catalog", async
 	expect(reads).toBeLessThanOrEqual(movies.length);
 });
 
+it("reads Lists and content from the index when asked", async () => {
+	const repository = vi.fn();
+	const lists = vi.fn(async () => []);
+	const content = vi.fn(async () => []);
+	const local = new LocalSyncRecords(
+		{} as PrismaService,
+		{} as MoviesService,
+		{} as ShowsService,
+		{} as RatingsService,
+		{} as Pick<AuthService, "restore">,
+		{ snapshot: repository, indexed: lists } as unknown as LocalSyncLists,
+		{
+			snapshot: repository,
+			indexed: content,
+		} as unknown as import("./local-content.service").LocalSyncContent,
+	);
+	const options = {
+		lists: true,
+		notes: true,
+		indexed: { listRkeys: ["one"] },
+	};
+	await local.snapshot("fixture", options, new Set(["list", "note"]));
+	expect(lists).toHaveBeenCalledWith("fixture", options, ["one"]);
+	expect(content).toHaveBeenCalledWith("fixture", options);
+	expect(repository).not.toHaveBeenCalled();
+});
+
 it.each(["watch", "rating", "note"] as const)(
 	"does not load unrelated indexed history for a %s issue page",
 	async (kind) => {
