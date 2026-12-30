@@ -26,7 +26,10 @@ function shorten(message) {
 // Test names and errors are arbitrary text, so the fence must outlast any
 // backticks inside it.
 function codeBlock(text) {
-	const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length));
+	let longest = 0;
+	for (const [run] of text.matchAll(/`+/g)) {
+		longest = Math.max(longest, run.length);
+	}
 	const fence = "`".repeat(Math.max(3, longest + 1));
 	return `${fence}text\n${text}\n${fence}`;
 }

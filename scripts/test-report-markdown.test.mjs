@@ -122,3 +122,16 @@ test("the cap counts failed tests and load errors in report order", () => {
 	assert.doesNotMatch(output, /overflow|hidden/);
 	assert.match(output, /2 more failures in the full report/);
 });
+
+test("many separate backticks in a test name still produce a valid fence", () => {
+	const title = "`x".repeat(150_000) + "```";
+	const output = render({
+		numFailedTests: 1,
+		testResults: [{
+			name: "/repo/generated.test.ts",
+			status: "failed",
+			assertionResults: [{ ...passed, status: "failed", title, failureMessages: ["broken"] }],
+		}],
+	});
+	assert.ok(output.includes("````text\nFAIL generated.test.ts > " + title + "\n\nbroken\n````"));
+});
