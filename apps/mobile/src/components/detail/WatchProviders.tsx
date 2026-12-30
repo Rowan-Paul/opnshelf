@@ -15,6 +15,7 @@ import { Text } from "@/components/ui/text";
 import { useAuth } from "@/lib/auth-context";
 import { COUNTRY_NAMES } from "@/lib/countries";
 import { posthog } from "@/lib/posthog";
+import { tmdbImageSource } from "@/lib/tmdb";
 import { useTwStyle } from "@/lib/use-tw-style";
 import { useThemeColors } from "@/theme/colors";
 
@@ -49,7 +50,7 @@ function ProviderChip({
 		<View className="w-16 items-center gap-1.5">
 			<View className="size-10 overflow-hidden rounded-xl border border-border bg-background-subtle">
 				<Image
-					source={{ uri: `${PROVIDER_LOGO_BASE}${provider.logo_path}` }}
+					source={tmdbImageSource(`${PROVIDER_LOGO_BASE}${provider.logo_path}`)}
 					style={logoStyle}
 					contentFit="cover"
 				/>

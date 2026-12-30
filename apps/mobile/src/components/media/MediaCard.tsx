@@ -104,6 +104,7 @@ export const MediaCard = memo(function MediaCard({
 	isWatched,
 	onRemove,
 	isRemoving,
+	deferPoster,
 }: {
 	item: MediaCardItem;
 	actions?: boolean;
@@ -114,9 +115,17 @@ export const MediaCard = memo(function MediaCard({
 	onRemove?: () => void;
 	/** Spins the remove button while this card's removal is in flight. */
 	isRemoving?: boolean;
+	/** Leaves the image out until the card is close to the screen. */
+	deferPoster?: boolean;
 }) {
 	if (actions && !item.isIncomplete)
-		return <MediaCardWithActions item={item} watchCount={watchCount} />;
+		return (
+			<MediaCardWithActions
+				item={item}
+				watchCount={watchCount}
+				deferPoster={deferPoster}
+			/>
+		);
 	if (item.type === "show" && !item.episode && !item.isIncomplete) {
 		return (
 			<ReadOnlyShowMediaCard
@@ -125,6 +134,7 @@ export const MediaCard = memo(function MediaCard({
 				isWatched={isWatched}
 				onRemove={onRemove}
 				isRemoving={isRemoving}
+				deferPoster={deferPoster}
 			/>
 		);
 	}
@@ -141,6 +151,7 @@ export const MediaCard = memo(function MediaCard({
 			}
 			onRemove={onRemove}
 			isRemoving={isRemoving}
+			deferPoster={deferPoster}
 		/>
 	);
 });
@@ -151,12 +162,14 @@ function ReadOnlyShowMediaCard({
 	isWatched,
 	onRemove,
 	isRemoving,
+	deferPoster,
 }: {
 	item: MediaCardItem;
 	watchCount?: number;
 	isWatched?: boolean;
 	onRemove?: () => void;
 	isRemoving?: boolean;
+	deferPoster?: boolean;
 }) {
 	const progressQuery = useShowProgressForShow(item.id);
 	const progress = findShowProgress(progressQuery.data, item.id);
@@ -180,6 +193,7 @@ function ReadOnlyShowMediaCard({
 			isProgressLoading={progressQuery.isLoading}
 			onRemove={onRemove}
 			isRemoving={isRemoving}
+			deferPoster={deferPoster}
 		/>
 	);
 }
@@ -199,6 +213,7 @@ function MediaCardBase({
 	onLongPress,
 	onRemove,
 	isRemoving,
+	deferPoster,
 }: {
 	item: MediaCardItem;
 	/** Optional corner overlay rendered on top of the poster. */
@@ -213,6 +228,7 @@ function MediaCardBase({
 	onLongPress?: () => void;
 	onRemove?: () => void;
 	isRemoving?: boolean;
+	deferPoster?: boolean;
 }) {
 	return (
 		<Link href={href(item)} asChild>
@@ -232,10 +248,10 @@ function MediaCardBase({
 						<>
 							<PosterImage
 								url={
-									backdropUrl(item.backdropPath, "w780") ??
-									posterUrl(item.posterPath)
+									backdropUrl(item.backdropPath) ?? posterUrl(item.posterPath)
 								}
 								className="aspect-video w-full"
+								defer={deferPoster}
 							/>
 							<BackdropCaption item={item} />
 						</>
@@ -243,6 +259,7 @@ function MediaCardBase({
 						<PosterImage
 							url={posterUrl(item.posterPath)}
 							className="aspect-2/3 w-full"
+							defer={deferPoster}
 						/>
 					)}
 					{overlay}
@@ -383,9 +400,11 @@ function PosterCaption({ item }: { item: MediaCardItem }) {
 function MediaCardWithActions({
 	item,
 	watchCount,
+	deferPoster,
 }: {
 	item: MediaCardItem;
 	watchCount?: number;
+	deferPoster?: boolean;
 }) {
 	const colors = useThemeColors();
 	const { isAuthenticated, user } = useAuth();
@@ -601,6 +620,7 @@ function MediaCardWithActions({
 			<MediaCardBase
 				item={item}
 				overlay={cornerToggle}
+				deferPoster={deferPoster}
 				progress={availableShowProgress}
 				isProgressLoading={isProgressLoading}
 				onLongPress={

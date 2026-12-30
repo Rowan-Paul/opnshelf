@@ -33,7 +33,7 @@ import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { mediaHref } from "@/lib/media-href";
 import { posthog } from "@/lib/posthog";
-import { formatLongDate, posterUrl } from "@/lib/tmdb";
+import { formatLongDate, posterUrl, tmdbImageSource } from "@/lib/tmdb";
 import { webReviewUrl } from "@/lib/web-url";
 import { useThemeColors } from "@/theme/colors";
 
@@ -185,7 +185,7 @@ export default function ReviewDetailScreen() {
 							>
 								{poster ? (
 									<Image
-										source={{ uri: poster }}
+										source={tmdbImageSource(poster)}
 										style={{ width: 88, height: 132, borderRadius: 12 }}
 										contentFit="cover"
 									/>

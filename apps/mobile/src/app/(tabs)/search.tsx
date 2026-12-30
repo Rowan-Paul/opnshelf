@@ -35,8 +35,9 @@ import {
 	Users,
 	X,
 } from "lucide-react-native";
-import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { DiscoverRail } from "@/components/discover/DiscoverRail";
 import { GenreDiscover } from "@/components/discover/GenreDiscover";
 import { FeaturedContent } from "@/components/featured/FeaturedContent";
 import { MediaCard, type MediaCardItem } from "@/components/media/MediaCard";
@@ -60,12 +61,11 @@ import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
 import { personHref } from "@/lib/media-href";
 import { posthog } from "@/lib/posthog";
-import { profileUrl, yearFromDate } from "@/lib/tmdb";
+import { profileUrl, tmdbImageSource, yearFromDate } from "@/lib/tmdb";
 import { useDebounce } from "@/lib/use-debounce";
 import { useMediaCardColumns } from "@/lib/use-media-card-columns";
 import { ShowProgressScope } from "@/lib/use-show-progress";
 import { useTwStyle } from "@/lib/use-tw-style";
-import { useWideLayout } from "@/lib/use-wide-layout";
 import { useThemeColors } from "@/theme/colors";
 
 type Tab = "all" | "movies" | "shows" | "cast" | "people";
@@ -92,7 +92,7 @@ function CastCrewRow({ person }: { person: PersonSearchResultDto }) {
 				<View className="size-11 items-center justify-center overflow-hidden rounded-full bg-background-subtle">
 					{url ? (
 						<Image
-							source={{ uri: url }}
+							source={tmdbImageSource(url)}
 							style={{ width: 44, height: 44 }}
 							contentFit="cover"
 						/>
@@ -166,54 +166,6 @@ function toDiscoverCardItem(
 		rating: r.vote_average,
 	};
 }
-
-/**
- * Horizontal rail mirroring SimilarMedia's SimilarRail. Renders nothing when
- * empty. Memoised: the screen re-renders each time its tab gains or loses focus.
- */
-const DiscoverRail = memo(function DiscoverRail({
-	title,
-	items,
-	anchorFirstCard,
-}: {
-	title: string;
-	items: MediaCardItem[];
-	/** Marks the first poster as the Welcome Tour's long-press target. */
-	anchorFirstCard?: boolean;
-}) {
-	const wide = useWideLayout();
-	const cardWidth = wide ? 148 : 124;
-	if (items.length === 0) return null;
-	return (
-		<View className="pt-1 pb-3">
-			<Text className="mb-2 px-4 text-display-3 text-foreground">{title}</Text>
-			{/* Horizontal ScrollView, not FlatList: these rails live inside a
-			    vertical ScrollView, and nested VirtualizedLists mis-measure their
-			    height (later rails get clipped). Rails are short, so no
-			    virtualization needed. items-start: horizontal ScrollView content
-			    defaults to cross-axis stretch, which collapses aspect-ratio cards
-			    (see CircleFilterBar). */}
-			<ScrollView
-				horizontal
-				showsHorizontalScrollIndicator={false}
-				contentContainerClassName="items-start gap-4 px-4"
-			>
-				{items.map((item, cardIndex) => {
-					const key = `${item.type}-${item.id}`;
-					return anchorFirstCard && cardIndex === 0 ? (
-						<TourAnchor key={key} id="media-card" style={{ width: cardWidth }}>
-							<MediaCard item={item} actions />
-						</TourAnchor>
-					) : (
-						<View key={key} style={{ width: cardWidth }}>
-							<MediaCard item={item} actions />
-						</View>
-					);
-				})}
-			</ScrollView>
-		</View>
-	);
-});
 
 /** Default landing state of the search tab when the query is empty. */
 function DiscoverSections({

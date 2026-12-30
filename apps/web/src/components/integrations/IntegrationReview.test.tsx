@@ -48,11 +48,11 @@ const rating = (id: string, extra = {}) =>
 		candidates: [],
 		...extra,
 	}) as unknown as IntegrationIssueDto;
-const date = (id: string) =>
+const date = (id: string, value = "2024-03-03T20:15:00.000Z") =>
 	rating(id, {
 		kind: "watch",
 		issue: DATE,
-		opnshelf: record(id, "2024-03-03T20:15:00.000Z"),
+		opnshelf: record(id, value),
 		remote: record(id, "2024-03-04T01:15:00.000Z"),
 	});
 
@@ -162,6 +162,20 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	client.clear();
+});
+
+it.each([
+	"2024-03-03T20:15:00.000Z",
+	"No date",
+])("names both watch date services when Opnshelf shows %s", async (value) => {
+	queue = [date("Contact", value)];
+	mount();
+	await title("Contact");
+	for (const service of ["Opnshelf", "Trakt"]) {
+		expect(
+			screen.getByRole("button", { name: `Keep this date from ${service}` }),
+		).toBeTruthy();
+	}
 });
 
 it("names the exact change, then shows and focuses the next item", async () => {

@@ -40,9 +40,9 @@ export function useChangelogsState(
 			return data;
 		},
 		queryKey: readKey,
-		enabled: Boolean(userDid),
+		enabled: enabled && Boolean(userDid),
 		staleTime: 0,
-		refetchInterval: 60_000,
+		refetchInterval: feedOptions.refetchInterval ? 60_000 : false,
 	});
 	useEffect(() => {
 		if (feed.data) rememberNewestAtLoad(feed.data);

@@ -74,7 +74,7 @@ import {
 	openYearInReviewCard,
 	shareYearInReviewLink,
 } from "@/lib/share-year-in-review";
-import { posterUrl } from "@/lib/tmdb";
+import { posterUrl, tmdbImageSource } from "@/lib/tmdb";
 
 export type YearInReviewOwner = {
 	did: string;
@@ -452,7 +452,7 @@ function FallingCover({
 	return (
 		<Animated.View style={style}>
 			<Image
-				source={{ uri: posterUrl(title.posterPath, "w500") }}
+				source={tmdbImageSource(posterUrl(title.posterPath, "w500"))}
 				style={{ height, width: (height * 2) / 3, borderRadius: 3 }}
 			/>
 		</Animated.View>
@@ -714,7 +714,11 @@ function Cover({
 	const { ink, wall } = useContext(LookContext);
 	const url = posterUrl(title.posterPath, size);
 	return url ? (
-		<Image source={{ uri: url }} style={styles.cover} transition={200} />
+		<Image
+			source={tmdbImageSource(url)}
+			style={styles.cover}
+			transition={200}
+		/>
 	) : (
 		<View
 			className="items-center justify-center p-2"

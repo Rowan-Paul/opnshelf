@@ -38,7 +38,7 @@ import {
 import { MoviesService } from "../movies/movies.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShowsService } from "../shows/shows.service";
-import { TmdbServiceError } from "../tmdb/tmdb-http";
+import { TmdbNotFoundError, TmdbServiceError } from "../tmdb/tmdb-http";
 import type {
 	AddToListDto,
 	CreateListDto,
@@ -1339,6 +1339,7 @@ export class ListsService {
 		);
 	}
 
+	/** Returns "notFound" when TMDB has no such title, so it cannot be indexed. */
 	async indexListItemRecord(
 		uri: string,
 		cid: string,
@@ -1346,7 +1347,7 @@ export class ListsService {
 		userDid: string,
 		record: ListItemRecord,
 		source: ProjectionSource = "repository",
-	): Promise<void> {
+	): Promise<"notFound" | undefined> {
 		const list = await this.prisma.list.findFirst({
 			where: { userDid, rkey: record.listRkey },
 		});
@@ -1395,7 +1396,7 @@ export class ListsService {
 						`Failed to fetch movie ${mediaId} from TMDB, skipping item`,
 						err,
 					);
-					return;
+					return err instanceof TmdbNotFoundError ? "notFound" : undefined;
 				}
 			}
 		} else {
@@ -1410,7 +1411,7 @@ export class ListsService {
 						`Failed to fetch show ${mediaId} from TMDB, skipping item`,
 						err,
 					);
-					return;
+					return err instanceof TmdbNotFoundError ? "notFound" : undefined;
 				}
 			}
 		}
