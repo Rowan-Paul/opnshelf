@@ -42,7 +42,10 @@ function note(slug: string, publishedAt: string): Changelog {
 }
 
 // This is the announcement shipped with this bundle, not the newest server note.
-const installed = note("trakt-sync-asks-you-less", "2026-12-14T18:30:45.714Z");
+const installed = note(
+	"faster-discover-and-smoother-list-syncing",
+	"2026-12-14T18:30:45.714Z",
+);
 let renderer: ReactTestRenderer;
 let account = 0;
 beforeEach(() => {
