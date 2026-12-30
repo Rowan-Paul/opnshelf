@@ -184,7 +184,13 @@ function fixture(visibility: "public" | "private") {
 	};
 	const lists = {
 		indexListRecord: vi.fn(),
-		indexListItemRecord: vi.fn(),
+		indexListItemRecord: vi.fn(
+			async (
+				_uri: string,
+				_cid: string,
+				_rkey: string,
+			): Promise<"notFound" | undefined> => undefined,
+		),
 		deleteListRecord: vi.fn(),
 		deleteListItemRecord: vi.fn(),
 	};
@@ -220,7 +226,7 @@ function fixture(visibility: "public" | "private") {
 		privacy as unknown as ContentPrivacyCoordinator,
 		{ restore: async () => session } as unknown as Pick<AuthService, "restore">,
 	);
-	return { local, records, lists, calls, prisma, session };
+	return { local, records, positions, lists, calls, prisma, session };
 }
 
 describe("List PDS transfers", () => {
@@ -359,6 +365,68 @@ describe("List PDS transfers", () => {
 			expect(f.calls).toHaveLength(requests);
 		},
 	);
+	it.each(["public", "private"] as const)(
+		"keeps titles TMDB removed in a %s List without failing the transfer",
+		async (visibility) => {
+			const f = fixture(visibility);
+			const member = (mediaId: string) => ({
+				mediaType: "movie" as const,
+				mediaId,
+				season: 0,
+				episode: 0,
+				notes: "",
+			});
+			const ids = (record: SyncRecord | null) =>
+				record && listValue(record).items.map((i) => i.mediaId);
+			const removed = new Set(["328440", "329367"]);
+			const isRemoved = (itemRkey: string) =>
+				removed.has(
+					String(f.records.get(`${ITEM}/${itemRkey}`)?.value.mediaId),
+				);
+			f.lists.indexListItemRecord.mockImplementation(
+				async (_uri, _cid, itemRkey) =>
+					isRemoved(itemRkey) ? "notFound" : undefined,
+			);
+			// The index holds neither a row nor a position for them.
+			f.prisma.listItem.updateMany.mockImplementation(
+				async ({ where, data }) => {
+					if (isRemoved(where.rkey)) return { count: 0 };
+					f.positions.set(where.rkey, data.position);
+					return { count: 1 };
+				},
+			);
+			const list = (items: string[]): SyncRecord => ({
+				...desired,
+				value: encodeList({
+					name: "Weekend",
+					description: "",
+					items: items.map(member),
+				}),
+			});
+			const first = await f.local.write(
+				did,
+				list(["328440", "12"]),
+				null,
+				rkey,
+			);
+			expect(ids(first)).toEqual(["12", "328440"]);
+			const second = await f.local.write(
+				did,
+				list(["329367", "14", "328440", "12"]),
+				first,
+				rkey,
+			);
+			expect(ids(second)).toEqual(["14", "12", "328440", "329367"]);
+			expect(await f.local.snapshot(did)).toEqual([second]);
+		},
+	);
+	it("still fails when a membership is not indexed for another reason", async () => {
+		const f = fixture("public");
+		f.prisma.listItem.findUnique.mockResolvedValue(null);
+		await expect(f.local.write(did, desired, null, rkey)).rejects.toThrow(
+			"could not be indexed",
+		);
+	});
 	it("detects changed destination contents before mutating them", async () => {
 		const f = fixture("public");
 		const original = await f.local.write(did, desired, null, rkey);

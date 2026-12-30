@@ -676,6 +676,8 @@ const indexedLists = (
 			: [],
 	),
 });
+// What the last run read for an item in Needs attention, and what the index held.
+type ReadVersion = { record: SyncRecord | null; indexed: string };
 // Compare only the same media; scanning every link for every Watch
 // blocks the API event loop for large remote histories.
 const groupByMedia = (items: SyncRecord[]) => {
@@ -775,6 +777,13 @@ export abstract class IntegrationSyncService<Credential>
 	}
 	/** Reject a List the provider cannot hold, without truncating anything. */
 	protected validateOutboundList(_value: ListValue): void {}
+
+	/**
+	 * By connection and entry. Reading a repository takes ten seconds or more, so
+	 * Needs attention shows these while the index has not changed since. Losing
+	 * them on a restart only brings back the slower read until the next run.
+	 */
+	private readonly lastRead = new Map<string, Map<string, ReadVersion>>();
 
 	constructor(
 		protected readonly prisma: PrismaService,
@@ -1614,22 +1623,33 @@ export abstract class IntegrationSyncService<Credential>
 			page.items.map((entry) => entry.kind as SyncRecord["kind"]),
 		);
 		const readLocal = (indexed: boolean) =>
-			this.local.snapshot(
-				userDid,
-				{
-					...(indexed ? { indexed: indexedLists(entries) } : {}),
-					lists: c.lists && kinds.has("list"),
-					watchlist: c.watchlist && kinds.has("watchlist"),
-					favorites: c.favorites && kinds.has("favorites"),
-					notes: c.notes && kinds.has("note"),
-					library: c.library && kinds.has("library"),
-					reviews: c.reviews && kinds.has("review"),
-				},
-				kinds,
-			);
-		let local = await readLocal(
-			!entries.some((e) => e.issue === LOCAL_CHANGED),
-		);
+			this.readShown(userDid, c, entries, kinds, indexed);
+		let local = await readLocal(true);
+		const lastRead = this.lastRead.get(c.id);
+		const known = new Map<string, SyncRecord | null>();
+		if (lastRead) {
+			const indexedByKey = new Map(local.map((r) => [r.key, r]));
+			for (const e of entries) {
+				const read = lastRead.get(e.id);
+				if (
+					read &&
+					e.localKey &&
+					read.indexed === shownVersion(indexedByKey.get(e.localKey) ?? null)
+				)
+					known.set(e.localKey, read.record);
+			}
+		}
+		if (
+			entries.some(
+				(e) => e.issue === LOCAL_CHANGED && !known.has(e.localKey ?? ""),
+			)
+		)
+			local = await readLocal(false);
+		else if (known.size)
+			local = [
+				...local.filter((r) => !known.has(r.key)),
+				...[...known.values()].filter((r) => r !== null),
+			];
 		// A first conflict needs both versions to offer a choice. The index can
 		// still lack the Opnshelf one, and then only Retry would be left.
 		const present = new Set(local.map((r) => r.key));
@@ -1640,6 +1660,7 @@ export abstract class IntegrationSyncService<Credential>
 					!e.linked &&
 					e.remoteKey &&
 					e.localKey &&
+					!known.has(e.localKey) &&
 					!present.has(e.localKey),
 			)
 		)
@@ -1817,6 +1838,81 @@ export abstract class IntegrationSyncService<Credential>
 				};
 			}),
 		};
+	}
+	private readShown(
+		userDid: string,
+		c: IntegrationConnection,
+		entries: Pick<IntegrationEntry, "kind" | "localKey">[],
+		kinds: ReadonlySet<SyncRecord["kind"]>,
+		indexed: boolean,
+	) {
+		return this.local.snapshot(
+			userDid,
+			{
+				...(indexed ? { indexed: indexedLists(entries) } : {}),
+				lists: c.lists && kinds.has("list"),
+				watchlist: c.watchlist && kinds.has("watchlist"),
+				favorites: c.favorites && kinds.has("favorites"),
+				notes: c.notes && kinds.has("note"),
+				library: c.library && kinds.has("library"),
+				reviews: c.reviews && kinds.has("review"),
+			},
+			kinds,
+		);
+	}
+	/**
+	 * Keep what this run read for the Lists and content that need attention, so the
+	 * page shows the version the next choice is checked against. Leave out items
+	 * this run tried to transfer: a failed one may be half written.
+	 */
+	private async rememberRead(
+		c: IntegrationConnection,
+		localByKey: ReadonlyMap<string, SyncRecord>,
+		attempted: ReadonlySet<string> = new Set(),
+	) {
+		const waiting = (
+			await this.prisma.integrationEntry.findMany({
+				where: {
+					connectionId: c.id,
+					issue: { not: null },
+					localKey: { not: null },
+					kind: { notIn: ["watch", "rating"] },
+				},
+				select: { id: true, kind: true, localKey: true },
+			})
+		).filter(
+			(e) =>
+				(isListRecord(e) || isContentRecord(e)) &&
+				!attempted.has(e.id) &&
+				enabled(c, { kind: e.kind as SyncRecord["kind"] }),
+		);
+		if (!waiting.length) {
+			this.lastRead.delete(c.id);
+			return;
+		}
+		const indexed = new Map(
+			(
+				await this.readShown(
+					c.userDid,
+					c,
+					waiting,
+					new Set(waiting.map((e) => e.kind as SyncRecord["kind"])),
+					true,
+				)
+			).map((r) => [r.key, r]),
+		);
+		this.lastRead.set(
+			c.id,
+			new Map(
+				waiting.map((e) => [
+					e.id,
+					{
+						record: localByKey.get(e.localKey ?? "") ?? null,
+						indexed: shownVersion(indexed.get(e.localKey ?? "") ?? null),
+					},
+				]),
+			),
+		);
 	}
 	private async selectionOf(where: Prisma.IntegrationEntryWhereInput) {
 		const entries = await this.prisma.integrationEntry.findMany({
@@ -3015,6 +3111,8 @@ export abstract class IntegrationSyncService<Credential>
 
 		const accepted = entries.filter((e) => e.acceptedMissingItems);
 		await this.checkChoices(c, entries, localByKey, remoteByKey);
+		await this.rememberRead(c, localByKey);
+		const attempted = new Set<string>();
 		// A rejected acceptance no longer covers its gap, and saving this run's
 		// records must not present that List as complete.
 		for (const entry of accepted) {
@@ -3273,6 +3371,8 @@ export abstract class IntegrationSyncService<Credential>
 				continue;
 			}
 			await lease();
+			attempted.add(entry.id);
+			this.lastRead.get(c.id)?.delete(entry.id);
 			try {
 				// Filling a List replaces it, so it must still be empty by now.
 				const fills = isListRecord(entry) && !entry.linked && l && r;
@@ -3432,6 +3532,7 @@ export abstract class IntegrationSyncService<Credential>
 			)
 				stopped = true;
 		}
+		await this.rememberRead(c, localByKey, attempted);
 		const published = await this.prisma.integrationConnection.updateMany({
 			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 			data: {

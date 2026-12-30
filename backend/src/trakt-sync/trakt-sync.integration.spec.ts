@@ -609,6 +609,52 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 					: localRecords,
 			),
 		);
+	it("shows the version Sync read while the index lacks a title, without asking twice", async () => {
+		localRecords = [curated("favorites:local", ["12", "328440"], "favorites")];
+		remoteRecords = [curated("favorites:22", ["12", "14"], "favorites")];
+		// TMDB removed 328440, so the index never holds it.
+		showFromIndex([curated("favorites:local", ["12"], "favorites")]);
+		await configureLists("both", "favorites");
+		await tick();
+		localApi.snapshot.mockClear();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.listComparison?.onlyOpnshelf).toEqual(["Movie 328440"]);
+		expect(localApi.snapshot).toHaveBeenCalledTimes(1);
+		await service.resolveIssue(userDid, issue.id, {
+			action: "remote",
+			opnshelfVersion: issue.opnshelfVersion,
+			remoteVersion: issue.remoteVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("shows an Opnshelf edit made after Sync read the List", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.listComparison?.onlyOpnshelf).toContain("Movie 13");
+	});
+	it("reads the index again for a List whose transfer failed", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		await service.resolveIssue(userDid, issue.id, {
+			action: "remote",
+			opnshelfVersion: issue.opnshelfVersion,
+		});
+		localApi.write.mockRejectedValueOnce(new Error("Half written."));
+		await tick();
+		localRecords = [curated("list:local", ["12", "14"])];
+		const [failed] = (await service.listIssues(userDid, {})).items;
+		expect(failed.issue).toBe("Half written.");
+		expect(failed.listComparison?.inBoth).toEqual(["Movie 14"]);
+	});
 	it("asks again when a choice was made on an outdated List", async () => {
 		localRecords = [curated("list:local", ["12", "13"])];
 		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
