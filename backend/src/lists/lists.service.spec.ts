@@ -1855,7 +1855,7 @@ describe("ListsService", () => {
 							createdAt: "2024-01-01T00:00:00.000Z",
 						},
 					),
-				).resolves.toBeUndefined();
+				).resolves.toBe("notFound");
 
 				expect(errorSpy).toHaveBeenCalledWith(
 					expect.stringContaining("skipping item"),

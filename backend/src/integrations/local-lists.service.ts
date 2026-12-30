@@ -131,6 +131,9 @@ export class LocalSyncLists {
 				notes: item.notes ?? "",
 			};
 		});
+		const unplaced = ordered.flatMap((r, index) =>
+			positionByKey.has(r.rkey) ? [] : [memberKey(members[index])],
+		);
 		const kind =
 			list.isDefault && (list.slug === "watchlist" || list.slug === "favorites")
 				? list.slug
@@ -146,6 +149,7 @@ export class LocalSyncLists {
 			season: 0,
 			episode: 0,
 			visibility,
+			...(unplaced.length ? { unplaced } : {}),
 			createdAt: list.createdAt,
 			value: encodeList({
 				name:
@@ -520,6 +524,8 @@ export class LocalSyncLists {
 					await this.lists.deleteListItemRecord(did, item.rkey);
 				}
 				const ordered: string[] = [];
+				// Titles TMDB removed stay on the PDS, but have no index row or position.
+				const unindexed = new Map<string, ListMember>();
 				for (const member of value.items) {
 					if (!member.mediaId)
 						throw new Error("Resolve this List membership before retrying.");
@@ -542,13 +548,14 @@ export class LocalSyncLists {
 						old && JSON.stringify(old.value) === JSON.stringify(item)
 							? { data: { uri: old.uri, cid: old.cid } }
 							: await put(ITEM, itemRkey, item, old);
-					await this.indexItem(did, {
+					const indexed = await this.indexItem(did, {
 						collection: ITEM,
 						rkey: itemRkey,
 						uri: added.data.uri,
 						cid: added.data.cid,
 						value: item,
 					});
+					if (!indexed) unindexed.set(itemRkey, member);
 					ordered.push(itemRkey);
 				}
 				await this.prisma.$transaction(
@@ -569,7 +576,21 @@ export class LocalSyncLists {
 					confirmed.items,
 					context.visibility,
 				);
-				if (!equivalent(result, desired))
+				// record() reads members without a position last, by record key.
+				const skipped = new Set(unindexed.values());
+				const expected = {
+					...desired,
+					value: encodeList({
+						...value,
+						items: [
+							...value.items.filter((member) => !skipped.has(member)),
+							...[...unindexed]
+								.sort(([a], [b]) => a.localeCompare(b))
+								.map(([, member]) => member),
+						],
+					}),
+				};
+				if (!equivalent(result, expected))
 					throw new Error(
 						"This List changed during transfer. Choose which version to keep.",
 					);
@@ -577,14 +598,16 @@ export class LocalSyncLists {
 			},
 		);
 	}
-	private async indexItem(did: string, item: Stored) {
-		await this.lists.indexListItemRecord(
+	/** Returns false for a title TMDB no longer has: one must not block a whole List. */
+	private async indexItem(did: string, item: Stored): Promise<boolean> {
+		const outcome = await this.lists.indexListItemRecord(
 			item.uri,
 			item.cid,
 			item.rkey,
 			did,
 			itemSchema.parse(item.value),
 		);
+		if (outcome === "notFound") return false;
 		if (
 			!(await this.prisma.listItem.findUnique({
 				where: { userDid_rkey: { userDid: did, rkey: item.rkey } },
@@ -594,6 +617,7 @@ export class LocalSyncLists {
 			throw new Error(
 				"This List membership is on the PDS but could not be indexed. Retry when its media is available.",
 			);
+		return true;
 	}
 	private async index(did: string, parent: Stored, items: Stored[]) {
 		await this.privacy.activateNewList(did, parent.rkey);

@@ -609,6 +609,124 @@ describe.skipIf(!url)("Trakt Sync persisted reconciliation", () => {
 					: localRecords,
 			),
 		);
+	it("shows the version Sync read while the index lacks a title, without asking twice", async () => {
+		localRecords = [curated("favorites:local", ["12", "328440"], "favorites")];
+		remoteRecords = [curated("favorites:22", ["12", "14"], "favorites")];
+		// TMDB removed 328440, so the index never holds it.
+		showFromIndex([curated("favorites:local", ["12"], "favorites")]);
+		await configureLists("both", "favorites");
+		await tick();
+		// The run after the one that found the conflict remembers what it read.
+		await tick();
+		localApi.snapshot.mockClear();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.listComparison?.onlyOpnshelf).toEqual(["Movie 328440"]);
+		expect(localApi.snapshot).toHaveBeenCalledTimes(1);
+		await service.resolveIssue(userDid, issue.id, {
+			action: "remote",
+			opnshelfVersion: issue.opnshelfVersion,
+			remoteVersion: issue.remoteVersion,
+		});
+		await tick();
+		expect(memberIds(localRecords[0])).toEqual(["12", "14"]);
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("shows an edit made while Sync was reading the repository", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		const edited = curated("list:local", ["12", "13"]);
+		let index = localRecords;
+		// The edit lands right after each repository read, and is indexed at once.
+		localApi.snapshot.mockImplementation(async (_did, options) => {
+			if ((options as { indexed?: unknown } | undefined)?.indexed)
+				return structuredClone(index);
+			const read = structuredClone(localRecords);
+			index = localRecords = [edited];
+			return read;
+		});
+		remoteApi.snapshot.mockClear();
+		await db.integrationConnection.updateMany({
+			where: { userDid },
+			data: { nextRunAt: new Date(0), remoteReadAt: new Date() },
+		});
+		await service.tick();
+		expect(remoteApi.snapshot).not.toHaveBeenCalled();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.listComparison?.onlyOpnshelf).toContain("Movie 13");
+	});
+	it("forgets what it read when the User disconnects", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		await tick();
+		const { id } = await db.integrationConnection.findFirstOrThrow({
+			where: { userDid },
+		});
+		expect(service["lastRead"].has(id)).toBe(true);
+		await service.action(userDid, "disconnect");
+		expect(service["lastRead"].has(id)).toBe(false);
+	});
+	it("keeps the Trakt order of a title the index cannot place", async () => {
+		remoteRecords = [
+			{ ...curated("list:22", ["328440", "12", "13"]), remoteId: 22 },
+		];
+		await configureLists("both");
+		await tick();
+		const key = localRecords[0].key;
+		const read = {
+			...curated(key, ["12", "13", "328440"]),
+			unplaced: ["movie:328440:0:0"],
+		};
+		localRecords = [read];
+		await db.integrationEntry.updateMany({
+			where: ownedEntries(userDid),
+			data: { localBase: read as unknown as Prisma.InputJsonValue },
+		});
+		await tick();
+		expect(memberIds(remoteRecords[0])).toEqual(["328440", "12", "13"]);
+		localRecords = [
+			{
+				...read,
+				value: encodeList({ ...listValue(read), description: "Edited" }),
+			},
+		];
+		await tick();
+		expect(listValue(remoteRecords[0]).description).toBe("Edited");
+		expect(memberIds(remoteRecords[0])).toEqual(["328440", "12", "13"]);
+		remoteApi.write.mockClear();
+		await tick();
+		expect(remoteApi.write).not.toHaveBeenCalled();
+		expect((await service.status(userDid)).needsAttention).toBe(0);
+	});
+	it("shows an Opnshelf edit made after Sync read the List", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		showFromIndex([curated("list:local", ["12", "13"])]);
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		expect(issue.listComparison?.onlyOpnshelf).toContain("Movie 13");
+	});
+	it("reads the index again for a List whose transfer failed", async () => {
+		localRecords = [curated("list:local", ["12"])];
+		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];
+		await configureLists("both");
+		await tick();
+		const [issue] = (await service.listIssues(userDid, {})).items;
+		await service.resolveIssue(userDid, issue.id, {
+			action: "remote",
+			opnshelfVersion: issue.opnshelfVersion,
+		});
+		localApi.write.mockRejectedValueOnce(new Error("Half written."));
+		await tick();
+		localRecords = [curated("list:local", ["12", "14"])];
+		const [failed] = (await service.listIssues(userDid, {})).items;
+		expect(failed.issue).toBe("Half written.");
+		expect(failed.listComparison?.inBoth).toEqual(["Movie 14"]);
+	});
 	it("asks again when a choice was made on an outdated List", async () => {
 		localRecords = [curated("list:local", ["12", "13"])];
 		remoteRecords = [{ ...curated("list:22", ["14"]), remoteId: 22 }];

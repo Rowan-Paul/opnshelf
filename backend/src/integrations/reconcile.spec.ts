@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { encodeList } from "./list-value";
+import { encodeList, listValue } from "./list-value";
 import {
 	candidates,
 	decide,
 	equivalent,
 	readRecord,
 	type SyncRecord,
+	placeMembers,
 } from "./reconcile";
 
 const watch: SyncRecord = {
@@ -147,4 +148,43 @@ describe("Trakt reconciliation", () => {
 		expect(equivalent(list(["1", "2"]), list(["2", "1"]))).toBe(false);
 		expect(equivalent(list(["1"]), list(["1", "2"], true))).toBe(false);
 	});
+});
+
+it("places members without a position where the other service has them", () => {
+	const list = (ids: string[], unplaced?: string[]): SyncRecord => ({
+		key: "list:1",
+		kind: "list",
+		mediaType: "list",
+		mediaId: null,
+		season: 0,
+		episode: 0,
+		title: "Weekend",
+		value: encodeList({
+			name: "Weekend",
+			description: "",
+			items: ids.map((mediaId) => ({
+				mediaType: "movie",
+				mediaId,
+				season: 0,
+				episode: 0,
+				notes: "",
+			})),
+		}),
+		...(unplaced ? { unplaced: unplaced.map((id) => `movie:${id}:0:0`) } : {}),
+	});
+	const placed = (record: SyncRecord, other: SyncRecord) =>
+		listValue(placeMembers(record, other)).items.map((i) => i.mediaId);
+	const other = list(["8", "1", "9", "2", "3"]);
+	expect(placed(list(["1", "2", "3", "9", "8"], ["9", "8"]), other)).toEqual([
+		"8",
+		"1",
+		"9",
+		"2",
+		"3",
+	]);
+	// The User moved 1 to the end and removed 2; 7 is new and has no place yet.
+	expect(
+		placed(list(["3", "1", "7", "9", "8"], ["7", "9", "8"]), other),
+	).toEqual(["8", "3", "1", "9", "7"]);
+	expect(placed(list(["2", "1"]), other)).toEqual(["2", "1"]);
 });
