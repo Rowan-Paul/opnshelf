@@ -21,11 +21,15 @@ const state = vi.hoisted(() => ({
 	error: vi.fn(),
 	success: vi.fn(),
 	alert: vi.fn(),
+	dialog: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
 	Alert: { alert: state.alert },
 	Linking: { openURL: vi.fn() },
+}));
+vi.mock("@/components/ui/dialog", () => ({
+	useDialog: () => ({ showDialog: state.dialog }),
 }));
 vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({ error: state.error, success: state.success }),
@@ -73,9 +77,13 @@ function startReturns(blueskyPosting: string) {
 	state.start.mockResolvedValue({ rkey: "key", mediaId: "42", blueskyPosting });
 }
 
-/** Press a button of the last alert: 0 is "Don’t post", 1 is "Always post". */
+/** Press one app dialog action; simulate completed dismissal separately. */
 const press = (index: number) =>
-	act(async () => state.alert.mock.calls[0][2][index].onPress());
+	act(async () => {
+		const action = state.dialog.mock.calls[0][0].actions[index];
+		action.onPress?.();
+		action.onDismiss?.();
+	});
 
 async function setup(client = new QueryClient()) {
 	let hook!: ReturnType<typeof useWatchingCheckIn>;
@@ -102,6 +110,7 @@ it.each([
 	await act(() => hook().start({ mediaId: "42" }));
 	expect(state.start).toHaveBeenCalledOnce();
 	expect(state.post).not.toHaveBeenCalled();
+	expect(state.dialog).not.toHaveBeenCalled();
 	expect(state.alert).not.toHaveBeenCalled();
 });
 
@@ -109,6 +118,7 @@ it("posts without asking when that is the preference", async () => {
 	startReturns("always");
 	const hook = await setup();
 	await act(() => hook().start({ mediaId: "42" }));
+	expect(state.dialog).not.toHaveBeenCalled();
 	expect(state.alert).not.toHaveBeenCalled();
 	expect(state.post.mock.calls[0][0]).toEqual({ path: { rkey: "key" } });
 	expect(state.success).toHaveBeenCalledOnce();
@@ -118,7 +128,14 @@ it("asks the first time, then saves a yes before posting that check-in", async (
 	startReturns("ask");
 	const hook = await setup();
 	await act(() => hook().start({ mediaId: "42" }));
-	expect(state.alert.mock.calls[0][0]).toBe("Post check-ins to Bluesky?");
+	expect(state.alert).not.toHaveBeenCalled();
+	expect(state.dialog.mock.calls[0][0]).toMatchObject({
+		title: "Post check-ins to Bluesky?",
+		actions: [
+			{ label: "Don’t post", variant: "ghost" },
+			{ label: "Always post", variant: "default" },
+		],
+	});
 	expect(state.post).not.toHaveBeenCalled();
 	await press(1);
 	expect(state.save.mock.calls[0][0]).toEqual({
@@ -131,11 +148,28 @@ it("asks the first time, then saves a yes before posting that check-in", async (
 	);
 });
 
+it.each([
+	"ask",
+	"connect",
+])("closing the %s dialog posts and saves nothing", async (posting) => {
+	startReturns(posting);
+	const hook = await setup();
+	await act(() => hook().start({ mediaId: "42" }));
+	await act(async () => state.dialog.mock.calls[0][0].onCancel?.());
+	expect(state.start).toHaveBeenCalledOnce();
+	expect(state.save).not.toHaveBeenCalled();
+	expect(state.explain).not.toHaveBeenCalled();
+	expect(state.post).not.toHaveBeenCalled();
+});
+
 it("connects Bluesky after a yes, then saves it and posts", async () => {
 	startReturns("connect");
 	const hook = await setup();
 	await act(() => hook().start({ mediaId: "42" }));
-	await press(1);
+	const action = state.dialog.mock.calls[0][0].actions[1];
+	await act(async () => action.onPress?.());
+	expect(state.explain).not.toHaveBeenCalled();
+	await act(async () => action.onDismiss());
 	expect(state.explain).toHaveBeenCalledWith("bluesky");
 	expect(state.permission.mock.calls[0][0]).toEqual({
 		body: {

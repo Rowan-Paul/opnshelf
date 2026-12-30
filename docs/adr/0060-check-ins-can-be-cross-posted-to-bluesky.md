@@ -12,9 +12,10 @@ should stay a single action. It starts as null, meaning the User has not been
 asked. The first check-in that could be posted asks **Post check-ins to
 Bluesky?**, and nothing is posted without a yes. The answer covers that check-in
 and later ones, and can be changed under Bluesky Cross-posts in Settings.
-Closing the question without an answer posts nothing and asks again next time;
-the native iOS alert always needs an answer. The answer is sent to
-`POST /check-ins/:rkey/bluesky-prompt` and saved only while that check-in belongs
+Closing the question without an answer posts nothing and asks again next time.
+Mobile uses Opnshelf’s app-rendered dialog rather than the platform alert,
+and waits for dismissal before opening the permission explanation. The answer
+is sent to `POST /check-ins/:rkey/bluesky-prompt` and saved only while that check-in belongs
 to the signed-in account and no other choice has been made, so a question left
 open cannot give consent for another account or undo a newer choice.
 
