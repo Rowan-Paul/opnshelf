@@ -36,6 +36,9 @@ export type SyncRecord = {
 	undated?: boolean;
 	// A List whose provider keeps no member order, such as Popfeed.
 	unordered?: boolean;
+	// Members of an Opnshelf List without a saved position, such as titles TMDB
+	// removed. They are read last, which says nothing about where they belong.
+	unplaced?: string[];
 	rkey?: string;
 	cid?: string;
 	problem?: string;
@@ -239,6 +242,37 @@ const sortedList = (record: SyncRecord) => {
 		),
 	});
 };
+
+/** Put members without a position back where the other service has them. */
+export function placeMembers(record: SyncRecord, other: SyncRecord) {
+	if (!record.unplaced?.length || other.unreadable) return record;
+	const value = listValue(record);
+	const unplaced = new Set(record.unplaced);
+	const order = listValue(other).items.map(memberKey);
+	const moving = new Map(
+		value.items
+			.filter((item) => unplaced.has(memberKey(item)))
+			.map((item) => [memberKey(item), item]),
+	);
+	const items = value.items.filter(
+		(item) =>
+			!unplaced.has(memberKey(item)) || !order.includes(memberKey(item)),
+	);
+	for (const [rank, key] of order.entries()) {
+		const item = moving.get(key);
+		if (!item) continue;
+		// After the nearest title before it that is still in this List.
+		const before = order
+			.slice(0, rank)
+			.findLast((k) => items.some((i) => memberKey(i) === k));
+		items.splice(
+			before ? items.findIndex((i) => memberKey(i) === before) + 1 : 0,
+			0,
+			item,
+		);
+	}
+	return { ...record, value: encodeList({ ...value, items }) };
+}
 
 export function equivalent(
 	a: SyncRecord | null,

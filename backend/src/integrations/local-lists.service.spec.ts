@@ -417,6 +417,10 @@ describe("List PDS transfers", () => {
 				rkey,
 			);
 			expect(ids(second)).toEqual(["14", "12", "328440", "329367"]);
+			expect(second?.unplaced).toEqual([
+				"movie:328440:0:0",
+				"movie:329367:0:0",
+			]);
 			expect(await f.local.snapshot(did)).toEqual([second]);
 		},
 	);

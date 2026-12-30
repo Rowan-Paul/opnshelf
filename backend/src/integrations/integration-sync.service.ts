@@ -72,6 +72,7 @@ import {
 	candidates,
 	decide,
 	equivalent,
+	placeMembers,
 	fingerprint,
 	isBlankList,
 	keepsSyncedGap,
@@ -779,11 +780,15 @@ export abstract class IntegrationSyncService<Credential>
 	protected validateOutboundList(_value: ListValue): void {}
 
 	/**
-	 * By connection and entry. Reading a repository takes ten seconds or more, so
-	 * Needs attention shows these while the index has not changed since. Losing
-	 * them on a restart only brings back the slower read until the next run.
+	 * By connection and local key. Reading a repository takes ten seconds or more,
+	 * so Needs attention shows these while the index has not changed since. They can
+	 * be private, so they go on disconnect and fifteen minutes after the last run.
+	 * Losing them only brings back the slower read until the next run.
 	 */
-	private readonly lastRead = new Map<string, Map<string, ReadVersion>>();
+	private readonly lastRead = new Map<
+		string,
+		{ readAt: number; versions: Map<string, ReadVersion> }
+	>();
 
 	constructor(
 		protected readonly prisma: PrismaService,
@@ -1097,6 +1102,7 @@ export abstract class IntegrationSyncService<Credential>
 						lastError: null,
 					},
 				});
+				this.lastRead.delete(c.id);
 			} else {
 				// Re-read under the lease: a disconnect may have completed meanwhile.
 				this.assertConnected(c);
@@ -1625,15 +1631,15 @@ export abstract class IntegrationSyncService<Credential>
 		const readLocal = (indexed: boolean) =>
 			this.readShown(userDid, c, entries, kinds, indexed);
 		let local = await readLocal(true);
-		const lastRead = this.lastRead.get(c.id);
+		const lastRead = this.lastRead.get(c.id)?.versions;
 		const known = new Map<string, SyncRecord | null>();
 		if (lastRead) {
 			const indexedByKey = new Map(local.map((r) => [r.key, r]));
 			for (const e of entries) {
-				const read = lastRead.get(e.id);
+				if (!e.localKey) continue;
+				const read = lastRead.get(e.localKey);
 				if (
 					read &&
-					e.localKey &&
 					read.indexed === shownVersion(indexedByKey.get(e.localKey) ?? null)
 				)
 					known.set(e.localKey, read.record);
@@ -1861,35 +1867,28 @@ export abstract class IntegrationSyncService<Credential>
 		);
 	}
 	/**
-	 * Keep what this run read for the Lists and content that need attention, so the
-	 * page shows the version the next choice is checked against. Leave out items
-	 * this run tried to transfer: a failed one may be half written.
+	 * What the index holds for Lists and content that need attention. Take it
+	 * before the repository read it is kept with: an edit in between then makes the
+	 * index differ later, instead of hiding behind the older repository version.
 	 */
-	private async rememberRead(
-		c: IntegrationConnection,
-		localByKey: ReadonlyMap<string, SyncRecord>,
-		attempted: ReadonlySet<string> = new Set(),
-	) {
+	private async indexedVersions(c: IntegrationConnection) {
 		const waiting = (
 			await this.prisma.integrationEntry.findMany({
 				where: {
 					connectionId: c.id,
-					issue: { not: null },
+					OR: [{ issue: { not: null } }, { resolution: { not: null } }],
 					localKey: { not: null },
 					kind: { notIn: ["watch", "rating"] },
 				},
-				select: { id: true, kind: true, localKey: true },
+				select: { kind: true, localKey: true },
 			})
 		).filter(
 			(e) =>
 				(isListRecord(e) || isContentRecord(e)) &&
-				!attempted.has(e.id) &&
 				enabled(c, { kind: e.kind as SyncRecord["kind"] }),
 		);
-		if (!waiting.length) {
-			this.lastRead.delete(c.id);
-			return;
-		}
+		const versions = new Map<string, string>();
+		if (!waiting.length) return versions;
 		const indexed = new Map(
 			(
 				await this.readShown(
@@ -1901,18 +1900,30 @@ export abstract class IntegrationSyncService<Credential>
 				)
 			).map((r) => [r.key, r]),
 		);
-		this.lastRead.set(
-			c.id,
-			new Map(
-				waiting.map((e) => [
-					e.id,
-					{
-						record: localByKey.get(e.localKey ?? "") ?? null,
-						indexed: shownVersion(indexed.get(e.localKey ?? "") ?? null),
-					},
+		for (const { localKey } of waiting)
+			if (localKey)
+				versions.set(localKey, shownVersion(indexed.get(localKey) ?? null));
+		return versions;
+	}
+	/** Keep the versions a choice made now will be checked against. */
+	private rememberRead(
+		c: IntegrationConnection,
+		localByKey: ReadonlyMap<string, SyncRecord>,
+		indexed: ReadonlyMap<string, string>,
+	) {
+		if (!indexed.size) {
+			this.lastRead.delete(c.id);
+			return;
+		}
+		this.lastRead.set(c.id, {
+			readAt: nowMs(),
+			versions: new Map(
+				[...indexed].map(([key, version]) => [
+					key,
+					{ record: localByKey.get(key) ?? null, indexed: version },
 				]),
 			),
-		);
+		});
 	}
 	private async selectionOf(where: Prisma.IntegrationEntryWhereInput) {
 		const entries = await this.prisma.integrationEntry.findMany({
@@ -2492,6 +2503,8 @@ export abstract class IntegrationSyncService<Credential>
 	 * A connection runs at most once per tick, whatever its run left behind.
 	 */
 	async tick() {
+		for (const [id, { readAt }] of this.lastRead)
+			if (readAt < nowMs() - REMOTE_READ_MS) this.lastRead.delete(id);
 		if (this.busy || !this.configured) return;
 		this.busy = true;
 		try {
@@ -2908,6 +2921,7 @@ export abstract class IntegrationSyncService<Credential>
 		// Account reads and transfers share the privacy barrier, but slow
 		// repository pagination must not prevent someone from adding a Watch to
 		// their Shelf.
+		let indexedVersions = await this.indexedVersions(c);
 		let local = await this.publicWatchOperation(c, async () => {
 			await lease();
 			return this.local.snapshot(
@@ -2966,6 +2980,7 @@ export abstract class IntegrationSyncService<Credential>
 			remote = await this.readRemote(c, token, leaseId, freshKinds);
 			await lease();
 			this.throwIfYieldRequested(c);
+			indexedVersions = await this.indexedVersions(c);
 			local = await this.publicWatchOperation(c, async () => {
 				await lease();
 				return this.local.snapshot(
@@ -3111,8 +3126,7 @@ export abstract class IntegrationSyncService<Credential>
 
 		const accepted = entries.filter((e) => e.acceptedMissingItems);
 		await this.checkChoices(c, entries, localByKey, remoteByKey);
-		await this.rememberRead(c, localByKey);
-		const attempted = new Set<string>();
+		this.rememberRead(c, localByKey, indexedVersions);
 		// A rejected acceptance no longer covers its gap, and saving this run's
 		// records must not present that List as complete.
 		for (const entry of accepted) {
@@ -3371,8 +3385,8 @@ export abstract class IntegrationSyncService<Credential>
 				continue;
 			}
 			await lease();
-			attempted.add(entry.id);
-			this.lastRead.get(c.id)?.delete(entry.id);
+			// A failed transfer may leave this item half written.
+			this.lastRead.get(c.id)?.versions.delete(entry.localKey ?? "");
 			try {
 				// Filling a List replaces it, so it must still be empty by now.
 				const fills = isListRecord(entry) && !entry.linked && l && r;
@@ -3532,7 +3546,6 @@ export abstract class IntegrationSyncService<Credential>
 			)
 				stopped = true;
 		}
-		await this.rememberRead(c, localByKey, attempted);
 		const published = await this.prisma.integrationConnection.updateMany({
 			where: { id: c.id, ...(leaseId ? { leaseId } : {}) },
 			data: {
@@ -3828,6 +3841,14 @@ export abstract class IntegrationSyncService<Credential>
 				? remote
 				: local;
 		const source = direction === "push" ? local : remote;
+		if (
+			!pending &&
+			direction === "push" &&
+			desired &&
+			previous &&
+			isListRecord(desired)
+		)
+			desired = placeMembers(desired, previous);
 		if (
 			!pending &&
 			desired &&

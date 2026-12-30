@@ -131,6 +131,9 @@ export class LocalSyncLists {
 				notes: item.notes ?? "",
 			};
 		});
+		const unplaced = ordered.flatMap((r, index) =>
+			positionByKey.has(r.rkey) ? [] : [memberKey(members[index])],
+		);
 		const kind =
 			list.isDefault && (list.slug === "watchlist" || list.slug === "favorites")
 				? list.slug
@@ -146,6 +149,7 @@ export class LocalSyncLists {
 			season: 0,
 			episode: 0,
 			visibility,
+			...(unplaced.length ? { unplaced } : {}),
 			createdAt: list.createdAt,
 			value: encodeList({
 				name:
