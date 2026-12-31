@@ -22,6 +22,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Linking } from "react-native";
 import { usePermissionRequest } from "@/components/settings/permission-request";
+import { useDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { beginHandoff } from "@/lib/auth-handoff";
@@ -65,6 +66,7 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 	const { user, runAuthorizationUrl } = useAuth();
 	const toast = useToast();
 	const requestPermission = usePermissionRequest();
+	const { showDialog } = useDialog();
 	const client = useQueryClient();
 	const queryKey = [...checkInsControllerOwnQueryKey(), user?.did] as const;
 	const completedKey = ["completed-check-in", user?.did] as const;
@@ -215,26 +217,28 @@ export function useWatchingCheckIn(poll = false, enabled = true) {
 		await answerBlueskyPrompt(rkey, true);
 	};
 	const askToPostCheckIns = (rkey: string, connect: boolean) =>
-		Alert.alert(
-			"Post check-ins to Bluesky?",
-			"Opnshelf can post to Bluesky each time you start watching something, starting with this check-in. You can change this in Settings.",
-			[
+		showDialog({
+			title: "Post check-ins to Bluesky?",
+			description:
+				"Opnshelf can post to Bluesky each time you start watching something, starting with this check-in. You can change this in Settings.",
+			actions: [
 				{
-					text: "Don’t post",
-					style: "cancel",
+					label: "Don’t post",
+					variant: "ghost",
 					onPress: () => void answerBlueskyPrompt(rkey, false),
 				},
 				{
-					text: "Always post",
-					onPress: () =>
+					label: "Always post",
+					variant: "default",
+					// Permission presents another app dialog. On iOS wait until
+					// the question's native presentation has finished dismissing.
+					onDismiss: () =>
 						void (connect
 							? connectAndPost(rkey)
 							: answerBlueskyPrompt(rkey, true)),
 				},
 			],
-			// Android only; dismissing without an answer asks again next time.
-			{ cancelable: true },
-		);
+		});
 	const active = user ? query.data?.items[0] : undefined;
 
 	return {
