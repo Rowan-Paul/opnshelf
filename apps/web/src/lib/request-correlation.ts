@@ -5,10 +5,16 @@ const showDelete = "/shows/watched/{showId}";
 const requestIds = new WeakMap<Request, string>();
 const failureIds = new WeakMap<object, string>();
 
-/** Correlate Web show removals even when the API response never comes back. */
-export function installWatchDeleteCorrelation() {
+/** Correlate selected Web mutations when the API response never comes back. */
+export function installRequestCorrelation() {
 	const request = client.interceptors.request.use((request, options) => {
-		if (request.method === "DELETE" && options.url === showDelete) {
+		const showRemoval =
+			request.method === "DELETE" && options.url === showDelete;
+		const traktConnect =
+			request.method === "POST" &&
+			options.url === "/integrations/{provider}/connect" &&
+			options.path?.provider === "trakt";
+		if (showRemoval || traktConnect) {
 			const id = globalThis.crypto?.randomUUID?.();
 			if (id) {
 				request.headers.set(correlationHeader, id);
@@ -30,6 +36,6 @@ export function installWatchDeleteCorrelation() {
 	};
 }
 
-export function watchDeleteFailureId(error: unknown) {
+export function correlatedFailureId(error: unknown) {
 	return error && typeof error === "object" ? failureIds.get(error) : undefined;
 }

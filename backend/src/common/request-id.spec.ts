@@ -181,3 +181,103 @@ it.each([
 		}
 	},
 );
+
+it.each([
+	{
+		method: "POST",
+		path: "/integrations/trakt/connect",
+		valid: true,
+		finished: true,
+		headers: true,
+	},
+	{
+		method: "POST",
+		path: "/integrations/trakt/connect",
+		valid: true,
+		finished: false,
+		headers: false,
+	},
+	{
+		method: "POST",
+		path: "/integrations/trakt/connect/",
+		valid: true,
+		finished: false,
+		headers: true,
+	},
+	{
+		method: "POST",
+		path: "/integrations/trakt/connect",
+		valid: false,
+		finished: true,
+		headers: true,
+	},
+	{
+		method: "POST",
+		path: "/integrations/popfeed/connect",
+		valid: true,
+		finished: true,
+		headers: true,
+	},
+	{
+		method: "GET",
+		path: "/integrations/trakt/connect",
+		valid: true,
+		finished: true,
+		headers: true,
+	},
+])(
+	"correlates Trakt connection receipt and closure ($method $path, valid=$valid, finished=$finished)",
+	({ method, path, valid, finished, headers }) => {
+		const logger = vi
+			.spyOn(Logger.prototype, "log")
+			.mockImplementation(() => {});
+		const clientRequestId = "77d4e205-552a-45b0-baaa-c49fa635acdf";
+		try {
+			const response = Object.assign(new EventEmitter(), {
+				locals: { requestId: "" },
+				setHeader: vi.fn(),
+				writableFinished: finished,
+				headersSent: headers,
+				statusCode: 201,
+			});
+			assignRequestId(
+				{
+					method,
+					path,
+					get: () => (valid ? clientRequestId : "private text"),
+				} as unknown as Request,
+				response as unknown as Response,
+				vi.fn(),
+			);
+			const expected =
+				valid &&
+				method === "POST" &&
+				/^\/integrations\/trakt\/connect\/?$/.test(path);
+			expect(response.locals.requestId).not.toBe(clientRequestId);
+			if (expected) {
+				expect(logger).toHaveBeenCalledTimes(1);
+				expect(JSON.parse(String(logger.mock.lastCall?.[0]))).toEqual({
+					event: "trakt_connect.request_received",
+					requestId: response.locals.requestId,
+					clientRequestId,
+				});
+			}
+			response.emit("close");
+			if (!expected) {
+				expect(logger).not.toHaveBeenCalled();
+				return;
+			}
+			expect(logger).toHaveBeenCalledTimes(2);
+			expect(JSON.parse(String(logger.mock.lastCall?.[0]))).toEqual({
+				event: "trakt_connect.request_closed",
+				requestId: response.locals.requestId,
+				clientRequestId,
+				responseFinished: finished,
+				httpStatus: headers ? 201 : null,
+				elapsedMs: expect.any(Number),
+			});
+		} finally {
+			logger.mockRestore();
+		}
+	},
+);

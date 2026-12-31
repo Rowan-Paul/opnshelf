@@ -26,15 +26,18 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 	// may override this header with their public metadata cache policy.
 	response.setHeader("Cache-Control", "private, no-store");
 	// This client ID is untrusted and never replaces the server's request ID.
-	// Only the two Watch routes below opt into client correlation.
+	// Only the explicitly listed routes below opt into client correlation.
 	const showDelete =
 		request.method === "DELETE" &&
 		/^\/shows\/watched\/[^/]+\/?$/.test(request.path);
 	const wholeShowWatch =
 		request.method === "POST" &&
 		/^\/shows\/show\/watched\/?$/.test(request.path);
+	const traktConnect =
+		request.method === "POST" &&
+		/^\/integrations\/trakt\/connect\/?$/.test(request.path);
 	const incoming =
-		showDelete || wholeShowWatch
+		showDelete || wholeShowWatch || traktConnect
 			? request.get("X-Opnshelf-Client-Request-ID")
 			: undefined;
 	const clientRequestId =
@@ -60,6 +63,28 @@ export const assignRequestId: RequestHandler = (request, response, next) => {
 			logger.log(
 				JSON.stringify({
 					event: "watch_show.request_closed",
+					requestId,
+					clientRequestId,
+					responseFinished: response.writableFinished,
+					httpStatus: response.headersSent ? response.statusCode : null,
+					elapsedMs: nowMs() - started,
+				}),
+			);
+		});
+	}
+	if (traktConnect && clientRequestId) {
+		const started = nowMs();
+		logger.log(
+			JSON.stringify({
+				event: "trakt_connect.request_received",
+				requestId,
+				clientRequestId,
+			}),
+		);
+		response.once("close", () => {
+			logger.log(
+				JSON.stringify({
+					event: "trakt_connect.request_closed",
 					requestId,
 					clientRequestId,
 					responseFinished: response.writableFinished,

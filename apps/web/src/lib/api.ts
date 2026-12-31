@@ -3,8 +3,8 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { env } from "#/env";
 import { browserDeviceIdentity } from "./device";
+import { installRequestCorrelation } from "./request-correlation";
 import { installApiDeadline } from "./ssr-outage";
-import { installWatchDeleteCorrelation } from "./watch-delete-correlation";
 
 /**
  * The subset of API call options this helper overrides. Using only `fetch`
@@ -43,7 +43,7 @@ export function setupApiClient() {
 	// localStorage during SSR, and the stamp only needs to happen once per client.
 	if (typeof window !== "undefined") {
 		setDeviceIdentity(browserDeviceIdentity());
-		installWatchDeleteCorrelation();
+		installRequestCorrelation();
 	}
 
 	return { apiUrl };

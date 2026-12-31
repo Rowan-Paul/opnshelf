@@ -1,7 +1,7 @@
 import { describeMutationFailure } from "@opnshelf/api";
 import { MutationCache } from "@tanstack/react-query";
 import { isPostHogEnabled, posthog } from "#/integrations/posthog/provider";
-import { watchDeleteFailureId } from "./watch-delete-correlation";
+import { correlatedFailureId } from "./request-correlation";
 
 /**
  * MutationCache for the app's QueryClient. Every failed mutation becomes one
@@ -26,7 +26,7 @@ export function createReportingMutationCache(): MutationCache {
 				},
 			);
 			if (!report) return;
-			const id = watchDeleteFailureId(error);
+			const id = correlatedFailureId(error);
 			posthog.captureException(report.error, {
 				...report.properties,
 				...(id ? { client_request_id: id } : {}),
