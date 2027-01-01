@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Temporal } from "temporal-polyfill";
 import { useChangelogsLink } from "#/components/changelogs/ChangelogsDialog";
 import Logo from "./Logo";
 
@@ -44,9 +43,8 @@ const footerLinks = {
 	],
 };
 
-export default function Footer() {
+export default function Footer({ year }: { year?: number }) {
 	const openNotes = useChangelogsLink();
-	const year = Temporal.Now.plainDateISO().year;
 
 	return (
 		<footer className="border-border border-t bg-background">
@@ -89,7 +87,8 @@ export default function Footer() {
 				{/* Bottom */}
 				<div className="mt-12 flex flex-col items-center justify-between gap-4 border-border border-t pt-8 sm:flex-row">
 					<p className="text-(--foreground-subtle) text-sm">
-						&copy; {year} Opnshelf. All rights reserved.
+						&copy; {year === undefined ? "" : `${year} `}Opnshelf. All rights
+						reserved.
 					</p>
 					<div className="flex flex-wrap items-center justify-center gap-4">
 						<Link

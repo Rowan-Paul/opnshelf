@@ -9,6 +9,7 @@ import {
 	useRouterState,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
+import { Temporal } from "temporal-polyfill";
 import boldFont from "#/assets/fonts/TimelessSans-Bold.woff2?url";
 import regularFont from "#/assets/fonts/TimelessSans-Regular.woff2?url";
 import { AccountDeletionGate } from "#/components/AccountDeletionGate";
@@ -95,6 +96,9 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 			throw redirect({ to: "/onboarding" });
 		}
 	},
+	// The root loader is dehydrated with the document. Reuse its UTC year
+	// so the footer cannot disagree at New Year, even when HTML is cached.
+	loader: () => ({ footerYear: Temporal.Now.plainDateISO("UTC").year }),
 	head: () => ({
 		meta: [
 			...getOpenGraphMetaDescriptors({
@@ -139,6 +143,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+	const footerYear = Route.useLoaderData()?.footerYear;
 	// `/embed/*` pages render chromeless (no header/footer/banner) because they
 	// are embedded inside the mobile app's WebView, not browsed directly.
 	const isEmbed = useRouterState({
@@ -169,7 +174,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 										<main tabIndex={-1} className="flex-1">
 											{children}
 										</main>
-										<Footer />
+										<Footer year={footerYear} />
 										<WatchingDock />
 									</div>
 								)}
