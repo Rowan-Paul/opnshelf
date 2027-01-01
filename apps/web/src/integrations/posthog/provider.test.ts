@@ -13,7 +13,9 @@ beforeEach(() => {
 	vi.resetModules();
 	mocks.init.mockClear();
 	mocks.capture.mockClear();
-	vi.stubGlobal("window", { location: { hostname: "opnshelf.xyz" } });
+	vi.stubGlobal("window", {
+		location: { hostname: "opnshelf.xyz", pathname: "/" },
+	});
 	vi.stubEnv("VITE_POSTHOG_KEY", "test-project-key");
 });
 afterEach(() => {
@@ -329,5 +331,59 @@ describe("PostHog rate-limit filtering", () => {
 		await (await import("./provider")).posthogLoaded;
 		const beforeSend = mocks.init.mock.calls[0][1].before_send;
 		expect(beforeSend(event)).not.toBeNull();
+	});
+});
+
+describe("early hydration diagnostics", () => {
+	it.each([
+		["/", "home"],
+		["/login", "login"],
+		["/auth/complete", "auth"],
+		["/onboarding", "onboarding"],
+		["/movies/123/private-name", "movies"],
+		["/private-handle.example", "other"],
+	])("categorizes %s without exposing identifiers", async (pathname, category) => {
+		vi.stubGlobal("window", {
+			location: { hostname: "opnshelf.xyz", pathname },
+		});
+		await (await import("./provider")).posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		const event = beforeSend({
+			event: "$exception",
+			properties: {
+				$exception_list: [
+					{
+						type: "Error",
+						value:
+							"Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]=",
+					},
+				],
+				$pathname: pathname,
+				$current_url: `https://opnshelf.xyz${pathname}?token=private`,
+			},
+		});
+		expect(event.properties.hydration_route_section).toBe(category);
+		expect(event.properties).not.toHaveProperty("$pathname");
+		expect(event.properties).not.toHaveProperty("$current_url");
+	});
+
+	it("keeps existing page context and unrelated exceptions unchanged", async () => {
+		const provider = await import("./provider");
+		await provider.posthogLoaded;
+		const beforeSend = mocks.init.mock.calls[0][1].before_send;
+		const other = beforeSend({
+			event: "$exception",
+			properties: { $exception_list: [{ value: "Minified React error #420" }] },
+		});
+		expect(other.properties).not.toHaveProperty("hydration_route_section");
+		provider.setAnalyticsPage("/movies/*/*");
+		const tracked = beforeSend({
+			event: "$exception",
+			properties: {
+				$exception_list: [{ value: "Minified React error #418; details" }],
+			},
+		});
+		expect(tracked.properties.page).toBe("/movies/*/*");
+		expect(tracked.properties).not.toHaveProperty("hydration_route_section");
 	});
 });

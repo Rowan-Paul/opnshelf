@@ -14,6 +14,43 @@ export const isPostHogEnabled =
 
 let currentPage: string | undefined;
 
+// Hydration can fail before the pageview effect supplies a route template.
+// Only return fixed route categories; never send a raw browser path or query.
+function earlyHydrationSection(pathname: string): string {
+	const section = pathname.split("/")[1];
+	switch (section) {
+		case "":
+			return "home";
+		case "login":
+		case "auth":
+		case "onboarding":
+		case "movies":
+		case "shows":
+		case "people":
+		case "profile":
+		case "search":
+		case "settings":
+		case "calendar":
+			return section;
+		default:
+			return "other";
+	}
+}
+
+function isHydrationMismatch(exceptions: unknown): boolean {
+	return (
+		Array.isArray(exceptions) &&
+		exceptions.some(
+			(exception: unknown) =>
+				typeof exception === "object" &&
+				exception !== null &&
+				"value" in exception &&
+				typeof exception.value === "string" &&
+				/^Minified React error #418(?:;|$)/.test(exception.value),
+		)
+	);
+}
+
 /** Every event carries the route it happened on, without its identifiers. */
 export function setAnalyticsPage(page: string) {
 	currentPage = page;
@@ -52,6 +89,15 @@ export const posthogLoaded: Promise<void> | undefined = isPostHogEnabled
 					if (!event) return event;
 					event.properties.platform = "web";
 					if (currentPage) event.properties.page ??= currentPage;
+					if (
+						event.event === "$exception" &&
+						!event.properties.page &&
+						isHydrationMismatch(event.properties.$exception_list)
+					) {
+						event.properties.hydration_route_section = earlyHydrationSection(
+							window.location.pathname,
+						);
+					}
 					if (event.event === "$pageview") {
 						// The SDK adds document.title, which can name a person, a List
 						// or a search. The tracker supplies the only title we keep.
